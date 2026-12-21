@@ -1,3 +1,4 @@
+import { threadInstructions } from './comment-request';
 import { create } from 'zustand';
 import { LOCAL_AGENT_DEFAULT_MODEL, LOCAL_AGENT_EFFORT_ID, LOCAL_AGENT_IDS, LOCAL_AGENT_MODEL_ID, type LocalAgentEvent, type LocalAgentId, type LocalAgentRunRequest } from '@underleaf/contracts/agent/local-agent';
 
@@ -65,6 +66,7 @@ export interface QueuedMessage {
   prompt: string;
   selection?: NonNullable<LocalAgentRunRequest['selection']>;
   attachments?: AgentAttachment[];
+  threadId?: string;
 }
 
 /** Fold one event from the run stream into its turn. */
@@ -132,7 +134,7 @@ interface LocalAgentState {
   /** Takes effect from the next request; the conversation carries on. */
   setModel(model: string): void;
   setEffort(effort: string): void;
-  send(input: Pick<LocalAgentRunRequest, 'sessionId' | 'prompt' | 'selection'> & { attachments?: AgentAttachment[] }): Promise<void>;
+  send(input: Pick<LocalAgentRunRequest, 'sessionId' | 'prompt' | 'selection'> & { attachments?: AgentAttachment[]; threadId?: string }): Promise<void>;
   stop(): void;
   editQueued(id: string, prompt: string): void;
   removeQueued(id: string): void;
@@ -148,7 +150,8 @@ interface LocalAgentState {
   deleteChat(id: string): void;
   /** Starts a fresh conversation; the one that was open stays in the list. */
   reset(): void;
-  requestFocus(): void;
+  focusPrompt?: string;
+  requestFocus(prompt?: string): void;
 }
 
 function storedAgent(): LocalAgentId {
@@ -236,7 +239,7 @@ async function drain(set: StoreSet, get: () => LocalAgentState): Promise<void> {
   }
 }
 
-async function runMessage({ sessionId, prompt, selection, attachments = [] }: QueuedMessage, set: StoreSet, get: () => LocalAgentState): Promise<void> {
+async function runMessage({ sessionId, prompt, threadId, selection, attachments = [] }: QueuedMessage, set: StoreSet, get: () => LocalAgentState): Promise<void> {
   if (get().liveSessionId !== sessionId) set({ liveSessionId: sessionId, resume: undefined, turns: [], chats: [], sources: [], chatExtras: undefined, chatsLocked: false, ...freshChat() });
   const { agent, resume, models, efforts, restored, sources } = get();
   const material = {
@@ -292,7 +295,7 @@ async function runMessage({ sessionId, prompt, selection, attachments = [] }: Qu
   const attempt = async (resumeId: string | undefined, prefix: string, holdFailure: boolean): Promise<LocalAgentEvent | undefined> => {
     let produced = false;
     let held: LocalAgentEvent | undefined;
-    await runLocalAgent({ agent, sessionId, prompt: prefix + prompt, ...(model !== LOCAL_AGENT_DEFAULT_MODEL ? { model } : {}), ...(effort !== LOCAL_AGENT_DEFAULT_MODEL ? { effort } : {}), ...(resumeId ? { resume: resumeId } : {}), ...(selection ? { selection } : {}), ...material }, (event) => {
+    await runLocalAgent({ agent, sessionId, prompt: prefix + (threadId ? threadInstructions(threadId) : "") + prompt, ...(model !== LOCAL_AGENT_DEFAULT_MODEL ? { model } : {}), ...(effort !== LOCAL_AGENT_DEFAULT_MODEL ? { effort } : {}), ...(resumeId ? { resume: resumeId } : {}), ...(selection ? { selection } : {}), ...material }, (event) => {
       if (event.type === 'text' || event.type === 'tool') produced = true;
       if (event.type === 'done' && !event.ok && !event.cancelled && !produced && holdFailure) { held = event; return; }
       update(event);
@@ -388,8 +391,8 @@ export const useLocalAgentStore = create<LocalAgentState>((set, get) => ({
     remember(EFFORTS_KEY, next);
     set({ efforts: next });
   },
-  async send({ sessionId, prompt, selection, attachments }) {
-    const message: QueuedMessage = { id: `q${++queued}`, sessionId, prompt, ...(selection ? { selection } : {}), ...(attachments?.length ? { attachments } : {}) };
+  async send({ sessionId, prompt, selection, attachments, threadId }) {
+    const message: QueuedMessage = { id: `q${++queued}`, sessionId, prompt, ...(threadId ? { threadId } : {}), ...(selection ? { selection } : {}), ...(attachments?.length ? { attachments } : {}) };
     // Another file's leftovers never run on this one.
     const stale = !get().running && get().queue.some((queued) => queued.sessionId !== sessionId);
     set((state) => ({ queue: [...(stale ? [] : state.queue), message], queuePaused: false }));
@@ -490,7 +493,7 @@ export const useLocalAgentStore = create<LocalAgentState>((set, get) => ({
     if (get().running) return;
     set({ resume: undefined, turns: [], queue: [], queuePaused: false, ...freshChat(), chats: archived(get()) });
   },
-  requestFocus() {
-    set((state) => ({ focusRequest: state.focusRequest + 1 }));
+  requestFocus(prompt) {
+    set((state) => ({ focusRequest: state.focusRequest + 1, focusPrompt: prompt }));
   },
 }));

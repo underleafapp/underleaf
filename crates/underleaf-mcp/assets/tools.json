@@ -1,7 +1,267 @@
 [
   {
+    "name": "underleaf_read",
+    "description": "Read documents and inspect results. document_list(query?,sort?:recent) searches this root. editor_context(target?) returns active selections, verified passage context and expectedRevision. document_read(target) returns Markdown with IDs. Use mode outline, section with headingId, or metadata for publishing, variables and path. With target: document_check, document_layout, document_preview(page), comment_list, asset_list, history_list, history_read(snapshotId), history_diff(fromSnapshotId,toSnapshotId?). template_list(source?,query?,starter?) defaults to personal, template_read(templateId). reference(topic?,operationId?,nodeType?) defaults to capabilities.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "document_read",
+            "document_list",
+            "editor_context",
+            "document_check",
+            "document_layout",
+            "document_preview",
+            "comment_list",
+            "reference",
+            "asset_list",
+            "template_list",
+            "template_read",
+            "history_list",
+            "history_read",
+            "history_diff"
+          ]
+        },
+        "operationId": {
+          "type": "string"
+        },
+        "nodeType": {
+          "type": "string"
+        },
+        "scope": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "object",
+              "additionalProperties": true
+            }
+          ],
+          "description": "Root folder path or {kind:\"local\",rootPath}"
+        },
+        "query": {
+          "type": "string"
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "includeTrashed": {
+          "type": "boolean"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "object",
+              "additionalProperties": true
+            }
+          ],
+          "description": "Document path or {kind:\"local\",path}"
+        },
+        "expectedRevision": {
+          "type": "string"
+        },
+        "offset": {
+          "type": "integer"
+        },
+        "maxBytes": {
+          "type": "integer"
+        },
+        "format": {
+          "type": "string",
+          "enum": [
+            "markdown",
+            "json"
+          ],
+          "description": "Default markdown. Use json for raw Plate nodes."
+        },
+        "templateId": {
+          "type": "string"
+        },
+        "snapshotId": {
+          "type": "string"
+        },
+        "fromSnapshotId": {
+          "type": "string"
+        },
+        "toSnapshotId": {
+          "type": "string"
+        },
+        "headingId": {
+          "type": "string"
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "starter": {
+          "type": "string"
+        },
+        "topic": {
+          "type": "string",
+          "enum": [
+            "capabilities",
+            "operation",
+            "node_schema",
+            "fonts",
+            "formats"
+          ]
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "content",
+            "outline",
+            "section",
+            "metadata"
+          ]
+        },
+        "sort": {
+          "type": "string",
+          "enum": [
+            "recent"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "personal",
+            "bundled"
+          ]
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": {}
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "underleaf_apply",
+    "description": "Atomic edits: operations with expectedRevision and operations=[{name,args}]. Use replaceText, insertMarkdown, replaceWithMarkdown, updatePublishing or setVariables. Check edited, diagnostics and the new expectedRevision. Without revision: comment(text,blockId,quote?) or comment(text,threadId) for replies, suggest_change(blockId,quote,replacement,text) for approval, comment_resolve(threadId).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "operations",
+            "comment",
+            "suggest_change",
+            "comment_resolve"
+          ]
+        },
+        "apiVersion": {
+          "type": "integer",
+          "const": 1
+        },
+        "operationId": {
+          "type": "string"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "object",
+              "additionalProperties": true
+            }
+          ],
+          "description": "Document path or {kind:\"local\",path}"
+        },
+        "expectedRevision": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {},
+              "additionalProperties": {}
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Use the revision from the latest read or write."
+        },
+        "operations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "args": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            },
+            "required": [
+              "name",
+              "args"
+            ]
+          },
+          "description": "[{name,args}]; see underleaf://guide/operations",
+          "maxItems": 100
+        },
+        "reason": {
+          "type": "string"
+        },
+        "blockId": {
+          "type": "string"
+        },
+        "quote": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "replacement": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        },
+        "reviewId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "target"
+      ],
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": {}
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
     "name": "underleaf_document",
-    "description": "Optional starter on create or draft uses the bundled page settings with your own Markdown. draft{scope,title?,fileName?,markdown?,operationId?,view?} creates a live draft and returns editorUrl, target and expectedRevision. Start with the first section. Manage local documents. create{scope,fileName?,title?,markdown?,operationId?,document?} writes Markdown in one call. open{target,view?} returns a live local editorUrl. close_session{sessionId} stops it. share{target} publishes a read-only shareUrl after sign-in (underleaf login); share again to update it. unshare{target} revokes the link. export_pdf{target,outputPath?} prints the PDF and returns its path and pageCount. Other actions take target, expectedRevision and optional operationId: rename also needs title, star needs starred, and delete needs confirmPermanent=true. duplicate, trash and restore use the common fields. Guide: underleaf://guide/operations.",
+    "description": "create(scope?,title?,fileName?,markdown?,starter?,view?,open?) and open(target,view?) return a private editorUrl. Show it in the built-in browser side panel once per document. Use open=false for file-only creation. export_pdf(target,outputPath?) prints locally. share_status(target) checks local sign-in and returns the saved shareUrl without uploading. Only on request, share(target,enabled) publishes or updates a public read-only link when true and revokes it when false. rename(title), duplicate, trash, restore and template_apply(templateId) need target and expectedRevision. template_save(definition) creates a personal template, include templateId and expectedRevision to update.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -10,25 +270,28 @@
           "enum": [
             "create",
             "open",
-            "close_session",
-            "share",
-            "unshare",
             "export_pdf",
+            "share_status",
+            "share",
             "rename",
             "duplicate",
-            "star",
             "trash",
             "restore",
-            "delete",
-            "draft"
-          ],
-          "description": "Operation to perform; fields per action are listed in the tool description."
+            "template_save",
+            "template_apply"
+          ]
         },
         "scope": {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": {},
-          "description": "{kind:'local',rootPath}"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "object",
+              "additionalProperties": true
+            }
+          ],
+          "description": "Root folder path or {kind:\"local\",rootPath}"
         },
         "title": {
           "type": "string"
@@ -59,23 +322,19 @@
               "type": "string"
             }
           ],
-          "description": "as your last write or read returned it"
+          "description": "Use the revision from the latest read or write."
         },
         "target": {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": {},
-          "description": "{kind:'local',path}"
-        },
-        "sessionId": {
-          "type": "string"
-        },
-        "starred": {
-          "type": "boolean"
-        },
-        "confirmPermanent": {
-          "type": "boolean",
-          "const": true
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "object",
+              "additionalProperties": true
+            }
+          ],
+          "description": "Document path or {kind:\"local\",path}"
         },
         "outputPath": {
           "type": "string",
@@ -87,7 +346,7 @@
             "pages",
             "continuous"
           ],
-          "description": "open: continuous (default) or pages (print layout)"
+          "description": "Continuous by default. Choose pages for print layout."
         },
         "starter": {
           "type": "string",
@@ -99,6 +358,23 @@
             "resume",
             "notes"
           ]
+        },
+        "open": {
+          "type": "boolean",
+          "default": true,
+          "description": "On create, return the live editor. Set false for unattended or file-only work."
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "templateId": {
+          "type": "string"
+        },
+        "definition": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": {},
+          "description": "{title,description?,state}"
         }
       },
       "required": [
@@ -117,36 +393,30 @@
     }
   },
   {
-    "name": "underleaf_apply",
-    "description": "For operations, set_publishing and set_variables, reuse one reviewId per user request for grouped review and selective undo. comment_add{target,blockId,quote?,text} leaves a note. suggest_change{target,blockId,quote,text,replacement} proposes an edit for approval. comment_reply{target,threadId,text} or comment_resolve{target,threadId}. Change a document in one all-or-nothing batch; the result has diagnostics, the changed blocks before and after, and the expectedRevision for your next write. Operations: underleaf://guide/operations. Actions: operations{apiVersion?=1,operationId?,target,expectedRevision,operations,reason?} ([{name,args}]: replaceText{find,replace,all?} matches any text the compact read shows (front matter, table rows, fence JSON); insertMarkdown{markdown,afterId?}; replaceWithMarkdown{nodeIds,markdown}; setElementProperties{nodeId,properties}; updatePublishing{...}) set_publishing{target,expectedRevision,operationId?,reason?,publishing} (change only the fields you pass; frontMatter merges field by field, null removes a field) set_variables{target,expectedRevision,operationId?,reason?,variables} (replace all variables)",
+    "name": "underleaf_history",
+    "description": "snapshot(reason?) names a checkpoint. undo(steps?) rolls back changes. restore(snapshotId) restores a version. Each writes a new version.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "action": {
           "type": "string",
           "enum": [
-            "operations",
-            "set_publishing",
-            "set_variables",
-            "comment_add",
-            "comment_reply",
-            "comment_resolve",
-            "suggest_change"
-          ],
-          "description": "Operation to perform; fields per action are listed in the tool description."
-        },
-        "apiVersion": {
-          "type": "number",
-          "const": 1
-        },
-        "operationId": {
-          "type": "string"
+            "snapshot",
+            "undo",
+            "restore"
+          ]
         },
         "target": {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": {},
-          "description": "{kind:'local',path}"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "object",
+              "additionalProperties": true
+            }
+          ],
+          "description": "Document path or {kind:\"local\",path}"
         },
         "expectedRevision": {
           "anyOf": [
@@ -159,43 +429,18 @@
               "type": "string"
             }
           ],
-          "description": "as your last write or read returned it"
+          "description": "Use the revision from the latest read or write."
         },
-        "operations": {
-          "type": "array",
-          "items": {},
-          "description": "[{name,args}]; see underleaf://guide/operations"
+        "operationId": {
+          "type": "string"
         },
         "reason": {
           "type": "string"
         },
-        "publishing": {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": {},
-          "description": "Publishing settings object"
+        "steps": {
+          "type": "integer"
         },
-        "variables": {
-          "type": "array",
-          "items": {},
-          "description": "[{key,value}]"
-        },
-        "blockId": {
-          "type": "string"
-        },
-        "quote": {
-          "type": "string"
-        },
-        "text": {
-          "type": "string"
-        },
-        "replacement": {
-          "type": "string"
-        },
-        "threadId": {
-          "type": "string"
-        },
-        "reviewId": {
+        "snapshotId": {
           "type": "string"
         }
       },
@@ -218,7 +463,7 @@
   },
   {
     "name": "underleaf_asset",
-    "description": "Save, add, replace and remove a document's image, drawing and media assets; file paths stay inside the project root (list: underleaf_read asset_list). Actions: read{target,assetId,destinationPath,overwrite?} (saves bytes to destinationPath, returns path and sha256) add{target,expectedRevision,operationId?,nodeId,sourcePath,mimeType?,fileName?} (attach a local file to a media node) replace{target,expectedRevision,operationId?,assetId,sourcePath,mimeType?,fileName?} remove{target,expectedRevision,operationId?,assetId} (also removes the owning media element)",
+    "description": "read(assetId,destinationPath,overwrite?) saves a local copy. Writes require expectedRevision. put(sourcePath) with nodeId attaches new media, or with assetId replaces it. remove(assetId) also deletes the owning element.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -226,17 +471,21 @@
           "type": "string",
           "enum": [
             "read",
-            "add",
-            "replace",
+            "put",
             "remove"
-          ],
-          "description": "Operation to perform; fields per action are listed in the tool description."
+          ]
         },
         "target": {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": {},
-          "description": "{kind:'local',path}"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "object",
+              "additionalProperties": true
+            }
+          ],
+          "description": "Document path or {kind:\"local\",path}"
         },
         "assetId": {
           "type": "string"
@@ -258,7 +507,7 @@
               "type": "string"
             }
           ],
-          "description": "as your last write or read returned it"
+          "description": "Use the revision from the latest read or write."
         },
         "operationId": {
           "type": "string"
@@ -273,7 +522,8 @@
           "type": "string"
         },
         "fileName": {
-          "type": "string"
+          "type": "string",
+          "description": "Only when attaching media by nodeId."
         }
       },
       "required": [
@@ -286,272 +536,6 @@
     "annotations": {
       "readOnlyHint": false,
       "destructiveHint": true,
-      "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
-    }
-  },
-  {
-    "name": "underleaf_template",
-    "description": "Save, apply and delete personal templates kept on this computer (list/read: underleaf_read template_*). Actions: save{templateId?,expectedRevision?,operationId?,definition} (create without templateId; update needs templateId+expectedRevision) apply{templateId,target,expectedRevision,operationId?} (replaces the target document's state) delete{templateId,expectedRevision,operationId?} (permanent)",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "action": {
-          "type": "string",
-          "enum": [
-            "save",
-            "apply",
-            "delete"
-          ],
-          "description": "Operation to perform; fields per action are listed in the tool description."
-        },
-        "templateId": {
-          "type": "string"
-        },
-        "expectedRevision": {
-          "anyOf": [
-            {
-              "type": "object",
-              "properties": {},
-              "additionalProperties": {}
-            },
-            {
-              "type": "string"
-            }
-          ],
-          "description": "as your last write or read returned it"
-        },
-        "operationId": {
-          "type": "string"
-        },
-        "definition": {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": {},
-          "description": "{title,description?,state}"
-        },
-        "target": {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": {},
-          "description": "{kind:'local',path}"
-        }
-      },
-      "required": [
-        "action"
-      ],
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "additionalProperties": {}
-    },
-    "annotations": {
-      "readOnlyHint": false,
-      "destructiveHint": true,
-      "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
-    }
-  },
-  {
-    "name": "underleaf_history",
-    "description": "Every write is a saved version (snapshotId v<N>). Undo the latest change, restore any version, or name a checkpoint (list, read, diff: underleaf_read history_*). Actions: snapshot{target,expectedRevision,operationId?,reason?} undo{target,expectedRevision,steps?,operationId?} (restores the version before the current one; repeat to keep going back) restore{target,snapshotId,expectedRevision,operationId?}",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "action": {
-          "type": "string",
-          "enum": [
-            "snapshot",
-            "undo",
-            "restore"
-          ],
-          "description": "Operation to perform; fields per action are listed in the tool description."
-        },
-        "target": {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": {},
-          "description": "{kind:'local',path}"
-        },
-        "expectedRevision": {
-          "anyOf": [
-            {
-              "type": "object",
-              "properties": {},
-              "additionalProperties": {}
-            },
-            {
-              "type": "string"
-            }
-          ],
-          "description": "as your last write or read returned it"
-        },
-        "operationId": {
-          "type": "string"
-        },
-        "reason": {
-          "type": "string"
-        },
-        "steps": {
-          "type": "number"
-        },
-        "snapshotId": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "action",
-        "target",
-        "expectedRevision"
-      ],
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "additionalProperties": {}
-    },
-    "annotations": {
-      "readOnlyHint": false,
-      "destructiveHint": true,
-      "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
-    }
-  },
-  {
-    "name": "underleaf_read",
-    "description": "document_recent{} lists recently opened documents in this root. document_starters{query?,starter?} ranks bundled starters or shows one example. comment_list{target} lists anchored discussions, suggestions and review groups. editor_context{target?} returns active live documents, visible block IDs, recent edits, current heading and selection. Use document_list to resume a closed document. document_preview{target,page?} returns a rendered page image (1-based). document_layout{target,offset?,limit?} returns printed block positions, page count and diagnostics. document_outline{target} lists headings with IDs and offsets. document_section{target,headingId,offset?,limit?} reads Markdown through nested subsections. Offset is relative to the heading. Read documents and supporting data. Use editor_selection{target?} when asked about highlighted text in a live editor opened by this MCP server. It returns the selected text, block IDs, and document target, or says whether no document or several documents have a selection. document_read{target,offset?,limit?,maxBytes?,format?} returns blocks, expectedRevision and nextOffset. Use format=markdown for Underleaf Markdown with {#id} on each block; use json for Plate data. document_check{target} returns diagnostics. Other actions: document_list{scope,query?,cursor?,limit?,includeTrashed?}, document_link{target}, document_publishing{target}, document_variables{target}, receipt{target,operationId}, asset_list{target,cursor?,limit?}, template_list{query?,cursor?,limit?}, template_read{templateId}, history_list{target,cursor?,limit?}, history_read{target,snapshotId,offset?,limit?,maxBytes?}, history_diff{target,fromSnapshotId,toSnapshotId?}. Discover operations with capabilities, operation{operationId}, node_schema{nodeType}, fonts or formats.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "action": {
-          "type": "string",
-          "enum": [
-            "capabilities",
-            "operation",
-            "node_schema",
-            "fonts",
-            "formats",
-            "document_list",
-            "document_read",
-            "editor_selection",
-            "document_check",
-            "document_link",
-            "document_publishing",
-            "document_variables",
-            "receipt",
-            "asset_list",
-            "template_list",
-            "template_read",
-            "history_list",
-            "history_read",
-            "history_diff",
-            "document_outline",
-            "document_section",
-            "document_preview",
-            "document_layout",
-            "editor_context",
-            "comment_list",
-            "document_recent",
-            "document_starters"
-          ],
-          "description": "Operation to perform; fields per action are listed in the tool description."
-        },
-        "targetKind": {
-          "type": "string",
-          "enum": [
-            "local"
-          ]
-        },
-        "operationId": {
-          "type": "string"
-        },
-        "nodeType": {
-          "type": "string"
-        },
-        "scope": {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": {},
-          "description": "{kind:'local',rootPath}"
-        },
-        "query": {
-          "type": "string"
-        },
-        "cursor": {
-          "type": "string"
-        },
-        "limit": {
-          "type": "number"
-        },
-        "includeTrashed": {
-          "type": "boolean"
-        },
-        "target": {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": {},
-          "description": "{kind:'local',path}"
-        },
-        "expectedRevision": {
-          "anyOf": [
-            {
-              "type": "object",
-              "properties": {},
-              "additionalProperties": {}
-            },
-            {
-              "type": "string"
-            }
-          ],
-          "description": "as your last write or read returned it"
-        },
-        "offset": {
-          "type": "number"
-        },
-        "maxBytes": {
-          "type": "number"
-        },
-        "format": {
-          "type": "string",
-          "enum": [
-            "json",
-            "markdown",
-            "compact"
-          ]
-        },
-        "templateId": {
-          "type": "string"
-        },
-        "snapshotId": {
-          "type": "string"
-        },
-        "fromSnapshotId": {
-          "type": "string"
-        },
-        "toSnapshotId": {
-          "type": "string"
-        },
-        "headingId": {
-          "type": "string"
-        },
-        "page": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "starter": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "action"
-      ],
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "additionalProperties": {}
-    },
-    "annotations": {
-      "readOnlyHint": true,
-      "destructiveHint": false,
       "openWorldHint": false
     },
     "execution": {

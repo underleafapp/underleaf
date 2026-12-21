@@ -291,7 +291,7 @@ fn reason(value: &serde_json::Value) -> Option<String> {
 
 /// Every tool the Underleaf MCP server can offer (`underleaf_run` and `underleaf_sources` only when the app
 /// asks for them). A tool missing here is refused by ACP agents as a command, so add new tools here.
-pub const UNDERLEAF_TOOLS: [&str; 11] = ["read", "apply", "render", "asset", "document", "import", "template", "history", "job", "run", "sources"];
+pub const UNDERLEAF_TOOLS: [&str; 7] = ["read", "apply", "asset", "document", "history", "run", "sources"];
 
 /// The Underleaf tool a title names, as `underleaf_<tool>`: agents write `underleaf/underleaf_read`,
 /// `mcp_underleaf_underleaf_apply` or `underleaf_underleaf_sources`. Only the tool's own name counts, so a path

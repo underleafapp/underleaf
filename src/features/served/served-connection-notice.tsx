@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { SpinnerGapIcon } from '@phosphor-icons/react';
+import { SpinnerGapIcon } from '@underleaf/document-export/product-icons';
 
 import { HEADER_PX } from '@/components/progressive-fade';
 import { servedConnection, type ServedConnection } from '@/lib/served-app';

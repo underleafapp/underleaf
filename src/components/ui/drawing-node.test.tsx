@@ -25,6 +25,7 @@ vi.mock('./resize-handle', async () => {
   }
 })
 vi.mock('@/lib/drawing', () => ({
+  DEFAULT_DRAWING_INK: '#111111',
   DRAWING_BOARD: { w: 800, h: 600 },
   advanceStrokeIdCounter: vi.fn(),
   sanitizeStrokes: (value: unknown) => Array.isArray(value) ? value : [],
@@ -49,6 +50,17 @@ afterEach(() => { vi.unstubAllGlobals(); mocks.readOnly = false; mocks.setNodes.
 const props = (strokes: unknown[]) => ({ element: { id: 'drawing', type: 'drawing', strokes, children: [{ text: '' }] } }) as any
 
 describe('DrawingElement', () => {
+  it('scopes shape fills to the drawing without inserting arbitrary CSS', () => {
+    const drawing = props([])
+    drawing.element.shapes = [{ fill: '#dbeafe' }, { fill: '#dbeafe' }, { fill: '"]{}body{display:none}' }]
+    const { container } = render(<DrawingElement {...drawing} />, { container: document.createElement('div') })
+    const css = container.querySelector('style')?.textContent
+    expect(css).toContain('@scope')
+    expect(css?.match(/#dbeafe/g)).toHaveLength(1)
+    expect(css).not.toContain('body')
+    expect(mocks.setNodes).not.toHaveBeenCalled()
+  })
+
   it('updates the canvas after Plate undo without writing the old strokes back', async () => {
     vi.stubGlobal('IntersectionObserver', undefined)
     const { rerender } = render(<DrawingElement {...props([{ id: 1 }])} />)

@@ -57,6 +57,30 @@ describe('EditorDock', () => {
     const { container } = renderDock(true);
     expect(container.querySelector('[data-slot="editor-dock"]')).toBeNull();
   });
+
+  it('submits inline Ask Chipi prompts silently to the global agent conversation', async () => {
+    const { vi } = await import('vitest');
+    const userEvent = (await import('@testing-library/user-event')).default;
+    const { AskAgentContext } = await import('@/features/local-agent/ask-agent-context');
+    const askAgent = vi.fn();
+    const user = userEvent.setup();
+    const editor = createPlateEditor({
+      plugins: [ParagraphPlugin],
+      value: [{ id: 'a', type: 'p', children: [{ text: 'Hello' }] }] as never,
+    });
+    render(
+      <TooltipProvider>
+        <Plate editor={editor}>
+          <AskAgentContext value={askAgent}>
+            <EditorDock />
+          </AskAgentContext>
+        </Plate>
+      </TooltipProvider>,
+    );
+    await user.click(screen.getByRole('button', { name: /Ask Chipi/ }));
+    await user.type(screen.getByRole('textbox', { name: 'Describe a change' }), 'Tighten this paragraph{Enter}');
+    expect(askAgent).toHaveBeenCalledWith('Tighten this paragraph', expect.objectContaining({ silent: true }));
+  });
 });
 
 describe('dockShift', () => {

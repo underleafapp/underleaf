@@ -1,4 +1,4 @@
-import { GithubLogoIcon } from "@phosphor-icons/react"
+import { GithubLogoIcon } from "@underleaf/document-export/product-icons"
 import { cn } from "@/lib/utils"
 
 export const GITHUB_URL = "https://github.com/underleafapp/underleaf"

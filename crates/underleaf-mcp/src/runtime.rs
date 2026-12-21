@@ -22,7 +22,7 @@ use crate::shape::{shape_compact_read, shape_write_result};
 pub struct Runtime {
     pub root: PathBuf,
     pub repository: LocalRepository,
-    actions: Vec<ActionDef>,
+    pub(crate) actions: Vec<ActionDef>,
     /// Set when the app runs an agent on one document (`--document`): writes may change only that file, and
     /// nothing may be deleted, so a request on one document can't edit or remove the others in the folder.
     pub only: Option<PathBuf>,
@@ -48,17 +48,16 @@ impl Runtime {
     /// Refuses a write outside the one document this agent was given.
     fn check_scope(&self, definition: &ActionDef, input: &Map<String, Value>) -> Result<(), AgentError> {
         let Some(only) = &self.only else { return Ok(()) };
-        if definition.tool == "underleaf_read" {
-            return Ok(());
-        }
+
         let name = only.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        if matches!(definition.name, "create" | "draft" | "duplicate" | "delete" | "trash" | "restore") {
-            return Err(AgentError::new("FORBIDDEN", format!("This agent can edit only {name}. To use {}, ask the person to run it from the library or CLI.", definition.name)));
-        }
         // A share link makes the document public: only the person turns one on or off (Share in the app).
-        if matches!(definition.name, "share" | "unshare") {
+        if definition.name == "share" {
             return Err(AgentError::new("FORBIDDEN", format!("In the app an agent can't share {name} or turn its link off. Ask the person to press Share in the header.")));
         }
+        if !crate::surface::available_in_app(definition) {
+            return Err(AgentError::new("FORBIDDEN", format!("This agent can edit only {name}. To use {}, ask the person to run it from the library or CLI.", definition.name)));
+        }
+        if definition.tool == "underleaf_read" { return Ok(()); }
         if let Some(path) = input.get("target").and_then(|t| t.get("path")).and_then(Value::as_str) {
             let resolved = self.resolve(path)?;
             let resolved = resolved.canonicalize().unwrap_or(resolved);
@@ -96,13 +95,20 @@ impl Runtime {
 
     /// Calls one tool: validates its input against the action's fields, runs it, shapes the answer.
     pub fn call(&self, tool: &str, arguments: &Value) -> ToolOutput {
-        match self.run(tool, arguments) {
+        match self.run(tool, arguments, false) {
             Ok(value) => result::success(value),
             Err(error) => result::failure(&error),
         }
     }
 
-    fn run(&self, tool: &str, arguments: &Value) -> Result<Value, AgentError> {
+    pub(crate) fn call_mcp(&self, tool: &str, arguments: &Value) -> ToolOutput {
+        match self.run(tool, arguments, true) {
+            Ok(value) => result::success(value),
+            Err(error) => result::failure(&error),
+        }
+    }
+
+    fn run(&self, tool: &str, arguments: &Value, mcp: bool) -> Result<Value, AgentError> {
         let empty = Map::new();
         let args = match arguments {
             Value::Object(map) => map,
@@ -114,15 +120,38 @@ impl Runtime {
             return Err(AgentError::new("INVALID_INPUT", format!("Unknown tool {tool}.")));
         }
         let (definition, mut input) = {
-            let names: Vec<&str> = definitions.iter().map(|a| a.name).collect();
             let selected = args.get("action").and_then(Value::as_str);
             let Some(definition) = definitions.iter().find(|a| Some(a.name) == selected) else {
-                return Err(self.input_error(vec![format!("action: action must be one of: {}", names.join(", "))], &format!("Valid actions: {}.", names.join(", "))));
+                let visible = |a: &ActionDef| (!mcp || !crate::surface::cli_only(a.name)) && (self.only.is_none() || crate::surface::available_in_app(a));
+                let alternatives: Vec<_> = self.actions.iter()
+                    .filter(|a| Some(a.name) == selected && visible(a))
+                    .map(|a| format!("{} {}", a.tool, self.signature(a)))
+                    .collect();
+                let hint = if alternatives.is_empty() {
+                    let names: Vec<_> = definitions.iter().filter(|a| visible(a)).map(|a| a.name).collect();
+                    format!("{tool} requires an action. Valid actions: {}.", names.join(", "))
+                } else {
+                    format!("Use {}.", alternatives.join(" or "))
+                };
+                return Err(AgentError::new("INVALID_INPUT", hint));
             };
             let mut rest = args.clone();
             rest.shift_remove("action");
             (*definition, rest)
         };
+        // Interactive MCP clients get a live editor. CLI and library creates stay headless.
+        if mcp && definition.name == "create" {
+            input.entry("open").or_insert(Value::Bool(true));
+        }
+        if mcp && definition.name == "document_read" {
+            input.entry("format").or_insert_with(|| json!("markdown"));
+        }
+        if mcp && crate::surface::cli_only(definition.name) {
+            return Err(AgentError::new("FORBIDDEN","This action is available only from the local command line."));
+        }
+        if let Some(path) = &self.only && definition.fields.iter().any(|f| f.name == "target") {
+            input.entry("target").or_insert_with(|| json!({"kind":"local","path":path}));
+        }
         if let Some(target) = input::coerce(&input::TARGET, input.get("target")) {
             input.insert("target".into(), target);
         }
@@ -149,14 +178,27 @@ impl Runtime {
                     }
                 })
                 .collect();
-            let hint = format!("Fields for action {}: {} (a name ending in ? is optional).", definition.name, input::signature(definition.name, &definition.fields));
+            let hint = format!("Fields for action {}: {} (a name ending in ? is optional).", definition.name, self.signature(definition));
             self.input_error(issues, &hint)
         })?;
         let mut validated = validated;
-        if definition.name.starts_with("comment_") || definition.name == "suggest_change" {
+        if definition.name.starts_with("comment") || definition.name == "suggest_change" {
             validated.insert("action".into(), json!(definition.name));
         }
         (definition.run)(self, validated)
+    }
+
+    fn signature(&self, action: &ActionDef) -> String {
+        if self.only.is_none() {
+            return input::signature(action.name, &action.fields);
+        }
+        let fields = action.fields.iter()
+            .filter(|f| !matches!(f.name, "reviewId" | "overwrite") && (f.name != "target" || action.tool == "underleaf_read"))
+            .cloned().map(|mut f| {
+                if f.name == "target" { f.required = false; }
+                f
+            }).collect::<Vec<_>>();
+        input::signature(action.name, &fields)
     }
 
     fn input_error(&self, issues: Vec<String>, hint: &str) -> AgentError {
@@ -308,7 +350,7 @@ impl Runtime {
                 }
             }
         }
-        summary.insert("next".into(), "Write with insertMarkdown / replaceWithMarkdown / replaceText (underleaf://guide/academic lists every block). For one operation's exact input schema and example: underleaf_read action operation {operationId}.".into());
+        summary.insert("next".into(), "Write with insertMarkdown / replaceWithMarkdown / replaceText (underleaf://guide/academic lists every block). For one operation's exact input schema and example: underleaf_read reference {topic: operation, operationId}.".into());
         Value::Object(summary)
     }
 

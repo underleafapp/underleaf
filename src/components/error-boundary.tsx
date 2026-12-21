@@ -1,5 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react"
-import { ArrowsClockwiseIcon, BroomIcon } from "@phosphor-icons/react"
+import { ArrowsClockwiseIcon, BroomIcon } from "@underleaf/document-export/product-icons"
 import { Button } from "@/components/ui/button"
 import { reportError } from "@/lib/report-error"
 

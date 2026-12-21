@@ -65,6 +65,26 @@ fn plain(node: &Value) -> String {
         .collect()
 }
 
+/// A bounded view of the same saved revision used for optimistic writes.
+/// Only an exact, unique match in one block can skip the verification read.
+pub fn selection_context(snapshot: &Snapshot, selection: &Value) -> Value {
+    let ids = selection["blockIds"].as_array().map(Vec::as_slice).unwrap_or_default();
+    let quote = selection["text"].as_str().unwrap_or_default();
+    let blocks = &snapshot.document.content;
+    let Some(i) = blocks.iter().position(|block| ids.first() == block.get("id")) else {
+        return json!({"verified":false});
+    };
+    let text = plain(&blocks[i]);
+    let verified = ids.len() == 1 && selection["truncated"] == false && !quote.trim().is_empty()
+        && text.find(quote).is_some() && text.find(quote) == text.rfind(quote);
+    let context: Vec<_> = blocks[i.saturating_sub(1)..(i+2).min(blocks.len())].iter().map(|block| {
+        let body = plain(block);
+        json!({"id":block["id"], "type":block["type"], "text":body.chars().take(1200).collect::<String>(),
+               "truncated":body.chars().nth(1200).is_some()})
+    }).collect();
+    json!({"verified":verified,"blocks":context})
+}
+
 fn anchored(snapshot: &Snapshot, thread: &Value) -> bool {
     let quote = thread["quote"].as_str().unwrap_or_default();
     snapshot.document.content.iter().any(|b| {

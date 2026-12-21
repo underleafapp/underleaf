@@ -2,7 +2,6 @@ import "@/lib/served-app-install"
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 import { RouterProvider, createRouter } from "@tanstack/react-router"
-import { IconContext } from "@phosphor-icons/react"
 import { routeTree } from "./routeTree.gen"
 import { ThemeProvider } from "@/lib/theme-provider"
 import { ThemeShortcut } from "@/lib/theme-shortcut"
@@ -85,12 +84,10 @@ declare module "@tanstack/react-router" {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <IconContext.Provider value={{ weight: "regular" }}>
-      <ThemeProvider>
-        <RouterProvider router={router} />
-        <ThemeShortcut />
-      </ThemeProvider>
-    </IconContext.Provider>
+    <ThemeProvider>
+      <RouterProvider router={router} />
+      <ThemeShortcut />
+    </ThemeProvider>
   </StrictMode>
 )
 

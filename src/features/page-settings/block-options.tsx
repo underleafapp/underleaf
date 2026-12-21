@@ -31,6 +31,13 @@ const WITH_OPTIONS = new Set<string>([
   ...Object.keys(FIGURES), KEYS.codeBlock, KEYS.table, KEYS.equation, KEYS.callout, KEYS.columnGroup, KEYS.toc, KEYS.hr, 'theorem', 'entry', 'bibliography',
 ]);
 
+/** Subscribe only to availability so typing does not redraw the whole sidebar. */
+export function useHasBlockOptions() {
+  return useEditorSelector((editor) => !!editor.selection && !!editor.api.above<TElement>({
+    match: (node) => WITH_OPTIONS.has((node as TElement).type) || typeof (node as TElement).listStyleType === 'string',
+  }), []);
+}
+
 /** The innermost block at the caret that has settings of its own, if any. */
 export function useOptionsBlock(): TElement | undefined {
   return useEditorSelector((editor) => {
@@ -39,14 +46,9 @@ export function useOptionsBlock(): TElement | undefined {
   }, []);
 }
 
-/** Whether a block has no text of its own to format (a figure, a table of contents, a bibliography, a whole-page entry). */
-export function hasNoText(block: TElement): boolean {
-  return block.type in FIGURES || block.type === KEYS.toc || block.type === KEYS.hr || block.type === 'bibliography' || block.type === 'entry';
-}
-
 /**
- * Settings that belong to one block (an image's width, a diagram's source, a
- * code block's language, a table's header row), shown above the text controls
+ * Settings that belong to one block (an image's width, a diagram's colors, a
+ * code block's language, a table's header row), shown
  * while the caret is in it. Content edited in place on the page (chart data,
  * entry fields, bibliography entries) stays there.
  */

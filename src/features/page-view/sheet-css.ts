@@ -88,6 +88,16 @@ const EDITOR_RULES = `
 }
 &[data-dark-paper] { color-scheme: dark; }
 
+/* Structural rules sit below labels in contrast. Keep hand-styled tables and paper output intact. */
+&.ul-continuous[data-dark-paper] {
+  --ul-rule: color-mix(in srgb, var(--ul-ink) 19%, var(--ul-bg));
+  --ul-rule-strong: color-mix(in srgb, var(--ul-ink) 36%, var(--ul-bg));
+
+  table:not([data-styled]) { border-block-color: var(--ul-rule-strong); }
+  table:not([data-styled]) tr:first-child > th { border-bottom-color: var(--ul-rule-strong); }
+  blockquote { border-left-color: var(--ul-rule-strong); }
+}
+
 /* Pagination places blocks in one column. Print's two columns, applied to the padded editable,
    would fit all the text into a third of the page (the padding repeats in every column),
    so a two-column document is edited in one column at the full text width. */

@@ -233,7 +233,7 @@ test("a long document: everyday actions", async ({ app, page }) => {
   for (let i = 0; i < 5; i++) undos.push(await timeAction(page, () => page.keyboard.press(`${mod}+z`)))
   record("undo", undos)
 
-  const panel = page.getByRole("button", { name: "Side panel" })
+  const panel = page.getByRole("button", { name: "Sidebar" })
   const panels: Array<{ done: number; longest: number }> = []
   for (let i = 0; i < 4; i++) panels.push(await timeAction(page, () => panel.click(), 1500))
   record("open or close the side panel", panels)

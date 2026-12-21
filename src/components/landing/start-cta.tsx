@@ -1,4 +1,4 @@
-import { ArrowRightIcon } from "@phosphor-icons/react"
+import { ArrowRightIcon } from "@underleaf/document-export/product-icons"
 import { cn } from "@/lib/utils"
 import { trackEvent } from "@/lib/analytics"
 

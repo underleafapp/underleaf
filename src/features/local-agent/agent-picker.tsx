@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from 'react';
-import { CaretUpDownIcon } from '@phosphor-icons/react';
+import { CaretUpDownIcon } from '@underleaf/document-export/product-icons';
 import { motion } from 'motion/react';
 import { LOCAL_AGENT_NAMES, type LocalAgentId, type LocalAgentInfo } from '@underleaf/contracts/agent/local-agent';
 

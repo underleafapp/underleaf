@@ -3,12 +3,11 @@
 import { Link } from '@tanstack/react-router';
 import {
   CaretLeftIcon,
-  ClockCounterClockwiseIcon,
   ExportIcon,
   ListIcon,
   MagnifyingGlassIcon,
   SidebarSimpleIcon,
-} from '@phosphor-icons/react';
+} from '@underleaf/document-export/product-icons';
 
 import { UpdateCorner } from '@/features/app-update/update-corner';
 import { inDesktopApp } from '@/features/local/local-home-client';
@@ -25,10 +24,7 @@ export const HEADER_ICON_BUTTON = 'size-8 shrink-0 text-muted-foreground hover:t
 export interface DocumentEditorHeaderProps {
   onOpenCommandMenu: () => void;
   onOpenExportDialog: () => void;
-  onOpenVersionHistory?: () => void;
-  /** Whether the version history is showing. */
-  versionHistoryOpen?: boolean;
-  /** Whether the side panel (insert, format, style, page, info) is showing. */
+  /** Whether the sidebar is showing. */
   pageSettingsOpen?: boolean;
   /** Absent when the document cannot be edited. */
   onTogglePageSettings?: () => void;
@@ -109,14 +105,12 @@ export function DocumentEditorHeader({
 }
 
 /**
- * The window's actions: history and download always in the right-hand corner, and search with the side panel's
+ * The window's actions: share and export stay in the right-hand corner, and search with the side panel's
  * toggle in the corner on the panel's side, in the panel's top bar while it is open. None of them move when the panel does.
  */
 export function HeaderActions({
   onOpenCommandMenu,
   onOpenExportDialog,
-  onOpenVersionHistory,
-  versionHistoryOpen = false,
   pageSettingsOpen = false,
   onTogglePageSettings,
   share,
@@ -124,63 +118,49 @@ export function HeaderActions({
 }: DocumentEditorHeaderProps & { side: SidebarSide }) {
   const actions = (
     <>
-          <UpdateCorner />
-          {share}
-          {onOpenVersionHistory && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={onOpenVersionHistory}
-              title="Version history (⌘⌥Y)"
-              aria-label="Version history"
-              aria-pressed={versionHistoryOpen}
-              className={HEADER_ICON_BUTTON}
-            >
-              <ClockCounterClockwiseIcon className="size-4" />
-            </Button>
-          )}
+      <UpdateCorner />
+      {share}
 
-          {/* A toolbar icon like the others, as in a native window's toolbar, not a call-to-action pill. */}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={onOpenExportDialog}
-            title="Download document (⇧⌘E)"
-            aria-label="Download"
-            data-tour="export"
-            className={HEADER_ICON_BUTTON}
-          >
-            <ExportIcon className="size-4" />
-          </Button>
-
+      {/* A toolbar icon like the others, as in a native window's toolbar, not a call-to-action pill. */}
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        onClick={onOpenExportDialog}
+        title="Export document (⇧⌘E)"
+        aria-label="Export"
+        data-tour="export"
+        className={HEADER_ICON_BUTTON}
+      >
+        <ExportIcon className="size-4" />
+      </Button>
     </>
   );
   // Search goes with the panel's toggle, on whichever side the panel docks.
   const toggle = (
     <>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={onOpenCommandMenu}
-            title="Command palette (⌘⇧K)"
-            aria-label="Command palette"
-            className={HEADER_ICON_BUTTON}
-          >
-            <MagnifyingGlassIcon className="size-4" />
-          </Button>
-          {onTogglePageSettings && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={onTogglePageSettings}
-              title={pageSettingsOpen ? 'Hide panel' : 'Show panel'}
-              aria-label="Side panel"
-              data-open={pageSettingsOpen || undefined}
-              className={HEADER_ICON_BUTTON}
-            >
-              <SidebarSimpleIcon className={cn('size-4', side === 'right' && '-scale-x-100')} />
-            </Button>
-          )}
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        onClick={onOpenCommandMenu}
+        title="Command palette (⌘⇧K)"
+        aria-label="Command palette"
+        className={HEADER_ICON_BUTTON}
+      >
+        <MagnifyingGlassIcon className="size-4" />
+      </Button>
+      {onTogglePageSettings && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          onClick={onTogglePageSettings}
+          title={pageSettingsOpen ? 'Hide sidebar' : 'Show sidebar'}
+          aria-label="Sidebar" aria-expanded={pageSettingsOpen}
+          data-open={pageSettingsOpen || undefined}
+          className={cn(HEADER_ICON_BUTTON, 'aria-expanded:bg-transparent aria-expanded:hover:bg-fill-hover')}
+        >
+          <SidebarSimpleIcon className={cn('size-4', side === 'right' && '-scale-x-100')} />
+        </Button>
+      )}
     </>
   );
   const group = 'absolute top-0 z-40 flex h-13 items-center gap-1 sm:gap-1.5 print:hidden';

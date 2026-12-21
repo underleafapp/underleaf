@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react"
-import { ArrowSquareOutIcon, GearSixIcon, LifebuoyIcon, RobotIcon, InfoIcon, type Icon } from "@phosphor-icons/react"
+import { ArrowSquareOutIcon, GearSixIcon, LifebuoyIcon, RobotIcon, InfoIcon, type Icon } from "@underleaf/document-export/product-icons"
 
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
@@ -200,13 +200,30 @@ const TITLES: Record<SettingsSection, { title: string; line: string }> = {
   about: { title: "About", line: "Version, updates and legal." },
 }
 
+function AgentPreferences() {
+  const [side, setSide] = useState<"inside" | "outside">("inside")
+  return (
+    <>
+      <Segmented label="AI setup" value={side} onChange={setSide} options={[
+        { value: "inside", label: "AI in Underleaf" },
+        { value: "outside", label: "Underleaf in other apps" },
+      ]} />
+      <div className="mt-4" hidden={side !== "inside"}>
+        <p className="mb-3 px-1 text-xs text-muted-foreground">{TITLES.agents.line}</p>
+        <AgentSettings />
+      </div>
+      {side === "outside" && <ConnectApps />}
+    </>
+  )
+}
+
 function Pane({ section }: { section: SettingsSection }) {
+  if (section === "agents") return <AgentPreferences />
   const head = TITLES[section]
   return (
     <>
       <p className="mb-3 px-1 text-2xs text-muted-foreground">{head.line}</p>
       {section === "general" ? <General /> : null}
-      {section === "agents" ? <><AgentSettings /><ConnectApps /></> : null}
       {section === "help" ? <LinkList links={SUPPORT_LINKS.help} /> : null}
       {section === "about" ? <About /> : null}
     </>
@@ -268,6 +285,7 @@ export function SettingsDialog() {
   const section = useSettingsStore((state) => state.section)
   const close = useSettingsStore((state) => state.close)
   const openSettings = useSettingsStore((state) => state.openSettings)
+  if (section === "agents") return <AgentPreferences />
   const head = TITLES[section]
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) close() }}>

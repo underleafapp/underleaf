@@ -1,4 +1,4 @@
-import { SpinnerGapIcon } from "@phosphor-icons/react"
+import { SpinnerGapIcon } from "@underleaf/document-export/product-icons"
 import { jumpToBlock } from "@/features/block-jump/block-jump"
 import type { MeaningState } from "./use-meaning-search"
 

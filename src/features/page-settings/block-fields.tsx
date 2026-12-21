@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import type { TElement } from 'platejs';
 import { useEditorRef } from 'platejs/react';
 
@@ -55,38 +55,6 @@ export function TextField({ label, value, placeholder, onCommit, wide }: {
     />
   );
   return wide ? <PanelField label={label}>{input}</PanelField> : <PanelRow label={label}>{input}</PanelRow>;
-}
-
-/** Several lines of text (diagram source), saved as you pause typing and when the field loses focus. */
-export function SourceField({ label, value, placeholder, onCommit, footer }: {
-  label: string;
-  value: string;
-  placeholder?: string;
-  onCommit: (value: string) => void;
-  footer?: ReactNode;
-}) {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
-  useEffect(() => {
-    if (draft === value) return;
-    const timer = window.setTimeout(() => onCommit(draft), 500);
-    return () => window.clearTimeout(timer);
-  }, [draft, value, onCommit]);
-  return (
-    <PanelField label={label}>
-      <textarea
-        aria-label={label}
-        value={draft}
-        placeholder={placeholder}
-        spellCheck={false}
-        rows={Math.min(16, Math.max(5, draft.split('\n').length + 1))}
-        onChange={(event) => setDraft(event.target.value)}
-        onBlur={() => { if (draft !== value) onCommit(draft); }}
-        className="w-full resize-y rounded-md bg-secondary px-2.5 py-2 font-mono text-xs leading-relaxed text-foreground outline-none placeholder:text-muted-foreground/60 focus-visible:ring-1 focus-visible:ring-ring"
-      />
-      {footer}
-    </PanelField>
-  );
 }
 
 /** A labelled select over a fixed list. */

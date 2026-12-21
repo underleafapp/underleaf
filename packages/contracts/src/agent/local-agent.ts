@@ -59,6 +59,7 @@ export const LOCAL_AGENT_RUN_REQUEST_SCHEMA = z.object({
   resume: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).optional(),
   /** What the person had selected when they asked. */
   selection: z.object({
+    truncated: z.boolean().optional(),
     text: z.string().max(LOCAL_AGENT_SELECTION_MAX),
     blockIds: z.array(z.string().min(1).max(128)).max(50),
   }).strict().optional(),

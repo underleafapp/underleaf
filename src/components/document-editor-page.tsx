@@ -4,9 +4,15 @@ import { useBlockAnchor } from '@/editor/use-block-anchor';
 
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 
+import { toast } from 'sonner';
+import { AskAgentContext, type AskAgentOptions } from '@/features/local-agent/ask-agent-context';
+import { editorBridge, getDocumentBridge, setDocumentBridge } from '@/features/local-agent/document-bridge';
+import { usableAgents, useEnabledAgents } from '@/features/local-agent/enabled-agents';
+import { listLocalAgents } from '@/features/local-agent/local-agent-client';
 import { Plate } from 'platejs/react';
 import { DndPlugin } from '@platejs/dnd';
-import { IconContext, SpinnerGapIcon } from '@phosphor-icons/react';
+import { SpinnerGapIcon } from '@underleaf/document-export/product-icons';
+import { usePageViewMode } from '@/features/page-view/view-mode-store';
 
 import { TooltipProvider } from '@/components/ui/plate/tooltip';
 import { DocumentEditorHeader, HEADER_ICON_BUTTON, HeaderActions } from '@/components/document-editor-header';
@@ -46,7 +52,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { DocumentEditorCommands } from '@/features/document-workspace/document-editor-commands';
 import { useEditorPlatformCommands } from '@/features/document-workspace/use-editor-platform-commands';
 import { flushDesktopSave, useDesktopRoom } from '@/features/desktop-editor/use-desktop-room';
-import { OUTLINE_RAIL_RESERVE_PX, OutlineList, OutlineRail, useMediaQuery, useOutlineRailFits } from '@/features/document-outline/outline-rail';
+import { useMediaQuery } from '@/features/document-outline/outline-rail';
 import { OutlineHover } from '@/features/document-outline/outline-hover';
 import { useLocalAgentStore } from '@/features/local-agent/local-agent-store';
 import { TourCoach } from '@/features/onboarding/tour-coach';
@@ -70,7 +76,6 @@ export interface DocumentEditorPageProps {
   source: DocumentSource;
 }
 
-const EDITOR_ICONS = { weight: 'regular' } as const;
 
 export function DocumentEditorPage({ source }: DocumentEditorPageProps) {
   const document = useDocument(source);
@@ -161,10 +166,8 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
   }, [inBrowser]);
   const [pagePlacement, setPagePlacement] = useState<PagePlacement | undefined>(undefined);
   // History lives beside the file, so a browser draft has none.
+  const [previewVersionId, setPreviewVersionId] = useState<string | null>(null);
   const [versionHistoryOpen, setVersionHistoryOpenState] = useState(false);
-  const setVersionHistoryOpen = useCallback((next: React.SetStateAction<boolean>) => {
-    if (!inBrowser) setVersionHistoryOpenState(next);
-  }, [inBrowser]);
   useBlockAnchor(document.id);
   // The page panel works like the outline: docked beside the page it is a
   // standing preference; in a narrow window it is a sheet, opened on request.
@@ -176,6 +179,22 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
   const setPagePanelOpen = useCallback((next: React.SetStateAction<boolean>) => {
     (pagePanelFits ? setPagePanelDockOpen : setPagePanelSheetOpen)(next);
   }, [pagePanelFits, setPagePanelDockOpen]);
+  const setVersionHistoryOpen = useCallback((next: React.SetStateAction<boolean>) => {
+    if (inBrowser) return;
+    const open = typeof next === 'function' ? next(panelTab === 'history' && pagePanelOpen) : next;
+    if (open) {
+      setPanelTab('history');
+      setPagePanelOpen(true);
+    } else {
+      setVersionHistoryOpenState(false);
+      setPreviewVersionId(null);
+    }
+  }, [inBrowser, pagePanelOpen, panelTab, setPagePanelOpen, setPanelTab]);
+  const openVersionPreview = useCallback((id: string) => {
+    if (inBrowser) return;
+    setPreviewVersionId(id);
+    setVersionHistoryOpenState(true);
+  }, [inBrowser]);
   const isMutationLocked = useDocumentStore(isDocumentEditingLocked);
   const isReadOnly = isMutationLocked;
   const pagePanelDocked = pagePanelOpen && pagePanelFits && !isReadOnly;
@@ -199,20 +218,45 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
     const id = globalThis.setTimeout(build, 1200);
     return () => globalThis.clearTimeout(id);
   }, [pagePanelDocked, pagePanelFits, isReadOnly]);
-  // The outline is always on: beside the page when the window has room for it, and not at all when it does not.
-  // It and the page panel can both stay docked: the page moves over to clear them, while the room left holds a readable page.
-  const outlineOpen = useOutlineRailFits(panelPx);
+  const viewMode = usePageViewMode((state) => state.mode);
+  const isContinuous = viewMode === 'continuous';
   // The file can hand requests to Claude or Codex on this computer; in a
   // browser the Agent tab asks the person to download the app instead. A page
   // served by `underleaf open` was opened by an agent, which is where to ask.
   const agentSessionId = desktopApp()?.served ? undefined : liveSessionId;
   // Share links are the app's (an account and the engine); a page served by `underleaf open` shares through MCP.
   const sharePath = liveSessionId && isDesktopSession(liveSessionId) && desktopApp()?.share && !desktopApp()?.served ? desktopSessionPath(liveSessionId) : undefined;
-  const askAgent = useCallback(() => {
+  const askAgent = useCallback((prompt?: string, options?: AskAgentOptions) => {
+    if (options?.silent && prompt && agentSessionId) {
+      void (async () => {
+        const store = useLocalAgentStore.getState();
+        if (!getDocumentBridge()) setDocumentBridge(editorBridge(editor));
+        await store.openSession(agentSessionId);
+        const result = await listLocalAgents().catch(() => null);
+        const agents = usableAgents(result?.agents, useEnabledAgents.getState().off);
+        const current = useLocalAgentStore.getState();
+        if (current.liveSessionId !== agentSessionId) return;
+        const offered = agents.some((a) => a.id === current.agent);
+        if (!result?.enabled || !agents.length || (!offered && (current.running || current.turns.length))) {
+          setPanelTab('agent');
+          setPagePanelOpen(true);
+          current.requestFocus(prompt);
+          toast.info('Choose an available agent to send your request.');
+          return;
+        }
+        if (!offered) current.setAgent(agents[0]!.id);
+        await current.send({
+          sessionId: agentSessionId,
+          prompt,
+          ...(options.selection ? { selection: options.selection } : {}),
+        });
+      })();
+      return;
+    }
     setPanelTab('agent');
     setPagePanelOpen(true);
-    useLocalAgentStore.getState().requestFocus();
-  }, [setPanelTab, setPagePanelOpen]);
+    useLocalAgentStore.getState().requestFocus(prompt);
+  }, [agentSessionId, editor, setPanelTab, setPagePanelOpen]);
   const commandMenu = useOptionalCommandMenu();
   useEffect(() => {
     enableMetadataUndo(editor);
@@ -245,8 +289,6 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
   }
 
   return (
-    // The editor's icons are plain line icons; the rest of the app keeps its duotone set (main.tsx).
-    <IconContext.Provider value={EDITOR_ICONS}>
     <TooltipProvider>
       {/* overflow-clip, not hidden: these shells never scroll, and a clipped box cannot be scrolled by
           the browser revealing the caret or a focused control, which nudged the whole editor. */}
@@ -261,13 +303,14 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
           )}
         >
           <Plate editor={editor} readOnly={isReadOnly} onValueChange={onValueChange}>
+            <AskAgentContext value={agentSessionId && !isReadOnly ? askAgent : undefined}>
               <ServedSelection sessionId={liveSessionId} />
               <DocumentEditorCommands
                 editor={editor}
                 commandBus={commandBus}
                 pageSettingsOpen={isReadOnly ? undefined : pagePanelOpen}
                 onExport={() => setExportOpen(true)}
-                onAskAgent={!isReadOnly ? askAgent : undefined}
+                onAskAgent={!isReadOnly && (agentSessionId || inBrowser) ? () => askAgent() : undefined}
               />
               {/* The page's column (header, desk and page) is solid; over one edge of the window the panel runs
                   its full height as a sidebar, over the window's material where it has one. The page centers
@@ -279,36 +322,26 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                   editable={!isReadOnly}
                   inBrowser={inBrowser}
                   titleCenterPx={pagePlacement?.centerPx}
-                  // A toolbar as the system draws one: the page scrolls on under it, blurred, behind a veil of the desk's color.
-                  className={cn(SIDEBAR_EASE, 'bg-desk/80 backdrop-blur-xl')}
+                  // Seamless over the canvas in continuous mode (Claude Docs); subtle blurred desk veil in pages mode.
+                  className={cn(SIDEBAR_EASE, isContinuous ? 'bg-transparent' : 'bg-desk/80 backdrop-blur-xl')}
                   style={sidebarSide === 'right' ? { marginRight: panelPx } : { marginLeft: panelPx }}
                 />
                 <div className="flex flex-1 min-h-0 overflow-clip">
                 {/* The canvas runs up under the header (which has no fill), so the page fades out beneath the bar instead of ending at a line. */}
                 <div className="relative flex-1 min-w-0" style={{ marginTop: -HEADER_PX }}>
-                  {/* The outline's strip, like the toolbar band: the desk's color over a blur, so a page zoomed under it
-                      shows through softly behind a straight edge instead of a gradient over its text. */}
-                  {outlineOpen && <div aria-hidden className={cn('pointer-events-none absolute inset-y-0 z-20 bg-desk/85 backdrop-blur-xl print:hidden', outlineSide === 'left' ? 'left-0' : 'right-0')} style={{ width: OUTLINE_RAIL_RESERVE_PX, ...(outlineSide === 'left' ? { left: sidebarSide === 'left' ? panelPx : 0 } : { right: sidebarSide === 'right' ? panelPx : 0 }) }} />}
                   <DocumentEditorCanvas
                     editor={editor}
                     scrollContainerRef={scrollContainerRef}
                     setScrollContainerRef={setScrollContainerRef}
                     onEditorPaste={handleEditorPaste}
                     isMutationLocked={isMutationLocked}
-                    outlinePx={outlineOpen ? OUTLINE_RAIL_RESERVE_PX : 0}
+                    outlinePx={0}
                     panelPx={panelPx}
                     panelSide={sidebarSide}
                     instant={resizingPanel}
                     onPagePlaced={setPagePlacement}
                   />
-                  {outlineOpen ? (
-                    <OutlineRail side={outlineSide}>
-                      <OutlineList scrollContainerRef={scrollContainerRef} />
-                    </OutlineRail>
-                  ) : (
-                    // Too narrow for the rail: a column of marks at the edge that opens the outline on hover.
-                    <OutlineHover side={outlineSide} scrollContainerRef={scrollContainerRef} />
-                  )}
+                  <OutlineHover side={outlineSide} scrollContainerRef={scrollContainerRef} />
                   <FindBar />
                   {desktopApp()?.served && <ServedConnectionNotice />}
                   <EditorDock placement={pagePlacement} className={SIDEBAR_EASE} style={sidebarSide === 'right' ? { right: panelPx } : { left: panelPx }} />
@@ -322,6 +355,8 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                     onTabChange={setPanelTab}
                     agentSessionId={agentSessionId}
                     agentDownloadPrompt={inBrowser}
+                    historyDocumentId={inBrowser ? undefined : document.id}
+                    onPreviewVersion={openVersionPreview}
                     side={sidebarSide}
                     inert={!pagePanelDocked}
                     aria-hidden={!pagePanelDocked}
@@ -341,13 +376,16 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                   side={sidebarSide}
                   onOpenCommandMenu={() => !isMutationLocked && commandMenu?.setOpen(true)}
                   onOpenExportDialog={() => setExportOpen(true)}
-                  onOpenVersionHistory={inBrowser ? undefined : () => !isMutationLocked && setVersionHistoryOpen(true)}
-                  versionHistoryOpen={versionHistoryOpen}
                   pageSettingsOpen={pagePanelOpen && !isReadOnly}
                   onTogglePageSettings={isReadOnly ? undefined : () => setPagePanelOpen((current) => !current)}
                   share={<>
                     {!isReadOnly && liveSessionId && isDesktopSession(liveSessionId) && <Suspense fallback={null}>
-                      <DocumentReview key={liveSessionId} path={desktopSessionPath(liveSessionId)} className={HEADER_ICON_BUTTON} />
+                      <DocumentReview
+                        key={liveSessionId}
+                        path={desktopSessionPath(liveSessionId)}
+                        className={HEADER_ICON_BUTTON}
+                        rightInset={sidebarSide === 'right' ? panelPx : 0}
+                      />
                     </Suspense>}
                     {sharePath && <Suspense fallback={null}><ShareButton documentPath={sharePath} saveNow={flushDesktopSave} className={HEADER_ICON_BUTTON} /></Suspense>}
                   </>}
@@ -361,11 +399,21 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                 <SheetContent side="right" className="w-[min(24rem,calc(100vw-2rem))] gap-0 p-0">
                   <SheetHeader className="sr-only">
                     <SheetTitle>Document panel</SheetTitle>
-                    <SheetDescription>Insert blocks, format text, and set the document's style and page.</SheetDescription>
+                    <SheetDescription>Adjust block settings, document style and page layout.</SheetDescription>
                   </SheetHeader>
-                  <PageSettingsPanel tab={panelTab} onTabChange={setPanelTab} agentSessionId={agentSessionId} agentDownloadPrompt={inBrowser} inSheet className="h-full" />
+                  <PageSettingsPanel
+                    tab={panelTab}
+                    onTabChange={setPanelTab}
+                    agentSessionId={agentSessionId}
+                    agentDownloadPrompt={inBrowser}
+                    historyDocumentId={inBrowser ? undefined : document.id}
+                    onPreviewVersion={openVersionPreview}
+                    inSheet
+                    className="h-full"
+                  />
                 </SheetContent>
               </Sheet>
+            </AskAgentContext>
           </Plate>
         </main>
 
@@ -385,14 +433,17 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
               editor={editor}
               documentId={document.id}
               open={versionHistoryOpen}
-              onOpenChange={setVersionHistoryOpen}
+              initialSelectedId={previewVersionId}
+              onOpenChange={(open) => {
+                setVersionHistoryOpenState(open);
+                if (!open) setPreviewVersionId(null);
+              }}
             />
           </Suspense>
         )}
       </div>
       </div>
     </TooltipProvider>
-    </IconContext.Provider>
   );
 }
 

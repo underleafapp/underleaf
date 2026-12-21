@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRightIcon, CheckIcon, CopyIcon } from '@phosphor-icons/react';
+import { ArrowRightIcon, CheckIcon, CopyIcon } from '@underleaf/document-export/product-icons';
 
 import { Button } from '@/components/ui/button';
 import { AGENT_INSTALL_PROMPT } from '@/lib/install-commands';

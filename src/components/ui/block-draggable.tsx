@@ -5,7 +5,7 @@ import * as React from 'react';
 import { DndPlugin, useDraggable, useDropLine } from '@platejs/dnd';
 import { expandListItemsWithChildren } from '@platejs/list';
 import { BlockMenuPlugin, BlockSelectionPlugin } from '@platejs/selection/react';
-import { DotsSixVerticalIcon } from '@phosphor-icons/react';
+import { DotsSixVerticalIcon } from '@underleaf/document-export/product-icons';
 import { Plus } from "@/components/ui/icons";
 import { type TElement, getPluginByType, isType, KEYS, PathApi } from 'platejs';
 import {

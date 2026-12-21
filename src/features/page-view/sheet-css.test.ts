@@ -1,6 +1,21 @@
 import { describe, expect, it } from "vitest"
 import { buildPrintCssParts } from "@underleaf/document-export/print/print-css"
 import { buildSheetCss, buildSheetFront, marginBoxesFor, sheetGeometry, PAGE_GAP_PX } from "./sheet-css"
+import { contrastRatio, resolveTheme } from "@underleaf/document-core/theme"
+import { darkViewPublishing } from "./view-publishing"
+
+describe("continuous dark view", () => {
+  it("keeps a readable colored accent for diagrams and charts without editing the document", () => {
+    const original = { theme: "report", style: { accent: "#1e40af" } }
+    const view = darkViewPublishing(original as never)
+    const theme = resolveTheme(view)
+    expect(contrastRatio(theme.accent, theme.bg)).toBeGreaterThanOrEqual(5)
+    expect(theme.accent).not.toBe(theme.ink)
+    expect(theme.chart[0]).toBe(theme.accent)
+    expect(original.style).toEqual({ accent: "#1e40af" })
+    expect(darkViewPublishing(view)).toBe(view)
+  })
+})
 
 describe("sheetGeometry", () => {
   it("follows the document's paper and margins", () => {

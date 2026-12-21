@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { CheckIcon } from '@phosphor-icons/react';
+import { CheckIcon } from '@underleaf/document-export/product-icons';
 import { motion, useReducedMotion } from 'motion/react';
 import {
   LOCAL_AGENT_DEFAULT_MODEL,
@@ -316,8 +316,8 @@ export function AgentPickerMenu({
                       onClick={() => {
                         if (blocked) return;
                         onPick(info.id, option.id);
-                        // Picking a model of another assistant switches to it and closes; within the same one, thinking stays in reach.
-                        if (!own || !option.efforts?.length) onClose();
+                        // Keep thinking levels in reach even when switching assistants.
+                        if (!option.efforts?.length) onClose();
                       }}
                       className={cn(
                         'relative flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-ui transition-colors outline-none',

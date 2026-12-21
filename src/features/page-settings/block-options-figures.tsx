@@ -1,6 +1,6 @@
 import type { TElement } from 'platejs';
 import { KEYS } from 'platejs';
-import { PlusIcon, TrashIcon } from '@phosphor-icons/react';
+import { PlusIcon, TrashIcon } from '@underleaf/document-export/product-icons';
 import { CHART_TYPES, chartTypeOf, normalizeChartData, type ChartType } from '@underleaf/document-export/chart-model';
 import { normalizePlotData, plotFunctionErrors, type PlotFunction } from '@underleaf/document-export/function-plot-svg';
 import { mediaCaptionText } from '@underleaf/document-export/media-caption';
@@ -8,7 +8,7 @@ import { mediaCaptionText } from '@underleaf/document-export/media-caption';
 import { ChartNumberInput } from '@/components/ui/chart-number-input';
 import { Segmented } from '@/components/ui/segmented';
 import { cn } from '@/lib/utils';
-import { ChoiceField, SourceField, text, TextField, useBlockSetter, type Fields } from './block-fields';
+import { ChoiceField, text, TextField, useBlockSetter, type Fields } from './block-fields';
 import { FIELD, PanelField, PanelRow, PanelSection, SwitchRow } from './page-settings-controls';
 
 /** Blocks drawn as a figure: they take a width, a place on the line and a caption. */
@@ -75,19 +75,12 @@ function DiagramOptions({ block }: { block: TElement }) {
   const set = useBlockSetter(block);
   const node = block as TElement & Fields;
   return (
-    <PanelSection title="Source and colors">
+    <PanelSection title="Diagram">
       <ChoiceField
         label="Colors"
         value={(typeof node.theme === 'string' ? node.theme : 'default') as (typeof MERMAID_THEMES)[number]['value']}
         options={MERMAID_THEMES}
         onChange={(theme) => set({ theme })}
-      />
-      <SourceField
-        label="Source"
-        value={text(node.source)}
-        placeholder={'flowchart LR\n  A --> B'}
-        onCommit={(source) => set({ source })}
-        footer={<p className="text-2xs text-muted-foreground">Mermaid: flowchart, sequenceDiagram, classDiagram, stateDiagram, gantt, pie and more.</p>}
       />
     </PanelSection>
   );
@@ -120,13 +113,6 @@ function TerminalOptions({ block }: { block: TElement }) {
         value={(node.chrome === 'plain' || node.chrome === 'none' ? node.chrome : 'mac') as (typeof TERMINAL_WINDOWS)[number]['value']}
         options={TERMINAL_WINDOWS}
         onChange={(chrome) => set({ chrome })}
-      />
-      <SourceField
-        label="Text"
-        value={text(node.source)}
-        placeholder={'$ python main.py\nHello, world!'}
-        onCommit={(source) => set({ source })}
-        footer={<p className="text-2xs text-muted-foreground">Paste output as it came out; colors are kept. Lines starting with $ are commands.</p>}
       />
     </PanelSection>
   );

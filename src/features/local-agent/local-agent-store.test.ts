@@ -50,8 +50,8 @@ describe('agentStepLabel', () => {
     expect(agentStepLabel({ id: '1', name: 'mystery', action: 'x', status: 'done' })).toBe('Worked on it');
     // Antigravity reports a free-text title; the raw tool and file names never show.
     expect(agentStepLabel({ id: '1', name: 'Run mcp_underleaf_underleaf_read', action: 'document_read', status: 'done' })).toBe('Read the document');
-    expect(agentStepLabel({ id: '1', name: 'Run mcp_underleaf_underleaf_apply', action: 'set_publishing', status: 'done' })).toBe('Updated publishing settings');
-    expect(agentStepLabel({ id: '1', name: 'underleaf_render', action: 'start', status: 'done' })).toBe('Exported the PDF');
+    expect(agentStepLabel({ id: '1', name: 'Run mcp_underleaf_underleaf_apply', action: 'suggest_change', status: 'done' })).toBe('Suggested an edit');
+    expect(agentStepLabel({ id: '1', name: 'underleaf_document', action: 'export_pdf', status: 'done' })).toBe('Exported the PDF');
     expect(agentStepLabel({ id: '1', name: 'file_change', status: 'running' })).toBe('Changing files…');
     expect(agentStepLabel({ id: '1', name: 'underleaf_sources', action: 'search', status: 'done' })).toBe('Read your files');
     expect(agentStepLabel({ id: '1', name: 'underleaf/underleaf_sources', action: 'list', status: 'running' })).toBe('Looking through your files…');

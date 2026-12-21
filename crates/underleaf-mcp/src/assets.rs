@@ -32,24 +32,18 @@ const INSTRUCTIONS: &str = include_str!("../assets/instructions.txt");
 /// Sent to every client on initialize, so an agent that has not loaded the skill knows how to present a draft.
 pub fn server_instructions(project_root: &str, document: Option<&std::path::Path>) -> String {
     let start = match document {
-        Some(path) => format!("Work on the open document: {}. Read it for its block IDs and revision before writing.", serde_json::Value::String(path.to_string_lossy().into_owned())),
-        None => format!("For a substantial new document start with draft {{scope: {{kind: \"local\", rootPath: {}}}, fileName, title, markdown}}. Write just the opening section first. If underleaf_canvas is listed, use it for draft and open and let the host show the editor. Otherwise use underleaf_document and show editorUrl immediately in the built-in browser or as a private local link. Append coherent sections with insertMarkdown as you work. For a short or unattended document use underleaf_document create in one call.", serde_json::Value::String(project_root.into())),
+        Some(path) => format!("Edit only the open document {}. The target is automatic. Use the supplied verified selection and revision when available. Otherwise read the relevant content first. The person controls sharing in the app.", serde_json::Value::String(path.to_string_lossy().into_owned())),
+        None => format!(r#"The default library is {}. Resume with underleaf_read editor_context or document_list (sort: recent). For a highlight, use editor_context. When passage.verified is true, use its block IDs and expectedRevision directly. Clarify ambiguous selections.
+Use underleaf_document create for a new document or open with target to resume. Show editorUrl immediately in the visible built-in browser side panel. Reuse one tab per document. If there is no built-in browser, give one private local link. Do not also open a file preview, desktop window or PDF. For longer drafts start with the opening section and append as you work. Use open=false for unattended or file-only creation. On editorWarning retry open, never create again.
+Group writes with one fresh reviewId per request. Use underleaf_document share_status to look up a saved link without publishing. Only on request, underleaf_document share with enabled=true publishes or updates a read-only link after sign-in. Use enabled=false to revoke it."#, serde_json::Value::String(project_root.into())),
     };
-    let instructions = INSTRUCTIONS.replace("{{START}}", &start);
-    if document.is_none() {
-        return instructions;
-    }
-    // An agent in the app can't share (only the person can): leave share out of what it is told.
-    instructions.replace(SHARE_SENTENCES, " The person shares a link with Share in the app.")
+    INSTRUCTIONS.replace("{{START}}", &start)
 }
-
-const SHARE_SENTENCES: &str = " underleaf_document share {target} publishes a read-only copy and returns shareUrl; it requires the person to be signed in. Share again to update the same link.";
 
 #[cfg(test)]
 mod tests {
     #[test]
     fn an_agent_in_the_app_is_not_told_to_share() {
-        assert!(super::INSTRUCTIONS.contains(super::SHARE_SENTENCES));
         let scoped = super::server_instructions("/docs", Some(std::path::Path::new("/docs/a.underleaf")));
         assert!(!scoped.contains("underleaf_document share"), "{scoped}");
         assert!(super::server_instructions("/docs", None).contains("underleaf_document share"));

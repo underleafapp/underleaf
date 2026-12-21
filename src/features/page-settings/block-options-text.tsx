@@ -73,7 +73,7 @@ export function CalloutOptions({ block }: { block: TElement }) {
                 onClick={() => set({ icon: option.id })}
                 className={cn('flex h-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-fill-hover hover:text-foreground', selected && 'bg-fill-selected text-foreground')}
               >
-                <Icon className="size-4" weight={selected ? 'bold' : 'regular'} />
+                <Icon className="size-4" strokeWidth={selected ? 2.4 : 1.75} />
               </button>
             );
           })}

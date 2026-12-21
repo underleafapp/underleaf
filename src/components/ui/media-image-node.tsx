@@ -9,7 +9,7 @@ import type { SyntheticEvent } from 'react';
 import { useDraggable } from '@platejs/dnd';
 import { Image, ImagePlugin, useMediaState } from '@platejs/media/react';
 import { ResizableProvider, useResizableValue } from '@platejs/resizable';
-import { CropIcon } from '@phosphor-icons/react';
+import { CropIcon } from '@underleaf/document-export/product-icons';
 import { PlateElement, useEditorRef, useEditorSelector, withHOC } from 'platejs/react';
 
 import { useDocumentStore } from '@/editor/document/store';

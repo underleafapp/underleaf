@@ -5,13 +5,9 @@ type Label = readonly [string, string];
 
 const TOOL_LABELS: Readonly<Record<string, Label>> = {
   underleaf_apply: ['Editing the document', 'Edited the document'],
-  underleaf_render: ['Rendering the PDF', 'Rendered the PDF'],
   underleaf_asset: ['Updating images', 'Updated images'],
   underleaf_document: ['Managing documents', 'Managed documents'],
-  underleaf_import: ['Importing a file', 'Imported a file'],
-  underleaf_template: ['Applying a template', 'Applied a template'],
   underleaf_history: ['Working with versions', 'Worked with versions'],
-  underleaf_job: ['Checking a render', 'Checked a render'],
   underleaf_run: ['Running a command', 'Ran a command'],
   underleaf_sources: ['Reading your files', 'Read your files'],
   web_search: ['Searching the web', 'Searched the web'],
@@ -20,6 +16,8 @@ const TOOL_LABELS: Readonly<Record<string, Label>> = {
 };
 
 function readLabel(action: string | undefined): Label {
+  if (action === 'document_preview') return ['Previewing the pages', 'Previewed the pages'];
+  if (action === 'editor_context') return ['Checking the selection', 'Checked the selection'];
   if (action === 'document_read') return ['Reading the document', 'Read the document'];
   if (action?.startsWith('document_check')) return ['Checking the document', 'Checked the document'];
   if (action?.startsWith('history_')) return ['Looking at versions', 'Looked at versions'];
@@ -27,7 +25,7 @@ function readLabel(action: string | undefined): Label {
 }
 
 /** Only the tool's own name counts (`underleaf_read`, `mcp_underleaf_underleaf_read`), never a path such as `Underleaf/Documents`. */
-const TOOL_NAME = /underleaf_(read|apply|render|asset|document|import|template|history|job|sources|run)\b/i;
+const TOOL_NAME = /underleaf_(read|apply|asset|document|history|sources|run)\b/i;
 
 /**
  * The tool a step used, from whatever name the agent reported: Claude says
@@ -40,13 +38,9 @@ function toolKey(name: string): string {
 }
 
 const APPLY_LABELS: Readonly<Record<string, Label>> = {
-  set_publishing: ['Updating publishing settings', 'Updated publishing settings'],
-  set_variables: ['Updating variables', 'Updated variables'],
-};
-
-const RENDER_LABELS: Readonly<Record<string, Label>> = {
-  preview: ['Previewing the pages', 'Previewed the pages'],
-  start: ['Exporting the PDF', 'Exported the PDF'],
+  comment: ['Writing a comment', 'Left a comment'],
+  comment_resolve: ['Resolving a comment', 'Resolved a comment'],
+  suggest_change: ['Suggesting an edit', 'Suggested an edit'],
 };
 
 const GENERIC: Label = ['Working on it', 'Worked on it'];
@@ -56,7 +50,7 @@ function labelFor(step: Pick<AgentStep, 'name' | 'action'>): Label {
   if (key === 'underleaf_read') return readLabel(step.action);
   if (key === 'underleaf_sources' && step.action === 'list') return ['Looking through your files', 'Looked through your files'];
   if (key === 'underleaf_apply') return (step.action && APPLY_LABELS[step.action]) || TOOL_LABELS.underleaf_apply!;
-  if (key === 'underleaf_render') return (step.action && RENDER_LABELS[step.action]) || TOOL_LABELS.underleaf_render!;
+  if (key === 'underleaf_document' && step.action === 'export_pdf') return ['Exporting the PDF', 'Exported the PDF'];
   return TOOL_LABELS[key] ?? GENERIC;
 }
 
@@ -75,13 +69,9 @@ export type AgentStepKind = 'read' | 'edit' | 'check' | 'render' | 'image' | 'hi
 export function agentStepKind(step: Pick<AgentStep, 'name' | 'action'>): AgentStepKind {
   switch (toolKey(step.name)) {
     case 'underleaf_apply': return 'edit';
-    case 'underleaf_render':
-    case 'underleaf_job': return 'render';
     case 'underleaf_asset': return 'image';
     case 'underleaf_history': return 'history';
-    case 'underleaf_document':
-    case 'underleaf_import':
-    case 'underleaf_template':
+    case 'underleaf_document': return step.action === 'export_pdf' ? 'render' : 'read';
     case 'file_change':
     case 'file_read': return 'file';
     case 'underleaf_sources': return 'read';

@@ -45,14 +45,14 @@ pub fn section(rt: &Runtime, input: Map<String, Value>) -> Result<Value, AgentEr
         .iter()
         .enumerate()
         .find_map(|(i, b)| {
-            if b["id"] == input["headingId"] {
+            if input.get("headingId") == b.get("id") && input.contains_key("headingId") {
                 Some((i, level(b)?))
             } else {
                 None
             }
         })
         .ok_or_else(|| {
-            AgentError::new("INVALID_INPUT", "Use a headingId from document_outline.")
+            AgentError::new("INVALID_INPUT", "Use a headingId from document_read with mode=outline.")
         })?;
     let count = 1 + blocks[start + 1..]
         .iter()
@@ -65,10 +65,10 @@ pub fn section(rt: &Runtime, input: Map<String, Value>) -> Result<Value, AgentEr
             "Offset is outside this section.",
         ));
     }
-    let limit = (input["limit"].as_u64().unwrap_or(100) as usize).min(count - offset);
+    let limit = (input.get("limit").and_then(Value::as_u64).unwrap_or(100) as usize).min(1000).min(count - offset);
     let read = rt.read(
         &json!({"target":input["target"], "format":"compact", "offset":start+offset,
-        "expectedRevision":snapshot.revision, "limit":limit, "maxBytes":250000}),
+        "expectedRevision":snapshot.revision, "limit":limit, "maxBytes":input["maxBytes"]}),
     )?;
     let mut result = rt.shape_read(read, true);
     let next = offset + result["returned"].as_u64().unwrap_or_default() as usize;

@@ -1,13 +1,16 @@
 import { afterEach, describe, expect, it } from "vitest"
+import { Plate, usePlateEditor } from "platejs/react"
 import { useState } from "react"
 import { fireEvent, render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 
 import { resetDocumentStore, useDocumentStore } from "@/editor/document/store"
 import { PageSettingsPanel, type PanelTab } from "./page-settings-panel"
 
 function Panel({ initialTab }: { initialTab: PanelTab }) {
   const [tab, setTab] = useState<PanelTab>(initialTab)
-  return <PageSettingsPanel tab={tab} onTabChange={setTab} />
+  const editor = usePlateEditor()
+  return <Plate editor={editor}><PageSettingsPanel tab={tab} onTabChange={setTab} /></Plate>
 }
 
 const publishing = () => useDocumentStore.getState().publishing as Record<string, unknown>
@@ -15,9 +18,12 @@ const publishing = () => useDocumentStore.getState().publishing as Record<string
 describe("PageSettingsPanel", () => {
   afterEach(() => resetDocumentStore())
 
-  it("has Block and Document tabs and no styles", () => {
+  it("shows document statistics on demand and hides irrelevant tabs", () => {
     render(<Panel initialTab="document" />)
-    expect(screen.getByRole("tab", { name: "Block" })).toBeInTheDocument()
+    expect(screen.queryByRole("tab", { name: "Block" })).toBeNull()
+    expect(screen.queryByRole("tab", { name: "Info" })).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Document statistics" }))
+    expect(screen.getByText("Words")).toBeInTheDocument()
     expect(screen.getByRole("tab", { name: "Document" })).toBeInTheDocument()
     expect(screen.queryByRole("tab", { name: "Style" })).toBeNull()
     expect(screen.queryByRole("button", { name: /Style:/ })).toBeNull()
@@ -72,5 +78,32 @@ describe("PageSettingsPanel", () => {
   it("offers no two-column setting, since print has one column", () => {
     render(<Panel initialTab="document" />)
     expect(screen.queryByRole("radio", { name: "Two" })).toBeNull()
+  })
+
+  it("shows the History tab only when a document id is provided", () => {
+    const { rerender } = render(<Panel initialTab="document" />)
+    expect(screen.queryByRole("tab", { name: "History" })).toBeNull()
+    function WithHistory() {
+      const [tab, setTab] = useState<PanelTab>("document")
+      const editor = usePlateEditor()
+      return <Plate editor={editor}><PageSettingsPanel tab={tab} onTabChange={setTab} historyDocumentId="doc-1" /></Plate>
+    }
+    rerender(<WithHistory />)
+    expect(screen.getByRole("tab", { name: "History" })).toBeInTheDocument()
+  })
+
+  it("sets heading and body fonts independently", async () => {
+    const user = userEvent.setup()
+    useDocumentStore.setState({ publishing: {} })
+    render(<Panel initialTab="document" />)
+    await user.click(screen.getByRole("combobox", { name: "Heading font" }))
+    await user.click(await screen.findByRole("option", { name: "Playfair Display" }))
+    expect(publishing().style).toMatchObject({ headingFont: "playfair-display" })
+    expect(publishing().style).not.toHaveProperty("bodyFont")
+
+    await user.click(screen.getByRole("combobox", { name: "Body font" }))
+    expect(screen.queryByRole("option", { name: "Playfair Display" })).toBeNull()
+    await user.click(await screen.findByRole("option", { name: "Inter" }))
+    expect(publishing().style).toMatchObject({ headingFont: "playfair-display", bodyFont: "inter" })
   })
 })

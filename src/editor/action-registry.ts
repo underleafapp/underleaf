@@ -61,14 +61,14 @@ export const EDITOR_ACTIONS = {
   },
   togglePageSettings: {
     id: 'editor.toggle-page-settings',
-    label: 'Toggle side panel',
-    description: 'Open or close the side panel: insert, format, style, page, info',
-    keywords: ['panel', 'sidebar', 'insert', 'format', 'page', 'settings', 'theme', 'style', 'font', 'paper', 'margins', 'layout', 'pdf', 'header', 'footer', 'word count', 'info'],
+    label: 'Toggle sidebar',
+    description: 'Open or close the sidebar for block settings, document design and info',
+    keywords: ['panel', 'sidebar', 'format', 'page', 'settings', 'theme', 'style', 'font', 'paper', 'margins', 'layout', 'pdf', 'header', 'footer', 'word count', 'info'],
   },
   askAgent: {
     id: 'editor.ask-agent',
-    label: 'Ask agent',
-    description: 'Ask Claude or Codex to work on this document',
+    label: 'Ask AI',
+    description: 'Open the Agent chat with the current selection',
     keywords: ['agent', 'ai', 'claude', 'codex', 'ask', 'chat', 'assistant', 'rewrite', 'draft'],
   },
   bold: {

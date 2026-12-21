@@ -10,7 +10,7 @@ import {
   TableIcon,
   TextAaIcon,
   type Icon,
-} from '@phosphor-icons/react';
+} from '@underleaf/document-export/product-icons';
 import { motion } from 'motion/react';
 
 import { Chipi, type ChipiMood } from '@/features/chipi/chipi';
@@ -50,10 +50,10 @@ export const DOCUMENT_IDEAS: readonly Idea[] = [
 ];
 
 export const SELECTION_IDEAS: readonly Idea[] = [
-  { text: 'Make this clearer and shorter', icon: ScissorsIcon },
-  { text: 'Make this more formal', icon: PenNibIcon },
+  { text: 'Explain this passage', icon: ScissorsIcon },
+  { text: 'Suggest a stronger argument', icon: PenNibIcon },
   { text: 'Turn this into a table', icon: TableIcon },
-  { text: 'Check this for mistakes', icon: ListChecksIcon },
+  { text: 'Check this against the rest of the document', icon: ListChecksIcon },
 ];
 
 /**
@@ -101,7 +101,7 @@ export function AgentWelcome({
         </div>
         <div className="flex animate-fade-in-up flex-col gap-1 opacity-0 [animation-delay:30ms]">
           <h3 className="font-title text-lg leading-snug text-foreground">
-            {hasSelection ? 'What should change here?' : name ? `What should we work on, ${name}?` : 'What should we work on?'}
+            {hasSelection ? 'What would you like to ask?' : name ? `What should we work on, ${name}?` : 'What should we work on?'}
           </h3>
           <p className="mx-auto max-w-64 text-ui leading-relaxed text-muted-foreground">
             {firstRun

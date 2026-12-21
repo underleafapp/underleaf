@@ -1,4 +1,4 @@
-import { SpinnerGapIcon } from "@phosphor-icons/react"
+import { SpinnerGapIcon } from "@underleaf/document-export/product-icons"
 
 import { cn } from "@/lib/utils"
 import { PAPER, PreviewBlock } from "./local-document-card"

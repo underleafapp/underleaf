@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { ArrowCircleUpIcon } from "@phosphor-icons/react"
+import { ArrowCircleUpIcon } from "@underleaf/document-export/product-icons"
 
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -46,7 +46,7 @@ function ReadyButton({ status, className }: { status: AppUpdateStatus; className
         data-no-drag
         className={cn("flex h-7 cursor-default items-center gap-1.5 rounded-md px-2 text-ui text-brand outline-none transition-colors hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-ring/40 active:bg-fill-pressed aria-expanded:bg-fill-pressed", className)}
       >
-        <ArrowCircleUpIcon className="size-4" weight="fill" />
+        <ArrowCircleUpIcon className="size-4" />
         Restart to Update
       </PopoverTrigger>
       <PopoverContent align="end" sideOffset={6} className="w-80 p-0" aria-label="Update ready">

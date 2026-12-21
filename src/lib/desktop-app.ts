@@ -75,6 +75,11 @@ export interface MarkdownPasteRequest {
   hasBibliography?: boolean
 }
 
+export interface LaunchDraft {
+  prompt: string
+  attachments: AgentAttachment[]
+}
+
 /** A file attached to an Agent message, saved beside the document. */
 export interface AgentAttachment {
   path: string
@@ -216,7 +221,8 @@ export interface DesktopApp {
   /** Older shells sized their one window with this; windows now have their own sizes and it does nothing. */
   setWindowMode?(mode: "launcher" | "editor"): Promise<void>
   /** Opens a document (its absolute address) in its own editor window, or brings that window forward, and closes the Open browser (the app). */
-  openEditor?(url: string): Promise<void>
+  openEditor?(url: string, options?: { draft?: LaunchDraft; related?: boolean }): Promise<void>
+  takeDraft?(): Promise<LaunchDraft | null>
   /** Opens Settings in a window of its own, or brings it forward (the app). */
   openSettings?(section?: "general" | "agents" | "help" | "about"): Promise<void>
   /** Sets the windows' theme ("light", "dark" or "system"). */

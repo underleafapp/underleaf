@@ -22,7 +22,7 @@ use std::process::ExitCode;
 use serde_json::{json, Value};
 use crate::runtime::Runtime;
 
-const USAGE: &str = "underleaf mcp serve [--root <folder>]\nunderleaf tool <name> [<json>|-]\nunderleaf read <file> [--format markdown|json]\nunderleaf check <file>   (exits 2 when the document has errors)\nunderleaf export <file> [--out <file.pdf>]   (a PDF, as Export in the app makes it)\nunderleaf open <file>... [--port <n>] [--browser] [--continuous]   (the editor at a local address, for any browser; saves go to the file)\nunderleaf login | logout | whoami   (your Underleaf account, for share links)\nunderleaf share <file> [--off]   (a read-only link anyone can open; sharing again updates it, --off turns it off)\n\nGlobal: --root <folder> (default: the current folder; for read, check, export and a tool input naming a document, that document's folder). Tool names and inputs: underleaf tool underleaf_read '{\"action\":\"capabilities\"}'.";
+const USAGE: &str = "underleaf mcp serve [--root <folder>]\nunderleaf tool <name> [<json>|-]\nunderleaf read <file> [--format markdown|json]\nunderleaf check <file>   (exits 2 when the document has errors)\nunderleaf export <file> [--out <file.pdf>]   (a PDF, as Export in the app makes it)\nunderleaf open <file>... [--port <n>] [--browser] [--continuous]   (the editor at a local address, for any browser; saves go to the file)\nunderleaf login | logout | whoami   (your Underleaf account, for share links)\nunderleaf share <file> [--off]   (a read-only link anyone can open; sharing again updates it, --off turns it off)\n\nGlobal: --root <folder> (default: the current folder; for read, check, export and a tool input naming a document, that document's folder). Tool names and inputs: underleaf tool underleaf_read '{\"action\":\"reference\"}'.";
 
 struct Args {
     root: std::path::PathBuf,
@@ -322,7 +322,7 @@ fn command_line() -> ExitCode {
         ["share", file] => {
             let unshare = args.flag("--off").is_some();
             let output = Runtime::new(args.root_for(file)).call("underleaf_document", &json!({
-                "action": if unshare { "unshare" } else { "share" },
+                "action": "share", "enabled": !unshare,
                 "target": target(&abs(&args, file)),
             }));
             let result = output.structured.unwrap_or_default();

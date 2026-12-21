@@ -51,7 +51,8 @@ export async function requestInlineAi(
  */
 export async function executeAiTransform(
   editor: PlateEditor,
-  options: RunAiOptions
+  options: RunAiOptions,
+  confirm?: (text: string) => Promise<boolean>
 ): Promise<void> {
   const target = captureEditorTarget(editor);
   try {
@@ -60,12 +61,15 @@ export async function executeAiTransform(
     const selectedText = editor.api.string(initial);
     if (!selectedText && options.action !== 'custom') return;
     const result = await requestInlineAi(selectedText, options);
-    if (!result) return;
+    if (!result || (confirm && !(await confirm(result)))) return;
 
     const nodes = /[*_`~[\]$#|>-]|\n/.test(result) ? await parseAiContent(editor, result) : null;
     const at = target.resolve();
     // A late response must not overwrite text the user has since edited.
-    if (!at || editor.api.string(at) !== selectedText) return;
+    if (!at || editor.api.string(at) !== selectedText) {
+      if (confirm) throw new Error('The original passage changed. Select it again.')
+      return
+    }
     editor.tf.withoutNormalizing(() => {
       if (nodes) editor.tf.insertFragment(nodes, { at });
       else editor.tf.insertText(result, { at });

@@ -5,7 +5,7 @@ import {
   LeafIcon,
   ShieldIcon,
   UploadSimpleIcon,
-} from "@phosphor-icons/react"
+} from "@underleaf/document-export/product-icons"
 import type { CSSProperties, ElementType } from "react"
 import { Reveal } from "@/components/landing/motion"
 import { cn } from "@/lib/utils"
@@ -49,7 +49,7 @@ function Formats({ items, align }: { items: ReadonlyArray<{ icon: ElementType; l
     <div className={cn("flex flex-col", align === "right" ? "md:items-end" : "md:items-start")}>
       {items.map((item) => (
         <div key={item.label} className={cn("flex h-11 items-center gap-2.5 text-sm text-foreground/85", align === "right" && "md:flex-row-reverse")}>
-          <item.icon className="size-4 text-foreground/50" weight="regular" />
+          <item.icon className="size-4 text-foreground/50" />
           {item.label}
         </div>
       ))}
@@ -77,7 +77,7 @@ export function ImportExport() {
         </div>
       </Reveal>
       <Reveal className="mx-auto mt-8 flex max-w-xl items-start justify-center gap-3 text-center text-sm text-muted-foreground">
-        <ShieldIcon className="mt-0.5 size-5 shrink-0 text-foreground/60" weight="regular" />
+        <ShieldIcon className="mt-0.5 size-5 shrink-0 text-foreground/60" />
         <p className="text-left"><span className="font-medium text-foreground">Private where it matters.</span> Imports and exports, PDF included, happen on your own computer, so your writing never has to leave it.</p>
       </Reveal>
     </div>

@@ -11,7 +11,7 @@ export interface EditorSelection {
 }
 
 export function readEditorSelection(editor: PlateEditor): EditorSelection | null {
-  const blocks = editor.getApi(BlockSelectionPlugin).blockSelection.getNodes({ sort: true });
+  const blocks = editor.getApi(BlockSelectionPlugin).blockSelection?.getNodes({ sort: true }) ?? [];
   if (blocks.length > 0) {
     return selectionOf(blocks.map(([node]) => node));
   }

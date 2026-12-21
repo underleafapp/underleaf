@@ -72,7 +72,7 @@ export function CalloutElement({
           aria-label="Change callout style or icon"
           contentEditable={false}
         >
-          <IconComponent size="1.15em" weight="duotone" />
+          <IconComponent size="1.15em" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
@@ -111,7 +111,7 @@ export function CalloutElement({
               )}
               onClick={() => selectIcon(item.id)}
             >
-              <ItemIcon className="size-4.5" weight={isSelected ? 'bold' : 'duotone'} />
+              <ItemIcon className="size-4.5" strokeWidth={isSelected ? 2.4 : 1.75} />
             </button>
           );
         })}

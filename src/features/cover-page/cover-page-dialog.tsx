@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { ImageIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react';
+import { ImageIcon, PlusIcon, TrashIcon } from '@underleaf/document-export/product-icons';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
