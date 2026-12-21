@@ -2,7 +2,7 @@ import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "@/components
 import { DayPicker, type DayPickerSingleProps } from "react-day-picker"
 
 import { cn } from "@/lib/utils"
-import { buttonVariants } from "@/components/ui/plate/button"
+import { buttonVariants } from "@/components/ui/button"
 
 export type CalendarProps = DayPickerSingleProps
 
@@ -25,7 +25,7 @@ function Calendar({ className, classNames, ...props }: CalendarProps) {
           "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground focus:bg-primary focus:text-primary-foreground",
         day_today: "bg-accent text-accent-foreground",
         head_cell:
-          "text-muted-foreground rounded-md w-9 font-normal text-[0.8rem]",
+          "text-muted-foreground rounded-md w-9 font-normal text-ui",
         head_row: "flex",
         month: "space-y-4",
         months: "relative flex",

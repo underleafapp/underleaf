@@ -13,7 +13,7 @@ import { BlockEditorPopover } from './block-editor-popover';
 import { BibliographyImportPanel } from '@/components/ui/bibliography-import-panel';
 import { BracesIcon, PlusIcon } from '@/components/ui/icons';
 import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/plate/button';
+import { Button } from '@/components/ui/button';
 import { useDocumentStore } from '@/editor/document/store';
 import { entryToDraft } from '@/editor/features/references/bibliography-fields';
 import { findCitesOf, renameCiteKey } from '@/components/editor/reference-transforms';

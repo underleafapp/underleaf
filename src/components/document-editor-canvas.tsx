@@ -170,9 +170,8 @@ export function DocumentEditorCanvas({
   );
   const paperTheme = useMemo(() => resolveTheme(publishing), [publishing]);
   const darkPaper = paperTheme.dark;
-  // In the continuous view, light mode shows the document's actual page color (pure white by default,
-  // ivory/mist when chosen); dark mode uses the deep app desk color so the window and page are one calm surface.
-  const pageColor = continuous && darkPaper && appDark ? 'var(--desk)' : paperTheme.bg;
+  // The continuous writing area follows the workspace theme. Keep dark paper legible in a light app.
+  const pageColor = continuous && darkPaper === appDark ? 'var(--workspace-canvas)' : paperTheme.bg;
 
   // The page sits centered on the desk (and only slides right to clear the
   // outline), or centered between the outline and the right panel when docked.
@@ -256,7 +255,7 @@ export function DocumentEditorCanvas({
   // The page is placed in the room beside the panel; the canvas under it spans the whole window. Room past the page's
   // right edge as wide as a right-hand panel lets a wide page scroll out from under it.
   const leftPanelPx = panelSide === 'left' ? panelPx : 0;
-  const pageOverflows = pageLeft !== undefined && pageLeft + sheetWidthPx * zoom > deskWidth - DESK_GUTTER_PX;
+  const pageOverflows = !column.fluid && pageLeft !== undefined && pageLeft + sheetWidthPx * zoom > deskWidth - DESK_GUTTER_PX;
   const rightPanelPx = panelSide === 'right' && pageOverflows ? panelPx + DESK_GUTTER_PX : 0;
   useEffect(() => {
     if (deskWidth <= 0) return;
@@ -317,6 +316,14 @@ export function DocumentEditorCanvas({
 
   return (
     <ViewPublishingContext.Provider value={publishing}>
+    {/* In continuous view the writing surface extends behind the outline. Keep a veil for zoomed
+        pages and for dark paper with a light outline so the labels remain readable. */}
+    {outlinePx > 0 && !PRINT_MODE && (!continuous || darkPaper !== appDark) && (
+      <div aria-hidden data-outline-veil=""
+        className="pointer-events-none absolute inset-y-0 z-20 bg-desk/85 backdrop-blur-xl print:hidden"
+        style={{ width: outlinePx, ...(panelSide === 'right' ? { left: 0 } : { right: 0 }) }}
+      />
+    )}
     {continuous && !PRINT_MODE && (
       // In the continuous view there is no desk: the window beside the side panel is the page's color, as in a
       // document app, with the text column in it. Pages keep the desk between the sheets; the panel keeps its material.

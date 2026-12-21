@@ -1,3 +1,4 @@
+import { IconButton } from '@/components/ui/icon-button';
 import { useEffect, useRef, useState } from 'react';
 import { PencilSimpleIcon, PlayIcon, XIcon } from '@underleaf/document-export/product-icons';
 import { AnimatePresence, motion } from 'motion/react';
@@ -88,7 +89,7 @@ export function QueueList({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.14, ease: ease.out }}
-            className="flex min-w-0 items-center gap-1.5 rounded-xl bg-background/90 py-1 pr-1 pl-2.5 text-xs shadow-2xs ring-1 ring-line"
+            className="flex min-w-0 items-center gap-1.5 rounded-md bg-secondary py-1 pr-1 pl-2 text-xs"
           >
             <span className="dt-tnum shrink-0 text-2xs text-ink-faint">{index + 1}</span>
             {editing === item.id ? (
@@ -117,21 +118,19 @@ export function QueueList({
               </span>
             )}
             {index === 0 && paused && (
-              <button
+              <IconButton size="xs"
                 type="button"
-                className="flex size-5 shrink-0 items-center justify-center rounded-full text-brand hover:bg-fill-hover"
                 aria-label="Run the waiting requests"
-                title="Run the waiting requests"
+                tooltip="Run the waiting requests"
                 onClick={onResume}
               >
                 <PlayIcon className="size-3" />
-              </button>
+              </IconButton>
             )}
-            <button
+            <IconButton size="xs"
               type="button"
-              className="flex size-5 shrink-0 items-center justify-center rounded-full text-ink-faint hover:bg-fill-hover hover:text-foreground"
               aria-label="Edit"
-              title="Edit"
+              tooltip="Edit"
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => {
                 setText(item.prompt);
@@ -139,17 +138,16 @@ export function QueueList({
               }}
             >
               <PencilSimpleIcon className="size-3" />
-            </button>
-            <button
+            </IconButton>
+            <IconButton size="xs"
               type="button"
-              className="flex size-5 shrink-0 items-center justify-center rounded-full text-ink-faint hover:bg-fill-hover hover:text-foreground"
               aria-label="Remove"
-              title="Remove"
+              tooltip="Remove"
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => onRemove(item.id)}
             >
               <XIcon className="size-3" />
-            </button>
+            </IconButton>
           </motion.li>
         ))}
       </AnimatePresence>

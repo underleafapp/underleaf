@@ -65,16 +65,17 @@ test("the comment shortcut opens a private thread on the selected passage", asyn
   await expect(dialog.getByText("Check the source")).toBeHidden()
 })
 
-test("MCP settings switch between the setup prompt and individual local fields", async ({ page }) => {
+test("MCP settings show the setup prompt and individual local fields together", async ({ page }) => {
   await page.goto("underleaf://localhost/settings?section=agents")
-  await page.getByRole("radio", { name: "Underleaf in other apps" }).click()
+  const toggle = page.getByRole("button", { name: /Underleaf in other apps/ })
+  await toggle.click()
   const setup = page.getByRole("region", { name: "Use Underleaf in other apps" })
   await expect(setup.getByRole("button", { name: "Copy prompt" })).toBeVisible()
   await setup.getByText("View setup prompt").click()
   await expect(setup.getByTestId("agent-setup-prompt")).toContainText("underleaf-mcp")
-  await setup.getByRole("radio", { name: "ChatGPT Work" }).click()
   await expect(setup.getByText("--root", { exact: true })).toBeVisible()
   await expect(setup.getByRole("button", { name: "Copy Argument 2" })).toBeVisible()
-  await setup.getByRole("radio", { name: /Codex/ }).click()
-  await expect(setup.getByTestId("agent-setup-prompt")).toBeHidden()
+  await expect(setup.getByTestId("agent-setup-prompt")).toBeVisible()
+  await toggle.click()
+  await expect(setup).toBeHidden()
 })

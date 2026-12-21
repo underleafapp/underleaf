@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { Toolbar } from '@/components/ui/toolbar';
-import { TooltipProvider } from '@/components/ui/plate/tooltip';
+import { TooltipProvider } from '@/components/ui/tooltip';
 
 const tableMocks = vi.hoisted(() => ({
   editor: {

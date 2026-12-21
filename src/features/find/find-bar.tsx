@@ -1,3 +1,6 @@
+import { Input } from '@/components/ui/input';
+import { IconButton } from '@/components/ui/icon-button';
+import { Button } from '@/components/ui/button';
 import { useEffect, useMemo, useRef } from "react"
 import { NodeApi, type TElement } from "platejs"
 import { useEditorRef, useEditorSelector } from "platejs/react"
@@ -11,8 +14,6 @@ import { clearFindHighlights, currentFindRange, FIND_HIGHLIGHTS, markCurrentFind
 import { MeaningResults } from "./meaning-results"
 import { useMeaningSearch } from "./use-meaning-search"
 
-const iconButton = "flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-fill-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
-const field = "h-7 min-w-0 flex-1 rounded-md bg-fill-hover px-2 text-ui outline-none placeholder:text-ink-faint focus-visible:ring-1 focus-visible:ring-line-strong"
 
 function blockElement(editor: ReturnType<typeof useEditorRef>, path: number[]): HTMLElement | null {
   try {
@@ -133,23 +134,23 @@ function FindBarBody() {
       className="surface-floating pointer-events-auto absolute right-4 top-14 z-30 flex w-[340px] max-w-[calc(100%-2rem)] flex-col gap-1.5 p-1.5 print:hidden"
     >
       <div className="flex items-center gap-1">
-        <button type="button" aria-label={replacing ? "Hide replace" : "Show replace"} aria-expanded={replacing} className={iconButton} onClick={() => store.getState().toggleReplacing()}>
+        <IconButton size="xs" type="button" aria-label={replacing ? "Hide replace" : "Show replace"} aria-expanded={replacing} onClick={() => store.getState().toggleReplacing()}>
           <CaretRightIcon className={cn("size-3.5 transition-transform", replacing && "rotate-90")} />
-        </button>
-        <input ref={input} className={field} placeholder={byMeaning ? "Describe what to find" : "Find"} aria-label="Find" value={query} onChange={(event) => { store.getState().setQuery(event.target.value); if (byMeaning) meaning.reset() }} />
+        </IconButton>
+        <Input ref={input} className="h-7 flex-1 px-2" placeholder={byMeaning ? "Describe what to find" : "Find"} aria-label="Find" value={query} onChange={(event) => { store.getState().setQuery(event.target.value); if (byMeaning) meaning.reset() }} />
         <span className="w-[4.5rem] shrink-0 text-center text-2xs tabular-nums text-muted-foreground" aria-live="polite">{status}</span>
-        <button type="button" aria-label="Find by meaning" aria-pressed={byMeaning} title="Find by meaning" className={cn(iconButton, byMeaning && "bg-fill-selected text-foreground")} onClick={() => { store.getState().setMode(byMeaning ? "text" : "meaning"); meaning.reset(); editor.api.redecorate() }}><SparkleIcon className="size-3.5" /></button>
-        <button type="button" aria-label="Match case" aria-pressed={caseSensitive} title="Match case" className={cn(iconButton, "text-2xs font-medium", caseSensitive && "bg-fill-selected text-foreground")} onClick={() => store.getState().toggleCase()}>Aa</button>
-        <button type="button" aria-label="Previous match" title="Previous match (Shift+Enter)" className={iconButton} disabled={total === 0} onClick={() => go(-1)}><ArrowUpIcon className="size-3.5" /></button>
-        <button type="button" aria-label="Next match" title="Next match (Enter)" className={iconButton} disabled={total === 0} onClick={() => go(1)}><ArrowDownIcon className="size-3.5" /></button>
-        <button type="button" aria-label="Close find" title="Close (Escape)" className={iconButton} onClick={() => { store.getState().close(); editor.tf.focus() }}><XIcon className="size-3.5" /></button>
+        <IconButton size="xs" type="button" aria-label="Find by meaning" aria-pressed={byMeaning} tooltip="Find by meaning" onClick={() => { store.getState().setMode(byMeaning ? "text" : "meaning"); meaning.reset(); editor.api.redecorate() }}><SparkleIcon /></IconButton>
+        <IconButton size="xs" type="button" aria-label="Match case" className="text-xs" aria-pressed={caseSensitive} tooltip="Match case" onClick={() => store.getState().toggleCase()}>Aa</IconButton>
+        <IconButton size="xs" type="button" aria-label="Previous match" tooltip="Previous match (Shift+Enter)" disabled={total === 0} onClick={() => go(-1)}><ArrowUpIcon /></IconButton>
+        <IconButton size="xs" type="button" aria-label="Next match" tooltip="Next match (Enter)" disabled={total === 0} onClick={() => go(1)}><ArrowDownIcon /></IconButton>
+        <IconButton size="xs" type="button" aria-label="Close find" tooltip="Close (Escape)" onClick={() => { store.getState().close(); editor.tf.focus() }}><XIcon /></IconButton>
       </div>
       {byMeaning && <MeaningResults state={meaning.state} />}
       {replacing && !byMeaning && (
         <div className="flex items-center gap-1 pl-7">
-          <input className={field} placeholder="Replace with" aria-label="Replace with" value={replacement} onChange={(event) => store.getState().setReplacement(event.target.value)} />
-          <button type="button" className="h-6 shrink-0 rounded-md px-2.5 text-xs hover:bg-fill-hover disabled:opacity-40" disabled={locked || total === 0} onClick={replaceCurrent}>Replace</button>
-          <button type="button" className="h-6 shrink-0 rounded-md px-2.5 text-xs hover:bg-fill-hover disabled:opacity-40" disabled={locked || total === 0} onClick={replaceAll}>All</button>
+          <Input className="h-7 flex-1 px-2" placeholder="Replace with" aria-label="Replace with" value={replacement} onChange={(event) => store.getState().setReplacement(event.target.value)} />
+          <Button size="xs" variant="ghost" type="button" disabled={locked || total === 0} onClick={replaceCurrent}>Replace</Button>
+          <Button size="xs" variant="ghost" type="button" disabled={locked || total === 0} onClick={replaceAll}>All</Button>
         </div>
       )}
     </div>

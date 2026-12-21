@@ -17,12 +17,12 @@ export function AboutUpdates({ version }: { version: string | undefined }) {
   const app = desktopApp()
   const busy = status?.state === "checking" || status?.state === "downloading" || status?.state === "verifying"
   return (
-    <section aria-label="Underleaf and updates" className="rounded-lg bg-background/60 ring-1 ring-line">
+    <section aria-label="Underleaf and updates" className="surface-group">
       <div className="flex items-center gap-3 px-3 py-3">
         <img src={appIconImage(icon)} alt="" draggable={false} className="size-12 shrink-0" />
         <div className="min-w-0 flex-1">
           <p className="text-ui font-semibold">Underleaf</p>
-          <p className="text-2xs text-muted-foreground">{version ? `Version ${version}` : app ? "Desktop app" : "In the browser"}</p>
+          <p className="text-xs text-muted-foreground">{version ? `Version ${version}` : app ? "Desktop app" : "In the browser"}</p>
         </div>
         {status && status.state !== "unavailable" && status.state !== "ready" ? (
           <Button size="sm" variant="outline" disabled={busy} onClick={checkForUpdates}>{busy ? (status.state === "checking" ? "Checking…" : "Downloading…") : "Check for Updates"}</Button>
@@ -35,9 +35,9 @@ export function AboutUpdates({ version }: { version: string | undefined }) {
           ) : (
             <>
               {status.state === "downloading" || status.state === "verifying" ? <UpdateProgressBar fraction={status.state === "verifying" ? null : downloadFraction(status)} className="mb-2" /> : null}
-              <p className="text-2xs leading-snug text-muted-foreground" aria-live="polite">{updateLine(status)}</p>
+              <p className="text-xs leading-snug text-muted-foreground" aria-live="polite">{updateLine(status)}</p>
               {status.state !== "downloading" && status.state !== "verifying" ? (
-                <a href={`${RELEASES_PAGE}/tag/v${status.current}`} target="_blank" rel="noreferrer" className="mt-1 inline-block cursor-default text-2xs text-muted-foreground underline underline-offset-2 hover:text-foreground">What’s new in {status.current}</a>
+                <a href={`${RELEASES_PAGE}/tag/v${status.current}`} target="_blank" rel="noreferrer" className="mt-1 inline-block cursor-default text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground">What’s new in {status.current}</a>
               ) : null}
             </>
           )}

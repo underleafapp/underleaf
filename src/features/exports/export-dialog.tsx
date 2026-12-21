@@ -1,9 +1,10 @@
+import { Spinner } from "@/components/ui/spinner"
 'use client';
 
 import * as React from 'react';
 import type { PlateEditor } from 'platejs/react';
 import type { Value } from 'platejs';
-import { DownloadSimpleIcon, SpinnerGapIcon } from '@underleaf/document-export/product-icons';
+import { DownloadSimpleIcon } from '@underleaf/document-export/product-icons';
 import { toast } from 'sonner';
 import { stripTransientEditorNodes } from '@/editor/document/document-persistence-utils';
 
@@ -170,7 +171,7 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 pb-5">
           <fieldset className="grid grid-cols-2 gap-2" disabled={busy} aria-label="Format" aria-describedby={selected.description ? 'export-format-description' : undefined}>
             {FORMATS.map((option) => (
-              <label key={option.value} className="flex min-h-9 items-center gap-2 rounded-md border px-3 text-sm has-checked:border-brand has-checked:bg-fill-selected">
+              <label key={option.value} className="flex min-h-9 items-center gap-2 rounded-md border border-line-strong px-3 text-ui hover:bg-fill-hover has-checked:border-brand has-checked:bg-fill-selected">
                 <input
                   type="radio"
                   name="export-format"
@@ -191,7 +192,7 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
               <div className="relative h-36 w-[6.5rem] shrink-0 overflow-hidden rounded-md border bg-background shadow-xs">
                 {rendered?.preview && <img src={rendered.preview} alt="First page" className="block size-full object-cover object-top" />}
                 {previewState === 'compiling' && (
-                  <div className="absolute inset-0 flex items-center justify-center bg-background/60"><SpinnerGapIcon className="size-4 animate-spin text-muted-foreground" /></div>
+                  <div className="absolute inset-0 flex items-center justify-center bg-background/60"><Spinner size="sm" aria-hidden /></div>
                 )}
               </div>
               <div className="flex min-w-0 flex-1 flex-col gap-1 text-xs">
@@ -211,9 +212,9 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
 
         <DialogFooter className="m-0 shrink-0 flex-row items-center justify-end gap-2 rounded-none border-t bg-background px-5 py-3">
           <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button size="sm" onClick={() => void handleExport()} disabled={exportDisabled}>
+          <Button variant="brand" size="sm" onClick={() => void handleExport()} disabled={exportDisabled}>
             {busy || (format === 'pdf' && previewState === 'compiling')
-              ? <SpinnerGapIcon className="animate-spin" data-icon="inline-start" />
+              ? <Spinner size="sm" aria-hidden />
               : <DownloadSimpleIcon data-icon="inline-start" />}
             {selected.action}
           </Button>

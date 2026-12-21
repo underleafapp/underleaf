@@ -1,7 +1,8 @@
 "use client"
 
 import { Toaster as Sonner, type ToasterProps } from "sonner"
-import { CheckCircleIcon, InfoIcon, WarningIcon, XCircleIcon, SpinnerGapIcon } from "@underleaf/document-export/product-icons"
+import { Spinner } from "./spinner"
+import { CheckCircleIcon, InfoIcon, WarningIcon, XCircleIcon } from "@underleaf/document-export/product-icons"
 
 const Toaster = ({ ...props }: ToasterProps) => {
   return (
@@ -12,7 +13,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
         info: <InfoIcon className="size-4" />,
         warning: <WarningIcon className="size-4" />,
         error: <XCircleIcon className="size-4" />,
-        loading: <SpinnerGapIcon className="size-4 animate-spin" />,
+        loading: <Spinner size="sm" aria-hidden />,
       }}
       style={
         {

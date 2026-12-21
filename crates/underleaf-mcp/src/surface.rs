@@ -37,12 +37,21 @@ pub(crate) fn available_in_app(action: &ActionDef) -> bool {
     )
 }
 
-fn project(tool: &mut Value, actions: &[&ActionDef]) {
+// Keep a flat object for clients that cannot consume conditional schemas. Put
+// each action's required fields beside the enum where agents choose the action.
+fn project(tool: &mut Value, actions: &[&ActionDef], scoped: bool) {
+    let implicit_target = scoped && tool["name"] != "underleaf_read";
     let schema = &mut tool["inputSchema"];
     let props = schema["properties"]
         .as_object_mut()
         .expect("tool properties");
     props.retain(|key, _| {
+        if scoped
+            && (matches!(key.as_str(), "reviewId" | "overwrite")
+                || (key == "target" && implicit_target))
+        {
+            return false;
+        }
         key == "action"
             || actions
                 .iter()
@@ -52,6 +61,31 @@ fn project(tool: &mut Value, actions: &[&ActionDef]) {
         .as_array_mut()
         .expect("action names")
         .retain(|name| actions.iter().any(|a| name == a.name));
+    let required_field = |field: &crate::input::Field| {
+        field.required && !(scoped && field.name == "target") && props.contains_key(field.name)
+    };
+    let signatures = props["action"]["enum"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|name| {
+            let action = actions.iter().find(|a| name == a.name).unwrap();
+            let mut fields = action
+                .fields
+                .iter()
+                .filter(|f| required_field(f))
+                .map(|f| f.name)
+                .collect::<Vec<_>>();
+            // These alternatives are checked together by the action handlers.
+            match (action.tool, action.name) {
+                ("underleaf_apply", "comment") => fields.push("blockId or threadId"),
+                ("underleaf_asset", "put") => fields.push("nodeId or assetId"),
+                _ => {}
+            }
+            format!("{}({})", action.name, fields.join(", "))
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
     // Only the intersection belongs in a flat MCP schema. Each action checks its remaining fields.
     let required: Vec<_> = props
         .keys()
@@ -60,46 +94,40 @@ fn project(tool: &mut Value, actions: &[&ActionDef]) {
                 || actions.iter().all(|a| {
                     a.fields
                         .iter()
-                        .any(|f| f.name == key.as_str() && f.required)
+                        .any(|f| f.name == key.as_str() && required_field(f))
                 })
         })
         .cloned()
         .collect();
+    props["action"]["description"] = json!(format!(
+        "Required fields by action (pass as sibling properties): {signatures}."
+    ));
     schema["required"] = json!(required);
 }
 
 pub(crate) fn tools(runtime: &Runtime) -> Value {
     let mut tools = assets::TOOLS.clone();
-    if runtime.only.is_none() {
-        return tools;
-    }
+    let scoped = runtime.only.is_some();
     for tool in tools.as_array_mut().expect("tool list") {
         let actions: Vec<_> = runtime
             .actions
             .iter()
-            .filter(|a| tool["name"] == a.tool && available_in_app(a))
+            .filter(|a| {
+                tool["name"] == a.tool && !cli_only(a.name) && (!scoped || available_in_app(a))
+            })
             .collect();
-        project(tool, &actions);
-        let schema = &mut tool["inputSchema"];
-        schema["required"]
-            .as_array_mut()
-            .unwrap()
-            .retain(|field| field != "target");
-        let props = schema["properties"].as_object_mut().unwrap();
-        props.remove("reviewId");
-        props.remove("overwrite");
-        if tool["name"] != "underleaf_read" {
-            tool["inputSchema"]["properties"]
-                .as_object_mut()
-                .unwrap()
-                .remove("target");
+        project(tool, &actions, scoped);
+        if !scoped {
+            continue;
         }
         match tool["name"].as_str() {
             Some("underleaf_document") => {
                 tool["description"] = json!("Export the open document as PDF. Optional outputPath.")
             }
             Some("underleaf_asset") => {
-                tool["description"] = json!("read(assetId,destinationPath) saves a new local copy. With expectedRevision: put(sourcePath,nodeId) adds media, put(sourcePath,assetId) replaces it, remove(assetId) also deletes the owning element.")
+                tool["description"] = json!(
+                    "read(assetId,destinationPath) saves a new local copy. With expectedRevision: put(sourcePath,nodeId) adds media, put(sourcePath,assetId) replaces it, remove(assetId) also deletes the owning element."
+                )
             }
             Some("underleaf_history") => {
                 tool["description"] = json!(
@@ -142,7 +170,7 @@ mod tests {
                 assert!(recorded.insert((name, action.as_str().unwrap())));
             }
             let mut expected = tool.clone();
-            project(&mut expected, &actions);
+            project(&mut expected, &actions, false);
             assert_eq!(expected, *tool, "{name}");
             for field in actions.iter().flat_map(|a| &a.fields) {
                 assert!(
@@ -196,6 +224,33 @@ mod tests {
             .unwrap();
         assert!(document["inputSchema"]["properties"].get("scope").is_none());
         assert!(!document["description"].as_str().unwrap().contains("share"));
+    }
+
+    #[test]
+    fn hints_follow_the_active_document_and_keep_alternatives() {
+        let workspace = Runtime::new(".");
+        let scoped = Runtime::new(".").scoped(Some("open.underleaf".into()));
+        let hints = |runtime: &Runtime, name: &str| {
+            let tools = tools(runtime);
+            let tool = tools
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|t| t["name"] == name)
+                .unwrap();
+            tool["inputSchema"]["properties"]["action"]["description"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        assert!(hints(&workspace, "underleaf_read").contains("document_read(target)"));
+        assert!(hints(&workspace, "underleaf_document").contains("share(target, enabled)"));
+        assert!(!hints(&scoped, "underleaf_document").contains("share"));
+        assert!(hints(&scoped, "underleaf_read").contains("document_read()"));
+        let apply = hints(&scoped, "underleaf_apply");
+        assert!(apply.contains("operations(expectedRevision, operations)"));
+        assert!(apply.contains("comment(text, blockId or threadId)"));
+        assert!(hints(&scoped, "underleaf_asset").contains("nodeId or assetId"));
     }
 
     #[test]

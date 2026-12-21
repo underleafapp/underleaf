@@ -1,6 +1,6 @@
 import type * as React from 'react';
 import { useEditorRef, useElement } from 'platejs/react';
-import { Button } from './plate/button';
+import { Button } from './button';
 import { GripVertical } from './icons';
 import { cn } from '@/lib/utils';
 

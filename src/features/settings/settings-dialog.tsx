@@ -1,6 +1,9 @@
+import { Swatch } from "@/components/ui/swatch"
+import { PanelSection, SettingRow } from "@/components/ui/inspector"
 import { useEffect, useState, type ReactNode } from "react"
-import { ArrowSquareOutIcon, GearSixIcon, LifebuoyIcon, RobotIcon, InfoIcon, type Icon } from "@underleaf/document-export/product-icons"
+import { ArrowSquareOutIcon, CaretRightIcon } from "@underleaf/document-export/product-icons"
 
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Segmented } from "@/components/ui/segmented"
@@ -21,49 +24,27 @@ import { useSettingsStore, type SettingsSection } from "./settings-store"
 import { readAnalyticsChoice, saveAnalyticsChoice, type AnalyticsChoice } from "./analytics-choice-client"
 import { SUPPORT_LINKS } from "./support-links"
 
-const SECTIONS: readonly { id: SettingsSection; label: string; icon: Icon }[] = [
-  { id: "general", label: "General", icon: GearSixIcon },
-  { id: "agents", label: "AI agents", icon: RobotIcon },
-  { id: "help", label: "Help & support", icon: LifebuoyIcon },
-  { id: "about", label: "About", icon: InfoIcon },
-]
+const SECTIONS = [
+  { id: "general", label: "General" },
+  { id: "agents", label: "AI agents" },
+  { id: "help", label: "Help & support" },
+  { id: "about", label: "About" },
+] as const
 
-/** A group of rows on a faint inset, as a macOS settings pane draws them. */
-function Group({ children }: { children: ReactNode }) {
-  return <div className="rounded-lg bg-background/60 px-3 ring-1 ring-line">{children}</div>
-}
-
-function Row({ title, hint, children, wide = false }: { title: string; hint?: string; children: ReactNode; wide?: boolean }) {
-  return (
-    <div className="flex items-center justify-between gap-4 border-b border-line py-2 last:border-b-0">
-      <div className="min-w-0">
-        <p className="text-ui">{title}</p>
-        {hint ? <p className="text-2xs leading-snug text-muted-foreground" aria-live="polite">{hint}</p> : null}
-      </div>
-      <div className={cn("shrink-0", wide ? "w-auto" : "w-44")}>{children}</div>
-    </div>
-  )
-}
-
-/** The app's accent as a row of color wells, as macOS draws its own accent choice. */
 function AccentPicker() {
   const accent = useAccent()
   return (
-    <div role="radiogroup" aria-label="Accent color" className="flex items-center justify-end gap-1.5">
+    <div role="radiogroup" aria-label="Accent color" className="flex items-center justify-end gap-1">
       {ACCENTS.map((option) => (
-        <button
+        <Swatch color={option.swatch}
           key={option.id}
           type="button"
-          role="radio"
           aria-checked={accent === option.id}
           aria-label={option.label}
           title={option.label}
           onClick={() => setAccent(option.id)}
-          className="flex size-[18px] cursor-default items-center justify-center rounded-full outline-none ring-offset-2 ring-offset-background focus-visible:ring-2 focus-visible:ring-ring/50"
-          style={{ backgroundColor: option.swatch }}
-        >
-          {accent === option.id ? <span className="size-1.5 rounded-full bg-white" /> : null}
-        </button>
+          className="size-4"
+        />
       ))}
     </div>
   )
@@ -73,8 +54,8 @@ function IconPicker({ icon, onChange }: { icon: AppIcon; onChange: (icon: AppIco
   return (
     <div role="radiogroup" aria-label="App icon" className="flex items-start justify-end gap-3">
       {(["light", "dark"] as const).map((option) => (
-        <button key={option} type="button" role="radio" aria-checked={icon === option} onClick={() => onChange(option)} className="group flex cursor-default flex-col items-center gap-1 outline-none">
-          <span className={cn("rounded-[12px] p-0.5 ring-2 transition-colors", icon === option ? "ring-brand" : "ring-transparent group-hover:ring-line-strong")}>
+        <button key={option} type="button" role="radio" aria-checked={icon === option} onClick={() => onChange(option)} className="group flex cursor-default flex-col items-center gap-1 ui-focus">
+          <span className={cn("rounded-xl p-0.5 ring-2 transition-colors", icon === option ? "ring-brand" : "ring-transparent group-hover:ring-line-strong")}>
             <img src={appIconImage(option)} alt="" draggable={false} className="size-10" />
           </span>
           <span className={cn("text-2xs", icon === option ? "text-foreground" : "text-muted-foreground")}>{option === "light" ? "Light" : "Dark"}</span>
@@ -124,11 +105,11 @@ function CommandLine() {
     ? `Run underleaf in a new terminal to read, check and print documents, or serve them to agents. It updates with the app.`
     : `Read, check and print documents from a terminal, and serve them to agents. Installs ${state.path} and adds it to your PATH.`)
   return (
-    <Row title="Command line" hint={hint}>
+    <SettingRow title="Command line" wide hint={hint}>
       <div className="flex justify-end">
         {ready ? <span className="text-ui text-muted-foreground" data-testid="command-line-installed">Installed</span> : <Button size="sm" variant="outline" disabled={busy} onClick={install}>{busy ? "Installing…" : "Install"}</Button>}
       </div>
-    </Row>
+    </SettingRow>
   )
 }
 
@@ -139,46 +120,52 @@ function General() {
   const sidebarSide = useSidebarSide()
   const [icon, setIcon] = useAppIcon()
   return (
-    <Group>
-      <Row title="Appearance" hint="Light, dark, or follow the system.">
-        <Segmented label="Appearance" value={theme} onChange={setTheme} options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "system", label: "Auto" }]} />
-      </Row>
-      <Row title="Accent color" hint="The caret, selection, menus and buttons." wide>
-        <AccentPicker />
-      </Row>
-      {setIcon ? (
-        <Row title="App icon" hint="The icon in the Dock or taskbar while Underleaf runs." wide>
-          <IconPicker icon={icon} onChange={setIcon} />
-        </Row>
-      ) : null}
-      <Row title="Sidebar" hint="The side the document panel opens on. The outline takes the other side.">
-        <Segmented label="Sidebar" value={sidebarSide} onChange={setSidebarSide} options={[{ value: "left", label: "Left" }, { value: "right", label: "Right" }]} />
-      </Row>
-      {analytics.state ? (
-        <Row title="Usage analytics" hint={analytics.state.locked ? "Set by an environment variable (DO_NOT_TRACK, UNDERLEAF_TELEMETRY or CI) on this computer." : "Anonymous, and never your documents. Turning it back on takes effect the next time Underleaf starts."}>
-          <div className="flex justify-end"><Switch aria-label="Usage analytics" checked={analytics.state.enabled} disabled={analytics.state.locked} onCheckedChange={analytics.change} /></div>
-        </Row>
-      ) : null}
-      <CommandLine />
-    </Group>
+    <>
+      <PanelSection title="Workspace">
+        <SettingRow title="Appearance">
+          <Segmented label="Appearance" value={theme} onChange={setTheme} options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "system", label: "Auto" }]} />
+        </SettingRow>
+        <SettingRow title="Accent color" wide>
+          <AccentPicker />
+        </SettingRow>
+        {setIcon ? (
+          <SettingRow title="App icon" wide>
+            <IconPicker icon={icon} onChange={setIcon} />
+          </SettingRow>
+        ) : null}
+        <SettingRow title="Sidebar" hint="The outline sits on the opposite side.">
+          <Segmented label="Sidebar" value={sidebarSide} onChange={setSidebarSide} options={[{ value: "left", label: "Left" }, { value: "right", label: "Right" }]} />
+        </SettingRow>
+      </PanelSection>
+      {(analytics.state || desktopApp()?.commandLine) && <PanelSection title="System">
+        {analytics.state ? (
+          <SettingRow title="Usage analytics" wide hint={analytics.state.locked ? "Set by an environment variable (DO_NOT_TRACK, UNDERLEAF_TELEMETRY or CI) on this computer." : "Anonymous, and never your documents. Turning it back on takes effect the next time Underleaf starts."}>
+            <div className="flex justify-end"><Switch aria-label="Usage analytics" checked={analytics.state.enabled} disabled={analytics.state.locked} onCheckedChange={analytics.change} /></div>
+          </SettingRow>
+        ) : null}
+        <CommandLine />
+      </PanelSection>}
+    </>
   )
 }
 
-function LinkList({ links }: { links: readonly { label: string; hint: string; href: string }[] }) {
+function LinkList({ title, links }: { title: string; links: readonly { label: string; hint: string; href: string }[] }) {
   return (
-    <ul className="divide-y divide-line rounded-lg bg-background/60 px-3 ring-1 ring-line">
-      {links.map((link) => (
-        <li key={link.href}>
-          <a href={link.href} target="_blank" rel="noreferrer" className="flex items-center justify-between gap-4 py-2">
-            <span className="min-w-0">
-              <span className="block text-ui">{link.label}</span>
-              <span className="block text-2xs text-muted-foreground">{link.hint}</span>
-            </span>
-            <ArrowSquareOutIcon className="size-4 shrink-0 text-muted-foreground" />
-          </a>
-        </li>
-      ))}
-    </ul>
+    <PanelSection title={title}>
+      <ul className="divide-y divide-line">
+        {links.map((link) => (
+          <li key={link.href}>
+            <a href={link.href} target="_blank" rel="noreferrer" className="ui-focus -mx-1 flex items-center justify-between gap-4 rounded-md px-1 py-2 hover:bg-fill-hover">
+              <span className="min-w-0">
+                <span className="block text-ui">{link.label}</span>
+                <span className="block text-xs text-muted-foreground">{link.hint}</span>
+              </span>
+              <ArrowSquareOutIcon className="size-4 shrink-0 text-muted-foreground" />
+            </a>
+          </li>
+        ))}
+      </ul>
+    </PanelSection>
   )
 }
 
@@ -186,75 +173,73 @@ function About() {
   const app = desktopApp()
   const version = app?.appVersion ?? localTelemetry()?.version
   return (
-    <div className="flex flex-col gap-4">
-      <AboutUpdates version={version} />
-      <LinkList links={SUPPORT_LINKS.legal} />
-    </div>
+    <>
+      <div className="mx-3 my-3"><AboutUpdates version={version} /></div>
+      <LinkList title="Legal" links={SUPPORT_LINKS.legal} />
+    </>
   )
-}
-
-const TITLES: Record<SettingsSection, { title: string; line: string }> = {
-  general: { title: "General", line: "How Underleaf looks." },
-  agents: { title: "AI agents", line: "The assistants in the Agent panel. They run on this computer with your own account; Underleaf never sees your sign-in." },
-  help: { title: "Help & support", line: "Guides, answers and a way to reach us." },
-  about: { title: "About", line: "Version, updates and legal." },
 }
 
 function AgentPreferences() {
-  const [side, setSide] = useState<"inside" | "outside">("inside")
+  const [expanded, setExpanded] = useState(false)
   return (
     <>
-      <Segmented label="AI setup" value={side} onChange={setSide} options={[
-        { value: "inside", label: "AI in Underleaf" },
-        { value: "outside", label: "Underleaf in other apps" },
-      ]} />
-      <div className="mt-4" hidden={side !== "inside"}>
-        <p className="mb-3 px-1 text-xs text-muted-foreground">{TITLES.agents.line}</p>
-        <AgentSettings />
-      </div>
-      {side === "outside" && <ConnectApps />}
-    </>
-  )
-}
-
-function Pane({ section }: { section: SettingsSection }) {
-  if (section === "agents") return <AgentPreferences />
-  const head = TITLES[section]
-  return (
-    <>
-      <p className="mb-3 px-1 text-2xs text-muted-foreground">{head.line}</p>
-      {section === "general" ? <General /> : null}
-      {section === "help" ? <LinkList links={SUPPORT_LINKS.help} /> : null}
-      {section === "about" ? <About /> : null}
-    </>
-  )
-}
-
-function Toolbar({ section, onSection, title }: { section: SettingsSection; onSection: (id: SettingsSection) => void; title: ReactNode }) {
-  return (
-    <>
-      {title}
-      <nav aria-label="Settings sections" className="mt-1.5 flex justify-center gap-0.5 px-4">
-        {SECTIONS.map(({ id, label, icon: Glyph }) => (
-          <button
-            key={id}
-            type="button"
-            aria-current={section === id ? "page" : undefined}
-            onClick={() => onSection(id)}
-            className={cn("flex w-[76px] cursor-default flex-col items-center gap-0.5 rounded-md px-2 py-1 text-2xs outline-none transition-colors focus-visible:outline-none", section === id ? "bg-black/[0.07] text-foreground dark:bg-white/10" : "text-muted-foreground hover:text-foreground")}
-          >
-            <Glyph className="size-[22px]" />{label}
+      {desktopApp()?.mcp && (
+        <div className="mb-4">
+          <button type="button" aria-expanded={expanded} aria-controls="external-agents"
+            onClick={() => setExpanded(!expanded)}
+            className="surface-group ui-focus flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-fill-hover">
+            <span className="flex-1">
+              <span className="block text-ui font-medium">Underleaf in other apps</span>
+              <span className="block text-xs text-muted-foreground">Connect Codex, Claude, Cursor or ChatGPT Work via MCP</span>
+            </span>
+            <CaretRightIcon className={cn("size-4 text-muted-foreground transition-transform motion-reduce:transition-none", expanded && "rotate-90")} />
           </button>
-        ))}
-      </nav>
+          <div id="external-agents" hidden={!expanded}>
+            {expanded && <ConnectApps />}
+          </div>
+        </div>
+      )}
+      <h3 className="mb-1 px-1 text-ui font-semibold">AI in Underleaf</h3>
+      <p className="mb-3 px-1 text-xs text-muted-foreground">Assistants run on this computer using your own account. Underleaf never sees your sign-in.</p>
+      <AgentSettings />
     </>
   )
 }
 
-/**
- * Settings as a window of its own (the desktop app, route `/settings`): a
- * toolbar of tabs under the title, then the pane, as a macOS settings window.
- */
+/** The desktop window and browser dialog share the inspector's navigation and groups. */
+function SettingsPanes({ section, onSection, title }: {
+  section: SettingsSection
+  onSection: (id: SettingsSection) => void
+  title: ReactNode
+}) {
+  return (
+    <Tabs value={section} onValueChange={(id) => onSection(id as SettingsSection)}
+      className="min-h-0 flex-1 gap-0 bg-background">
+      <div data-app-drag className="flex h-13 shrink-0 items-center justify-center border-b border-line bg-desk">
+        {title}
+      </div>
+      <div className="mx-3 mt-3 flex shrink-0">
+        <TabsList aria-label="Settings sections" variant="sliding">
+          {SECTIONS.map(({ id, label }) => (
+            <TabsTrigger key={id} value={id}>
+              <span className="truncate">{label}</span>
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </div>
+      {SECTIONS.map(({ id }) => (
+        <TabsContent key={id} value={id} className="min-h-0 select-text overflow-y-auto">
+          {id === "general" && <General />}
+          {id === "agents" && <div className="m-3"><AgentPreferences /></div>}
+          {id === "help" && <LinkList title="Resources" links={SUPPORT_LINKS.help} />}
+          {id === "about" && <About />}
+        </TabsContent>
+      ))}
+    </Tabs>
+  )
+}
+
 export function SettingsWindow({ section, onSection }: { section: SettingsSection; onSection: (id: SettingsSection) => void }) {
   useEffect(() => {
     document.documentElement.classList.add("launcher-window")
@@ -271,10 +256,8 @@ export function SettingsWindow({ section, onSection }: { section: SettingsSectio
   }, [])
   return (
     <div className="flex h-screen cursor-default select-none flex-col">
-      <div data-app-drag className="shrink-0 border-b border-line pb-2 pt-3">
-        <Toolbar section={section} onSection={onSection} title={<h1 className="pt-0.5 text-center font-sans text-ui font-semibold">{TITLES[section].title}</h1>} />
-      </div>
-      <div className="min-h-0 flex-1 select-text overflow-y-auto px-5 py-4"><Pane section={section} /></div>
+      <SettingsPanes section={section} onSection={onSection}
+        title={<h1 className="text-ui font-semibold">Settings</h1>} />
     </div>
   )
 }
@@ -285,15 +268,13 @@ export function SettingsDialog() {
   const section = useSettingsStore((state) => state.section)
   const close = useSettingsStore((state) => state.close)
   const openSettings = useSettingsStore((state) => state.openSettings)
-  if (section === "agents") return <AgentPreferences />
-  const head = TITLES[section]
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) close() }}>
-      <DialogContent showCloseButton className="flex h-[min(560px,calc(100vh-4rem))] w-[600px] max-w-[calc(100%-2rem)] cursor-default select-none flex-col gap-0 overflow-hidden rounded-xl bg-background/90 p-0 shadow-2xl ring-1 ring-black/10 backdrop-blur-2xl sm:max-w-[600px] dark:ring-white/10">
-        <div className="relative shrink-0 border-b border-line bg-desk/70 pb-2 pt-3">
-          <Toolbar section={section} onSection={openSettings} title={<><DialogTitle className="text-center font-sans text-ui font-semibold">{head.title}</DialogTitle><DialogDescription className="sr-only">{head.line}</DialogDescription></>} />
-        </div>
-        <div className="min-h-0 flex-1 select-text overflow-y-auto px-5 py-4"><Pane section={section} /></div>
+      <DialogContent showCloseButton className="flex h-[min(560px,calc(100vh-4rem))] w-[600px] max-w-[calc(100%-2rem)] cursor-default select-none flex-col gap-0 overflow-hidden p-0 sm:max-w-[600px]">
+        <SettingsPanes section={section} onSection={openSettings} title={<>
+          <DialogTitle className="text-ui font-semibold">Settings</DialogTitle>
+          <DialogDescription className="sr-only">Workspace, AI agents, support and app information</DialogDescription>
+        </>} />
       </DialogContent>
     </Dialog>
   )

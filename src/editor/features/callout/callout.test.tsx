@@ -32,7 +32,7 @@ vi.mock("platejs/static", () => ({
   ),
 }))
 
-vi.mock("@/components/ui/plate/dropdown-menu", () => ({
+vi.mock("@/components/ui/dropdown-menu", () => ({
   DropdownMenu: ({ children }: any) => <div data-testid="dropdown-menu">{children}</div>,
   DropdownMenuTrigger: ({ children }: any) => <>{children}</>,
   DropdownMenuContent: ({ children, className }: any) => (

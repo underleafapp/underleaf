@@ -22,7 +22,7 @@ import { cn } from '@/lib/utils';
 import { safeMediaUrl } from '@/lib/media-policy';
 import { isBrowserEditor, isLocalMode } from '@/lib/product-mode';
 
-import { Button } from './plate/button';
+import { Button } from './button';
 
 import { Caption, CaptionTextarea } from './caption';
 import { MediaToolbar } from './media-toolbar';

@@ -7,7 +7,7 @@ import { FontSizeToolbarButton } from './font-size-toolbar-button'
 import { AlignToolbarButton } from './align-toolbar-button'
 import { ColorDropdownMenuItems } from './font-color-toolbar-button'
 import { Toolbar } from './toolbar'
-import { DropdownMenu, DropdownMenuContent } from './plate/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent } from './dropdown-menu'
 
 function setup(type = 'p', size?: string) {
   const editor = createPlateEditor({ plugins: [...FontKit, ...AlignKit], value: [{ id: 'probe', type, children: [{ text: 'Probe', ...(size ? { fontSize: size } : {}) }] }] })

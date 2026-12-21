@@ -7,7 +7,7 @@ import { useToggleButton, useToggleButtonState } from '@platejs/toggle/react';
 import { ChevronRight } from "@/components/ui/icons";
 import { PlateElement } from 'platejs/react';
 
-import { Button } from '@/components/ui/plate/button';
+import { Button } from '@/components/ui/button';
 
 export function ToggleElement(props: PlateElementProps) {
   const element = props.element;

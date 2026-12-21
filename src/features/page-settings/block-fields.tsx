@@ -5,7 +5,7 @@ import { useEditorRef } from 'platejs/react';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
-import { FIELD, PanelField, PanelRow } from './page-settings-controls';
+import { FIELD, PanelField, PanelRow } from '@/components/ui/inspector';
 
 export type Fields = Record<string, unknown>;
 

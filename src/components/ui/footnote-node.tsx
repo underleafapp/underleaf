@@ -24,15 +24,15 @@ import {
   Popover,
   PopoverAnchor,
   PopoverContent,
-} from '@/components/ui/plate/popover';
+} from '@/components/ui/popover';
 import {
   Command,
   CommandGroup,
   CommandItem,
   CommandList,
-} from '@/components/ui/plate/command';
+} from '@/components/ui/command';
 import { cn } from '@/lib/utils';
-import { Button } from '@/components/ui/plate/button';
+import { Button } from '@/components/ui/button';
 import {
   InlineCombobox,
   InlineComboboxContent,

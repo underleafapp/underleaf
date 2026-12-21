@@ -5,12 +5,12 @@ import * as React from 'react';
 import { CalloutPlugin } from '@platejs/callout/react';
 import { PlateElement, useEditorRef } from 'platejs/react';
 
-import { Button } from '@/components/ui/plate/button';
+import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger,
-} from '@/components/ui/plate/dropdown-menu';
+} from '@/components/ui/dropdown-menu';
 import { CALLOUT_ICON_OPTIONS, resolveCalloutIcon, resolveCalloutId } from '@/lib/callout-icons';
 import {
   CALLOUT_VARIANT_ICONS,

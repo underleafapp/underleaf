@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 
 import { Minus, Plus } from '@/components/ui/icons';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/plate/tooltip';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { stepZoom, usePageZoom } from './zoom-store';
 

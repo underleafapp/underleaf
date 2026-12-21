@@ -17,7 +17,7 @@ import {
 import { SpellCheck, GraduationCap, FileText, ArrowRight, Loader2 } from '@/components/ui/icons';
 import { toast } from 'sonner';
 
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/plate/popover';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ToolbarButton } from './toolbar';
 import { executeAiTransform, type AiAction } from '@/editor/ai/transforms';
 import { isAppRequiredError, requireApp } from '@/features/browser-editor/app-required';

@@ -75,12 +75,12 @@ import {
   DropdownMenuItem,
   DropdownMenuPortal,
   DropdownMenuTrigger,
-} from '@/components/ui/plate/dropdown-menu';
+} from '@/components/ui/dropdown-menu';
 import {
   Popover,
   PopoverAnchor,
   PopoverContent,
-} from '@/components/ui/plate/popover';
+} from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 
 import {

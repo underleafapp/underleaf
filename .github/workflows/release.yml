@@ -70,7 +70,7 @@ jobs:
           cache-on-failure: true
       - name: A display for the desktop app (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y xvfb
+        run: bash scripts/ci/install-display.sh
       # The release link (fat LTO, one codegen unit) needs more memory than the Linux runners have:
       # the arm64 runner was shut down mid-link (exit 143). Swap gives it room. (A runner can
       # already have /swapfile in use, so this one has its own name.)

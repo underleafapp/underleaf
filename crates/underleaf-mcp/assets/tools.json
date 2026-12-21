@@ -22,7 +22,8 @@
             "history_list",
             "history_read",
             "history_diff"
-          ]
+          ],
+          "description": "Required fields by action (pass as sibling properties): document_read(target), document_list(), editor_context(), document_check(target), document_layout(target), document_preview(target), comment_list(target), reference(), asset_list(target), template_list(), template_read(templateId), history_list(target), history_read(target, snapshotId), history_diff(target, fromSnapshotId)."
         },
         "operationId": {
           "type": "string"
@@ -166,7 +167,8 @@
             "comment",
             "suggest_change",
             "comment_resolve"
-          ]
+          ],
+          "description": "Required fields by action (pass as sibling properties): operations(target, expectedRevision, operations), comment(target, text, blockId or threadId), suggest_change(target, blockId, quote, replacement, text), comment_resolve(target, threadId)."
         },
         "apiVersion": {
           "type": "integer",
@@ -279,7 +281,8 @@
             "restore",
             "template_save",
             "template_apply"
-          ]
+          ],
+          "description": "Required fields by action (pass as sibling properties): create(), open(target), export_pdf(target), share_status(target), share(target, enabled), rename(target, expectedRevision, title), duplicate(target, expectedRevision), trash(target, expectedRevision), restore(target, expectedRevision), template_save(definition), template_apply(templateId, target, expectedRevision)."
         },
         "scope": {
           "anyOf": [
@@ -404,7 +407,8 @@
             "snapshot",
             "undo",
             "restore"
-          ]
+          ],
+          "description": "Required fields by action (pass as sibling properties): snapshot(target, expectedRevision), undo(target, expectedRevision), restore(target, snapshotId, expectedRevision)."
         },
         "target": {
           "anyOf": [
@@ -473,7 +477,8 @@
             "read",
             "put",
             "remove"
-          ]
+          ],
+          "description": "Required fields by action (pass as sibling properties): read(target, assetId, destinationPath), put(target, expectedRevision, sourcePath, nodeId or assetId), remove(target, expectedRevision, assetId)."
         },
         "target": {
           "anyOf": [

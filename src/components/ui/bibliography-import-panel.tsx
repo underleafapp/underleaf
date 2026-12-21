@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { mergeBibliographyEntries, parseBibtex } from '@underleaf/document-core/bibtex';
 import { BIBLIOGRAPHY_NODE_DATA_SCHEMA, type BibliographyEntry } from '@underleaf/document-core/references';
-import { Button } from '@/components/ui/plate/button';
+import { Button } from '@/components/ui/button';
 
 /** Paste BibTeX; entries merge into the bibliography with the importer's diagnostics shown. */
 export function BibliographyImportPanel({ entries, onImport }: {

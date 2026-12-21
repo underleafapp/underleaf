@@ -1,5 +1,8 @@
+import { Spinner } from "@/components/ui/spinner"
+import { EmptyState, PanelHeader, SidebarItem } from "@/components/ui/panel"
+import { SearchField } from "@/components/ui/search-field"
 import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from "react"
-import { ClockIcon, FileTextIcon, SquaresFourIcon, LeafIcon, MagnifyingGlassIcon, PlusIcon, SpinnerGapIcon, TrashIcon, TrayArrowDownIcon, type Icon } from "@underleaf/document-export/product-icons"
+import { ClockIcon, FileTextIcon, SquaresFourIcon, LeafIcon, MagnifyingGlassIcon, PlusIcon, TrashIcon, TrayArrowDownIcon, type Icon } from "@underleaf/document-export/product-icons"
 
 import { Button } from "@/components/ui/button"
 import { UpdateCorner } from "@/features/app-update/update-corner"
@@ -15,15 +18,15 @@ export type LauncherView = "recents" | "templates" | "trash"
 /** An action as a welcome window lists it: a tinted glyph, a title and a line under it. */
 function LauncherAction({ icon: Glyph, title, hint, busy, disabled, onClick }: { icon: Icon; title: string; hint: string; busy: boolean; disabled: boolean; onClick(): void }) {
   return (
-    <button type="button" disabled={disabled} onClick={onClick} className="group flex w-full cursor-default items-center gap-3 rounded-lg px-2.5 py-1.5 text-left transition-colors hover:bg-foreground/[0.07] active:bg-foreground/[0.11] disabled:opacity-50">
+    <SidebarItem disabled={disabled} onClick={onClick} className="gap-3 py-1.5 font-normal active:bg-fill-pressed">
       <span className="flex size-7 shrink-0 items-center justify-center text-brand">
-        {busy ? <SpinnerGapIcon className="size-[22px] animate-spin" /> : <Glyph className="size-[22px]" />}
+        {busy ? <Spinner size="md" aria-hidden /> : <Glyph className="size-[22px]" />}
       </span>
       <span className="min-w-0">
         <span className="block text-ui font-semibold leading-tight">{title}</span>
         <span className="mt-0.5 block truncate text-xs leading-tight text-muted-foreground">{hint}</span>
       </span>
-    </button>
+    </SidebarItem>
   )
 }
 
@@ -52,15 +55,14 @@ interface LauncherProps {
 /** A row of the side list, as in Pages' document browser. */
 function SideRow({ icon: Glyph, label, selected, onClick }: { icon: Icon; label: string; selected: boolean; onClick(): void }) {
   return (
-    <button
+    <SidebarItem
       type="button"
       aria-current={selected ? "page" : undefined}
       onClick={onClick}
-      className={cn("flex w-full cursor-default items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-ui font-medium transition-colors", selected ? "bg-foreground/10" : "hover:bg-foreground/[0.06]")}
     >
       <Glyph className={cn("size-4 shrink-0", selected ? "text-brand" : "text-muted-foreground")} />
       {label}
-    </button>
+    </SidebarItem>
   )
 }
 
@@ -122,7 +124,7 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
       <div data-app-drag aria-hidden="true" className="fixed inset-x-0 top-0 z-10 h-12" />
       {picker}
       {/* With a window material this side paints nothing: the material shows through. */}
-      <aside className="flex w-[232px] shrink-0 flex-col border-r border-black/[0.08] bg-desk px-3 pb-4 pt-14 dark:border-white/[0.08] material:bg-transparent">
+      <aside className="flex w-[232px] shrink-0 flex-col border-r border-line bg-desk px-3 pb-4 pt-14 material:bg-transparent">
         <div className="flex flex-col items-center px-2 text-center">
           <img src={appIconImage(appIcon)} alt="" draggable={false} className="size-[72px]" />
           <h1 className="mt-1.5 text-lg font-semibold leading-tight tracking-tight">Underleaf</h1>
@@ -137,27 +139,20 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
         </div>
       </aside>
       <section className="flex min-w-0 flex-1 flex-col bg-background">
-        <div className="flex shrink-0 items-center gap-3 px-6 pb-2 pt-12">
-          <h2 className="text-sm font-semibold">{title}</h2>
-          <span className="flex-1" />
+        <PanelHeader title={title} className="px-6 pb-2 pt-12">
           <UpdateCorner />
-          <label className="relative block w-56">
-            <MagnifyingGlassIcon className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <input
-              type="search"
+          <SearchField className="w-56"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={(event) => { if (event.key === "Escape") setQuery("") }}
               placeholder="Search"
               aria-label={templatesView ? "Search templates" : "Search documents"}
-              className="h-7 w-full select-text rounded-md border border-line bg-fill-hover pl-8 pr-2 text-ui outline-none placeholder:text-muted-foreground focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/30"
-            />
-          </label>
-        </div>
+          />
+        </PanelHeader>
         <div className={cn("min-h-0 flex-1 overflow-y-auto px-6 pb-4 pt-2", dragging && "ring-2 ring-inset ring-brand")}>
           {templatesView ? (
             !templates ? (
-              <div className="flex justify-center py-16 text-muted-foreground"><SpinnerGapIcon className="size-5 animate-spin" aria-label="Loading templates" /></div>
+              <div className="flex justify-center py-16 text-muted-foreground"><Spinner size="md" aria-label="Loading templates" /></div>
             ) : shownTemplates.length === 0 ? (
               <p className="pt-14 text-center font-medium">No templates match</p>
             ) : (
@@ -178,21 +173,19 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
             <div className="py-6 text-ui">
               <p className="font-medium">The documents could not be listed.</p>
               <p className="mt-1 text-muted-foreground">{error}</p>
-              <button type="button" className="mt-4 rounded-md border border-line px-3 py-1 text-xs" onClick={onRetry}>Try again</button>
+              <Button size="sm" variant="outline" className="mt-4" onClick={onRetry}>Try again</Button>
             </div>
           ) : !list ? (
-            <div className="flex justify-center py-16 text-muted-foreground"><SpinnerGapIcon className="size-5 animate-spin" aria-label="Loading documents" /></div>
+            <div className="flex justify-center py-16 text-muted-foreground"><Spinner size="md" aria-label="Loading documents" /></div>
           ) : empty ? (
-            <div className="flex flex-col items-center justify-center pt-14 text-center">
-              {trashView ? <TrashIcon className="size-7 text-muted-foreground" /> : searching ? <MagnifyingGlassIcon className="size-7 text-muted-foreground" /> : <FileTextIcon className="size-7 text-muted-foreground" />}
-              <p className="mt-3 font-medium">{trashView && !searching ? "The trash is empty" : searching ? "No documents match" : "No documents yet"}</p>
+            <EmptyState icon={trashView ? <TrashIcon className="size-7 text-muted-foreground" /> : searching ? <MagnifyingGlassIcon className="size-7 text-muted-foreground" /> : <FileTextIcon className="size-7 text-muted-foreground" />} title={trashView && !searching ? "The trash is empty" : searching ? "No documents match" : "No documents yet"}>
               {!trashView && !searching ? (
                 <>
                   <p className="mt-1 text-ui text-muted-foreground">Make your first one, or drop a .uleaf file here.</p>
                   <Button variant="brand" size="sm" className="mt-4" disabled={!idle} onClick={onCreate}><PlusIcon className="size-4" />New Document</Button>
                 </>
               ) : null}
-            </div>
+            </EmptyState>
           ) : (
             <ul aria-label={title} className="grid grid-cols-3 gap-x-4 gap-y-5 p-1">
               {files.map((file) => (
@@ -204,11 +197,11 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
         <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-line px-4 py-3">
           <div className={view === "recents" ? "min-w-0 flex-1" : "hidden"}><DraftComposer disabled={!idle} onBusy={setDrafting} /></div>
           <Button variant={trashView ? "brand" : "outline"} size="sm" className="min-w-16" disabled={!idle || !(templatesView ? chosenTemplate : chosen)} onClick={act}>
-            {chosen && busy === chosen.path ? <SpinnerGapIcon className="size-4 animate-spin" /> : null}{trashView ? "Restore" : templatesView ? "Use Template" : "Open"}
+            {chosen && busy === chosen.path ? <Spinner size="sm" aria-hidden /> : null}{trashView ? "Restore" : templatesView ? "Use Template" : "Open"}
           </Button>
           {trashView ? null : (
             <Button variant="brand" size="sm" disabled={!idle} onClick={onCreate}>
-              {busy === "new" ? <SpinnerGapIcon className="size-4 animate-spin" /> : <PlusIcon className="size-4" />}New Document
+              {busy === "new" ? <Spinner size="sm" aria-hidden /> : <PlusIcon className="size-4" />}New Document
             </Button>
           )}
         </footer>

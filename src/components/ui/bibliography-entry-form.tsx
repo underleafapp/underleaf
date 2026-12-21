@@ -3,7 +3,7 @@
 import * as React from 'react';
 import type { BibliographyEntry } from '@underleaf/document-core/references';
 import { BIBLIOGRAPHY_ENTRY_TYPES } from '@underleaf/document-core/references';
-import { Button } from '@/components/ui/plate/button';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Trash2Icon } from '@/components/ui/icons';
 import {

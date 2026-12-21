@@ -52,6 +52,8 @@ export function useInsertDrag(editor: PlateEditor) {
     const startX = event.clientX;
     const startY = event.clientY;
     const tile = event.currentTarget;
+    // A fast first move can leave the tile before it reaches the drag threshold.
+    tile.setPointerCapture(event.pointerId);
     let dragging = false;
     let last = { x: startX, y: startY };
     let drop: Drop | null = null;
@@ -68,11 +70,6 @@ export function useInsertDrag(editor: PlateEditor) {
         if (Math.hypot(last.x - startX, last.y - startY) < 5) return;
         dragging = true;
         suppressClick.current = true;
-        try {
-          tile.setPointerCapture(e.pointerId);
-        } catch {
-          // The pointer is already gone.
-        }
         // Keep the page scrolling while the pointer rests near its top or bottom edge.
         timer = window.setInterval(() => {
           const root = editor.api.toDOMNode(editor);

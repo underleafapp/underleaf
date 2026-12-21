@@ -1,5 +1,5 @@
 import { MagnifyingGlassIcon, PlusIcon } from '@underleaf/document-export/product-icons';
-import { Popover, PopoverContent, PopoverTrigger } from './plate/popover';
+import { Popover, PopoverContent, PopoverTrigger } from './popover';
 import { ToolbarButton } from './toolbar';
 import { lazy, Suspense, useState } from 'react';
 import { BookOpenIcon, TextAaIcon } from '@underleaf/document-export/product-icons';
@@ -10,7 +10,8 @@ import { useEditorRef } from 'platejs/react';
 import { insertGroups } from '@/components/ui/insert-groups';
 import { useDocumentStore } from '@/editor/document/store';
 import { useInsertDrag } from '@/features/drag-drop/use-insert-drag';
-import { PanelSection, PanelTile, type SetPublishing } from '@/features/page-settings/page-settings-controls';
+import { PanelSection } from "@/components/ui/inspector";
+import { PanelTile, type SetPublishing } from '@/features/page-settings/page-settings-controls';
 
 /** Brings a page-one element into view once the page has drawn it. */
 function scrollToPageStart(selector: string) {

@@ -18,7 +18,7 @@ export function WelcomeBackdrop() {
 export function SpeechBubble({ title, line, tail = true, children }: { title: string; line: string; tail?: boolean; children?: ReactNode }) {
   return (
     <div className="relative rounded-xl bg-background px-5 py-4 ring-1 ring-line">
-      {tail ? <span aria-hidden="true" className="absolute top-7 -left-[7px] size-3.5 rotate-45 rounded-[3px] bg-background ring-1 ring-line [clip-path:polygon(0_0,0_100%,100%_100%)]" /> : null}
+      {tail ? <span aria-hidden="true" className="absolute top-7 -left-[7px] size-3.5 rotate-45 rounded-xs bg-background ring-1 ring-line [clip-path:polygon(0_0,0_100%,100%_100%)]" /> : null}
       <h1 className="font-title text-2xl leading-tight">{title}</h1>
       <p className="mt-1.5 text-ui leading-relaxed text-muted-foreground">{line}</p>
       {children}
@@ -51,7 +51,7 @@ function ThemePane({ dark }: { dark: boolean }) {
 /** What each choice looks like: a theme, or both halves for Automatic. */
 export function ChoicePreview({ theme }: { theme: 'light' | 'dark' | 'system' }) {
   return (
-    <div className="flex h-full overflow-hidden rounded-[7px]">
+    <div className="flex h-full overflow-hidden rounded-md">
       {theme === 'system' ? <><ThemePane dark={false} /><ThemePane dark /></> : <ThemePane dark={theme === 'dark'} />}
     </div>
   );
@@ -81,7 +81,7 @@ export function SidebarPreview({ side }: { side: 'left' | 'right' }) {
     </div>
   );
   return (
-    <div className="flex h-full overflow-hidden rounded-[7px] bg-desk">
+    <div className="flex h-full overflow-hidden rounded-md bg-desk">
       {side === 'left' ? [panel, page, outline] : [outline, page, panel]}
     </div>
   );
@@ -109,10 +109,10 @@ export function Choice({ id, selected, label, hint, onSelect, onHover, children 
       onPointerLeave={() => onHover(null)}
       onFocus={() => onHover(id)}
       onBlur={() => onHover(null)}
-      className="group flex min-w-0 flex-1 cursor-default flex-col gap-2 rounded-[12px] text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+      className="group flex min-w-0 flex-1 cursor-default flex-col gap-2 rounded-xl text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
     >
       <span className={cn(
-        'block h-[92px] rounded-[10px] p-[3px] ring-1 transition-[box-shadow] duration-150 group-focus-visible:ring-2',
+        'block h-[92px] rounded-lg p-[3px] ring-1 transition-[box-shadow] duration-150 group-focus-visible:ring-2',
         selected ? 'ring-2 ring-brand' : 'ring-line-strong group-hover:ring-foreground/30',
       )}>
         {children}
@@ -148,7 +148,7 @@ export function EditorPreview({ name, slot }: { name: string; slot: ReactNode })
         </div>
         <div className="relative z-10 flex w-[40%] flex-col rounded-br-xl border-l border-line bg-background/70 px-3 pt-2.5">
           <div className="flex gap-1">
-            <span className="rounded-[4px] bg-fill-selected px-2 py-0.5 text-2xs font-medium">Agent</span>
+            <span className="rounded-xs bg-fill-selected px-2 py-0.5 text-2xs font-medium">Agent</span>
             <span className="px-1.5 py-0.5 text-2xs text-ink-faint">Document</span>
           </div>
           <div className="flex flex-1 flex-col items-center justify-center gap-2 pb-2 text-center">

@@ -4,7 +4,8 @@ import { CaretRightIcon } from '@underleaf/document-export/product-icons';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Segmented } from '@/components/ui/segmented';
 import { useDocumentStore } from '@/editor/document/store';
-import { FIELD, PanelField, PanelRow, PanelSection, patch, SwitchRow, TextSetting, type SetPublishing } from './page-settings-controls';
+import { FIELD, PanelField, PanelRow, PanelSection } from '@/components/ui/inspector';
+import { patch, SwitchRow, TextSetting, type SetPublishing } from './page-settings-controls';
 
 const FrontMatterDialog = lazy(() => import('@/features/front-matter/front-matter-dialog').then((module) => ({ default: module.FrontMatterDialog })));
 
@@ -73,7 +74,7 @@ export function HeaderFooterSection() {
       <button
         type="button"
         onClick={() => setFrontMatterOpen(true)}
-        className="flex min-h-8 cursor-pointer items-center justify-between gap-3 rounded-lg px-1 text-left transition-colors hover:bg-fill-hover"
+        className="ui-focus flex min-h-8 cursor-default items-center justify-between gap-3 rounded-md px-1 text-left transition-colors hover:bg-fill-hover"
       >
         <span className="shrink-0 text-ui text-foreground/85">Title and authors</span>
         <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
