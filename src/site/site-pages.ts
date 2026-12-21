@@ -4,7 +4,7 @@
  * `scripts/build-site.tsx` turns this into per-page HTML, `.md` files, sitemap.xml,
  * llms.txt and llms-full.txt after the Vite build.
  */
-import { FAQ_ITEMS, PROMISES } from "@/components/landing/landing-copy"
+import { DESKTOP, FAQ_ITEMS, FEATURES, HERO_LINE, PROMISES } from "@/components/landing/landing-copy"
 import { blogPosts } from "@/lib/blog-content"
 import { guideContent, guides } from "@/lib/help-content"
 import { blogPostMarkdown, helpGuideMarkdown } from "@/site/site-markdown"
@@ -15,8 +15,8 @@ export const GITHUB_URL = "https://github.com/underleafapp/underleaf"
 export const RELEASES_URL = `${GITHUB_URL}/releases/latest`
 export const SOCIAL_IMAGE = { url: `${SITE_URL}/underleafthumb.jpg`, width: 1200, height: 712, alt: "The Underleaf editor with a finished page and the Agent panel" }
 
-export const TAGLINE = "Let your agent write it. Get a finished page."
-export const SUMMARY = "Underleaf is a free, open source document editor for Mac, Windows and Linux. Your own AI (Claude, Codex, Antigravity or OpenCode) does the writing, and every page comes out ready to print as a PDF. No account; documents are files on your computer."
+export const TAGLINE = "Docs for every agent. Pages for every reader."
+export const SUMMARY = "Underleaf is the free, open source document tool for AI agents. Claude, Codex, Cursor and any agent that speaks MCP write real documents in it: set as pages, ready to print as a PDF, and shared with a read-only link. Documents are files on your computer, and the desktop app for Mac, Windows and Linux keeps them all in one place."
 
 export type JsonLd = Record<string, unknown>
 
@@ -53,21 +53,16 @@ export const INSTALL_MARKDOWN = [
 ].join("\n")
 
 const LANDING_FEATURES: ReadonlyArray<[string, string]> = [
-  ["Set like a journal page", "Numbered, cross-referenced and set like a journal page, whether you write them or your AI does."],
-  ["Use the AI you already pay for", "Pick Claude, Codex, Antigravity or OpenCode the first time you open Underleaf. It installs the ones you choose and signs you in."],
-  ["Write alongside your agent", "Watch its edits land on the page as it makes them, and keep typing while it works."],
-  ["Type Markdown, get the page", "Markdown becomes the finished page as you type or paste it. Your agent writes the same Markdown, so you both work on the same text."],
-  ["Every version, kept", "Every change, yours or your agent's, is saved. Go back to any version in one click."],
-  ["Change the whole look at once", "Pick a typeface, a color and a layout in the side panel, and every page follows."],
-  ["The page on screen is the PDF", "The editor and the PDF come from the same layout, so what you see is exactly what prints."],
-  ["Bring it in, take it out", "Paste Markdown, drop in images, import a BibTeX library or an Underleaf file. Take out a PDF, or the file itself with its images."],
-]
+  ...Object.values(FEATURES),
+  DESKTOP.library,
+  DESKTOP.agent,
+].map((feature) => [feature.title.replace(/\.$/, ""), feature.body])
 
 function landingMarkdown(): string {
   return [
     `# ${TAGLINE}`,
-    "A document editor for Mac, Windows and Linux. Your AI does the writing, and every page comes out ready to print.",
-    "Free and open source · No account",
+    HERO_LINE,
+    "Free and open source · Works with any agent",
     "## Install",
     INSTALL_MARKDOWN,
     `Or download the app from [GitHub releases](${RELEASES_URL}), or [try the editor in your browser](${SITE_URL}/write).`,
@@ -75,6 +70,8 @@ function landingMarkdown(): string {
     PROMISES.map((promise) => `- **${promise.title}.** ${promise.body}`).join("\n"),
     "## Features",
     LANDING_FEATURES.map(([title, body]) => `- **${title}.** ${body}`).join("\n"),
+    `## ${DESKTOP.title.replace(/\.$/, "")}`,
+    DESKTOP.body,
     "## For AI agents",
     `Underleaf ships an MCP server and a command line, so any agent can read and edit Underleaf documents. See [Command Line and MCP](${SITE_URL}/help/command-line.md) and [llms.txt](${SITE_URL}/llms.txt).`,
     "## Questions",
@@ -173,8 +170,8 @@ export function sitePages(legal: { privacy: LegalText; terms: LegalText }): Site
 
   pages.push({
     path: "/",
-    title: "Underleaf · AI document editor for Mac, Windows and Linux",
-    description: "Let your own AI agent write it and get a finished, print-ready page. Free, open source document editor for Mac, Windows and Linux. No account.",
+    title: "Underleaf · Docs for every AI agent",
+    description: "The document tool for Claude, Codex, Cursor and any MCP agent: real pages, print-ready PDFs and share links. Free, open source, with a desktop app.",
     markdown: landingMarkdown(),
     markdownPath: "/index.md",
     ogType: "website",
