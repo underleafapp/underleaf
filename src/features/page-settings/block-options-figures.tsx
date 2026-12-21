@@ -9,7 +9,10 @@ import { ChartNumberInput } from '@/components/ui/chart-number-input';
 import { Segmented } from '@/components/ui/segmented';
 import { cn } from '@/lib/utils';
 import { ChoiceField, text, TextField, useBlockSetter, type Fields } from './block-fields';
-import { FIELD, PanelField, PanelRow, PanelSection, SwitchRow } from './page-settings-controls';
+import { Button } from '@/components/ui/button';
+import { IconButton } from '@/components/ui/icon-button';
+import { FIELD, PanelField, PanelRow, PanelSection } from '@/components/ui/inspector';
+import { SwitchRow } from './page-settings-controls';
 
 /** Blocks drawn as a figure: they take a width, a place on the line and a caption. */
 export const FIGURES: Record<string, string> = { [KEYS.img]: 'Image', mermaid: 'Diagram', drawing: 'Drawing', barchart: 'Chart', plot: 'Graph', terminal: 'Terminal' };
@@ -174,27 +177,26 @@ function PlotOptions({ block }: { block: TElement }) {
                   invalid={Boolean(errors[index])}
                   onCommit={(expression) => setFunctions(functions.map((current, i) => (i === index ? { ...current, expression } : current)))}
                 />
-                <button
+                <IconButton size="xs"
                   type="button"
                   aria-label={`Remove function ${index + 1}`}
                   disabled={functions.length <= 1}
                   onClick={() => setFunctions(functions.filter((_, i) => i !== index))}
-                  className="flex size-6 shrink-0 cursor-default items-center justify-center rounded-md text-muted-foreground hover:bg-fill-hover hover:text-foreground disabled:cursor-default disabled:opacity-30"
                 >
                   <TrashIcon className="size-3.5" />
-                </button>
+                </IconButton>
               </div>
               {errors[index] && <p className="mt-0.5 pl-8 text-2xs text-destructive">{errors[index]}</p>}
             </div>
           ))}
-          <button
+          <Button variant="ghost" size="sm"
             type="button"
             disabled={functions.length >= MAX_FUNCTIONS}
             onClick={() => setFunctions([...functions, { expression: '' }])}
-            className="flex h-7 cursor-default items-center gap-1.5 self-start rounded-md px-2 text-xs text-muted-foreground hover:bg-fill-hover hover:text-foreground disabled:cursor-default disabled:opacity-40"
+            className="self-start"
           >
             <PlusIcon className="size-3.5" />Add function
-          </button>
+          </Button>
           <p className="text-2xs text-muted-foreground">A function of x: <span className="font-mono">x^2 - 3x</span>, <span className="font-mono">2sin(x)</span>, <span className="font-mono">e^(-x)</span>, <span className="font-mono">ln(x)</span>.</p>
         </div>
       </PanelField>

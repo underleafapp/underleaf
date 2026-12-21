@@ -4,7 +4,7 @@ import * as React from 'react';
 import { PlateElement, useEditorRef, useReadOnly, withHOC } from 'platejs/react';
 import { ResizableProvider } from '@platejs/resizable';
 import { Plus, Trash2, Table as TableIcon } from "@/components/ui/icons";
-import { Button } from '@/components/ui/plate/button';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { AgentEditingVeil } from './agent-editing-veil';
 import { useAgentEditing } from '@/features/local-agent/use-agent-editing';

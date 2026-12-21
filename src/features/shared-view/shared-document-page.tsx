@@ -5,7 +5,7 @@ import type { Value } from 'platejs';
 
 import { DocumentEditorCanvas } from '@/components/document-editor-canvas';
 import { PlateDndProvider } from '@/components/editor/plugins/dnd-kit';
-import { TooltipProvider } from '@/components/ui/plate/tooltip';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useUnderleafEditor } from '@/editor/create-editor';

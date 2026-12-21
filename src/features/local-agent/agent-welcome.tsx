@@ -97,7 +97,7 @@ export function AgentWelcome({
     <div ref={rootRef} className="flex min-h-full flex-col justify-center gap-5 px-4 py-6">
       <div className="flex flex-col items-center gap-3 text-center">
         <div className="relative grid place-items-center">
-          <Chipi size={52} mood={mood} entrance="pop" ground label={`Chipi, ${mood}`} />
+          <Chipi size={60} tone="brand" mood={mood} entrance="pop" ground label={`Chipi, ${mood}`} />
         </div>
         <div className="flex animate-fade-in-up flex-col gap-1 opacity-0 [animation-delay:30ms]">
           <h3 className="font-title text-lg leading-snug text-foreground">
@@ -115,7 +115,7 @@ export function AgentWelcome({
 
       <div
         key={hasSelection ? 'selection' : 'document'}
-        className="flex flex-col overflow-hidden rounded-xl bg-background/85 shadow-2xs ring-1 ring-line"
+        className="flex flex-col overflow-hidden surface-group"
       >
         {ideas.map(({ text, icon: IdeaIcon }, index) => (
           <motion.button
@@ -123,21 +123,20 @@ export function AgentWelcome({
             type="button"
             whileTap={press}
             onClick={() => onPick(text)}
-            style={{ animationDelay: `${60 + index * 30}ms` }}
             className={cn(
-              'group/idea flex animate-fade-in-up items-center gap-2.5 px-3 py-2 text-left text-ui text-foreground/85 opacity-0 transition-colors outline-none hover:bg-fill-hover hover:text-foreground focus-visible:bg-fill-hover active:bg-fill-pressed',
+              'group/idea flex items-center gap-2.5 px-3 py-2 text-left text-ui text-foreground transition-colors outline-none hover:bg-fill-hover hover:text-foreground focus-visible:bg-fill-hover active:bg-fill-pressed',
               index > 0 && 'border-t border-line',
             )}
           >
-            <span className="dt-tnum w-3 shrink-0 text-center text-2xs text-ink-faint">{index + 1}</span>
-            <IdeaIcon className="size-3.5 shrink-0 text-ink-faint transition-transform duration-200 group-hover/idea:-rotate-6 group-hover/idea:text-foreground/75" />
-            <span className="min-w-0 flex-1 truncate">{text}</span>
+            <span className="dt-tnum w-3 shrink-0 text-center text-2xs text-muted-foreground">{index + 1}</span>
+            <IdeaIcon className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-hover/idea:-rotate-6 group-hover/idea:text-foreground/75" />
+            <span className="min-w-0 flex-1 text-pretty">{text}</span>
             <ArrowRightIcon className="size-3.5 shrink-0 -translate-x-1 text-ink-faint opacity-0 transition-[opacity,transform] duration-150 group-hover/idea:translate-x-0 group-hover/idea:opacity-100 group-focus-visible/idea:translate-x-0 group-focus-visible/idea:opacity-100" />
           </motion.button>
         ))}
       </div>
 
-      <p className="animate-fade-in text-center text-2xs text-ink-faint opacity-0 [animation-delay:200ms]">
+      <p className="animate-fade-in text-center text-2xs text-muted-foreground opacity-0 [animation-delay:200ms]">
         Enter to send
       </p>
     </div>
@@ -194,7 +193,7 @@ function InstallCommand({ name, command }: { name: string; command: string }) {
   return (
     <div className="flex flex-col gap-1">
       <span className="text-2xs font-medium text-ink-faint">{name}</span>
-      <div className="flex min-w-0 items-center gap-1 rounded-lg bg-background/80 py-1 pr-1 pl-2.5 ring-1 ring-line">
+      <div className="flex min-w-0 items-center gap-1 surface-group py-1 pr-1 pl-2.5">
         <code className="min-w-0 flex-1 truncate font-mono text-2xs text-foreground">{command}</code>
         <Button variant="ghost" size="icon-xs" aria-label={`Copy the ${name} install command`} title="Copy" onClick={copy}>
           {copied ? <CheckIcon className="dt-ok size-3" /> : <CopyIcon className="size-3" />}

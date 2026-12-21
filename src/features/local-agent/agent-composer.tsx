@@ -1,3 +1,5 @@
+import { IconButton } from '@/components/ui/icon-button';
+import { Button } from '@/components/ui/button';
 import {
   useCallback,
   useEffect,
@@ -19,7 +21,7 @@ import {
   type LocalAgentInfo,
 } from '@underleaf/contracts/agent/local-agent';
 
-import { ease, press } from '@/components/detent/lib/motion';
+import { ease } from '@/components/detent/lib/motion';
 import { Kbd } from '@/components/ui/kbd';
 import { cn } from '@/lib/utils';
 
@@ -215,7 +217,7 @@ export function AgentComposer({
       <div
         data-dragging={dragging || undefined}
         className={cn(
-          'rounded-2xl bg-secondary/80 p-1 ring-1 ring-line transition-[background-color,box-shadow] duration-150 dark:bg-secondary/65',
+          'ui-composer',
           dragging && 'ring-2 ring-brand',
           !available && 'opacity-70',
         )}
@@ -244,22 +246,21 @@ export function AgentComposer({
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: reduce ? 0 : 4 }}
                     transition={{ duration: 0.16, ease: ease.out }}
-                    className="flex min-w-0 items-center gap-1.5 rounded-xl bg-background py-1 pr-1 pl-2.5 text-2xs shadow-2xs ring-1 ring-line"
+                    className="flex min-w-0 items-center gap-1.5 rounded-md bg-secondary py-1 pr-1 pl-2 text-xs"
                   >
                     <QuotesIcon className="size-3 shrink-0 text-brand" />
                     <span className="min-w-0 flex-1 truncate text-foreground">
                       <span className="text-muted-foreground">Selection · </span>
                       {selectionPreview}
                     </span>
-                    <button
+                    <IconButton size="xs"
                       type="button"
                       onClick={() => onIncludeSelectionChange(false)}
                       aria-label="Don't send the selection"
-                      title="Don't send the selection"
-                      className="flex size-5 shrink-0 items-center justify-center rounded-full text-ink-faint transition-colors hover:bg-fill-hover hover:text-foreground"
+                      tooltip="Don't send the selection"
                     >
                       <XIcon className="size-3" />
-                    </button>
+                    </IconButton>
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -269,8 +270,7 @@ export function AgentComposer({
 
         <div
           className={cn(
-            'relative flex flex-col rounded-xl bg-background shadow-xs ring-1 transition-[box-shadow,ring-color] duration-150',
-            focused ? 'ring-line-strong' : 'ring-line',
+            'relative flex flex-col rounded-lg bg-card',
             !available && 'opacity-75',
           )}
         >
@@ -313,15 +313,14 @@ export function AgentComposer({
             {!noneInstalled && attachable && sessionId && <AddMaterialButton sessionId={sessionId} disabled={!available} />}
             {!noneInstalled && desktopApp()?.agents?.approve && <CommandModeToggle />}
             {selectionPreview && !includeSelection && (
-              <button
+              <Button size="xs" variant="secondary"
                 type="button"
                 onClick={() => onIncludeSelectionChange(true)}
                 title="Attach current document selection"
-                className="flex h-6 shrink-0 items-center gap-1 rounded-md bg-secondary px-2 text-2xs text-muted-foreground transition-colors hover:bg-fill-hover hover:text-foreground"
               >
                 <QuotesIcon className="size-3 text-brand" />
                 <span>Selection</span>
-              </button>
+              </Button>
             )}
             <div className="ml-auto flex shrink-0 items-center gap-0.5">
               {showCount && (
@@ -336,36 +335,29 @@ export function AgentComposer({
                 </span>
               )}
               {running && !draft.trim() ? (
-                <motion.button
+                <IconButton variant="default"
                   type="button"
-                  whileTap={press}
                   onClick={onStop}
                   aria-label="Stop"
-                  title="Stop (Esc)"
-                  className="relative ml-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-xs outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring/40"
+                  tooltip="Stop (Esc)"
+                  className="relative ml-0.5"
                 >
                   <span
                     aria-hidden
                     className="absolute -inset-0.5 animate-spin rounded-full border-2 border-transparent border-t-brand [animation-duration:1.1s]"
                   />
                   <StopIcon className="size-3" />
-                </motion.button>
+                </IconButton>
               ) : (
-                <motion.button
+                <IconButton variant="brand"
                   type="submit"
-                  whileTap={canSend ? press : undefined}
                   disabled={!canSend}
                   aria-label={running ? 'Add to the queue' : 'Send'}
-                  title={running ? 'Add to the queue (Enter)' : 'Send (Enter)'}
-                  className={cn(
-                    'ml-0.5 flex size-7 shrink-0 items-center justify-center rounded-full outline-none transition-[background-color,color,transform,opacity] duration-150 focus-visible:ring-2 focus-visible:ring-ring/40',
-                    canSend
-                      ? 'bg-primary text-primary-foreground shadow-xs hover:opacity-90'
-                      : 'cursor-default bg-secondary text-ink-faint',
-                  )}
+                  tooltip={running ? 'Add to the queue (Enter)' : 'Send (Enter)'}
+                  className="ml-0.5 disabled:bg-secondary disabled:text-muted-foreground disabled:opacity-100"
                 >
                   <ArrowUpIcon className="size-3.5" />
-                </motion.button>
+                </IconButton>
               )}
             </div>
           </div>

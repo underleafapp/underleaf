@@ -17,7 +17,7 @@ import { cva } from 'class-variance-authority';
 import { PathApi, isHotkey } from 'platejs';
 import { useEditorRef, useElement, usePluginOption, useReadOnly } from 'platejs/react';
 
-import { Button } from '@/components/ui/plate/button';
+import { Button } from '@/components/ui/button';
 import { mediaCaptionText } from '@/components/ui/media-caption-text';
 import { cn } from '@/lib/utils';
 import { useCaptionLabel } from './caption-label';

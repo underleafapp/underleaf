@@ -1,3 +1,4 @@
+import { IconButton } from '@/components/ui/icon-button';
 import { NotePencilIcon } from '@underleaf/document-export/product-icons';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BlockSelectionPlugin } from '@platejs/selection/react';
@@ -184,16 +185,15 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
             {openChatRow?.title ?? 'New chat'}
           </p>
           <AgentHistory chats={chats} current={openChatRow} disabled={running} onOpen={openChat} onDelete={deleteChat} />
-          <button
+          <IconButton
             type="button"
             onClick={reset}
             disabled={running || turns.length === 0}
             aria-label="New chat"
-            title="New chat"
-            className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-40"
+            tooltip="New chat"
           >
             <NotePencilIcon className="size-4" />
-          </button>
+          </IconButton>
         </div>
       )}
       <div className="relative min-h-0 flex-1">

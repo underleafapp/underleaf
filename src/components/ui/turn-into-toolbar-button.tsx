@@ -30,7 +30,7 @@ import {
   DropdownMenuItemIndicator,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
-} from '@/components/ui/plate/dropdown-menu';
+} from '@/components/ui/dropdown-menu';
 import {
   getBlockType,
   setBlockType,

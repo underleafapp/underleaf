@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
-import { TooltipProvider } from "@/components/ui/plate/tooltip"
+import { TooltipProvider } from "@/components/ui/tooltip"
 import type { AppUpdateStatus } from "@/lib/desktop-app"
 
 let status: AppUpdateStatus | null = null

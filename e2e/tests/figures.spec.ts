@@ -27,6 +27,8 @@ async function dragHandle(page: import("@playwright/test").Page, figure: import(
 for (const [id, zoom] of [["fig-conduction", 100], ["fig-flow", 100], ["fig-flow", 150]] as const) {
   test(`a diagram resizes from its edge handles, larger and back smaller (${id} at ${zoom}%)`, async ({ app, page }) => {
     await app.openPages(heartDocument())
+    // A previous editor can leave the sidebar open and hide the zoom controls.
+    await resetView(page)
     await zoomTo(page, zoom)
     const figure = page.locator(`[data-block-id="${id}"]`).first()
     const larger = await dragHandle(page, figure, "right", 100)

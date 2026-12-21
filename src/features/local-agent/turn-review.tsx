@@ -1,3 +1,5 @@
+import { IconButton } from '@/components/ui/icon-button';
+import { Button } from '@/components/ui/button';
 import { useMemo, useState } from 'react';
 import {
   ArrowCounterClockwiseIcon,
@@ -7,7 +9,7 @@ import {
 } from '@underleaf/document-export/product-icons';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 
-import { ease, press, spring } from '@/components/detent/lib/motion';
+import { ease, spring } from '@/components/detent/lib/motion';
 import { DiffTicks } from '@/components/detent/ui/DiffTicks';
 import { diffInlineText, humanizeBlockType } from '@/editor/document/diff';
 import { documentNodeText, nodeType } from '@/editor/document/node-utils';
@@ -89,26 +91,25 @@ export function TurnReviewRow({ turn }: { turn: AgentTurn }) {
   const pending = turn.review === 'pending';
 
   return (
-    <div className="flex animate-fade-in flex-col overflow-hidden rounded-xl bg-background/85 shadow-2xs ring-1 ring-line">
+    <div className="flex animate-fade-in flex-col overflow-hidden surface-inset">
       <div className="flex items-center gap-2 px-2.5 py-2">
         <DiffTicks added={counts.added} changed={counts.changed} removed={counts.removed} />
         <button
           type="button"
-          className="min-w-0 truncate rounded-full px-1 text-left text-2xs font-medium text-foreground transition-colors hover:text-brand"
+          className="min-w-0 truncate ui-focus rounded-md px-1 text-left text-xs font-medium text-foreground transition-colors hover:text-brand"
           title="Show the changes on the page"
           onClick={() => jumpToIds(liveIds(changes))}
         >
           {changeSummary(changes.length, Boolean(turn.order), Boolean(turn.settings))}
         </button>
-        <button
+        <Button size="xs" variant="ghost" className="ml-auto"
           type="button"
           aria-expanded={expanded}
           onClick={() => setExpanded((open) => !open)}
-          className="ml-auto flex h-5 shrink-0 items-center gap-0.5 rounded-md px-1.5 text-2xs text-muted-foreground transition-colors hover:bg-fill-hover hover:text-foreground"
         >
           <span>{expanded ? 'Hide' : 'Diff'}</span>
           <CaretDownIcon className={cn('size-2.5 transition-transform duration-150', expanded && 'rotate-180')} />
-        </button>
+        </Button>
       </div>
 
       <AnimatePresence initial={false}>
@@ -141,26 +142,22 @@ export function TurnReviewRow({ turn }: { turn: AgentTurn }) {
               transition={{ duration: 0.14, ease: ease.out }}
               className="flex w-full items-center justify-between gap-1.5"
             >
-              <motion.button
+              <Button variant="ghost" size="xs"
                 type="button"
-                whileTap={running ? undefined : press}
                 disabled={running}
                 onClick={() => undo(turn.id)}
-                className="flex h-6 items-center gap-1 rounded-md px-2 text-2xs font-medium text-muted-foreground transition-colors hover:bg-fill-hover hover:text-foreground disabled:opacity-40"
               >
                 <ArrowCounterClockwiseIcon className="size-3" />
                 <span>Undo turn</span>
-              </motion.button>
-              <motion.button
+              </Button>
+              <Button size="xs"
                 type="button"
-                whileTap={running ? undefined : press}
                 disabled={running}
                 onClick={() => accept(turn.id)}
-                className="flex h-6 items-center gap-1 rounded-md bg-primary px-2.5 text-2xs font-medium text-primary-foreground shadow-2xs transition-opacity hover:opacity-90 disabled:opacity-40"
               >
                 <CheckIcon className="size-3" />
                 <span>Keep edits</span>
-              </motion.button>
+              </Button>
             </motion.div>
           ) : (
             <motion.div
@@ -205,15 +202,14 @@ function BlockChangeHunk({ change }: { change: BlockChange }) {
         <span className="truncate text-2xs font-medium text-foreground">{humanizeBlockType(type)}</span>
         <span className={cn('rounded-full px-1.5 py-px text-2xs font-medium', badge.className)}>{badge.label}</span>
         {canJump && (
-          <button
+          <IconButton size="xs"
             type="button"
-            title="Jump to block"
+            tooltip="Jump to block"
             aria-label={`Jump to ${humanizeBlockType(type)}`}
             onClick={() => jumpToIds([change.id])}
-            className="ml-auto flex size-5 items-center justify-center rounded-full text-ink-faint transition-colors hover:bg-fill-hover hover:text-foreground"
           >
             <ArrowUpRightIcon className="size-3" />
-          </button>
+          </IconButton>
         )}
       </div>
       {diff ? (

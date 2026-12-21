@@ -1,3 +1,5 @@
+import { Input } from '@/components/ui/input';
+import { IconButton } from '@/components/ui/icon-button';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { radioArrowKeys } from "@/lib/radio-keys"
 import { ArrowLeftIcon, ArrowRightIcon } from '@underleaf/document-export/product-icons';
@@ -155,7 +157,7 @@ export function WelcomeFlow({ onDone }: { onDone: (next: 'blank' | 'tour' | 'hom
               >
                 <SpeechBubble title={copy.title} line={copy.line} tail={step !== 'ready'}>
                   {step === 'name' ? (
-                    <input
+                    <Input
                       data-name-field=""
                       autoFocus
                       value={nameDraft}
@@ -165,7 +167,7 @@ export function WelcomeFlow({ onDone }: { onDone: (next: 'blank' | 'tour' | 'hom
                       aria-label="Your name"
                       spellCheck={false}
                       autoComplete="given-name"
-                      className="mt-3.5 w-full rounded-lg bg-fill-hover px-3 py-2 text-base text-foreground caret-brand outline-none ring-1 ring-line transition-shadow placeholder:text-ink-faint focus:ring-2 focus:ring-brand/60"
+                      className="mt-3 h-9 caret-brand"
                     />
                   ) : null}
                 </SpeechBubble>
@@ -207,11 +209,11 @@ export function WelcomeFlow({ onDone }: { onDone: (next: 'blank' | 'tour' | 'hom
       <footer className="relative flex items-center justify-between px-8 pb-6">
         <div className="flex w-32 items-center gap-3">
           {index > 0 ? (
-            <button type="button" onClick={back} aria-label="Back" className="grid size-7 cursor-default place-items-center rounded-md text-muted-foreground transition-colors hover:bg-fill-hover hover:text-foreground">
+            <IconButton type="button" onClick={back} aria-label="Back">
               <ArrowLeftIcon className="size-4" />
-            </button>
+            </IconButton>
           ) : null}
-          {last ? null : <button type="button" onClick={() => onDone('home')} className="cursor-default text-xs text-muted-foreground transition-colors hover:text-foreground">Skip setup</button>}
+          {last ? null : <Button size="xs" variant="ghost" type="button" onClick={() => onDone('home')}>Skip setup</Button>}
         </div>
         <p className="text-xs text-muted-foreground tabular-nums">Step {index + 1} of {steps.length}</p>
         <div className="flex w-32 justify-end">

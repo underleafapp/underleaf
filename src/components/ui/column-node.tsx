@@ -30,7 +30,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@/components/ui/plate/dropdown-menu';
+} from '@/components/ui/dropdown-menu';
 import { Columns3Icon, RowsIcon, Trash2Icon } from '@/components/ui/icons';
 import { unwrapColumnGroup } from '@/components/editor/column-transforms';
 import { cn } from '@/lib/utils';

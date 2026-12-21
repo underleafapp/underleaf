@@ -4,12 +4,6 @@ import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip"
 
 import { cn } from "@/lib/utils"
 
-/**
- * Plate's editor components still import this path, but the implementation is
- * shared with the rest of the application through Base UI. The `asChild` and
- * `delayDuration` adapters keep the small Radix-shaped surface used by the
- * editor while avoiding a second tooltip runtime.
- */
 function TooltipProvider({
   // After a short rest, as the system shows tooltips; moving between controls then shows them at once.
   delayDuration = 500,
@@ -57,7 +51,7 @@ function TooltipPositioner({
   return (
     <TooltipPrimitive.Positioner
       data-slot="tooltip-positioner"
-      className={cn("outline-none", className)}
+      className={cn("z-50 outline-none", className)}
       {...props}
     />
   )

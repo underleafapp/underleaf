@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CircleNotchIcon } from '@underleaf/document-export/product-icons';
 import { LOCAL_AGENT_IDS, LOCAL_AGENT_NAMES, type LocalAgentId, type LocalAgentInfo } from '@underleaf/contracts/agent/local-agent';
@@ -105,8 +106,8 @@ export function AgentSetupList({ onReadyChange }: { onReadyChange?: (ready: bool
         const current = work[id];
         const error = errors[id];
         return (
-          <li key={id} className="flex items-center gap-3 rounded-[10px] px-3 py-2 ring-1 ring-black/10 dark:ring-white/15">
-            <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-foreground/[0.06] font-title text-sm">{LOCAL_AGENT_NAMES[id][0]}</span>
+          <li key={id} className="flex items-center gap-3 surface-inset px-3 py-2">
+            <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-secondary font-title text-sm">{LOCAL_AGENT_NAMES[id][0]}</span>
             <span className="min-w-0 flex-1">
               <span className="block text-ui font-semibold leading-tight">{LOCAL_AGENT_NAMES[id]} <span className="font-normal text-muted-foreground">· {BLURBS[id]}</span></span>
               <span className={cn('mt-0.5 block truncate text-xs leading-tight', error ? 'text-destructive' : 'text-muted-foreground')} aria-live="polite">
@@ -117,11 +118,11 @@ export function AgentSetupList({ onReadyChange }: { onReadyChange?: (ready: bool
               <a href={current.link} target="_blank" rel="noopener noreferrer" className="shrink-0 cursor-default text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground">Open page</a>
             ) : null}
             {current ? (
-              <button type="button" onClick={() => cancel(id)} className="shrink-0 cursor-default text-xs text-muted-foreground transition-colors hover:text-foreground">Cancel</button>
+              <Button size="sm" variant="ghost" type="button" onClick={() => cancel(id)}>Cancel</Button>
             ) : step === 'ready' ? null : step === 'install' || step === 'sign-in' ? (
-              <button type="button" onClick={() => void start(id, step)} className="shrink-0 cursor-default rounded-md bg-foreground/[0.08] px-3.5 py-1 text-ui font-medium transition-colors hover:bg-foreground/[0.14] active:scale-95">
+              <Button size="sm" variant="secondary" type="button" onClick={() => void start(id, step)}>
                 {error ? 'Try again' : step === 'install' ? 'Install' : 'Sign in'}
-              </button>
+              </Button>
             ) : <CircleNotchIcon className="size-4 shrink-0 animate-spin text-muted-foreground" />}
             <Switch checked={isEnabled(off, id)} onCheckedChange={(on) => setEnabled(id, on)} aria-label={`Use ${LOCAL_AGENT_NAMES[id]}`} />
           </li>

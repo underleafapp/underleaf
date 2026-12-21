@@ -113,7 +113,7 @@ test("a card's paper lifts on hover without showing its edge", async ({ page }) 
   expect(s.y + s.height).toBeGreaterThan(f.y + f.height)
 })
 
-test("the Settings window is tall enough to show all of General without scrolling", async ({ electron, page }) => {
+test("the Settings window is tall enough to show all of General without scrolling", async ({ electron, page }, testInfo) => {
   await page.evaluate(() => (window as unknown as { __UNDERLEAF_APP__: { openSettings: (section: string) => Promise<void> } }).__UNDERLEAF_APP__.openSettings("general"))
   const window = await electron.app.waitForEvent("window", { predicate: (candidate) => candidate.url().includes("/settings") })
   await expect(window.getByRole("radiogroup", { name: "Accent color" })).toBeVisible()
@@ -125,5 +125,17 @@ test("the Settings window is tall enough to show all of General without scrollin
     return scrollers.map((element) => element.scrollHeight - element.clientHeight)
   })
   expect(Math.max(0, ...overflow)).toBeLessThanOrEqual(1)
+  await window.screenshot({ path: testInfo.outputPath("settings.png"), scale: "css", animations: "disabled" })
+  const tabs = window.getByRole("tablist", { name: "Settings sections" })
+  for (const label of ["AI agents", "Help & support", "About", "General"]) {
+    await tabs.getByRole("tab", { name: label }).click()
+    await expect(window.getByRole("tabpanel", { name: label })).toBeVisible()
+    if (label === "AI agents") {
+      await window.getByRole("button", { name: /Underleaf in other apps/ }).click()
+      await expect(window.getByRole("button", { name: "Copy prompt" })).toBeInViewport()
+      await expect(window.getByRole("button", { name: "Copy Argument 2" })).toBeInViewport()
+      await window.screenshot({ path: testInfo.outputPath("mcp.png"), scale: "css", animations: "disabled" })
+    }
+  }
   await window.close()
 })

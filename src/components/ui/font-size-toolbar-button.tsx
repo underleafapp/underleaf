@@ -12,7 +12,7 @@ import {
   Popover,
   PopoverContent,
   PopoverAnchor,
-} from '@/components/ui/plate/popover';
+} from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 
 import { ToolbarButton } from './toolbar';

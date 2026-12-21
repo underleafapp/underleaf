@@ -1,5 +1,7 @@
+import { Input } from "@/components/ui/input"
+import { Spinner } from "@/components/ui/spinner"
 import { useRef, useState } from "react"
-import { ArrowUpIcon, PaperclipIcon, SpinnerGapIcon, XIcon } from "@underleaf/document-export/product-icons"
+import { ArrowUpIcon, PaperclipIcon, XIcon } from "@underleaf/document-export/product-icons"
 import { LOCAL_AGENT_ATTACHMENTS_MAX, LOCAL_AGENT_PROMPT_MAX } from "@underleaf/contracts/agent/local-agent"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -43,13 +45,13 @@ export function DraftComposer({ disabled, onBusy }: { disabled: boolean; onBusy(
     }
   }
   return (
-    <div className="mr-auto min-w-0 flex-1 rounded-lg border border-line bg-background p-1 text-ui focus-within:border-brand"
+    <div className="mr-auto min-w-0 flex-1 ui-composer text-ui"
       onDragOver={event => { event.preventDefault(); event.stopPropagation() }}
       onDrop={event => { event.preventDefault(); event.stopPropagation(); if (!disabled && event.dataTransfer.files.length) add(event.dataTransfer.files) }}>
       {files.length > 0 && <div className="flex max-h-16 flex-wrap gap-1 overflow-auto px-1">
-        {files.map((file, i) => <button key={i} disabled={disabled} aria-label={`Remove ${file.name}`} className="flex max-w-40 items-center gap-1 rounded-md bg-fill-hover px-2 py-1 text-xs" onClick={() => setFiles(files.filter((_, index) => index !== i))}>
+        {files.map((file, i) => <Button size="xs" variant="secondary" key={i} disabled={disabled} aria-label={`Remove ${file.name}`} className="max-w-40" onClick={() => setFiles(files.filter((_, index) => index !== i))}>
           <span className="truncate">{file.name}</span><XIcon className="size-3 shrink-0" />
-        </button>)}
+        </Button>)}
       </div>}
       <div className="flex items-center gap-1">
         <input hidden multiple type="file" ref={picker} onChange={event => { if (event.target.files) add(event.target.files); event.target.value = "" }} />
@@ -60,13 +62,13 @@ export function DraftComposer({ disabled, onBusy }: { disabled: boolean; onBusy(
             if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void start() }
           }} />
         <Button variant="brand" size="icon-sm" disabled={disabled || !brief.trim()} aria-label="Start draft" title="Start draft" onClick={() => void start()}>
-          {sending ? <SpinnerGapIcon className="size-4 animate-spin" /> : <ArrowUpIcon className="size-4" />}
+          {sending ? <Spinner size="sm" aria-hidden /> : <ArrowUpIcon className="size-4" />}
         </Button>
       </div>
       {details ? <div className="flex gap-2 p-1">
-        <input className="min-w-0 flex-1 rounded-md bg-fill-hover px-2 py-1" aria-label="Audience" placeholder="Who’s reading?" maxLength={180} value={audience} onChange={e => setAudience(e.target.value)} />
-        <input className="min-w-0 flex-1 rounded-md bg-fill-hover px-2 py-1" aria-label="Length" placeholder="How long?" maxLength={90} value={length} onChange={e => setLength(e.target.value)} />
-      </div> : brief.trim() && <button className="px-2 pb-1 text-xs text-muted-foreground hover:text-foreground" onClick={() => setDetails(true)}>Add audience and length</button>}
+        <Input className="h-7 flex-1" aria-label="Audience" placeholder="Who’s reading?" maxLength={180} value={audience} onChange={e => setAudience(e.target.value)} />
+        <Input className="h-7 flex-1" aria-label="Length" placeholder="How long?" maxLength={90} value={length} onChange={e => setLength(e.target.value)} />
+      </div> : brief.trim() && <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={() => setDetails(true)}>Add audience and length</Button>}
     </div>
   )
 }

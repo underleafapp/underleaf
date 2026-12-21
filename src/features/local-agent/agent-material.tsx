@@ -1,3 +1,4 @@
+import { IconButton } from '@/components/ui/icon-button';
 import { FileTextIcon, FolderSimpleIcon, PlusIcon, WarningCircleIcon, XIcon } from '@underleaf/document-export/product-icons';
 
 import { desktopApp } from '@/lib/desktop-app';
@@ -7,7 +8,6 @@ import { cn } from '@/lib/utils';
 import { folderName, pickAttachments, pickSourceFolder, useAgentAttachments, type PendingAttachment } from './agent-attachments';
 import { useLocalAgentStore } from './local-agent-store';
 
-const REMOVE = 'flex size-4 shrink-0 items-center justify-center rounded-sm text-ink-faint hover:bg-fill-hover hover:text-foreground';
 
 /** Whether this app can attach files and folders to Agent messages. */
 export function canAttach(): boolean {
@@ -74,9 +74,9 @@ export function MaterialShelf({ items, sources }: { items: PendingAttachment[]; 
             >
               <FolderSimpleIcon className="size-3.5 shrink-0 text-muted-foreground" />
               <span className="min-w-0 truncate">{folderName(source)}</span>
-              <button type="button" onClick={() => removeSource(source)} aria-label={`Stop using ${folderName(source)}`} className={REMOVE}>
-                <XIcon className="size-3" />
-              </button>
+              <IconButton size="xs" type="button" onClick={() => removeSource(source)} aria-label={`Stop using ${folderName(source)}`}>
+                <XIcon />
+              </IconButton>
             </li>
           ))}
         </ul>
@@ -88,7 +88,7 @@ export function MaterialShelf({ items, sources }: { items: PendingAttachment[]; 
 /** One "+" for what goes with a message: files (the system's Open panel) or a folder of sources, in a system menu. */
 export function AddMaterialButton({ sessionId, disabled }: { sessionId: string; disabled: boolean }) {
   return (
-    <button
+    <IconButton
       type="button"
       disabled={disabled}
       onClick={(event) => {
@@ -99,10 +99,9 @@ export function AddMaterialButton({ sessionId, disabled }: { sessionId: string; 
         ], anchor);
       }}
       aria-label="Add files or a folder"
-      title="Add files or a folder"
-      className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-50"
+      tooltip="Add files or a folder"
     >
       <PlusIcon className="size-4" />
-    </button>
+    </IconButton>
   );
 }

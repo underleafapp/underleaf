@@ -6,7 +6,7 @@ import { useEditorSelector } from 'platejs/react';
 
 import { useDocumentStore, type SaveState } from '@/editor/document/store';
 import { documentStats } from './document-stats';
-import { PanelSection } from './page-settings-controls';
+import { PanelSection } from '@/components/ui/inspector';
 
 const SAVE_LABELS: Record<SaveState, string> = {
   idle: 'Saved',

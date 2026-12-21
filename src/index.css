@@ -51,7 +51,7 @@
     --animate-scale-in: scale-in 180ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
     --animate-step-ripple: step-ripple 1.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
     /*
-     * Type scale. Seven steps; 13px (text-ui) is the
+     * Type scale. Nine steps; 13px (text-ui) is the
      * default for menus and controls. No arbitrary px sizes in app code.
      */
     --text-2xs: 11px;
@@ -132,6 +132,7 @@
     --color-foreground: var(--foreground);
     --color-background: var(--background);
     /* Radius: 6 controls and rows, 10 cards, 12 floating menus, 16 panels and dialogs. */
+    --radius-key: 4px;
     --radius-xs: 4px;
     --radius-sm: 6px;
     --radius-md: 6px;
@@ -391,6 +392,7 @@ html.vt-anchor-end::view-transition-new(app-main) {
     --brand: var(--accent-light);
     --brand-foreground: var(--accent-light-foreground);
     --desk: oklch(0.972 0 0);
+    --workspace-canvas: oklch(0.992 0 0);
     --background: oklch(1 0 0);
     --foreground: oklch(0.2 0 0);
     --ink-faint: oklch(0.64 0 0);
@@ -445,8 +447,9 @@ html.vt-anchor-end::view-transition-new(app-main) {
     --chart-surface: var(--background);
     --brand: var(--accent-dark);
     --brand-foreground: var(--accent-dark-foreground);
-    --desk: oklch(0.149 0 0);
-    --background: oklch(0.18 0 0);
+    --desk: oklch(0.195 0 0);
+    --workspace-canvas: var(--desk);
+    --background: oklch(0.215 0 0);
     --foreground: oklch(0.95 0 0);
     --ink-faint: oklch(0.52 0 0);
     --card: oklch(0.205 0 0);
@@ -494,27 +497,66 @@ html.vt-anchor-end::view-transition-new(app-main) {
  * tooltips with content) and a panel (dialogs, sheets, docked panels) are
  * each one utility, so every one of them has the same edge, fill and lift.
  */
-/* The side panel over the window's material (macOS vibrancy, Windows 11 Mica): a light veil of the desk's color
+/* The side panel over the window's material (macOS vibrancy, Windows 11 Mica): a light veil of the panel color
    over a saturated blur, so the material stays lively where nothing is under the panel and a page zoomed under
    it shows through blurred, as content under a native sidebar does. */
 @utility sidebar-veil {
   html.window-material & {
-    background-color: color-mix(in oklab, var(--desk) 70%, transparent);
+    background-color: color-mix(in oklab, var(--background) 84%, transparent);
     backdrop-filter: blur(40px) saturate(1.5);
+  }
+  html.dark.window-material & {
+    background-color: color-mix(in oklab, var(--desk) 70%, transparent);
   }
 }
 
-/* A floating panel or card drawn by the page (popovers, pickers, the find bar, menus that are not system menus): the
-   same translucent material, hairline edge, 10px corners and lift as the slash menu and the selection toolbar, so
-   everything that floats over the page is one family. Solid with 8px corners on Windows 11 (html.os-win). */
-@utility surface-floating {
+/* Components use the local palette, including controls on light paper in a dark window. */
+@utility ui-focus {
+  outline: none;
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+@utility ui-field {
+  @apply ui-focus;
+  border-radius: var(--radius-md);
+  background-color: var(--secondary);
+  color: var(--foreground);
+  transition: background-color 120ms ease-out;
+  &:hover:not(:disabled), &:focus, &[aria-expanded="true"] { background-color: var(--fill-pressed); }
+  &:disabled { cursor: default; opacity: .4; }
+  &[aria-invalid="true"] { outline: 1px solid var(--destructive); }
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+@utility ui-composer {
+  @apply rounded-xl bg-card p-1 shadow-sm ring-1 ring-line-strong transition-shadow duration-150;
+  &:focus-within { @apply ring-brand/60; }
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+@utility ui-swatch {
+  box-shadow: inset 0 0 0 1px var(--line-strong), inset 0 2px 2px rgb(255 255 255 / .24), var(--elevation-2xs);
+}
+@utility surface-group {
+  background-color: color-mix(in oklab, var(--foreground) 3.5%, var(--background));
+  border-radius: var(--radius-xl);
+}
+@utility surface-inset {
+  background-color: var(--card);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 0 0 1px var(--line), var(--elevation-2xs);
+}
+@utility surface-overlay {
   border: 0;
-  border-radius: 10px;
-  background-color: color-mix(in oklab, var(--popover) 78%, transparent);
-  -webkit-backdrop-filter: blur(30px) saturate(1.8);
-  backdrop-filter: blur(30px) saturate(1.8);
+  background-color: color-mix(in oklab, var(--popover) 90%, transparent);
+  -webkit-backdrop-filter: blur(28px) saturate(1.5);
+  backdrop-filter: blur(28px) saturate(1.5);
   color: var(--popover-foreground);
-  box-shadow: 0 0 0 0.5px var(--line-strong), 0 12px 32px -8px rgb(0 0 0 / 0.28), 0 2px 6px rgb(0 0 0 / 0.08);
+  box-shadow: 0 0 0 1px var(--line), var(--elevation-lg);
+}
+@utility surface-floating {
+  @apply surface-overlay;
+  border-radius: var(--radius-xl);
 }
 html.os-win .surface-floating {
   border-radius: 8px;
@@ -534,13 +576,9 @@ html.os-win .surface-floating {
    8px corners, taller rows and a quiet gray highlight, as its context menus have. */
 @utility native-menu {
   padding: 5px;
-  border-radius: 10px;
-  background-color: color-mix(in oklab, var(--popover) 78%, transparent);
-  -webkit-backdrop-filter: blur(30px) saturate(1.8);
-  backdrop-filter: blur(30px) saturate(1.8);
-  color: var(--popover-foreground);
-  box-shadow: 0 0 0 0.5px var(--line-strong), 0 12px 32px -8px rgb(0 0 0 / 0.28), 0 2px 6px rgb(0 0 0 / 0.08);
-  font-size: 13px;
+  @apply surface-overlay;
+  border-radius: var(--radius-xl);
+  font-size: var(--text-ui);
   line-height: 16px;
   letter-spacing: 0;
   /* The app's accent (Settings > General), a shade deeper so white text reads on it in light and dark. */
@@ -548,11 +586,11 @@ html.os-win .surface-floating {
   --menu-highlight-ink: white;
 }
 @utility native-menu-row {
-  min-height: 22px;
+  min-height: 24px;
   gap: 7px;
   padding-inline: 9px;
-  border-radius: 5px;
-  font-size: 13px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-ui);
   line-height: 16px;
   /* One highlight, as in a system menu: the pointer moves it (when it moves) and the arrow keys take it over. */
   &[data-highlighted] {
@@ -569,7 +607,7 @@ html.os-win .surface-floating {
   height: 22px;
   align-items: center;
   padding-inline: 9px;
-  font-size: 11px;
+  font-size: var(--text-2xs);
   font-weight: 600;
   color: var(--muted-foreground);
 }
@@ -785,87 +823,6 @@ html.mac button[data-slot].rounded-l-none,
 html.mac a[data-slot].rounded-l-none {
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
-}
-
-/* macOS desktop: native sidebar chrome.
-   Scoped to html.mac (inert on web and other platforms). These unlayered rules
-   deterministically override the web card styling in @layer utilities. */
-html.mac .mac-sb-row {
-  min-height: 28px;
-  padding-inline: 10px;
-  padding-block: 0;
-  border-radius: 6px;
-  gap: 10px;
-  font-size: 13px;
-  transition: background-color 120ms ease;
-}
-html.mac .mac-sb-row:hover {
-  background: rgb(0 0 0 / 0.06);
-}
-html.mac.dark .mac-sb-row:hover {
-  background: rgb(255 255 255 / 0.1);
-}
-html.mac .mac-sb-row:active {
-  background: rgb(0 0 0 / 0.1);
-}
-html.mac.dark .mac-sb-row:active {
-  background: rgb(255 255 255 / 0.16);
-}
-html.mac .mac-sb-row-active,
-html.mac .mac-sb-row-active:hover {
-  background: color-mix(in srgb, var(--brand) 18%, transparent);
-}
-html.mac .mac-sb-row-active:active {
-  background: color-mix(in srgb, var(--brand) 26%, transparent);
-}
-html.mac .mac-sb-row-active .mac-sb-icon {
-  color: var(--brand);
-}
-/* Dark-mode row states carry extra specificity, so redeclare the active
-   selection after them to keep the accent pill on selected rows. */
-html.mac.dark .mac-sb-row-active,
-html.mac.dark .mac-sb-row-active:hover {
-  background: color-mix(in srgb, var(--brand) 18%, transparent);
-}
-html.mac.dark .mac-sb-row-active:active {
-  background: color-mix(in srgb, var(--brand) 26%, transparent);
-}
-
-/* macOS desktop: native search field (capsule, subtle material) */
-html.mac .mac-sb-search {
-  height: 22px;
-  border-radius: 9999px;
-  font-size: 12px;
-  background: rgb(0 0 0 / 0.05);
-  border: 1px solid rgb(0 0 0 / 0.08);
-  transition: border-color 120ms ease, background-color 120ms ease;
-}
-html.mac.dark .mac-sb-search {
-  background: rgb(255 255 255 / 0.1);
-  border-color: rgb(255 255 255 / 0.12);
-}
-html.mac .mac-sb-search:focus-visible {
-  border-color: color-mix(in srgb, var(--brand) 60%, transparent);
-}
-
-/* macOS desktop: segmented control for the editor's Blocks/Chats switcher */
-html.mac .mac-sb-tabs {
-  background: rgb(0 0 0 / 0.05);
-  border-radius: 7px;
-}
-html.mac.dark .mac-sb-tabs {
-  background: rgb(255 255 255 / 0.1);
-}
-html.mac .mac-sb-tabs [data-slot="tabs-trigger"] {
-  border-radius: 5px;
-}
-html.mac .mac-sb-tabs [data-slot="tabs-trigger"][data-active] {
-  background: rgb(255 255 255 / 0.85);
-  box-shadow: 0 0.5px 1px rgb(0 0 0 / 0.1), 0 0 0 0.5px rgb(0 0 0 / 0.04);
-}
-html.mac.dark .mac-sb-tabs [data-slot="tabs-trigger"][data-active] {
-  background: rgb(255 255 255 / 0.16);
-  box-shadow: 0 0.5px 1px rgb(0 0 0 / 0.2);
 }
 
 /* macOS desktop: overlay-style translucent scrollbar thumb */
@@ -1091,7 +1048,6 @@ span[data-dynamic-variable] {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
-  header[data-translucent],
   [data-slot="sheet-content"],
   [data-slot="dialog-content"],
   [data-slot="popover-content"],

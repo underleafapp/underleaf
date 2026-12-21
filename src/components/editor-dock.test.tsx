@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createPlateEditor, ParagraphPlugin, Plate } from 'platejs/react';
 
 import { dockShift, EditorDock } from '@/components/editor-dock';
-import { TooltipProvider } from '@/components/ui/plate/tooltip';
+import { TooltipProvider } from '@/components/ui/tooltip';
 
 function renderDock(readOnly: boolean, value: unknown[] = [{ id: 'a', type: 'p', children: [{ text: 'x' }] }], caret?: number[]) {
   const editor = createPlateEditor({

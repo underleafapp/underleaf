@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { expect, it } from 'vitest'
-import { Popover, PopoverContent, PopoverTrigger } from './popover'
+import { Popover, PopoverContent, PopoverTrigger } from '../popover'
 it.each([['span', 'Enter'], ['div', 'Enter'], ['span', ' '], ['div', ' ']] as const)('B35: %s popover triggers open with %s', async (tag, key) => {
   const child = tag === 'span' ? <span>Date</span> : <div>Equation</div>
   render(<Popover><PopoverTrigger asChild>{child}</PopoverTrigger><PopoverContent>Settings</PopoverContent></Popover>)

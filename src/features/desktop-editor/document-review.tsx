@@ -1,3 +1,4 @@
+import { Textarea } from '@/components/ui/textarea';
 import { useContext, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CaretLeftIcon, CaretRightIcon, ChatCircleTextIcon } from '@underleaf/document-export/product-icons';
@@ -63,7 +64,7 @@ function Composer({
   };
   return (
     <div className="space-y-1.5">
-      <textarea
+      <Textarea
         aria-label={label}
         placeholder={agent ? `${label} or ask @Chipi…` : `${label}…`}
         onKeyDown={(event) => {
@@ -74,7 +75,7 @@ function Composer({
         }}
         rows={2}
         maxLength={8000}
-        className="w-full resize-y rounded-lg border border-line bg-background p-2 text-xs leading-relaxed outline-none placeholder:text-muted-foreground focus:border-brand/60"
+        className="w-full resize-y"
         value={text}
         disabled={busy}
         onChange={(event) => setText(event.target.value)}

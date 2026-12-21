@@ -1,9 +1,9 @@
 'use client';
 
 import * as React from 'react';
-import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
+import { Button } from './button';
 import { cn } from '@/lib/utils';
-import { Popover, PopoverContent } from './popover';
+import { Popover, PopoverContent, PopoverTrigger } from './popover';
 
 /**
  * The one way a block's own data is edited when it cannot be edited in place
@@ -50,20 +50,20 @@ export function BlockEditorPopover({ open, onOpenChange, label, icon, anchor, cl
       }}
     >
       {icon ? (
-        <PopoverPrimitive.Trigger
+        <PopoverTrigger
           aria-label={label}
           title={label}
           data-underleaf-ui
           data-plate-prevent-deselect
           data-plate-prevent-unselect
-          render={<button type="button" />}
+          render={<Button type="button" variant="ghost" size="icon-sm" />}
           className={cn(
-            'absolute right-1 top-1 z-10 inline-flex size-7 items-center justify-center rounded-md bg-background/85 text-muted-foreground shadow-xs backdrop-blur-sm transition-opacity duration-150 hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 [&_svg]:size-4',
+            'absolute right-1 top-1 z-10 bg-background/85 text-muted-foreground shadow-xs backdrop-blur-sm hover:text-foreground',
             open ? 'bg-fill-selected text-foreground' : 'opacity-0 focus-visible:opacity-100 group-hover/block-edit:opacity-100 max-md:opacity-100 pointer-coarse:opacity-100',
           )}
         >
           {icon}
-        </PopoverPrimitive.Trigger>
+        </PopoverTrigger>
       ) : null}
       <PopoverContent
         anchor={anchor}

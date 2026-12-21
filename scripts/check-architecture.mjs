@@ -48,6 +48,29 @@ function isDesignGuarded(file) {
 
 const SOURCE_POLICY_RULES = [
   {
+    // Feature code composes our wrappers. Keep editor-specific adapters inside ui.
+    name: "design-direct-primitive",
+    pattern: /from\s+["']@base-ui\/react(?:\/[^"']*)?["']/g,
+    files: (file) => isDesignGuarded(file) && !file.startsWith("src/components/ui/"),
+  },
+  {
+    name: "design-duplicate-primitive",
+    pattern: /(?:from\s+|import\s*\()["'][^"']*\/plate\/(?:button|command|dropdown-menu|popover|tooltip)["']/g,
+    files: isDesignGuarded,
+  },
+  {
+    name: "design-control-radius",
+    pattern: /\brounded-\[\d+(?:\.\d+)?(?:px|rem|em)\]/g,
+    files: (file) => isDesignGuarded(file) && file.startsWith("src/features/"),
+  },
+  {
+    // Hand-built role controls (drag handles, swatches and document navigation)
+    // still need native elements. Catch the common copy-paste of an action style.
+    name: "design-inline-action",
+    pattern: /<button\b[^<>\n]*className=["'][^"'\n]*rounded-[^"'\n]*hover:bg-/g,
+    files: (file) => isDesignGuarded(file) && file.startsWith("src/features/"),
+  },
+  {
     name: "design-raw-palette-color",
     pattern: /\b(?:bg|text|border|ring|fill|stroke|from|to|via|outline|divide|decoration|shadow|caret|accent)-(?:neutral|zinc|gray|slate|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/g,
     ratchet: "count",

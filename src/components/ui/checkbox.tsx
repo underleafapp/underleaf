@@ -26,8 +26,8 @@ function Checkbox({ checked, onCheckedChange, className, disabled, id, ariaLabel
       id={id}
       className={cn(
         "shrink-0 text-muted-foreground hover:text-foreground transition-colors",
-        "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring rounded",
-        "disabled:cursor-not-allowed disabled:opacity-50",
+        "ui-focus",
+        "disabled:cursor-not-allowed disabled:opacity-40",
         className
       )}
     >

@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button';
 import { LightningIcon, ShieldCheckIcon } from '@underleaf/document-export/product-icons';
 import { useEffect, useState } from 'react';
 
@@ -54,13 +55,13 @@ function CommandRequest({ id, command, cwd }: { id: string; command: string; cwd
   }, []);
   const shown = visibleCommand(command);
   return (
-    <li role="group" aria-label="Run this command?" className="animate-fade-in rounded-lg border border-line bg-fill-hover p-2.5 text-xs">
+    <li role="group" aria-label="Run this command?" className="animate-fade-in surface-inset p-2.5 text-xs">
       <p className="mb-1.5 text-muted-foreground">The assistant wants to run a command{cwd ? <> in <span className="font-mono break-all" title={visibleText(cwd)}>{visibleText(cwd)}</span></> : null}:</p>
       <pre className="mb-1 max-h-64 overflow-auto rounded-md bg-background/70 p-2 font-mono text-2xs leading-relaxed whitespace-pre-wrap break-all">{shown.text}</pre>
       {shown.notes.length > 0 ? <p className="mb-1.5 text-2xs text-destructive">{shown.notes.join(' ')}</p> : null}
       <div className="mt-1.5 flex justify-end gap-1.5">
-        <button type="button" className="rounded-md px-2.5 py-1 text-muted-foreground hover:bg-fill-pressed hover:text-foreground" onClick={() => answerCommand(id, false)}>Don't run</button>
-        <button type="button" disabled={!armed} className="rounded-md bg-brand px-2.5 py-1 text-brand-foreground hover:opacity-90 disabled:opacity-50" onClick={() => answerCommand(id, true)}>Run</button>
+        <Button size="xs" variant="ghost" type="button" onClick={() => answerCommand(id, false)}>Don't run</Button>
+        <Button size="xs" variant="brand" type="button" disabled={!armed} onClick={() => answerCommand(id, true)}>Run</Button>
       </div>
     </li>
   );

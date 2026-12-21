@@ -128,7 +128,7 @@ export function EditorDock({ className, style, placement }: {
         // On a phone the groups wrap onto a second row rather than scrolling out of reach.
         data-underleaf-ui
         // Drawn as the platform draws a floating toolbar (`native-toolbar`, src/index.css), like the selection toolbar.
-        className="native-toolbar pointer-events-auto max-w-full justify-center rounded-xl! [&_.flex-wrap]:flex-nowrap"
+        className="native-toolbar pointer-events-auto max-w-full justify-center [&_.flex-wrap]:flex-nowrap"
       >
         {/* Text tools appear only where they apply and slide in or out as the caret moves. */}
         <Reveal show={context.canSwitchStyle}>

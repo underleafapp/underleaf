@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button';
 import { useEffect, useState } from 'react';
 import {
   BookOpenTextIcon,
@@ -130,13 +131,12 @@ export function Reply({ turn, isLatest = false }: { turn: AgentTurn; isLatest?: 
     <Message align="start">
       <MessageContent className="gap-2.5 px-0.5">
         {earlier > 0 && (
-          <button
+          <Button size="xs" variant="ghost"
             type="button"
             onClick={() => setLimit((current) => current + SHOWN_PARTS)}
-            className="w-fit rounded-md px-1.5 py-0.5 text-2xs text-ink-faint transition-colors hover:bg-fill-hover hover:text-foreground"
           >
             {earlier === 1 ? 'Show 1 earlier message' : `Show earlier messages (${earlier})`}
-          </button>
+          </Button>
         )}
         {parts.map((part, index) =>
           part.kind === 'text' ? (
@@ -225,13 +225,12 @@ function StepTimeline({ steps, live }: { steps: AgentStep[]; live: boolean }) {
       ))}
       {open && (
         <li className="pl-7">
-          <button
+          <Button size="xs" variant="ghost"
             type="button"
-            className="text-2xs text-ink-faint transition-colors hover:text-foreground"
             onClick={() => setOpen(false)}
           >
             Fold steps
-          </button>
+          </Button>
         </li>
       )}
     </motion.ol>

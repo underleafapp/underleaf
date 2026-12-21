@@ -15,7 +15,7 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-} from '@/components/ui/plate/popover';
+} from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 import { inlineSuggestionVariants } from '@/lib/plate/suggestion';
 

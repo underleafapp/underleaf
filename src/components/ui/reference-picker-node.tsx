@@ -11,7 +11,7 @@ import { CheckIcon } from '@/components/ui/icons';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent } from '@/components/ui/popover';
-import { Button } from '@/components/ui/plate/button';
+import { Button } from '@/components/ui/button';
 import { useDocumentStore } from '@/editor/document/store';
 import { numberingFor } from '@/editor/features/references/numbering';
 import { cn } from '@/lib/utils';
