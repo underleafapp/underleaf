@@ -15,8 +15,8 @@ export const GITHUB_URL = "https://github.com/underleafapp/underleaf"
 export const RELEASES_URL = `${GITHUB_URL}/releases/latest`
 export const SOCIAL_IMAGE = { url: `${SITE_URL}/underleafthumb.jpg`, width: 1200, height: 712, alt: "The Underleaf editor with a finished page and the Agent panel" }
 
-export const TAGLINE = "Docs for every agent. Pages for every reader."
-export const SUMMARY = "Underleaf is the free, open source document tool for AI agents. Claude, Codex, Cursor and any agent that speaks MCP write real documents in it: set as pages, ready to print as a PDF, and shared with a read-only link. Documents are files on your computer, and the desktop app for Mac, Windows and Linux keeps them all in one place."
+export const TAGLINE = "The document tool for every agent."
+export const SUMMARY = "Underleaf is the free, open source document tool for every AI agent. Ask Claude, Codex, Cursor or any other agent for a report, a paper or a plan, and Underleaf turns it into a real document you can print as a PDF or share with a link. Documents are files on your computer, and the desktop app for Mac, Windows and Linux keeps them all in one place."
 
 export type JsonLd = Record<string, unknown>
 
@@ -170,8 +170,8 @@ export function sitePages(legal: { privacy: LegalText; terms: LegalText }): Site
 
   pages.push({
     path: "/",
-    title: "Underleaf · Docs for every AI agent",
-    description: "The document tool for Claude, Codex, Cursor and any MCP agent: real pages, print-ready PDFs and share links. Free, open source, with a desktop app.",
+    title: "Underleaf · The document tool for every agent",
+    description: "The document tool for every agent. Ask Claude, Codex or Cursor for a document, then print it or share it with a link. Free and open source.",
     markdown: landingMarkdown(),
     markdownPath: "/index.md",
     ogType: "website",

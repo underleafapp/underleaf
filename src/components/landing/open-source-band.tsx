@@ -76,7 +76,7 @@ export function OpenSourceBand() {
         </Reveal>
         <div className="grid gap-4">
           <DarkCard title="Works from your terminal" art={<CommandsArt />}>
-            Any agent that speaks MCP can write, open and share Underleaf documents, with or without the app.
+            Your agent can write, open and share Underleaf documents right from the terminal, with or without the app.
           </DarkCard>
           <DarkCard title="Your files, in your folders" art={<FilesArt />}>
             Each document is a file with its history beside it. Back it up, sync it or keep it in git.
