@@ -1,6 +1,7 @@
 import type { ReactNode } from "react"
 import { ChipiGlyph, PageGlyph } from "@/components/landing/hero-icons"
 import { cn } from "@/lib/utils"
+import { HERO_LINE } from "@/components/landing/landing-copy"
 import "./landing-motion.css"
 
 interface LandingHeroProps {
@@ -30,18 +31,18 @@ export function LandingHero({ children, scene }: LandingHeroProps) {
       <div className="relative mx-auto w-full max-w-[82rem] overflow-hidden rounded-[28px] bg-white shadow-[0_0_0_1px_rgb(15_15_25/0.06),0_1px_2px_rgb(15_15_25/0.04)]">
         <div className="relative flex flex-col items-center gap-5 px-5 pt-28 text-center sm:px-8 md:pt-36">
           <h1 className="max-w-4xl font-display text-[clamp(2.75rem,6.4vw,5.75rem)] font-normal leading-[1.04] tracking-[-0.02em] text-foreground text-balance">
-            <span className="hero-enter inline-block">Let your <Word ink="text-[#6b58d3]" iconClass="hero-chipi-flip" icon={<ChipiGlyph className="size-full -rotate-[5deg]" />}>agent</Word> write it.</span><br className="max-sm:hidden" />{" "}
-            <span className="hero-enter inline-block [--enter-delay:120ms]">Get a <Word ink="text-[#d96a2b]" icon={<PageGlyph className="size-full rotate-[4deg]" />}>finished page.</Word></span>
+            <span className="hero-enter inline-block">Docs for every <Word ink="text-[#6b58d3]" iconClass="hero-chipi-flip" icon={<ChipiGlyph className="size-full -rotate-[5deg]" />}>agent.</Word></span><br className="max-sm:hidden" />{" "}
+            <span className="hero-enter inline-block [--enter-delay:120ms]">Pages for every <Word ink="text-[#d96a2b]" icon={<PageGlyph className="size-full rotate-[4deg]" />}>reader.</Word></span>
           </h1>
 
           <p className="hero-enter-soft [--enter-delay:320ms] max-w-xl text-base leading-relaxed text-muted-foreground text-balance sm:text-lg">
-            A document editor for Mac, Windows and Linux. Your AI does the writing, and every page comes out ready to print.
+            {HERO_LINE}
           </p>
 
           {children && <div className="hero-enter-soft [--enter-delay:420ms] pt-1">{children}</div>}
 
           <p className="hero-enter-soft [--enter-delay:480ms] text-sm text-muted-foreground">
-            Free and open source <span aria-hidden className="mx-1 text-foreground/25">·</span> No account
+            Free and open source <span aria-hidden className="mx-1 text-foreground/25">·</span> Works with any agent
           </p>
         </div>
 

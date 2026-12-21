@@ -27,7 +27,7 @@ vi.mock("@tanstack/react-router", () => ({
 describe("landing components", () => {
   it("LandingHero renders the headline and renders children", () => {
     render(<LandingHero><span data-testid="hero-child">CTA</span></LandingHero>)
-    expect(screen.getByRole("heading", { level: 1, name: /let your agent write it/i })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { level: 1, name: /docs for every agent/i })).toBeInTheDocument()
     expect(screen.getByTestId("hero-child")).toBeInTheDocument()
   })
 
@@ -61,7 +61,8 @@ describe("landing components", () => {
     render(<LandingSections />)
     const headings = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)
     expect(headings).toEqual([
-      "A writing desk that handles the equations, figures, citations and charts for you.",
+      "Your agent brings the equations, figures, citations and charts. Underleaf sets the page.",
+      "And a home for every one of them.",
       "Every block a paper needs.",
       "Start from a template.",
       "Open source, and private by design.",
@@ -84,9 +85,11 @@ describe("landing components", () => {
 
   it("LandingFeatures labels each card", () => {
     render(<LandingFeatures />)
-    for (const label of ["Page", "Agent", "Live", "Markdown", "History", "Look", "PDF", "Files"]) expect(screen.getAllByText(label, { selector: "span.rounded-md" }).length).toBeGreaterThan(0)
+    for (const label of ["Agent", "Share", "Views", "Browser", "Live", "Markdown", "History", "Look", "PDF", "Files"]) expect(screen.getAllByText(label, { selector: "span.rounded-md" }).length).toBeGreaterThan(0)
     expect(screen.getByRole("heading", { name: "Every version, kept." })).toBeInTheDocument()
     expect(screen.getByRole("heading", { name: "Change the whole look at once." })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Share it with a link." })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "One long page, or pages." })).toBeInTheDocument()
   })
 
   it("LandingTestimonials renders testimonials", () => {
