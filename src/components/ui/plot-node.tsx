@@ -6,7 +6,7 @@ import { ResizableProvider } from '@platejs/resizable';
 import { normalizePlotData, plotFunctionErrors, type PlotFunction } from '@underleaf/document-export/function-plot-svg';
 import { DEFAULT_CHART_PALETTE, chartColor } from '@/lib/chart-model';
 import { FunctionGraph, Plus, Trash2 } from '@/components/ui/icons';
-import { Button } from '@/components/ui/plate/button';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { AgentEditingVeil } from './agent-editing-veil';
 import { useAgentEditing } from '@/features/local-agent/use-agent-editing';

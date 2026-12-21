@@ -13,7 +13,7 @@ import {
   useSelected,
 } from 'platejs/react';
 
-import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/plate/popover';
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 import {
   DIVIDER_COLORS,

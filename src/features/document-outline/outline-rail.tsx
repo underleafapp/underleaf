@@ -324,9 +324,9 @@ export function OutlineList({ scrollContainerRef, onItemClick }: {
                 }}
                 style={{ paddingLeft: `${0.75 + Math.min(item.level, 4) * 0.75}rem`, touchAction: 'none' }}
                 className={cn(
-                  '-ml-px block w-full cursor-pointer select-none truncate border-transparent border-l py-[3px] pr-2 text-left text-ui leading-5 transition-[color,opacity] hover:text-foreground focus-visible:text-foreground focus-visible:outline-none',
+                  '-ml-px ui-focus block w-full cursor-default select-none truncate border-transparent border-l py-[3px] pr-2 text-left text-ui leading-5 transition-[color,opacity] hover:bg-fill-hover hover:text-foreground focus-visible:text-foreground',
                   item.kind === 'heading' ? 'text-muted-foreground' : 'text-muted-foreground/70 text-xs',
-                  active && 'border-foreground text-foreground',
+                  active && 'border-brand text-foreground font-medium',
                   dragged && 'opacity-40'
                 )}
               >

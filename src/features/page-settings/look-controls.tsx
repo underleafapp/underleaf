@@ -1,3 +1,4 @@
+import { Swatch, swatchStyle } from '@/components/ui/swatch';
 import { applyStyleValues, storedStyleRef, styleValuesOf, type StyleLayout, type StyleValues } from '@underleaf/document-core/style';
 import { contrastRatio, MIN_ACCENT_CONTRAST, THEME_FONT_LABELS, tokenOptions, type StyleTokens } from '@underleaf/document-core/theme';
 
@@ -6,7 +7,7 @@ import type { PublishingSettings } from '@/editor/document/schema';
 import { useDocumentStore } from '@/editor/document/store';
 import { FONT_CATALOG } from '@/lib/fonts';
 import { cn } from '@/lib/utils';
-import { FIELD } from './page-settings-controls';
+import { FIELD } from '@/components/ui/inspector';
 
 export type LookChange = { tokens?: Partial<StyleTokens>; layout?: Partial<StyleLayout> };
 
@@ -96,10 +97,9 @@ export function AccentPicker({ value, pageColor, onChange }: { value: string; pa
   const current = value.toLowerCase();
   const custom = !ACCENTS.includes(current as (typeof ACCENTS)[number]);
   const readable = (color: string) => contrastRatio(color, pageColor) >= MIN_ACCENT_CONTRAST;
-  const swatch = 'size-4 shrink-0 cursor-pointer rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.08)] outline-offset-2 transition-transform duration-150 hover:scale-110 focus-visible:outline-2 focus-visible:outline-ring dark:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)]';
   return (
     <div
-      className="flex items-center gap-1.5"
+      className="flex min-w-0 flex-wrap justify-end gap-1 @[17rem]:gap-1.5"
       role="radiogroup"
       aria-label="Accent color"
       onKeyDown={(event) => {
@@ -113,23 +113,21 @@ export function AccentPicker({ value, pageColor, onChange }: { value: string; pa
       }}
     >
       {ACCENTS.map((color, index) => (
-        <button
+        <Swatch color={color}
+          className="size-3.5 @[17rem]:size-4"
           key={color}
           type="button"
-          role="radio"
           data-accent={color}
           aria-checked={color === current}
           tabIndex={color === current || (custom && index === 0) ? 0 : -1}
           aria-label={ACCENT_NAMES[color]}
           title={ACCENT_NAMES[color]}
           onClick={() => onChange(color)}
-          className={cn(swatch, color === current && 'outline-[1.5px] outline-foreground outline-solid hover:scale-100')}
-          style={{ backgroundColor: color }}
         />
       ))}
       <label
         title="Another color"
-        className={cn('relative overflow-hidden', swatch, custom && 'outline-[1.5px] outline-foreground outline-solid')}
+        className={cn(swatchStyle, 'relative size-3.5 @[17rem]:size-4 overflow-hidden focus-within:outline-2 focus-within:outline-ring', custom && 'outline-[1.5px] outline-foreground outline-solid')}
         style={{ background: custom ? current : 'conic-gradient(#e11d48, #d97706, #059669, #0ea5e9, #7c3aed, #e11d48)' }}
       >
         <input
@@ -137,7 +135,7 @@ export function AccentPicker({ value, pageColor, onChange }: { value: string; pa
           aria-label="Another accent color"
           value={/^#[0-9a-f]{6}$/i.test(current) ? current : '#1d4ed8'}
           onChange={(event) => { if (readable(event.target.value)) onChange(event.target.value); }}
-          className="absolute inset-0 cursor-pointer opacity-0"
+          className="absolute inset-0 cursor-default opacity-0"
         />
       </label>
     </div>

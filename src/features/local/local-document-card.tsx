@@ -1,5 +1,6 @@
+import { Spinner } from "@/components/ui/spinner"
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react"
-import { ArrowCounterClockwiseIcon, CopyIcon, DotsThreeIcon, DownloadSimpleIcon, FileTextIcon, PencilSimpleIcon, SpinnerGapIcon, TrashIcon } from "@underleaf/document-export/product-icons"
+import { ArrowCounterClockwiseIcon, CopyIcon, DotsThreeIcon, DownloadSimpleIcon, FileTextIcon, PencilSimpleIcon, TrashIcon } from "@underleaf/document-export/product-icons"
 
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -203,7 +204,7 @@ export function DocumentCard({ document, actions, compact = false, chooser }: { 
           <span className={PAPER}>
             <Preview path={document.path} modifiedAt={document.modifiedAt} />
           </span>
-          {actions.loading ? <span className="absolute inset-0 flex items-center justify-center bg-background/40"><SpinnerGapIcon className="size-5 animate-spin" /></span> : null}
+          {actions.loading ? <span className="absolute inset-0 flex items-center justify-center bg-background/40"><Spinner size="md" aria-hidden /></span> : null}
         </span>
       </OpenArea>
       <div className="flex min-w-0 items-start gap-1 px-0.5 pt-2.5">
@@ -230,7 +231,7 @@ export function DocumentRow({ document, actions }: { document: LocalDocument; ac
         </div>
       ) : null}
       <OpenArea actions={actions} className={cn("menu-row min-h-12 flex-1 rounded-none px-3 hover:bg-transparent", actions.renaming && "hidden")}>
-        {actions.loading ? <SpinnerGapIcon className="size-4 shrink-0 animate-spin" /> : <FileTextIcon className="size-4 shrink-0 text-muted-foreground" />}
+        {actions.loading ? <Spinner size="sm" aria-hidden /> : <FileTextIcon className="size-4 shrink-0 text-muted-foreground" />}
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium">{document.title}</span>
           {actions.showPath && document.path.includes("/") ? <span className="block truncate text-xs text-muted-foreground">{document.path}</span> : null}

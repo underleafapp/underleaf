@@ -1,6 +1,7 @@
+import { Spinner } from "@/components/ui/spinner"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useNavigate } from "@tanstack/react-router"
-import { FileTextIcon, LeafIcon, ListIcon, SpinnerGapIcon, SquaresFourIcon, TrashIcon, TrayArrowDownIcon, XIcon } from "@underleaf/document-export/product-icons"
+import { FileTextIcon, LeafIcon, ListIcon, SquaresFourIcon, TrashIcon, TrayArrowDownIcon, XIcon } from "@underleaf/document-export/product-icons"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -203,7 +204,7 @@ export function LocalHome() {
               <Button variant="ghost" size="icon-sm" title="Take the tour" aria-label="Take the tour" onClick={() => { void startTour() }} disabled={busy !== null}><LeafIcon className="size-4" /></Button>
               <Button variant="ghost" size="icon-sm" title="Trash" aria-label="Trash" onClick={() => setView("trash")}><TrashIcon className="size-4" /></Button>
               <Button variant="secondary" onClick={() => picker.current?.click()} disabled={busy !== null}>
-                {busy === "import" ? <SpinnerGapIcon className="size-4 animate-spin" /> : <TrayArrowDownIcon className="size-4" />}
+                {busy === "import" ? <Spinner size="sm" aria-hidden /> : <TrayArrowDownIcon className="size-4" />}
                 Import
               </Button>
               <NewDocumentButton busy={busy === "new"} disabled={busy !== null} onCreate={() => { void create() }} />
@@ -220,7 +221,7 @@ export function LocalHome() {
             <Button className="mt-4" variant="secondary" onClick={() => { void refresh() }}>Try again</Button>
           </div>
         ) : !list ? (
-          <div className="flex justify-center py-16 text-muted-foreground"><SpinnerGapIcon className="size-5 animate-spin" aria-label="Loading documents" /></div>
+          <div className="flex justify-center py-16 text-muted-foreground"><Spinner size="md" aria-label="Loading documents" /></div>
         ) : list.files.length === 0 ? (
           <div className={cn("surface-panel flex flex-col items-center px-6 py-14 text-center", dragging && "ring-2 ring-brand")}>
             {trashView ? <TrashIcon className="size-8 text-muted-foreground" /> : <FileTextIcon className="size-8 text-muted-foreground" />}

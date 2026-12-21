@@ -3,7 +3,7 @@ import { ArrowCircleUpIcon } from "@underleaf/document-export/product-icons"
 
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/plate/tooltip"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { appIconImage, useAppIcon } from "@/lib/app-icon"
 import type { AppUpdateStatus } from "@/lib/desktop-app"
 import { cn } from "@/lib/utils"

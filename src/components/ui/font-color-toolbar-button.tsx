@@ -9,19 +9,19 @@ import {
   useEditorSelector,
 } from 'platejs/react';
 
-import { buttonVariants } from '@/components/ui/plate/button';
+import { buttonVariants } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@/components/ui/plate/dropdown-menu';
+} from '@/components/ui/dropdown-menu';
 import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
-} from '@/components/ui/plate/tooltip';
+} from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
 import {

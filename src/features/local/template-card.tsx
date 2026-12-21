@@ -1,4 +1,4 @@
-import { SpinnerGapIcon } from "@underleaf/document-export/product-icons"
+import { Spinner } from "@/components/ui/spinner"
 
 import { cn } from "@/lib/utils"
 import { PAPER, PreviewBlock } from "./local-document-card"
@@ -20,7 +20,7 @@ export function TemplateCard({ template, selected, loading, disabled, onSelect, 
           <span className={PAPER}>
             <div className="space-y-1">{template.blocks.map((block, index) => <PreviewBlock key={index} block={block} />)}</div>
           </span>
-          {loading ? <span className="absolute inset-0 flex items-center justify-center bg-background/40"><SpinnerGapIcon className="size-5 animate-spin" /></span> : null}
+          {loading ? <span className="absolute inset-0 flex items-center justify-center bg-background/40"><Spinner size="md" aria-hidden /></span> : null}
         </span>
       </button>
       <div className="min-w-0 px-0.5 pt-2.5">

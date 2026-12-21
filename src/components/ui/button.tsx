@@ -1,21 +1,23 @@
+import { Spinner } from "./spinner"
+import { isValidElement } from "react"
 import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import { cva, type VariantProps } from "class-variance-authority"
 
 import { cn } from "@/lib/utils"
 
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center rounded-md text-ui font-medium whitespace-nowrap transition-[color,background-color,border-color,opacity,box-shadow,transform] duration-100 ease-out outline-none select-none disabled:pointer-events-none disabled:opacity-40 aria-invalid:ring-2 aria-invalid:ring-destructive/30 focus-visible:ring-2 focus-visible:ring-ring/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button ui-focus inline-flex cursor-default tabular-nums shrink-0 items-center justify-center rounded-md text-ui font-medium whitespace-nowrap transition-[color,background-color,border-color,opacity,box-shadow,transform] duration-100 ease-out motion-reduce:transition-none select-none disabled:pointer-events-none disabled:opacity-40 aria-invalid:ring-2 aria-invalid:ring-destructive/30 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
         default:
           "bg-primary text-primary-foreground hover:bg-primary/90 active:bg-primary/80",
         outline:
-          "bg-secondary text-secondary-foreground hover:bg-fill-pressed active:bg-fill-pressed aria-expanded:bg-fill-pressed",
+          "bg-card text-card-foreground shadow-xs ring-1 ring-line-strong hover:bg-muted active:bg-secondary aria-expanded:bg-secondary",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-fill-pressed active:bg-fill-pressed aria-expanded:bg-fill-pressed",
         ghost:
-          "text-foreground hover:bg-fill-hover active:bg-fill-pressed aria-expanded:bg-fill-pressed",
+          "text-foreground hover:bg-fill-hover active:bg-fill-pressed aria-expanded:bg-fill-pressed aria-pressed:bg-fill-selected",
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/20 active:bg-destructive/25 focus-visible:ring-destructive/30 dark:bg-destructive/20 dark:hover:bg-destructive/30",
         /* The main call to action on a screen: the only button in the accent. Rounded like the platform's own push buttons, as every other button. */
@@ -48,14 +50,26 @@ function Button({
   className,
   variant = "default",
   size = "default",
+  asChild,
+  children,
+  loading,
+  disabled,
   ...props
-}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
+}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants> & { asChild?: boolean; loading?: boolean }) {
+  const child = asChild && isValidElement(children) ? children : undefined
   return (
     <ButtonPrimitive
       data-slot="button"
+      data-size={size}
+      data-variant={variant}
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
+      render={child}
       className={cn(buttonVariants({ variant, size, className }))}
       {...props}
-    />
+    >
+      {child ? undefined : loading ? <><Spinner size={size === "xs" ? "xs" : "sm"} aria-hidden />{children}</> : children}
+    </ButtonPrimitive>
   )
 }
 

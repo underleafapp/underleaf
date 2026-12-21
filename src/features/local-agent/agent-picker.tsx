@@ -1,10 +1,9 @@
+import { Button } from '@/components/ui/button';
 import { lazy, Suspense, useState } from 'react';
 import { CaretUpDownIcon } from '@underleaf/document-export/product-icons';
-import { motion } from 'motion/react';
 import { LOCAL_AGENT_NAMES, type LocalAgentId, type LocalAgentInfo } from '@underleaf/contracts/agent/local-agent';
 
 import { AgentProviderMark } from '@/components/detent/components/prompt-tray/ProviderMarks';
-import { press } from '@/components/detent/lib/motion';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 
@@ -45,12 +44,11 @@ export function AgentPicker({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         render={
-          <motion.button
+          <Button variant="ghost" size="xs"
             type="button"
-            whileTap={press}
             aria-label="Model and thinking"
             title={`${LOCAL_AGENT_NAMES[agent]}: ${label}`}
-            className="flex h-6 min-w-0 max-w-full items-center gap-1.5 rounded-md px-1.5 text-xs font-normal text-muted-foreground transition-colors outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 aria-expanded:bg-fill-hover aria-expanded:text-foreground"
+            className="min-w-0 max-w-full font-normal text-muted-foreground hover:text-foreground"
           />
         }
       >

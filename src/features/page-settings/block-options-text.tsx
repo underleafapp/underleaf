@@ -18,7 +18,9 @@ import { CALLOUT_VARIANT_ICONS, CALLOUT_VARIANT_OPTIONS, CALLOUT_VARIANTS, callo
 import { useDocumentStore } from '@/editor/document/store';
 import { cn } from '@/lib/utils';
 import { ChoiceField, text, TextField, useBlockSetter, type Fields } from './block-fields';
-import { PanelField, PanelRow, PanelSection, SwitchRow } from './page-settings-controls';
+import { Button } from '@/components/ui/button';
+import { PanelField, PanelRow, PanelSection } from '@/components/ui/inspector';
+import { SwitchRow } from './page-settings-controls';
 
 const ALIGNMENTS = [
   { value: 'left', label: 'Left' },
@@ -71,7 +73,7 @@ export function CalloutOptions({ block }: { block: TElement }) {
                 aria-label={option.label}
                 title={option.label}
                 onClick={() => set({ icon: option.id })}
-                className={cn('flex h-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-fill-hover hover:text-foreground', selected && 'bg-fill-selected text-foreground')}
+                className={cn('ui-focus flex h-8 cursor-default items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-fill-hover hover:text-foreground', selected && 'bg-fill-selected text-foreground')}
               >
                 <Icon className="size-4" strokeWidth={selected ? 2.4 : 1.75} />
               </button>
@@ -82,8 +84,8 @@ export function CalloutOptions({ block }: { block: TElement }) {
       <TextField label="Title" value={text(node.title)} placeholder="None" onCommit={(title) => set({ title })} />
       <PanelRow label="Fill">
         <span className="flex items-center gap-2">
-          {fill && <button type="button" onClick={() => set({ backgroundColor: undefined })} className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">Reset</button>}
-          <label title="Fill color" className="relative size-5 cursor-pointer overflow-hidden rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.12)]" style={{ backgroundColor: fill ?? CALLOUT_VARIANTS[variant].fill }}>
+          {fill && <Button variant="ghost" size="xs" onClick={() => set({ backgroundColor: undefined })}>Reset</Button>}
+          <label title="Fill color" className="ui-swatch relative size-5 cursor-default overflow-hidden rounded-full focus-within:outline-2 focus-within:outline-ring" style={{ backgroundColor: fill ?? CALLOUT_VARIANTS[variant].fill }}>
             <input
               type="color"
               aria-label="Callout fill color"

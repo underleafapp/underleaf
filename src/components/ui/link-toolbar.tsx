@@ -28,7 +28,7 @@ import {
   usePluginOption,
 } from 'platejs/react';
 
-import { buttonVariants } from '@/components/ui/plate/button';
+import { buttonVariants } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { linkDestination } from '@/lib/link-destination';
 import { confirmAction } from '@/lib/native-ui';

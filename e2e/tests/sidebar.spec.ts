@@ -10,6 +10,7 @@ for (const side of ["right", "left"] as const) {
     await page.locator('[data-slate-editor="true"][aria-label="Document editor"]').waitFor()
     const width = await page.evaluate(() => window.innerWidth)
     const toggle = page.getByRole("button", { name: "Sidebar" })
+    await setPanel(page, false)
     const before = await toggle.boundingBox()
     await toggle.click()
     const panel = page.getByRole("complementary", { name: "Document panel" })

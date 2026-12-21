@@ -12,9 +12,8 @@ import { listLocalAgents } from '@/features/local-agent/local-agent-client';
 import { Plate } from 'platejs/react';
 import { DndPlugin } from '@platejs/dnd';
 import { SpinnerGapIcon } from '@underleaf/document-export/product-icons';
-import { usePageViewMode } from '@/features/page-view/view-mode-store';
 
-import { TooltipProvider } from '@/components/ui/plate/tooltip';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { DocumentEditorHeader, HEADER_ICON_BUTTON, HeaderActions } from '@/components/document-editor-header';
 import { desktopSessionPath, isDesktopSession } from '@/features/desktop-editor/desktop-session';
 import { ServedSelection } from '@/features/desktop-editor/served-selection';
@@ -52,7 +51,8 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { DocumentEditorCommands } from '@/features/document-workspace/document-editor-commands';
 import { useEditorPlatformCommands } from '@/features/document-workspace/use-editor-platform-commands';
 import { flushDesktopSave, useDesktopRoom } from '@/features/desktop-editor/use-desktop-room';
-import { useMediaQuery } from '@/features/document-outline/outline-rail';
+import { OUTLINE_RAIL_RESERVE_PX, OutlineList, OutlineRail, useMediaQuery, useOutlineRailFits } from '@/features/document-outline/outline-rail';
+import { RelatedDocuments } from '@/features/document-outline/related-documents';
 import { OutlineHover } from '@/features/document-outline/outline-hover';
 import { useLocalAgentStore } from '@/features/local-agent/local-agent-store';
 import { TourCoach } from '@/features/onboarding/tour-coach';
@@ -218,8 +218,10 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
     const id = globalThis.setTimeout(build, 1200);
     return () => globalThis.clearTimeout(id);
   }, [pagePanelDocked, pagePanelFits, isReadOnly]);
-  const viewMode = usePageViewMode((state) => state.mode);
-  const isContinuous = viewMode === 'continuous';
+  // The outline is always on: beside the page when the window has room for it, and not at all when it does not.
+  // It and the page panel can both stay docked: the page moves over to clear them, while the room left holds a readable page.
+  const relatedPath = !isReadOnly && agentSessionId && isDesktopSession(agentSessionId) ? desktopSessionPath(agentSessionId) : undefined;
+  const outlineOpen = useOutlineRailFits(panelPx);
   // The file can hand requests to Claude or Codex on this computer; in a
   // browser the Agent tab asks the person to download the app instead. A page
   // served by `underleaf open` was opened by an agent, which is where to ask.
@@ -322,12 +324,11 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                   editable={!isReadOnly}
                   inBrowser={inBrowser}
                   titleCenterPx={pagePlacement?.centerPx}
-                  // Seamless over the canvas in continuous mode (Claude Docs); subtle blurred desk veil in pages mode.
-                  className={cn(SIDEBAR_EASE, isContinuous ? 'bg-transparent' : 'bg-desk/80 backdrop-blur-xl')}
+                  className={cn(SIDEBAR_EASE, 'border-b border-line bg-desk')}
                   style={sidebarSide === 'right' ? { marginRight: panelPx } : { marginLeft: panelPx }}
                 />
                 <div className="flex flex-1 min-h-0 overflow-clip">
-                {/* The canvas runs up under the header (which has no fill), so the page fades out beneath the bar instead of ending at a line. */}
+                {/* The canvas scrolls under the title bar. */}
                 <div className="relative flex-1 min-w-0" style={{ marginTop: -HEADER_PX }}>
                   <DocumentEditorCanvas
                     editor={editor}
@@ -335,14 +336,25 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                     setScrollContainerRef={setScrollContainerRef}
                     onEditorPaste={handleEditorPaste}
                     isMutationLocked={isMutationLocked}
-                    outlinePx={0}
+                    outlinePx={outlineOpen ? OUTLINE_RAIL_RESERVE_PX : 0}
                     panelPx={panelPx}
                     panelSide={sidebarSide}
                     instant={resizingPanel}
                     onPagePlaced={setPagePlacement}
                   />
-                  <OutlineHover side={outlineSide} scrollContainerRef={scrollContainerRef} />
-                  <FindBar />
+                  {outlineOpen ? (
+                    <OutlineRail side={outlineSide}>
+                      <OutlineList scrollContainerRef={scrollContainerRef} />
+                      {relatedPath && <RelatedDocuments key={relatedPath} path={relatedPath} />}
+                    </OutlineRail>
+                  ) : (
+                    // Too narrow for the rail: a column of marks at the edge that opens the outline on hover.
+                    <OutlineHover side={outlineSide} scrollContainerRef={scrollContainerRef} />
+                  )}
+                  <div className={cn('pointer-events-none absolute inset-0 z-30 print:hidden', SIDEBAR_EASE)}
+                    style={sidebarSide === 'right' ? { right: panelPx } : { left: panelPx }}>
+                    <FindBar />
+                  </div>
                   {desktopApp()?.served && <ServedConnectionNotice />}
                   <EditorDock placement={pagePlacement} className={SIDEBAR_EASE} style={sidebarSide === 'right' ? { right: panelPx } : { left: panelPx }} />
                 </div>
@@ -361,7 +373,7 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                     inert={!pagePanelDocked}
                     aria-hidden={!pagePanelDocked}
                     className={cn(
-                      'absolute inset-y-0 z-30 bg-desk print:hidden',
+                      'absolute inset-y-0 z-30 print:hidden',
                       sidebarSide === 'right' ? 'right-0' : 'left-0',
                       SIDEBAR_EASE,
                       pagePanelDocked ? 'translate-x-0' : sidebarSide === 'right' ? 'translate-x-full' : '-translate-x-full',

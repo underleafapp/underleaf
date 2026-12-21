@@ -52,7 +52,7 @@ function AgentGroup({ id, agent, loading, work, error, enabled, onEnabled, onSta
   const models = (agent?.models ?? []).filter((model) => model.id !== LOCAL_AGENT_DEFAULT_MODEL);
   const status = error ?? (enabled || step !== 'ready' ? statusLine(step, work, loading, agent?.signedIn) : 'Off. The Agent panel does not offer it.');
   return (
-    <section role="listitem" aria-label={name} className="rounded-lg bg-background/60 px-3 ring-1 ring-line">
+    <section role="listitem" aria-label={name} className="surface-group px-3">
       <div className="flex items-center gap-3 py-2.5">
         <div className="min-w-0 flex-1">
           <p className="text-ui font-medium leading-tight">{name} <span className="font-normal text-muted-foreground">· {BLURBS[id]}</span></p>

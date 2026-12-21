@@ -1,3 +1,4 @@
+// Embossed switch adapted from BoardUI components/base/switch, MIT (public/licenses/boardui.txt).
 import { cn } from "@/lib/utils"
 
 interface SwitchProps {
@@ -20,19 +21,21 @@ function Switch({ checked, onCheckedChange, id, disabled, className, "aria-label
       disabled={disabled}
       onClick={() => onCheckedChange(!checked)}
       className={cn(
-        "relative inline-flex h-[18px] w-[30px] shrink-0 cursor-default items-center rounded-full p-[2px] transition-colors duration-200",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-1 focus-visible:ring-offset-background",
+        "relative inline-flex h-[18px] w-[30px] shrink-0 cursor-default items-center rounded-full p-[2px] transition-colors duration-150 motion-reduce:transition-none",
+        "ui-focus",
         "disabled:cursor-not-allowed disabled:opacity-40",
-        checked ? "bg-brand" : "bg-fill-pressed dark:bg-white/15",
+        checked ? "bg-brand bg-linear-to-b from-white/15 to-transparent" : "bg-fill-pressed ring-1 ring-inset ring-line",
         className,
       )}
     >
       <span
         className={cn(
-          "pointer-events-none block size-[14px] rounded-full bg-background shadow-[0_1px_2px_rgb(0_0_0/0.18)] transition-transform duration-200 ease-[cubic-bezier(0.2,0,0,1)]",
-          checked ? "translate-x-3" : "translate-x-0 dark:bg-white",
+          "pointer-events-none grid place-items-center size-[14px] rounded-full bg-white shadow-xs transition-transform duration-150 motion-reduce:transition-none ease-[cubic-bezier(0.2,0,0,1)]",
+          checked ? "translate-x-3" : "translate-x-0",
         )}
-      />
+      >
+        <span className={cn("size-1.5 rounded-full ring-1 ring-inset ring-black/5", checked ? "bg-brand" : "bg-black/10")} />
+      </span>
     </button>
   )
 }

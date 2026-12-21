@@ -22,7 +22,7 @@ import {
   useSelected,
 } from 'platejs/react';
 
-import { Button } from '@/components/ui/plate/button';
+import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { useDocumentStore } from '@/editor/document/store';
 import { numberingFor } from '@/editor/features/references/numbering';
@@ -31,7 +31,7 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-} from '@/components/ui/plate/popover';
+} from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 import { inlineSuggestionVariants } from '@/lib/plate/suggestion';
 

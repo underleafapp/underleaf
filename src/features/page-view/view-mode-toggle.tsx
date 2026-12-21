@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { FileTextIcon, RowsIcon } from '@underleaf/document-export/product-icons';
 
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/plate/tooltip';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { usePageViewMode } from './view-mode-store';
 
 /** The desktop app's View menu switches the view through this (apps/desktop/src/menu.ts). */

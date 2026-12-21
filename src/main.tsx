@@ -1,5 +1,5 @@
 import "@/lib/served-app-install"
-import { StrictMode } from "react"
+import { lazy, StrictMode, Suspense } from "react"
 import { createRoot } from "react-dom/client"
 import { RouterProvider, createRouter } from "@tanstack/react-router"
 import { routeTree } from "./routeTree.gen"
@@ -82,12 +82,17 @@ declare module "@tanstack/react-router" {
   }
 }
 
+// Keep development specimens and their imports out of the shipped route tree.
+const Playground = import.meta.env.DEV && window.location.pathname === "/design"
+  ? lazy(() => import("./features/design/playground"))
+  : null
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <ThemeProvider>
+    {Playground ? <Suspense fallback={null}><Playground /></Suspense> : <ThemeProvider>
       <RouterProvider router={router} />
       <ThemeShortcut />
-    </ThemeProvider>
+    </ThemeProvider>}
   </StrictMode>
 )
 

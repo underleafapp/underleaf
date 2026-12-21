@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import { CheckIcon, CopyIcon } from './icons'
-import { Button } from './plate/button'
+import { Button } from './button'
 import { copyText } from '@/lib/clipboard'
 
 export function CodeCopyButton({ value, ...props }: { value: string | (() => string) } & Omit<ComponentProps<typeof Button>, 'value' | 'onClick'>) {

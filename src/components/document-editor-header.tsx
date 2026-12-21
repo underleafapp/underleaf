@@ -68,7 +68,6 @@ export function DocumentEditorHeader({
   return (
     <>
       <header
-        data-translucent="true"
         data-app-drag
         style={style}
         className={cn('sticky top-0 z-30 relative flex h-13 items-center justify-between px-2.5 sm:px-3.5 shrink-0 mac-app:pl-[84px] sm:mac-app:pl-[84px]', className)}

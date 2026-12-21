@@ -1,10 +1,11 @@
+import { SearchField } from '@/components/ui/search-field';
+import { IconButton } from '@/components/ui/icon-button';
+import { Button } from '@/components/ui/button';
 import { useMemo, useState } from 'react';
-import { ChatsIcon, MagnifyingGlassIcon, TrashIcon } from '@underleaf/document-export/product-icons';
+import { ChatsIcon, TrashIcon } from '@underleaf/document-export/product-icons';
 import { LOCAL_AGENT_NAMES } from '@underleaf/contracts/agent/local-agent';
-import { motion } from 'motion/react';
 
 import { AgentProviderMark } from '@/components/detent/components/prompt-tray/ProviderMarks';
-import { press } from '@/components/detent/lib/motion';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { formatRelativeTime } from '@/lib/use-relative-time';
 import { cn } from '@/lib/utils';
@@ -57,12 +58,11 @@ export function AgentHistory({
     >
       <PopoverTrigger
         render={
-          <motion.button
+          <Button variant="ghost" size="icon-sm"
             type="button"
-            whileTap={press}
             aria-label="Chat history"
             title="Chat history"
-            className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 aria-expanded:bg-fill-hover aria-expanded:text-foreground"
+            className="text-muted-foreground hover:text-foreground"
           />
         }
       >
@@ -75,17 +75,14 @@ export function AgentHistory({
         </div>
         {rows.length > 5 && (
           <div className="px-1 pb-1.5">
-            <label className="flex h-7 items-center gap-1.5 rounded-md bg-secondary px-2 text-xs text-foreground ring-1 ring-line focus-within:ring-line-strong">
-              <MagnifyingGlassIcon className="size-3 shrink-0 text-ink-faint" />
-              <input
+            <SearchField
                 type="search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Filter chats…"
                 aria-label="Filter earlier chats"
-                className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-ink-faint"
               />
-            </label>
+
           </div>
         )}
         {filtered.length === 0 ? (
@@ -101,7 +98,7 @@ export function AgentHistory({
                     disabled={disabled && !active}
                     aria-current={active ? 'true' : undefined}
                     className={cn(
-                      'flex min-w-0 flex-1 items-start gap-2 rounded-lg px-2 py-1.5 text-left text-ui transition-colors hover:bg-fill-hover disabled:opacity-50',
+                      'ui-focus flex min-w-0 flex-1 items-start gap-2 rounded-md px-2 py-1.5 text-left text-ui transition-colors hover:bg-fill-hover disabled:opacity-50',
                       active && 'bg-fill-selected',
                     )}
                     onClick={() => {
@@ -120,16 +117,15 @@ export function AgentHistory({
                       </span>
                     </span>
                   </button>
-                  <button
+                  <IconButton size="xs" className="mr-0.5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 disabled:hidden"
                     type="button"
                     disabled={disabled && active}
-                    className="mr-0.5 flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-fill-pressed hover:text-foreground focus-visible:opacity-100 disabled:hidden"
                     aria-label={`Delete “${chat.title}”`}
-                    title="Delete"
+                    tooltip="Delete"
                     onClick={() => onDelete(chat.id)}
                   >
                     <TrashIcon className="size-3.5" />
-                  </button>
+                  </IconButton>
                 </li>
               );
             })}

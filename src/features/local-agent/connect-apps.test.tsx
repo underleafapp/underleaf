@@ -35,10 +35,9 @@ it('shows separate Work configuration with unquoted arguments', async () => {
     mcp: { server: async () => ({ command: '/app/underleaf-mcp', args: ['--root', '/My Documents'] }) },
   };
   render(<ConnectApps />);
-  fireEvent.click(screen.getByText('ChatGPT Work'));
   expect(await screen.findByText('/My Documents')).toBeVisible();
   expect(screen.getByText('--root')).toBeVisible();
-  expect(screen.queryByTestId('agent-setup-prompt')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Copy prompt' })).toBeVisible();
   const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
   fireEvent.click(screen.getByRole('button', { name: 'Copy Argument 2' }));
   expect(await screen.findByRole('button', { name: 'Copied Argument 2' })).toBeVisible();
@@ -57,4 +56,13 @@ it('retries local setup and exposes the full prompt when clipboard access fails'
   fireEvent.click(await screen.findByRole('button', { name: 'Copy prompt' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('copy it manually');
   expect(screen.getByTestId('agent-setup-prompt')).toBeVisible();
+});
+
+it('limits the Work onboarding step to manual setup', async () => {
+  (window as { __UNDERLEAF_APP__?: unknown }).__UNDERLEAF_APP__ = {
+    mcp: { server: async () => ({ command: '/app/underleaf-mcp', args: ['--root', '/docs'] }) },
+  };
+  render(<ConnectApps workOnly />);
+  expect(await screen.findByRole('button', { name: 'Copy Command' })).toBeVisible();
+  expect(screen.queryByTestId('agent-setup-prompt')).toBeNull();
 });

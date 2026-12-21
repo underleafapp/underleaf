@@ -18,7 +18,7 @@ import {
   usePluginOption,
 } from 'platejs/react';
 
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/plate/tooltip';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
 import { BlockSelection } from './block-selection';

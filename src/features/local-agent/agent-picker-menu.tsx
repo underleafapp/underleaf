@@ -155,13 +155,13 @@ function EffortDetent({
         role="radiogroup"
         aria-label="Thinking effort"
         onKeyDown={onTrackKeyDown}
-        className="relative grid min-w-0 cursor-grab touch-pan-y select-none rounded-full bg-secondary p-0.5 active:cursor-grabbing"
+        className="relative grid min-w-0 cursor-grab touch-pan-y select-none rounded-md bg-secondary p-0.5 active:cursor-grabbing"
         style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}
       >
         <span
           ref={plate}
           aria-hidden
-          className="pointer-events-none absolute inset-y-0.5 left-0.5 rounded-full bg-background shadow-xs ring-1 ring-line will-change-transform dark:bg-white/14"
+          className="pointer-events-none absolute inset-y-0.5 left-0.5 rounded-key bg-card shadow-xs ring-1 ring-line will-change-transform dark:bg-fill-pressed"
           style={{ width: `calc((100% - 4px) / ${n})`, transform: `translate3d(${activeIndex * 100}%,0,0)` }}
         />
         {efforts.map((choice, i) => {
@@ -180,7 +180,7 @@ function EffortDetent({
                   tell(i);
                 }
               }}
-              className="relative flex h-7 min-w-0 cursor-[inherit] items-center justify-center rounded-full px-1 text-2xs font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+              className="relative flex h-7 min-w-0 cursor-[inherit] items-center justify-center rounded-key px-1 text-xs font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
             >
               <span
                 ref={(el) => {

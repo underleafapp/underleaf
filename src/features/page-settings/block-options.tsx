@@ -24,7 +24,7 @@ import {
   TheoremOptions,
   TocOptions,
 } from './block-options-text';
-import { PanelField, PanelSection } from './page-settings-controls';
+import { PanelField, PanelSection } from '@/components/ui/inspector';
 
 /** Blocks with settings of their own. The innermost one at the caret wins, so a table inside a callout shows the table. */
 const WITH_OPTIONS = new Set<string>([
