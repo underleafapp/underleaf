@@ -87,7 +87,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
             "Use + in the bottom toolbar to search or drag blocks onto the page, or click Ask Chipi to describe a change. Type / to insert a block: headings, tables, equations, charts, diagrams, code, citations and more",
             "Markdown works as you type or paste it: # for a heading, - for a list, $x^2$ for math",
             "Select text and choose Ask AI to preview a rewrite or continue in Agent chat. To leave a private comment on a passage, choose More options and Comment (or press ⌘⌥M / Ctrl+Alt+M). Check Send to Chipi or start with @Chipi to ask your agent about that passage. Comments are excluded from exports and shared copies",
-            "The sidebar has Agent and Document tabs, plus Version history and the info icon for word count, reading time and save status. Block appears when the selection has its own settings. Document holds the whole look: typeface, size, spacing, color, headings, paper, margins, columns, header and footer",
+            "The sidebar has Agent, Document, and History tabs, plus the info icon for word count, reading time and save status. Block appears when the selection has its own settings. Document holds the whole look: typeface, size, spacing, color, headings, paper, margins, columns, header and footer",
             "Export prints the PDF. What you see on the page is exactly what prints",
           ] },
         ],

@@ -1,8 +1,6 @@
-import { Activity, useEffect, useState, type CSSProperties } from 'react';
+import { Activity, lazy, Suspense, useEffect, useState, type CSSProperties } from 'react';
 import { Tabs as TabsPrimitive } from '@base-ui/react/tabs';
-import { ClockCounterClockwiseIcon } from '@underleaf/document-export/product-icons';
 
-import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AgentTab } from '@/features/local-agent/agent-tab';
 import { useLocalAgentStore } from '@/features/local-agent/local-agent-store';
@@ -12,6 +10,8 @@ import { BlockTab } from './block-tab';
 import { DocumentTab } from './document-tab';
 import { useHasBlockOptions } from './block-options';
 import { DocumentStatsButton } from './document-stats-button';
+
+const HistoryTab = lazy(() => import('./history-tab').then((module) => ({ default: module.HistoryTab })));
 
 const PANEL_OPEN_KEY = 'underleaf:page-settings-open';
 const PANEL_TAB_KEY = 'underleaf:panel-tab';
@@ -24,6 +24,7 @@ export const PANEL_TABS = [
   { id: 'agent', label: 'Agent' },
   { id: 'document', label: 'Document' },
   { id: 'block', label: 'Block' },
+  { id: 'history', label: 'History' },
 ] as const;
 export type PanelTab = (typeof PANEL_TABS)[number]['id'];
 
@@ -57,24 +58,25 @@ function useStoredState<T>(key: string, fallback: T, parse: (stored: string | nu
 }
 
 /**
- * The column beside the page, in tabs: the block at the caret,
- * the whole document (look, page, header and footer), and counts. Document
- * writes `publishing`, so the page and the PDF change together.
+ * The column beside the page, in tabs: Agent, Document (look, page, header and
+ * footer), Block (when the selection has its own settings), and History.
  * Docked over one edge of the desk in a wide window (the side is a setting), or the body of a sheet.
- * Render inside `<Plate>`: Block and document statistics work on the editor.
+ * Render inside `<Plate>`: Block, History, and document statistics work on the editor.
  *
  * With `agentSessionId` (a file opened with `underleaf open`) it leads with
  * the Agent tab, which hands requests to Claude or Codex on this computer.
  * With `agentDownloadPrompt` (the browser editor) the Agent tab is still there,
  * asking the person to get the app.
  */
-export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownloadPrompt = false, onOpenVersionHistory, versionHistoryOpen = false, inSheet = false, side = 'right', className, style, ...rest }: {
+export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownloadPrompt = false, historyDocumentId, onPreviewVersion, inSheet = false, side = 'right', className, style, ...rest }: {
   tab: PanelTab;
   onTabChange: (tab: PanelTab) => void;
   agentSessionId?: string;
   agentDownloadPrompt?: boolean;
-  onOpenVersionHistory?: () => void;
-  versionHistoryOpen?: boolean;
+  /** Document id for the History tab; omitted for browser drafts with no file history. */
+  historyDocumentId?: string;
+  /** Opens full-page preview for a saved version. */
+  onPreviewVersion?: (versionId: string) => void;
   /** In a sheet, whose close button sits in the top right corner beside the tabs. */
   inSheet?: boolean;
   /** The window edge it docks to. */
@@ -87,12 +89,14 @@ export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownl
   const configurable = useHasBlockOptions();
   const tabs = PANEL_TABS.filter(({ id }) => {
     if (id === 'agent') return agentSessionId || agentDownloadPrompt;
+    if (id === 'history') return Boolean(historyDocumentId);
     return id !== 'block' || configurable;
   });
   const active = tabs.some((candidate) => candidate.id === tab) ? tab : 'document';
   useEffect(() => {
     if (tab === 'block' && !configurable) onTabChange('document');
-  }, [configurable, tab, onTabChange]);
+    if (tab === 'history' && !historyDocumentId) onTabChange('document');
+  }, [configurable, historyDocumentId, tab, onTabChange]);
   const [visited, setVisited] = useState<PanelTab[]>([active]);
   if (!visited.includes(active)) setVisited([...visited, active]);
   const agentWorking = useLocalAgentStore((state) => state.running);
@@ -126,18 +130,6 @@ export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownl
               </TabsTrigger>
             ))}
           </TabsList>
-          {onOpenVersionHistory && (
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label="Version history"
-              aria-pressed={versionHistoryOpen}
-              title="Version history (⌘⌥Y)"
-              onClick={onOpenVersionHistory}
-            >
-              <ClockCounterClockwiseIcon className="size-4" />
-            </Button>
-          )}
           <DocumentStatsButton />
         </div>
         {tabs.map((candidate) => (
@@ -145,8 +137,8 @@ export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownl
             key={candidate.id}
             value={candidate.id}
             keepMounted
-            // The agent tab scrolls its own transcript and keeps its composer pinned.
-            className={candidate.id === 'agent' ? 'flex min-h-0 flex-col' : 'min-h-0 overflow-y-auto overscroll-contain pb-3 [scrollbar-width:thin]'}
+            // Agent and History scroll their own lists and keep their bottom action bars pinned.
+            className={candidate.id === 'agent' || candidate.id === 'history' ? 'flex min-h-0 flex-col' : 'min-h-0 overflow-y-auto overscroll-contain pb-3 [scrollbar-width:thin]'}
           >
             {/* A tab once opened stays built but hidden, so going back to it is instant and keeps its scroll;
                 hidden, React holds its updates (Activity) so it costs nothing while you type. */}
@@ -156,6 +148,11 @@ export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownl
                 {candidate.id === 'agent' && !agentSessionId && agentDownloadPrompt && <AgentDownloadPrompt />}
                 {candidate.id === 'block' && <BlockTab />}
                 {candidate.id === 'document' && <DocumentTab />}
+                {candidate.id === 'history' && historyDocumentId && (
+                  <Suspense fallback={null}>
+                    <HistoryTab documentId={historyDocumentId} onPreviewVersion={onPreviewVersion} />
+                  </Suspense>
+                )}
               </Activity>
             ) : null}
           </TabsContent>

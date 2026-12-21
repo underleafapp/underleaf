@@ -162,10 +162,8 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
   }, [inBrowser]);
   const [pagePlacement, setPagePlacement] = useState<PagePlacement | undefined>(undefined);
   // History lives beside the file, so a browser draft has none.
+  const [previewVersionId, setPreviewVersionId] = useState<string | null>(null);
   const [versionHistoryOpen, setVersionHistoryOpenState] = useState(false);
-  const setVersionHistoryOpen = useCallback((next: React.SetStateAction<boolean>) => {
-    if (!inBrowser) setVersionHistoryOpenState(next);
-  }, [inBrowser]);
   useBlockAnchor(document.id);
   // The page panel works like the outline: docked beside the page it is a
   // standing preference; in a narrow window it is a sheet, opened on request.
@@ -177,6 +175,22 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
   const setPagePanelOpen = useCallback((next: React.SetStateAction<boolean>) => {
     (pagePanelFits ? setPagePanelDockOpen : setPagePanelSheetOpen)(next);
   }, [pagePanelFits, setPagePanelDockOpen]);
+  const setVersionHistoryOpen = useCallback((next: React.SetStateAction<boolean>) => {
+    if (inBrowser) return;
+    const open = typeof next === 'function' ? next(panelTab === 'history' && pagePanelOpen) : next;
+    if (open) {
+      setPanelTab('history');
+      setPagePanelOpen(true);
+    } else {
+      setVersionHistoryOpenState(false);
+      setPreviewVersionId(null);
+    }
+  }, [inBrowser, pagePanelOpen, panelTab, setPagePanelOpen, setPanelTab]);
+  const openVersionPreview = useCallback((id: string) => {
+    if (inBrowser) return;
+    setPreviewVersionId(id);
+    setVersionHistoryOpenState(true);
+  }, [inBrowser]);
   const isMutationLocked = useDocumentStore(isDocumentEditingLocked);
   const isReadOnly = isMutationLocked;
   const pagePanelDocked = pagePanelOpen && pagePanelFits && !isReadOnly;
@@ -311,8 +325,8 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                     onTabChange={setPanelTab}
                     agentSessionId={agentSessionId}
                     agentDownloadPrompt={inBrowser}
-                    onOpenVersionHistory={inBrowser ? undefined : () => !isMutationLocked && setVersionHistoryOpen(true)}
-                    versionHistoryOpen={versionHistoryOpen}
+                    historyDocumentId={inBrowser ? undefined : document.id}
+                    onPreviewVersion={openVersionPreview}
                     side={sidebarSide}
                     inert={!pagePanelDocked}
                     aria-hidden={!pagePanelDocked}
@@ -362,8 +376,8 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                     onTabChange={setPanelTab}
                     agentSessionId={agentSessionId}
                     agentDownloadPrompt={inBrowser}
-                    onOpenVersionHistory={inBrowser ? undefined : () => !isMutationLocked && setVersionHistoryOpen(true)}
-                    versionHistoryOpen={versionHistoryOpen}
+                    historyDocumentId={inBrowser ? undefined : document.id}
+                    onPreviewVersion={openVersionPreview}
                     inSheet
                     className="h-full"
                   />
@@ -389,7 +403,11 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
               editor={editor}
               documentId={document.id}
               open={versionHistoryOpen}
-              onOpenChange={setVersionHistoryOpen}
+              initialSelectedId={previewVersionId}
+              onOpenChange={(open) => {
+                setVersionHistoryOpenState(open);
+                if (!open) setPreviewVersionId(null);
+              }}
             />
           </Suspense>
         )}

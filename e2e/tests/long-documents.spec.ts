@@ -180,7 +180,7 @@ test.describe("long, rich documents", () => {
         expect(await page.evaluate(() => { const canvas = document.querySelector("[data-underleaf-editor-scroll]")!; return canvas.scrollWidth - canvas.clientWidth })).toBeLessThanOrEqual(0)
         // The window's buttons are there either way.
         await expect(page.getByRole("button", { name: "Sidebar" })).toBeInViewport()
-        await expect(page.getByRole("button", { name: "Version history" })).toBeInViewport()
+        await expect(page.getByRole("button", { name: "Export" })).toBeInViewport()
       }
     })
   }

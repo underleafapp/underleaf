@@ -78,4 +78,16 @@ describe("PageSettingsPanel", () => {
     render(<Panel initialTab="document" />)
     expect(screen.queryByRole("radio", { name: "Two" })).toBeNull()
   })
+
+  it("shows the History tab only when a document id is provided", () => {
+    const { rerender } = render(<Panel initialTab="document" />)
+    expect(screen.queryByRole("tab", { name: "History" })).toBeNull()
+    function WithHistory() {
+      const [tab, setTab] = useState<PanelTab>("document")
+      const editor = usePlateEditor()
+      return <Plate editor={editor}><PageSettingsPanel tab={tab} onTabChange={setTab} historyDocumentId="doc-1" /></Plate>
+    }
+    rerender(<WithHistory />)
+    expect(screen.getByRole("tab", { name: "History" })).toBeInTheDocument()
+  })
 })
