@@ -1,20 +1,20 @@
 /** Copy the landing page shows that search engines and agents also get as text (src/site). */
 
 /** The line under the hero's headline. */
-export const HERO_LINE = "Claude, Codex, Cursor and every agent that speaks MCP write real documents in Underleaf. Set as pages, ready to print, and shared with a link."
+export const HERO_LINE = "Ask your agent for a report, a paper or a plan. Underleaf turns it into a real document you can print or share."
 
 export const FAQ_ITEMS: ReadonlyArray<{ value: string; question: string; answer: string }> = [
   {
     value: "agents",
     question: "Which agents work with Underleaf?",
     answer:
-      "Any agent that speaks MCP: Claude, Claude Code, Codex, Cursor, ChatGPT’s desktop app and more. Paste one prompt into your agent and it sets Underleaf up. In the desktop app you can also pick Claude, Codex, Antigravity or OpenCode in the side panel.",
+      "Claude, Claude Code, Codex, Cursor, ChatGPT’s desktop app and most others. Paste one prompt into your agent and it sets Underleaf up. In the desktop app you can also pick Claude, Codex, Antigravity or OpenCode in the side panel.",
   },
   {
     value: "share",
     question: "How does sharing work?",
     answer:
-      "Press Share and you get a link. Anyone who opens it reads the document as one clean page in their browser, with no app and no sign-in. Share again and the same link shows the latest version. Turn it off whenever you like.",
+      "Press Share and sign in with Google once, and you get a link. Anyone who opens it reads the document as one clean page in their browser, with no app and no account. Share again and the same link shows the latest version. Turn it off whenever you like.",
   },
   {
     value: "views",
@@ -67,8 +67,8 @@ export const FAQ_ITEMS: ReadonlyArray<{ value: string; question: string; answer:
 
 /** The three promises under the features headline. */
 export const PROMISES: ReadonlyArray<{ title: string; body: string }> = [
-  { title: "Every agent, one place", body: "Claude, Codex, Cursor and anything else that speaks MCP. Paste one prompt and your agent sets itself up." },
-  { title: "Share with a link", body: "One click gives anyone a clean page to read. No app, no sign-in." },
+  { title: "Works with your agent", body: "Claude, Codex, Cursor and the rest. Paste one prompt and your agent sets itself up." },
+  { title: "Share with a link", body: "Send anyone a clean page to read. They don’t need the app or an account." },
   { title: "Files, not accounts", body: "Every document is a file on your computer, with its history beside it. It leaves only when you share it." },
 ]
 

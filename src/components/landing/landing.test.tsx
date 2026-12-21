@@ -27,7 +27,7 @@ vi.mock("@tanstack/react-router", () => ({
 describe("landing components", () => {
   it("LandingHero renders the headline and renders children", () => {
     render(<LandingHero><span data-testid="hero-child">CTA</span></LandingHero>)
-    expect(screen.getByRole("heading", { level: 1, name: /docs for every agent/i })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { level: 1, name: /the document tool for every agent/i })).toBeInTheDocument()
     expect(screen.getByTestId("hero-child")).toBeInTheDocument()
   })
 

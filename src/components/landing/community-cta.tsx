@@ -31,7 +31,7 @@ export function CommunityCta() {
           Free. Private. Yours.
         </Reveal>
         <Reveal as="p" className="mt-4 max-w-xl text-lg leading-relaxed text-muted-foreground text-balance">
-          Docs for every agent, kept as files on your computer. Nothing leaves unless you share it.
+          The document tool for every agent. Your documents stay on your computer until you share one.
         </Reveal>
         <Reveal className="mt-8">
           <StartCta />
