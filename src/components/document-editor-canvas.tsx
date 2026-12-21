@@ -170,9 +170,9 @@ export function DocumentEditorCanvas({
   );
   const paperTheme = useMemo(() => resolveTheme(publishing), [publishing]);
   const darkPaper = paperTheme.dark;
-  // In the continuous view a page whose lightness matches the app's is drawn on the app's own background color
-  // (the desk), so the document and the window are one surface. A dark page in a light app keeps its own color.
-  const pageColor = continuous && darkPaper === appDark ? 'var(--desk)' : paperTheme.bg;
+  // In the continuous view, light mode shows the document's actual page color (pure white by default,
+  // ivory/mist when chosen); dark mode uses the deep app desk color so the window and page are one calm surface.
+  const pageColor = continuous && darkPaper && appDark ? 'var(--desk)' : paperTheme.bg;
 
   // The page sits centered on the desk (and only slides right to clear the
   // outline), or centered between the outline and the right panel when docked.
