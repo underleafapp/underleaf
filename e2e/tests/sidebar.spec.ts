@@ -123,7 +123,7 @@ for (const side of ["right", "left"] as const) {
     try {
       const width = await page.evaluate(() => window.innerWidth)
       const toggle = page.getByRole("button", { name: "Sidebar" })
-      const names = ["Version history", "Export"]
+      const names = ["Export"]
       const check = async (when: string) => {
         for (const name of names) {
           const box = (await page.getByRole("button", { name, exact: true }).boundingBox())!

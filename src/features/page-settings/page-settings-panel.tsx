@@ -1,6 +1,8 @@
 import { Activity, useEffect, useState, type CSSProperties } from 'react';
 import { Tabs as TabsPrimitive } from '@base-ui/react/tabs';
+import { ClockCounterClockwiseIcon } from '@underleaf/document-export/product-icons';
 
+import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AgentTab } from '@/features/local-agent/agent-tab';
 import { useLocalAgentStore } from '@/features/local-agent/local-agent-store';
@@ -66,11 +68,13 @@ function useStoredState<T>(key: string, fallback: T, parse: (stored: string | nu
  * With `agentDownloadPrompt` (the browser editor) the Agent tab is still there,
  * asking the person to get the app.
  */
-export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownloadPrompt = false, inSheet = false, side = 'right', className, style, ...rest }: {
+export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownloadPrompt = false, onOpenVersionHistory, versionHistoryOpen = false, inSheet = false, side = 'right', className, style, ...rest }: {
   tab: PanelTab;
   onTabChange: (tab: PanelTab) => void;
   agentSessionId?: string;
   agentDownloadPrompt?: boolean;
+  onOpenVersionHistory?: () => void;
+  versionHistoryOpen?: boolean;
   /** In a sheet, whose close button sits in the top right corner beside the tabs. */
   inSheet?: boolean;
   /** The window edge it docks to. */
@@ -122,6 +126,18 @@ export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownl
               </TabsTrigger>
             ))}
           </TabsList>
+          {onOpenVersionHistory && (
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label="Version history"
+              aria-pressed={versionHistoryOpen}
+              title="Version history (⌘⌥Y)"
+              onClick={onOpenVersionHistory}
+            >
+              <ClockCounterClockwiseIcon className="size-4" />
+            </Button>
+          )}
           <DocumentStatsButton />
         </div>
         {tabs.map((candidate) => (

@@ -57,18 +57,61 @@ export function EditorDock({ className, style, placement }: {
   }, [readOnly]);
   const context = useTextContext();
   const askAgent = useContext(AskAgentContext);
+  const [askOpen, setAskOpen] = useState(false);
+  const [askText, setAskText] = useState('');
   if (readOnly) return null;
   const shift = placement ? dockShift(placement.centerPx, placement.deskWidthPx, placement.rightReservePx, pillWidth) : 0;
+  const submitAsk = () => {
+    const prompt = askText.trim();
+    if (!askAgent) return;
+    setAskOpen(false);
+    setAskText('');
+    askAgent(prompt || undefined);
+  };
 
   return (
     <div
       data-slot="editor-dock"
       className={cn(
-        'pointer-events-none absolute inset-x-0 bottom-4 z-40 flex justify-center px-3 print:hidden',
+        'pointer-events-none absolute inset-x-0 bottom-4 z-40 flex flex-col items-center gap-2 px-3 print:hidden',
         className,
       )}
       style={style}
     >
+      {askOpen && askAgent && (
+        <form
+          data-underleaf-ui
+          style={shift ? { transform: `translateX(${shift}px)` } : undefined}
+          onSubmit={(event) => {
+            event.preventDefault();
+            submitAsk();
+          }}
+          className="surface-floating pointer-events-auto flex h-11 w-[min(32rem,calc(100vw-2rem))] items-center gap-2 rounded-xl px-3"
+        >
+          <input
+            autoFocus
+            type="text"
+            aria-label="Describe a change"
+            placeholder="Describe a change…"
+            value={askText}
+            onChange={(event) => setAskText(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                setAskOpen(false);
+              }
+            }}
+            className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+          />
+          <button
+            type="submit"
+            disabled={!askText.trim()}
+            className="shrink-0 rounded-lg bg-fill-hover px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-fill-pressed disabled:opacity-40"
+          >
+            Ask
+          </button>
+        </form>
+      )}
       <Toolbar
         ref={pillRef}
         style={shift ? { transform: `translateX(${shift}px)` } : undefined}
@@ -101,8 +144,12 @@ export function EditorDock({ className, style, placement }: {
             <DockSeparator />
             <button
               type="button"
-              onClick={() => askAgent()}
-              className="flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-2 text-ui font-medium text-foreground/85 transition-colors hover:bg-fill-hover hover:text-foreground"
+              aria-expanded={askOpen}
+              onClick={() => setAskOpen((open) => !open)}
+              className={cn(
+                'flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-2 text-ui font-medium transition-colors',
+                askOpen ? 'bg-fill-selected text-foreground' : 'text-foreground/85 hover:bg-fill-hover hover:text-foreground',
+              )}
             >
               <ChatsIcon className="size-3.5" />
               <span>Ask Chipi</span>

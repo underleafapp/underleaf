@@ -205,7 +205,7 @@ export function AgentComposer({
 
   return (
     <form
-      className="relative shrink-0 px-3 pt-1 pb-3"
+      className="relative shrink-0 px-2.5 pt-1 pb-1.5"
       onSubmit={onFormSubmit}
       onDragOver={onDragOver}
       onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }}
@@ -215,7 +215,7 @@ export function AgentComposer({
       <div
         data-dragging={dragging || undefined}
         className={cn(
-          'rounded-2xl bg-background p-1 shadow-sm ring-1 ring-line transition-[background-color,box-shadow] duration-150 focus-within:ring-line-strong',
+          'rounded-2xl bg-secondary/80 p-1 ring-1 ring-line transition-[background-color,box-shadow] duration-150 dark:bg-secondary/65',
           dragging && 'ring-2 ring-brand',
           !available && 'opacity-70',
         )}
@@ -269,7 +269,8 @@ export function AgentComposer({
 
         <div
           className={cn(
-            'relative flex flex-col rounded-xl bg-background',
+            'relative flex flex-col rounded-xl bg-background shadow-xs ring-1 transition-[box-shadow,ring-color] duration-150',
+            focused ? 'ring-line-strong' : 'ring-line',
             !available && 'opacity-75',
           )}
         >

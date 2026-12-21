@@ -3,7 +3,6 @@
 import { Link } from '@tanstack/react-router';
 import {
   CaretLeftIcon,
-  ClockCounterClockwiseIcon,
   ExportIcon,
   ListIcon,
   MagnifyingGlassIcon,
@@ -25,9 +24,6 @@ export const HEADER_ICON_BUTTON = 'size-8 shrink-0 text-muted-foreground hover:t
 export interface DocumentEditorHeaderProps {
   onOpenCommandMenu: () => void;
   onOpenExportDialog: () => void;
-  onOpenVersionHistory?: () => void;
-  /** Whether the version history is showing. */
-  versionHistoryOpen?: boolean;
   /** Whether the sidebar is showing. */
   pageSettingsOpen?: boolean;
   /** Absent when the document cannot be edited. */
@@ -109,14 +105,12 @@ export function DocumentEditorHeader({
 }
 
 /**
- * The window's actions: history and download always in the right-hand corner, and search with the side panel's
+ * The window's actions: share and export stay in the right-hand corner, and search with the side panel's
  * toggle in the corner on the panel's side, in the panel's top bar while it is open. None of them move when the panel does.
  */
 export function HeaderActions({
   onOpenCommandMenu,
   onOpenExportDialog,
-  onOpenVersionHistory,
-  versionHistoryOpen = false,
   pageSettingsOpen = false,
   onTogglePageSettings,
   share,
@@ -126,19 +120,6 @@ export function HeaderActions({
     <>
       <UpdateCorner />
       {share}
-      {onOpenVersionHistory && (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={onOpenVersionHistory}
-          title="Version history (⌘⌥Y)"
-          aria-label="Version history"
-          aria-pressed={versionHistoryOpen}
-          className={HEADER_ICON_BUTTON}
-        >
-          <ClockCounterClockwiseIcon className="size-4" />
-        </Button>
-      )}
 
       {/* A toolbar icon like the others, as in a native window's toolbar, not a call-to-action pill. */}
       <Button

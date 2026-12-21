@@ -7,7 +7,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { AskAgentContext } from '@/features/local-agent/ask-agent-context';
 import { Plate } from 'platejs/react';
 import { DndPlugin } from '@platejs/dnd';
-import { CaretDownIcon, FilesIcon, SpinnerGapIcon } from '@underleaf/document-export/product-icons';
+import { SpinnerGapIcon } from '@underleaf/document-export/product-icons';
 import { usePageViewMode } from '@/features/page-view/view-mode-store';
 
 import { TooltipProvider } from '@/components/ui/plate/tooltip';
@@ -48,8 +48,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { DocumentEditorCommands } from '@/features/document-workspace/document-editor-commands';
 import { useEditorPlatformCommands } from '@/features/document-workspace/use-editor-platform-commands';
 import { flushDesktopSave, useDesktopRoom } from '@/features/desktop-editor/use-desktop-room';
-import { OUTLINE_RAIL_RESERVE_PX, OutlineList, OutlineRail, useMediaQuery, useOutlineRailFits } from '@/features/document-outline/outline-rail';
-import { RelatedDocuments } from '@/features/document-outline/related-documents';
+import { useMediaQuery } from '@/features/document-outline/outline-rail';
 import { OutlineHover } from '@/features/document-outline/outline-hover';
 import { useLocalAgentStore } from '@/features/local-agent/local-agent-store';
 import { TourCoach } from '@/features/onboarding/tour-coach';
@@ -203,10 +202,6 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
   }, [pagePanelDocked, pagePanelFits, isReadOnly]);
   const viewMode = usePageViewMode((state) => state.mode);
   const isContinuous = viewMode === 'continuous';
-  // Match Claude Docs: calm left-edge notch ruler by default; click [tabs] ⌄ to expand the borderless Tabs column.
-  const [tabsExpanded, setTabsExpanded] = useState(false);
-  const outlineFits = useOutlineRailFits(panelPx);
-  const outlineOpen = outlineFits && tabsExpanded;
   // The file can hand requests to Claude or Codex on this computer; in a
   // browser the Agent tab asks the person to download the app instead. A page
   // served by `underleaf open` was opened by an agent, which is where to ask.
@@ -218,7 +213,6 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
     setPagePanelOpen(true);
     useLocalAgentStore.getState().requestFocus(prompt);
   }, [setPanelTab, setPagePanelOpen]);
-  const relatedPath = !isReadOnly && agentSessionId && isDesktopSession(agentSessionId) ? desktopSessionPath(agentSessionId) : undefined;
   const commandMenu = useOptionalCommandMenu();
   useEffect(() => {
     enableMetadataUndo(editor);
@@ -297,41 +291,13 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                     setScrollContainerRef={setScrollContainerRef}
                     onEditorPaste={handleEditorPaste}
                     isMutationLocked={isMutationLocked}
-                    outlinePx={outlineOpen ? OUTLINE_RAIL_RESERVE_PX : 0}
+                    outlinePx={0}
                     panelPx={panelPx}
                     panelSide={sidebarSide}
                     instant={resizingPanel}
                     onPagePlaced={setPagePlacement}
                   />
-                  {outlineOpen ? (
-                    <OutlineRail side={outlineSide} style={outlineSide === 'left' ? { left: sidebarSide === 'left' ? panelPx + 14 : 14 } : { right: sidebarSide === 'right' ? panelPx + 14 : 14 }}>
-                      <button
-                        type="button"
-                        aria-label="Hide tabs"
-                        title="Hide tabs"
-                        onClick={() => setTabsExpanded(false)}
-                        className="mb-2 flex h-7 items-center gap-0.5 rounded-lg px-1.5 text-muted-foreground transition-colors hover:bg-fill-hover hover:text-foreground"
-                      >
-                        <FilesIcon className="size-4" />
-                        <CaretDownIcon className="size-3" />
-                      </button>
-                      {relatedPath ? (
-                        <RelatedDocuments key={relatedPath} path={relatedPath}>
-                          <OutlineList scrollContainerRef={scrollContainerRef} />
-                        </RelatedDocuments>
-                      ) : (
-                        <OutlineList scrollContainerRef={scrollContainerRef} />
-                      )}
-                    </OutlineRail>
-                  ) : (
-                    // Calm notch ruler at the desk edge (hover for outline card, click [tabs] ⌄ to expand Tabs).
-                    <OutlineHover
-                      relatedPath={relatedPath}
-                      side={outlineSide}
-                      scrollContainerRef={scrollContainerRef}
-                      onExpandTabs={outlineFits ? () => setTabsExpanded(true) : undefined}
-                    />
-                  )}
+                  <OutlineHover side={outlineSide} scrollContainerRef={scrollContainerRef} />
                   <FindBar />
                   {desktopApp()?.served && <ServedConnectionNotice />}
                   <EditorDock placement={pagePlacement} className={SIDEBAR_EASE} style={sidebarSide === 'right' ? { right: panelPx } : { left: panelPx }} />
@@ -345,6 +311,8 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                     onTabChange={setPanelTab}
                     agentSessionId={agentSessionId}
                     agentDownloadPrompt={inBrowser}
+                    onOpenVersionHistory={inBrowser ? undefined : () => !isMutationLocked && setVersionHistoryOpen(true)}
+                    versionHistoryOpen={versionHistoryOpen}
                     side={sidebarSide}
                     inert={!pagePanelDocked}
                     aria-hidden={!pagePanelDocked}
@@ -364,8 +332,6 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                   side={sidebarSide}
                   onOpenCommandMenu={() => !isMutationLocked && commandMenu?.setOpen(true)}
                   onOpenExportDialog={() => setExportOpen(true)}
-                  onOpenVersionHistory={inBrowser ? undefined : () => !isMutationLocked && setVersionHistoryOpen(true)}
-                  versionHistoryOpen={versionHistoryOpen}
                   pageSettingsOpen={pagePanelOpen && !isReadOnly}
                   onTogglePageSettings={isReadOnly ? undefined : () => setPagePanelOpen((current) => !current)}
                   share={<>
@@ -391,7 +357,16 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                     <SheetTitle>Document panel</SheetTitle>
                     <SheetDescription>Adjust block settings, document style and page layout.</SheetDescription>
                   </SheetHeader>
-                  <PageSettingsPanel tab={panelTab} onTabChange={setPanelTab} agentSessionId={agentSessionId} agentDownloadPrompt={inBrowser} inSheet className="h-full" />
+                  <PageSettingsPanel
+                    tab={panelTab}
+                    onTabChange={setPanelTab}
+                    agentSessionId={agentSessionId}
+                    agentDownloadPrompt={inBrowser}
+                    onOpenVersionHistory={inBrowser ? undefined : () => !isMutationLocked && setVersionHistoryOpen(true)}
+                    versionHistoryOpen={versionHistoryOpen}
+                    inSheet
+                    className="h-full"
+                  />
                 </SheetContent>
               </Sheet>
             </AskAgentContext>
