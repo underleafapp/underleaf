@@ -1,5 +1,5 @@
-import { applyStyleValues, storedStyleRef, styleValuesOf, TYPEFACES, typefaceOf, type StyleLayout, type StyleValues } from '@underleaf/document-core/style';
-import { contrastRatio, MIN_ACCENT_CONTRAST, THEME_FONT_LABELS, type StyleTokens } from '@underleaf/document-core/theme';
+import { applyStyleValues, storedStyleRef, styleValuesOf, type StyleLayout, type StyleValues } from '@underleaf/document-core/style';
+import { contrastRatio, MIN_ACCENT_CONTRAST, THEME_FONT_LABELS, tokenOptions, type StyleTokens } from '@underleaf/document-core/theme';
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { PublishingSettings } from '@/editor/document/schema';
@@ -36,33 +36,41 @@ export function useDocumentLook() {
 }
 
 const SERIF = new Set(['latin-modern', 'source-serif-4', 'lora', 'eb-garamond', 'playfair-display']);
-const CUSTOM = 'custom';
 
 export function fontStack(id: string): string {
   const family = FONT_CATALOG.find((candidate) => candidate.id === id)?.family ?? THEME_FONT_LABELS[id] ?? id;
   return `"${family}", ${SERIF.has(id) ? 'serif' : 'sans-serif'}`;
 }
 
-/** Typeface pairings (body, headings and code together), each shown in its own heading face. */
-export function TypefaceSelect({ tokens, onChange }: { tokens: StyleTokens; onChange: (change: LookChange) => void }) {
-  const face = typefaceOf(tokens);
+/** Single font picker for either headings or body text, previewing each face in itself. */
+export function FontSelect({
+  kind,
+  value,
+  onChange,
+}: {
+  kind: 'headingFont' | 'bodyFont';
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  const options = tokenOptions(kind) ?? [];
+  const label = kind === 'headingFont' ? 'Heading font' : 'Body font';
   return (
     <Select
-      value={face?.id ?? CUSTOM}
-      onValueChange={(id) => {
-        const next = TYPEFACES.find((candidate) => candidate.id === id);
-        if (next) onChange({ tokens: { bodyFont: next.bodyFont, headingFont: next.headingFont, monoFont: next.monoFont } });
-      }}
+      value={value}
+      onValueChange={(next) => { if (next) onChange(next); }}
     >
-      <SelectTrigger size="sm" aria-label="Typeface" className={cn(FIELD, 'w-44')}>
+      <SelectTrigger size="sm" aria-label={label} className={cn(FIELD, 'w-44')}>
         <SelectValue>
-          {() => <span className="truncate" style={{ fontFamily: fontStack(tokens.headingFont) }}>{face?.label ?? THEME_FONT_LABELS[tokens.bodyFont]}</span>}
+          {(selected: string | null) => {
+            const id = selected ?? value;
+            return <span className="truncate" style={{ fontFamily: fontStack(id) }}>{THEME_FONT_LABELS[id] ?? id}</span>;
+          }}
         </SelectValue>
       </SelectTrigger>
       <SelectContent align="end" alignItemWithTrigger={false} className="max-h-80">
-        {TYPEFACES.map((candidate) => (
-          <SelectItem key={candidate.id} value={candidate.id}>
-            <span style={{ fontFamily: fontStack(candidate.headingFont) }}>{candidate.label}</span>
+        {options.map((id) => (
+          <SelectItem key={id} value={id}>
+            <span style={{ fontFamily: fontStack(id) }}>{THEME_FONT_LABELS[id] ?? id}</span>
           </SelectItem>
         ))}
       </SelectContent>

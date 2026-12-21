@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest"
 import { Plate, usePlateEditor } from "platejs/react"
 import { useState } from "react"
 import { fireEvent, render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 
 import { resetDocumentStore, useDocumentStore } from "@/editor/document/store"
 import { PageSettingsPanel, type PanelTab } from "./page-settings-panel"
@@ -89,5 +90,20 @@ describe("PageSettingsPanel", () => {
     }
     rerender(<WithHistory />)
     expect(screen.getByRole("tab", { name: "History" })).toBeInTheDocument()
+  })
+
+  it("sets heading and body fonts independently", async () => {
+    const user = userEvent.setup()
+    useDocumentStore.setState({ publishing: {} })
+    render(<Panel initialTab="document" />)
+    await user.click(screen.getByRole("combobox", { name: "Heading font" }))
+    await user.click(await screen.findByRole("option", { name: "Playfair Display" }))
+    expect(publishing().style).toMatchObject({ headingFont: "playfair-display" })
+    expect(publishing().style).not.toHaveProperty("bodyFont")
+
+    await user.click(screen.getByRole("combobox", { name: "Body font" }))
+    expect(screen.queryByRole("option", { name: "Playfair Display" })).toBeNull()
+    await user.click(await screen.findByRole("option", { name: "Inter" }))
+    expect(publishing().style).toMatchObject({ headingFont: "playfair-display", bodyFont: "inter" })
   })
 })
