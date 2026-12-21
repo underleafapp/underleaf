@@ -1,10 +1,12 @@
 'use client';
 
 import { useContext, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { useEditorReadOnly } from 'platejs/react';
+import { useEditorReadOnly, useEditorRef } from 'platejs/react';
 import { ChatsIcon } from '@underleaf/document-export/product-icons';
 
+import { readEditorSelection } from '@/editor/read-selection';
 import { AskAgentContext } from '@/features/local-agent/ask-agent-context';
+import { useLocalAgentStore } from '@/features/local-agent/local-agent-store';
 import { DockMoreToolbarButton } from '@/components/ui/dock-more-toolbar-button';
 import { InsertToolbarButton } from '@/components/ui/insert-toolbar-button';
 import { BulletedListToolbarButton, NumberedListToolbarButton } from '@/components/ui/list-toolbar-button';
@@ -43,6 +45,7 @@ export function EditorDock({ className, style, placement }: {
   /** Where the page sits, so the pill centers under it rather than under the desk. */
   placement?: PagePlacement;
 }) {
+  const editor = useEditorRef();
   const readOnly = useEditorReadOnly();
   const pillRef = useRef<HTMLDivElement>(null);
   const [pillWidth, setPillWidth] = useState(0);
@@ -57,16 +60,18 @@ export function EditorDock({ className, style, placement }: {
   }, [readOnly]);
   const context = useTextContext();
   const askAgent = useContext(AskAgentContext);
+  const agentWorking = useLocalAgentStore((state) => state.running);
   const [askOpen, setAskOpen] = useState(false);
   const [askText, setAskText] = useState('');
   if (readOnly) return null;
   const shift = placement ? dockShift(placement.centerPx, placement.deskWidthPx, placement.rightReservePx, pillWidth) : 0;
   const submitAsk = () => {
     const prompt = askText.trim();
-    if (!askAgent) return;
+    if (!askAgent || !prompt) return;
+    const selection = readEditorSelection(editor);
     setAskOpen(false);
     setAskText('');
-    askAgent(prompt || undefined);
+    askAgent(prompt, { silent: true, ...(selection ? { selection } : {}) });
   };
 
   return (
@@ -153,6 +158,12 @@ export function EditorDock({ className, style, placement }: {
             >
               <ChatsIcon className="size-3.5" />
               <span>Ask Chipi</span>
+              {agentWorking && (
+                <span aria-label="working" className="relative flex size-1.5">
+                  <span className="absolute inset-0 animate-ping rounded-full bg-brand/60" />
+                  <span className="relative size-1.5 rounded-full bg-brand" />
+                </span>
+              )}
             </button>
           </>
         )}

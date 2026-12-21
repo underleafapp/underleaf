@@ -4,7 +4,11 @@ import { useBlockAnchor } from '@/editor/use-block-anchor';
 
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 
-import { AskAgentContext } from '@/features/local-agent/ask-agent-context';
+import { toast } from 'sonner';
+import { AskAgentContext, type AskAgentOptions } from '@/features/local-agent/ask-agent-context';
+import { editorBridge, getDocumentBridge, setDocumentBridge } from '@/features/local-agent/document-bridge';
+import { usableAgents, useEnabledAgents } from '@/features/local-agent/enabled-agents';
+import { listLocalAgents } from '@/features/local-agent/local-agent-client';
 import { Plate } from 'platejs/react';
 import { DndPlugin } from '@platejs/dnd';
 import { SpinnerGapIcon } from '@underleaf/document-export/product-icons';
@@ -222,11 +226,37 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
   const agentSessionId = desktopApp()?.served ? undefined : liveSessionId;
   // Share links are the app's (an account and the engine); a page served by `underleaf open` shares through MCP.
   const sharePath = liveSessionId && isDesktopSession(liveSessionId) && desktopApp()?.share && !desktopApp()?.served ? desktopSessionPath(liveSessionId) : undefined;
-  const askAgent = useCallback((prompt?: string) => {
+  const askAgent = useCallback((prompt?: string, options?: AskAgentOptions) => {
+    if (options?.silent && prompt && agentSessionId) {
+      void (async () => {
+        const store = useLocalAgentStore.getState();
+        if (!getDocumentBridge()) setDocumentBridge(editorBridge(editor));
+        await store.openSession(agentSessionId);
+        const result = await listLocalAgents().catch(() => null);
+        const agents = usableAgents(result?.agents, useEnabledAgents.getState().off);
+        const current = useLocalAgentStore.getState();
+        if (current.liveSessionId !== agentSessionId) return;
+        const offered = agents.some((a) => a.id === current.agent);
+        if (!result?.enabled || !agents.length || (!offered && (current.running || current.turns.length))) {
+          setPanelTab('agent');
+          setPagePanelOpen(true);
+          current.requestFocus(prompt);
+          toast.info('Choose an available agent to send your request.');
+          return;
+        }
+        if (!offered) current.setAgent(agents[0]!.id);
+        await current.send({
+          sessionId: agentSessionId,
+          prompt,
+          ...(options.selection ? { selection: options.selection } : {}),
+        });
+      })();
+      return;
+    }
     setPanelTab('agent');
     setPagePanelOpen(true);
     useLocalAgentStore.getState().requestFocus(prompt);
-  }, [setPanelTab, setPagePanelOpen]);
+  }, [agentSessionId, editor, setPanelTab, setPagePanelOpen]);
   const commandMenu = useOptionalCommandMenu();
   useEffect(() => {
     enableMetadataUndo(editor);
