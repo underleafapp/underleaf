@@ -47,7 +47,7 @@ jobs:
         with:
           key: e2e
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: sudo apt-get update && sudo apt-get install -y xvfb poppler-utils
+      - run: bash scripts/ci/install-display.sh poppler-utils
       - run: bun run build
       - run: cargo build -p underleaf-mcp --locked
       - run: bun apps/desktop/build.ts
@@ -99,7 +99,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: A display (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y xvfb
+        run: bash scripts/ci/install-display.sh
       - name: Build the desktop app
         shell: bash
         run: bun scripts/build-desktop-app.ts --out desktop
