@@ -220,12 +220,12 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
   }, [pagePanelDocked, pagePanelFits, isReadOnly]);
   // The outline is always on: beside the page when the window has room for it, and not at all when it does not.
   // It and the page panel can both stay docked: the page moves over to clear them, while the room left holds a readable page.
-  const relatedPath = !isReadOnly && agentSessionId && isDesktopSession(agentSessionId) ? desktopSessionPath(agentSessionId) : undefined;
   const outlineOpen = useOutlineRailFits(panelPx);
   // The file can hand requests to Claude or Codex on this computer; in a
   // browser the Agent tab asks the person to download the app instead. A page
   // served by `underleaf open` was opened by an agent, which is where to ask.
   const agentSessionId = desktopApp()?.served ? undefined : liveSessionId;
+  const relatedPath = !isReadOnly && agentSessionId && isDesktopSession(agentSessionId) ? desktopSessionPath(agentSessionId) : undefined;
   // Share links are the app's (an account and the engine); a page served by `underleaf open` shares through MCP.
   const sharePath = liveSessionId && isDesktopSession(liveSessionId) && desktopApp()?.share && !desktopApp()?.served ? desktopSessionPath(liveSessionId) : undefined;
   const askAgent = useCallback((prompt?: string, options?: AskAgentOptions) => {
