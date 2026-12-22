@@ -1,5 +1,6 @@
-import { render, type TextMeasurer } from "pele"
+import type { TextMeasurer } from "pele"
 import { resolveTheme, type ResolvedTheme } from "@underleaf/document-core/theme"
+import { renderFitted } from "./mermaid-fit"
 
 /**
  * The one Mermaid renderer, built on Pele: synchronous, no DOM, native SVG text.
@@ -81,7 +82,7 @@ export function renderMermaidSvg(source: string, options: MermaidSvgOptions = {}
   if (!text) throw new Error("Diagram source is empty")
   const named = isMermaidTheme(options.theme) && options.theme !== "default" ? NAMED_THEMES[options.theme] : undefined
   const fontFamily = options.look?.fontFamily
-  const result = render(text, {
+  const result = renderFitted(text, {
     ...(fontFamily ? { fontFamily } : {}),
     ...(options.measurer ? { measurer: options.measurer } : {}),
     // Links and images are not part of a printed diagram.

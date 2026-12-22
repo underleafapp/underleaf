@@ -521,7 +521,7 @@
         "result": "flowchart TD\nA-->B"
       },
       "prompts": [
-        "You are the inline AI of a document editor. Answer with the replacement content only: no preamble, no explanation, no questions, and do not use any tools.\n\nDraw a flow\n\nThe content is a Mermaid diagram definition. Respond with ONLY valid Mermaid DSL source code — no markdown code fences, no backticks, no labels, no explanations, no prose. When asked to generate a new diagram, output the complete Mermaid DSL for the requested diagram type (e.g. flowchart, sequenceDiagram, classDiagram, stateDiagram, gantt, pie). Preserve the existing diagram type and semantics unless the user asks to change them."
+        "You are the inline AI of a document editor. Answer with the replacement content only: no preamble, no explanation, no questions, and do not use any tools.\n\nDraw a flow\n\nThe content is a Mermaid diagram definition. Respond with ONLY valid Mermaid DSL source code — no markdown code fences, no backticks, no labels, no explanations, no prose. When asked to generate a new diagram, output the complete Mermaid DSL for the requested diagram type (e.g. flowchart, sequenceDiagram, classDiagram, stateDiagram, gantt, pie). Keep a new diagram to about 12 nodes with short labels. Preserve the existing diagram type and semantics unless the user asks to change them."
       ]
     },
     {

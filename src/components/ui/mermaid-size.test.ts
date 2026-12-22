@@ -7,8 +7,12 @@ describe("diagramMaxWidth", () => {
   })
 
   it("caps a tall diagram at 10.5 cm high", () => {
-    const max = diagramMaxWidth('<svg viewBox="0 0 400 800">')!
-    expect(max).toBeCloseTo((((10.5 * 96) / 2.54) * 400) / 800)
+    const max = diagramMaxWidth('<svg viewBox="0 0 400 600">')!
+    expect(max).toBeCloseTo((((10.5 * 96) / 2.54) * 400) / 600)
+  })
+
+  it("lets a very tall diagram past that height rather than shrink its text below reading size", () => {
+    expect(diagramMaxWidth('<svg viewBox="0 0 400 1000">')).toBeCloseTo(240)
   })
 
   it("falls back to width and height, and to nothing", () => {
