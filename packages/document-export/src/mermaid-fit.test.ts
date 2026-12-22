@@ -62,6 +62,35 @@ describe("renderFitted", () => {
     expect(fitted.svg).toContain("kept for a year")
   })
 
+  it("runs a long subgraph over several rows inside one box with one title", () => {
+    const source = `flowchart TD
+  A[Body Tissues] --> B[Venae Cavae]
+  subgraph R[Right Heart and Pulmonary Circuit]
+    B --> C[Right Atrium] -->|Tricuspid Valve| D[Right Ventricle] -->|Pulmonary Valve| E[Pulmonary Arteries] --> F[Lungs]
+  end
+  F --> G[Pulmonary Veins]
+  subgraph L[Left Heart and Systemic Circuit]
+    G --> H[Left Atrium] -->|Mitral Valve| I[Left Ventricle] -->|Aortic Valve| J[Aorta] --> K[Arteries] --> M[Capillaries] --> P[Veins]
+  end
+  P --> A`
+    const written = render(source)
+    const fitted = renderFitted(source, {})
+    expect(fitted.width).toBeLessThan(800)
+    expect(fitted.height).toBeLessThan(written.height / 2)
+    expect(nodeIds(fitted.svg)).toEqual(nodeIds(written.svg))
+    expect(edgeIds(fitted.svg)).toEqual(edgeIds(written.svg))
+    expect(fitted.svg.match(/>Right Heart and Pulmonary Circuit</g)).toHaveLength(1)
+    expect(fitted.svg.match(/>Left Heart and Systemic Circuit</g)).toHaveLength(1)
+  })
+
+  it("lays a diagram out for half the column when it is drawn that narrow", () => {
+    const source = `flowchart LR\n  ${steps(6).join(" --> ")}`
+    const narrow = renderFitted(source, { narrow: true })
+    expect(narrow.width).toBeLessThan(400)
+    expect(narrow.width).toBeLessThan(renderFitted(source, {}).width)
+    expect(nodeIds(narrow.svg)).toEqual(nodeIds(render(source).svg))
+  })
+
   it("does not cut a tree into rows", () => {
     const leaves = Array.from({ length: 14 }, (_, index) => `  root --> leaf${index}[Department ${index}]`).join("\n")
     const { svg } = renderFitted(`flowchart TD\n${leaves}`, {})
@@ -80,7 +109,10 @@ describe("renderFitted", () => {
         lines.push(`  s${from} ${["-->", "-.->", "==>", "<-->", "-->|yes|"][random(5)]} s${index}`)
       }
       for (let extra = random(3); extra > 0; extra--) lines.push(`  s${random(count)} --> s${random(count)}`)
-      if (random(3) === 0) lines.push(`  subgraph g[Group]\n    s1\n    s2\n  end`)
+      if (random(3) === 0) {
+        const first = 1 + random(count - 2)
+        lines.push(`  subgraph g[Group]\n${steps(count).slice(first, first + 2 + random(6)).map((step) => `    ${step}`).join("\n")}\n  end`)
+      }
       const source = `flowchart ${["LR", "TD", "BT"][random(3)]}\n${lines.join("\n")}`
       const { svg } = renderFitted(source, {})
       expect(nodeIds(svg), source).toEqual(nodeIds(render(source).svg))

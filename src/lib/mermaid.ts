@@ -60,13 +60,13 @@ export function getSvgViewBox(svg: string): { width: number; height: number } | 
  * Render a diagram. A diagram on the default theme takes the document's look
  * (`publishing`), the same one the CLI prints with; a named theme keeps its colors.
  */
-export async function renderMermaid(source: string, theme?: unknown, publishing?: unknown): Promise<MermaidRenderResult> {
+export async function renderMermaid(source: string, theme?: unknown, publishing?: unknown, narrow = false): Promise<MermaidRenderResult> {
   const text = source.trim()
   if (!text) throw new MermaidRenderError("Diagram source is empty")
   const renderer = await loadRenderer()
   try {
     const look = publishing === undefined ? undefined : renderer.documentMermaidLook(publishing as Parameters<MermaidSvgModule["documentMermaidLook"]>[0])
-    const { svg } = renderer.renderMermaidSvg(text, { theme: isMermaidTheme(theme) ? theme : "default", ...(look ? { look } : {}) })
+    const { svg } = renderer.renderMermaidSvg(text, { theme: isMermaidTheme(theme) ? theme : "default", narrow, ...(look ? { look } : {}) })
     return { svg, viewBox: getSvgViewBox(svg) }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
