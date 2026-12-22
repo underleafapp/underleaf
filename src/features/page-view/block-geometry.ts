@@ -105,6 +105,11 @@ function rowsOf(inner: HTMLElement): HTMLElement[] {
   return kept.filter((element) => !kept.some((other) => other !== element && element.contains(other)))
 }
 
+/** A row's own cells: while editing, each row starts with a narrow cell for its drag handle, which the PDF does not have. */
+function contentCells(row: HTMLTableRowElement): HTMLTableCellElement[] {
+  return Array.from(row.cells).filter((cell) => cell.getAttribute("role") !== "presentation")
+}
+
 /** Un-gapped row tops relative to `inner`'s top edge. */
 function measureRowTops(inner: HTMLElement, rows: readonly HTMLElement[], zoom: number, applied: readonly BlockSplit[]): number[] {
   const blockTop = inner.getBoundingClientRect().top
@@ -134,7 +139,7 @@ export function collectRowGapSnapshot(inner: HTMLElement, zoom: number, applied:
   const tops = rows.length > 0 ? measureRowTops(inner, rows, zoom, applied) : []
   const baseStyles = rows.map((row) => {
     if (row instanceof HTMLTableRowElement) {
-      const cell = row.cells[0]
+      const cell = contentCells(row)[0]
       if (!cell) return "0px"
       return cell.dataset.pvBaseStyle ?? getComputedStyle(cell).paddingTop
     }
@@ -150,7 +155,8 @@ export function collectRowGapSnapshot(inner: HTMLElement, zoom: number, applied:
 /** The height of a table's header row (cells drawn as `th`), which repeats on each page the table runs on to; 0 for none. */
 export function headerRowHeight(inner: HTMLElement, zoom: number): number {
   const row = inner.querySelector("table")?.rows[0]
-  if (!row || row.cells.length === 0 || !Array.from(row.cells).every((cell) => cell.tagName === "TH")) return 0
+  const cells = row ? contentCells(row) : []
+  if (!row || cells.length === 0 || !cells.every((cell) => cell.tagName === "TH")) return 0
   return row.getBoundingClientRect().height / zoom
 }
 
@@ -178,7 +184,8 @@ export function clearRowGaps(inner: HTMLElement): void {
  */
 export function applyRowGaps(inner: HTMLElement, splits: readonly BlockSplit[], snapshot: RowGapSnapshot, repeat = 0): void {
   clearRowGaps(inner)
-  const head = repeat > 0 ? Array.from((snapshot.rows[0] as HTMLTableRowElement | undefined)?.cells ?? []).map((cell) => (cell.textContent ?? "").replace(/\s+/g, " ").trim()) : []
+  const header = snapshot.rows[0]
+  const head = repeat > 0 && header instanceof HTMLTableRowElement ? contentCells(header).map((cell) => (cell.textContent ?? "").replace(/\s+/g, " ").trim()) : []
   for (const split of splits) {
     const idx = snapshot.tops.findIndex((top) => top >= split.offset - 0.5)
     if (idx < 0) continue
@@ -186,7 +193,7 @@ export function applyRowGaps(inner: HTMLElement, splits: readonly BlockSplit[], 
     const baseStyle = snapshot.baseStyles[idx] ?? "0px"
     if (!target) continue
     if (target instanceof HTMLTableRowElement) {
-      Array.from(target.cells).forEach((cell, column) => {
+      contentCells(target).forEach((cell, column) => {
         cell.dataset.pvBase = cell.style.paddingTop
         cell.dataset.pvBaseStyle = baseStyle
         cell.style.paddingTop = `calc(${baseStyle} + ${split.size}px)`
