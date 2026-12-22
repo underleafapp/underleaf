@@ -127,7 +127,7 @@ test("the Settings window is tall enough to show all of General without scrollin
   expect(Math.max(0, ...overflow)).toBeLessThanOrEqual(1)
   await window.screenshot({ path: testInfo.outputPath("settings.png"), scale: "css", animations: "disabled" })
   const tabs = window.getByRole("tablist", { name: "Settings sections" })
-  for (const label of ["AI agents", "Help & support", "About", "General"]) {
+  for (const label of ["Account", "AI agents", "Help", "About", "General"]) {
     await tabs.getByRole("tab", { name: label }).click()
     await expect(window.getByRole("tabpanel", { name: label })).toBeVisible()
     if (label === "AI agents") {

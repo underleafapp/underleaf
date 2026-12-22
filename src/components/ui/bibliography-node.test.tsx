@@ -11,6 +11,7 @@ vi.mock('platejs/react', () => ({
   useEditorRef: () => ({ api: { findPath: () => [1] }, tf: { setNodes: mocks.setNodes, withoutNormalizing: (run: () => void) => run() }, children: mocks.children }),
   useEditorSelector: (selector: (editor: { children: unknown[] }) => unknown) => selector({ children: mocks.children }),
   useReadOnly: () => mocks.readOnly,
+  useSelected: () => false,
 }))
 
 const text = (value: string) => ({ text: value })

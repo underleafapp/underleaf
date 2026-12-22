@@ -2,7 +2,7 @@ import { create } from "zustand"
 
 import { desktopApp } from "@/lib/desktop-app"
 
-export type SettingsSection = "general" | "agents" | "help" | "about"
+export type SettingsSection = "general" | "account" | "agents" | "help" | "about"
 
 interface SettingsState {
   open: boolean

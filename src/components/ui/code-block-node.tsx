@@ -3,7 +3,6 @@
 import * as React from 'react';
 
 import { formatCodeBlock, isLangSupported } from '@platejs/code-block';
-import { CodeBlockPlugin } from '@platejs/code-block/react';
 import { BracesIcon, Check } from "@/components/ui/icons";
 import { type TCodeBlockElement, type TCodeSyntaxLeaf } from 'platejs';
 import {
@@ -36,6 +35,7 @@ import {
 } from '@/components/ui/code-block-languages';
 import { CodeCopyButton } from './code-copy-button';
 import { cn } from '@/lib/utils';
+import { useCodeHighlighting } from './code-highlighting';
 import { codeBlockContent, codeBlockLanguage } from './code-block-content';
 import { detectCodeLanguage } from '@underleaf/document-core/code-language';
 
@@ -49,17 +49,7 @@ export function CodeBlockElement({
 }: CodeBlockElementProps) {
   const { editor, element } = props;
   const readOnly = useReadOnly();
-  React.useEffect(() => {
-    let active = true;
-    if (!editor.getOptions(CodeBlockPlugin).lowlight) {
-      void import('@/components/editor/plugins/lowlight').then(({ lowlight }) => {
-        if (!active || editor.getOptions(CodeBlockPlugin).lowlight) return;
-        editor.setOptions(CodeBlockPlugin, { lowlight });
-        editor.api.redecorate();
-      }).catch(() => { /* Keep source editable if the optional grammar chunk fails. */ });
-    }
-    return () => { active = false; };
-  }, [editor]);
+  useCodeHighlighting(editor);
   const code = codeBlockContent(element);
 
   return (

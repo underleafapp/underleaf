@@ -25,7 +25,7 @@ function PrivacyPolicyContent() {
           Sharing a document with a link is optional and needs an Underleaf account, made by signing in with Google. We keep your Google account's e-mail address, name and picture, a record of each signed-in browser or computer, and the documents you share.
         </p>
         <p>
-          When you share a document, a copy of it, with its pictures, is stored on Cloudflare (R2 and D1) under a link with a random address. Anyone with the link can read that copy without signing in, and sees your name as the person who shared it. Sharing again replaces the copy. Turning the link off deletes the copy at once. Shared pages are kept out of search engines. Deleting your account turns every link off and deletes the copies.
+          When you share a document, a copy of it, with its pictures, is stored on Cloudflare (R2 and D1) under a link with a random address. Anyone with the link can read that copy without signing in, and sees your name as the person who shared it. Sharing again replaces the copy. Turning the link off deletes the copy at once. Shared pages are kept out of search engines. You can see and turn off your links, and delete your account, in the app under Settings, Account. Deleting your account turns every link off and deletes the copies.
         </p>
       </LegalSection>
 

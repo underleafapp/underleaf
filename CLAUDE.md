@@ -30,17 +30,17 @@ Files, history, agents and MCP are Rust, in the root Cargo workspace (`cargo tes
 | Crate | What it holds |
 |---|---|
 | `underleaf-document` | V2 document, validation, operations, numbering, references, BibTeX, themes |
-| `underleaf-store` | Atomic writes, locks, history (`.<name>.history/`), library, `.uleaf` zip, trash, uploads |
+| `underleaf-store` | Atomic writes, locks, history (`.<name>.history/`), library, search in every document's text (`search.rs`), `.uleaf` zip, trash, uploads |
 | `underleaf-markdown` | The Underleaf Markdown codec (compact read, insert/replace Markdown) |
 | `underleaf-check` | The compile-free check (`document_check`) |
 | `underleaf-service` | The operation service (apply, read, lifecycle, history) behind the MCP tools |
-| `underleaf-editor` | What the app's editor commands use: open, save with three-way merge, versions, telemetry choice, library |
+| `underleaf-editor` | What the app's editor commands use: open, save with three-way merge, versions, telemetry choice, library, import of Word and Markdown |
 | `underleaf-agents` | Claude, Codex and Antigravity (ACP) hosts, setup, inline AI |
 | `underleaf-engine` | The app's helper process: `underleaf-mcp engine` answers the window's commands as JSON lines on stdin/stdout |
 | `underleaf-wasm` | The browser editor's copy of the Rust code as WebAssembly with no JS glue (`parse_paste` for now; `src/lib/markdown-parse.ts` loads it). Built by `bun run build:wasm` (profile `wasm`, `.cargo/config.toml` gives getrandom the page's crypto) |
 | `underleaf-mcp` | One program, `crates/underleaf-mcp/src/cli.rs`, built as two binaries that behave the same: the MCP server on rmcp (`underleaf-mcp` with no command), the app's engine (`engine`) and the command line (`underleaf`, or `underleaf-mcp <command>`: `mcp serve`, `tool`, `read`, `check`, `export`, which prints a PDF through the desktop app run headless (see AGENTS.md, Exports), `open`, the editor served to any browser (AGENTS.md, Editor in any browser), and `login`/`share`, share links (AGENTS.md, Continuous view and share links)) |
 
-The MCP tool list is the recorded one in `crates/underleaf-mcp/assets/tools.json` (`underleaf_read`, `underleaf_apply`, ...); add capabilities as actions. Word, HTML and PDF import (`underleaf_import`) is not ported.
+The MCP tool list is the recorded one in `crates/underleaf-mcp/assets/tools.json` (`underleaf_read`, `underleaf_apply`, ...); add capabilities as actions. The app's home screen imports Word (`crates/underleaf-editor/src/docx.rs`, equations in `omml.rs`), Markdown and `.uleaf` files (`import.rs`); there is no import over MCP, and none of HTML or PDF.
 
 ## Editor in any browser (`underleaf open`)
 
@@ -55,6 +55,7 @@ The desktop app is the product (Electron, `apps/desktop`). Building, packing and
 - `apps/desktop/src/main.ts`: windows (launcher, one per document, Settings), menus (`menu.ts`), the `underleaf://localhost` scheme that serves the pages and a document's own files (`protocol.ts`), and the command dispatcher: most commands go to the engine (`engine.ts`), a few are the shell's own (dialogs, windows, PDFs).
 - `apps/desktop/src/preload.ts` gives the page `window.__UNDERLEAF_APP__` (`src/lib/desktop-app.ts`), the same API the Tauri app had.
 - PDFs (`apps/desktop/src/print.ts`): a hidden window opens the document with `?print=<token>`; the page lays itself out as in the editor (`src/lib/print-mode.ts`: no desk, read only, one clipped box per page) and Chromium prints it. What you see in the editor is what prints. `UNDERLEAF_SAVE_DIR` saves without a dialog (tests).
+- Print (`editor.print`, Cmd/Ctrl+P): the same hidden window, then the system's print dialog (`print` in `print.ts`); where there is no app, it opens Export instead.
 - System integrations: documents open at quit reopen at start (`session.ts`); a `.underleaf` file from Finder, Explorer or a file manager opens in place, a `.uleaf` is imported; recent documents go to macOS's list and the Windows Jump List (`recent.ts`); the system accent and highlight colors reach pages live as `system-colors` (`system-colors.ts`, Linux through the desktop portal); a badge, bounce or flashing taskbar button and a notification when an agent waits or finishes while the app is in the background (`attention.ts`); macOS document windows are tabs (`tabbingIdentifier`), with Share in File and the text menu, Handoff and the proxy icon; Windows draws its caption buttons over the header (Window Controls Overlay, so Snap Layouts work; `html.win-app`, Alt or the header's menu button opens the app menu); `file-types.ts` registers file types, the Linux desktop file and MIME types, and on Windows the thumbnail handler and the Start menu shortcut's AppUserModelID at each start of an installed app. Native code: `apps/desktop/native/macos` (Quick Look preview and thumbnail extensions, Spotlight importer; built and signed by `scripts/build-macos-extensions.ts`) and `apps/desktop/native/windows` (Explorer thumbnails, `scripts/build-windows-thumbnails.ts`, MSVC). CI checks them with `scripts/check-native-integrations.ts`; Linux's in `e2e/tests/native.spec.ts`.
 - Environment: `UNDERLEAF_PAGES` (pages folder), `UNDERLEAF_ENGINE` (engine binary), `UNDERLEAF_USER_DATA`, `UNDERLEAF_OPEN` (open this document at start), `UNDERLEAF_NO_RESTORE`, `UNDERLEAF_REGISTER_FILE_TYPES=1` / `UNDERLEAF_NO_REGISTER=1` (register file types from source, or never), `UNDERLEAF_TITLEBAR_OVERLAY=1` (the Windows title bar on Linux, for tests), `UNDERLEAF_LINUX_ACCENT` (a fixed accent instead of the portal's).
 

@@ -98,4 +98,29 @@ describe("command adapters", () => {
     cleanup()
     button.remove()
   })
+
+  it("runs document commands, and only those, from a toolbar button", () => {
+    const bus = createCommandBus()
+    const find = vi.fn()
+    const bold = vi.fn()
+    bus.register({ id: "find", execute: find })
+    bus.register({ id: "bold", execute: bold })
+    const button = document.body.appendChild(document.createElement("button"))
+    const dialog = document.body.appendChild(document.createElement("div"))
+    dialog.setAttribute("role", "dialog")
+    const inDialog = dialog.appendChild(document.createElement("button"))
+    const cleanup = installKeyboardCommandAdapter({
+      bus, target: document, documentCommands: ["find"],
+      bindings: [{ id: "find", key: "f", mod: true }, { id: "bold", key: "b", mod: true }],
+    })
+    const press = (target: Element, key: string) => target.dispatchEvent(new KeyboardEvent("keydown", { key, ctrlKey: true, bubbles: true, cancelable: true }))
+    press(button, "f")
+    press(button, "b")
+    press(inDialog, "f")
+    expect(find).toHaveBeenCalledOnce()
+    expect(bold).not.toHaveBeenCalled()
+    cleanup()
+    button.remove()
+    dialog.remove()
+  })
 })

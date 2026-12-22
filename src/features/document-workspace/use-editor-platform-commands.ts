@@ -4,6 +4,8 @@ import { BlockSelectionPlugin } from "@platejs/selection/react"
 import { isDocumentEditingLocked, useDocumentStore } from "@/editor/document/store"
 import type { UseDocumentAutosaveResult } from "@/editor/document/use-document-persistence"
 import { toast } from "sonner"
+import { desktopApp } from "@/lib/desktop-app"
+import { errorText } from "@/lib/error-text"
 import { currentMatches, useFindStore } from "@/features/find/find-store"
 import { EDITOR_ACTIONS } from "@/editor/action-registry"
 import { moveSelectedBlocks } from "@/components/editor/transforms"
@@ -40,6 +42,18 @@ export function useEditorPlatformCommands({ editor, saveNow, setExportOpen, setV
       commandBus.register({ id: PLATFORM_COMMAND_IDS.undo, execute: () => { if (!isLocked()) editor.undo(); return true; } }),
       commandBus.register({ id: PLATFORM_COMMAND_IDS.redo, execute: () => { if (!isLocked()) editor.redo(); return true; } }),
       commandBus.register({ id: PLATFORM_COMMAND_IDS.exportPdf, execute: () => { setExportOpen(true); return true; } }),
+      commandBus.register({
+        id: PLATFORM_COMMAND_IDS.print,
+        execute: () => {
+          // Without the app's print dialog (the editor in a browser), Export has the PDF to print.
+          if (!desktopApp()?.pdf?.print) { setExportOpen(true); return true; }
+          toast.loading("Preparing to print…", { id: "print" });
+          void import("@/editor/export/print/print-document")
+            .then(({ printDocument }) => printDocument(editor.children))
+            .then(() => toast.dismiss("print"), (error: unknown) => toast.error(errorText(error), { id: "print" }));
+          return true;
+        },
+      }),
       commandBus.register({ id: PLATFORM_COMMAND_IDS.versionHistory, execute: () => { setVersionHistoryOpen(true); return true; } }),
       commandBus.register({ id: EDITOR_ACTIONS.focusEditor.id, execute: () => { editor.tf.focus(); return true; } }),
       commandBus.register({ id: EDITOR_ACTIONS.togglePageSettings.id, execute: () => { if (isLocked() || !setPageSettingsOpen) return false; setPageSettingsOpen((current) => !current); return true; } }),
@@ -118,7 +132,7 @@ export function useEditorPlatformCommands({ editor, saveNow, setExportOpen, setV
     { id: EDITOR_ACTIONS.moveBlockDown.id, key: 'ArrowDown', mod: true, alt: true, shift: true },
   ], []);
 
-  useEffect(() => installKeyboardCommandAdapter({ bus: commandBus, bindings: keyboardBindings }), [commandBus, keyboardBindings]);
+  useEffect(() => installKeyboardCommandAdapter({ bus: commandBus, bindings: keyboardBindings, documentCommands: [PLATFORM_COMMAND_IDS.save, 'editor.find', 'editor.find-replace', 'editor.find-next', 'editor.find-previous'] }), [commandBus, keyboardBindings]);
   useEffect(() => installDocumentUndoShortcut(commandBus), [commandBus]);
   // F6 between the window's regions; loaded after the editor is up.
   useEffect(() => {
