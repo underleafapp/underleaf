@@ -31,13 +31,13 @@ export function CommunityCta() {
           Free. Private. Yours.
         </Reveal>
         <Reveal as="p" className="mt-4 max-w-xl text-lg leading-relaxed text-muted-foreground text-balance">
-          Your documents are files on your computer. No account, and nothing is uploaded.
+          The document tool for every agent. Your documents stay on your computer until you share one.
         </Reveal>
         <Reveal className="mt-8">
           <StartCta />
         </Reveal>
         <Reveal as="p" className="mt-4 text-sm text-muted-foreground">
-          Mac, Windows and Linux <span aria-hidden className="mx-1 text-foreground/25">·</span> Free and open source
+          Works with any agent <span aria-hidden className="mx-1 text-foreground/25">·</span> Mac, Windows and Linux <span aria-hidden className="mx-1 text-foreground/25">·</span> Free and open source
         </Reveal>
       </div>
     </section>

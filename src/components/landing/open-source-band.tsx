@@ -18,8 +18,8 @@ function DarkCard({ title, children, art }: { title: string; children: ReactNode
 
 const COMMANDS: ReadonlyArray<{ text: string }> = [
   { text: "underleaf mcp serve" },
-  { text: "underleaf read paper.underleaf" },
-  { text: "underleaf check paper.underleaf" },
+  { text: "underleaf open paper.underleaf" },
+  { text: "underleaf share paper.underleaf" },
 ]
 
 function CommandsArt() {
@@ -63,7 +63,7 @@ export function OpenSourceBand() {
             Open source, and <span className="text-[#f3b35a]">private by design.</span>
           </h2>
           <p className="mt-5 max-w-lg text-lg leading-relaxed text-white/65 text-balance">
-            Underleaf is free under the GPL. Your documents stay on your computer, and anyone can read the code that handles them.
+            Underleaf is free under the GPL. Your documents stay on your computer until you share one, and anyone can read the code that handles them.
           </p>
           <div className="mt-8 flex flex-wrap gap-2">
             <a href={GITHUB_URL} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-2 rounded-full bg-white px-4 text-sm font-medium text-[#1f1e1c] transition-opacity hover:opacity-90">
@@ -76,7 +76,7 @@ export function OpenSourceBand() {
         </Reveal>
         <div className="grid gap-4">
           <DarkCard title="Works from your terminal" art={<CommandsArt />}>
-            Any agent that speaks MCP can write Underleaf documents, with or without the app open.
+            Your agent can write, open and share Underleaf documents right from the terminal, with or without the app.
           </DarkCard>
           <DarkCard title="Your files, in your folders" art={<FilesArt />}>
             Each document is a file with its history beside it. Back it up, sync it or keep it in git.
