@@ -172,10 +172,11 @@ test.describe("the torture document: every block at its worst", () => {
       const blocks = [...document.querySelector("[data-slate-editor]")!.children] as HTMLElement[]
       const first = blocks.find((block) => block.querySelector('[data-block-id="fig-bar"]') || block.dataset.blockId === "fig-bar")!
       const next = blocks[blocks.indexOf(first) + 1]!
+      const inner = (block: HTMLElement) => (block.matches('[data-slate-node="element"]') ? block : block.querySelector<HTMLElement>('[data-slate-node="element"]')!)
       requestAnimationFrame(() => {
-        next.style.paddingBottom = "40px"
+        inner(next).style.paddingBottom = "40px"
         requestAnimationFrame(() => {
-          first.style.paddingBottom = "200px"
+          inner(first).style.paddingBottom = "200px"
           setTimeout(done, 300)
         })
       })
