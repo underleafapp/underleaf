@@ -1,10 +1,14 @@
 'use client';
 
-import { useContext, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useEditorReadOnly, useEditorRef } from 'platejs/react';
 import { ChatsIcon } from '@underleaf/document-export/product-icons';
 
 import { readEditorSelection } from '@/editor/read-selection';
+import { AskChipiBox } from '@/features/ask-chipi/ask-chipi-box';
+import { holdSelection, selectedRange, useAskChipi } from '@/features/ask-chipi/use-ask-chipi';
+import { ReviewBar, useReviewing } from '@/features/review/review-bar';
+import { openReview, useReviewStore } from '@/features/review/review-store';
 import { AskAgentContext } from '@/features/local-agent/ask-agent-context';
 import { useLocalAgentStore } from '@/features/local-agent/local-agent-store';
 import { DockMoreToolbarButton } from '@/components/ui/dock-more-toolbar-button';
@@ -51,6 +55,18 @@ export function EditorDock({ className, style, placement, leftReservePx }: {
   const readOnly = useEditorReadOnly();
   const pillRef = useRef<HTMLDivElement>(null);
   const [pillWidth, setPillWidth] = useState(0);
+  const context = useTextContext();
+  const askAgent = useContext(AskAgentContext);
+  const agentWorking = useLocalAgentStore((state) => state.running);
+  const [askOpen, setAskOpen] = useState(false);
+  // Whether the box asks about selected text is settled when it opens: focus then moves into the box.
+  const [asksSelection, setAsksSelection] = useState(false);
+  const held = useRef<(() => void) | undefined>(undefined);
+  const closeAsk = () => { held.current?.(); held.current = undefined; ask.stop(); setAskOpen(false); };
+  const ask = useAskChipi(() => { held.current?.(); held.current = undefined; setAskOpen(false); });
+  useEffect(() => () => held.current?.(), []);
+  const reviewing = useReviewing(agentWorking);
+  const waiting = useReviewStore((state) => state.items.length);
   useLayoutEffect(() => {
     const pill = pillRef.current;
     if (!pill) return;
@@ -59,21 +75,15 @@ export function EditorDock({ className, style, placement, leftReservePx }: {
     const observer = new ResizeObserver(measure);
     observer.observe(pill);
     return () => observer.disconnect();
-  }, [readOnly]);
-  const context = useTextContext();
-  const askAgent = useContext(AskAgentContext);
-  const agentWorking = useLocalAgentStore((state) => state.running);
-  const [askOpen, setAskOpen] = useState(false);
-  const [askText, setAskText] = useState('');
+  }, [readOnly, reviewing]);
   if (readOnly) return null;
   const shift = placement ? dockShift(placement.centerPx, placement.deskWidthPx, placement.rightReservePx, pillWidth, leftReservePx) : 0;
-  const submitAsk = () => {
-    const prompt = askText.trim();
-    if (!askAgent || !prompt) return;
-    const selection = readEditorSelection(editor);
-    setAskOpen(false);
-    setAskText('');
-    askAgent(prompt, { silent: true, ...(selection ? { selection } : {}) });
+  const toggleAsk = () => {
+    if (askOpen) { closeAsk(); return; }
+    const range = selectedRange();
+    setAsksSelection(range !== undefined || readEditorSelection(editor) !== null);
+    held.current = range && holdSelection(range);
+    setAskOpen(true);
   };
 
   return (
@@ -86,39 +96,22 @@ export function EditorDock({ className, style, placement, leftReservePx }: {
       style={style}
     >
       {askOpen && askAgent && (
-        <form
-          data-underleaf-ui
+        <div
           style={shift ? { transform: `translateX(${shift}px)` } : undefined}
-          onSubmit={(event) => {
-            event.preventDefault();
-            submitAsk();
-          }}
-          className="surface-floating pointer-events-auto flex h-11 w-[min(32rem,calc(100vw-2rem))] items-center gap-2 rounded-xl px-3"
+          className="surface-floating pointer-events-auto w-[min(32rem,calc(100vw-2rem))] rounded-xl"
         >
-          <input
-            autoFocus
-            type="text"
-            aria-label="Describe a change"
-            placeholder="Describe a change…"
-            value={askText}
-            onChange={(event) => setAskText(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') {
-                event.preventDefault();
-                setAskOpen(false);
-              }
-            }}
-            className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+          <AskChipiBox
+            placeholder={asksSelection ? 'Ask Chipi to change this…' : 'Ask Chipi for a change…'}
+            quickEdits={asksSelection}
+            working={ask.working}
+            onSend={ask.send}
+            onQuickEdit={(edit) => void ask.quickEdit(edit)}
+            onStop={ask.stop}
+            onClose={closeAsk}
           />
-          <button
-            type="submit"
-            disabled={!askText.trim()}
-            className="shrink-0 rounded-lg bg-fill-hover px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-fill-pressed disabled:opacity-40"
-          >
-            Ask
-          </button>
-        </form>
+        </div>
       )}
+      {reviewing ? <ReviewBar ref={pillRef} style={shift ? { transform: `translateX(${shift}px)` } : undefined} /> : (
       <Toolbar
         ref={pillRef}
         style={shift ? { transform: `translateX(${shift}px)` } : undefined}
@@ -152,16 +145,16 @@ export function EditorDock({ className, style, placement, leftReservePx }: {
             <button
               type="button"
               aria-expanded={askOpen}
-              onClick={() => setAskOpen((open) => !open)}
+              onClick={toggleAsk}
               className={cn(
                 'flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-2 text-ui font-medium transition-colors',
                 askOpen ? 'bg-fill-selected text-foreground' : 'text-foreground/85 hover:bg-fill-hover hover:text-foreground',
               )}
             >
               <ChatsIcon className="size-3.5" />
-              <span>Ask Chipi</span>
+              <span>{agentWorking ? 'Chipi is working' : 'Ask Chipi'}</span>
               {agentWorking && (
-                <span aria-label="working" className="relative flex size-1.5">
+                <span aria-hidden className="relative flex size-1.5">
                   <span className="absolute inset-0 animate-ping rounded-full bg-brand/60" />
                   <span className="relative size-1.5 rounded-full bg-brand" />
                 </span>
@@ -169,7 +162,16 @@ export function EditorDock({ className, style, placement, leftReservePx }: {
             </button>
           </>
         )}
+        {waiting > 0 && !agentWorking && (
+          <>
+            <DockSeparator />
+            <button type="button" className="flex h-7 shrink-0 items-center rounded-lg px-2 text-ui font-medium text-brand hover:bg-fill-hover" onClick={() => openReview()}>
+              {waiting === 1 ? 'Review 1 Change' : `Review ${waiting} Changes`}
+            </button>
+          </>
+        )}
       </Toolbar>
+      )}
     </div>
   );
 }

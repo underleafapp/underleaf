@@ -415,6 +415,7 @@ html.vt-anchor-end::view-transition-new(app-main) {
     --dt-ok: oklch(0.55 0.14 152);
     --dt-ok-surface: color-mix(in oklch, var(--dt-ok) 12%, transparent);
     --dt-danger-surface: color-mix(in oklch, var(--destructive) 11%, transparent);
+    --dt-change-surface: color-mix(in oklab, var(--brand) 9%, transparent);
     --line: oklch(0 0 0 / 7%);
     --line-strong: oklch(0 0 0 / 12%);
     --border: var(--line);
@@ -1128,6 +1129,20 @@ html.window-material [data-app-root] {
   background: var(--dt-danger-surface);
   color: var(--destructive);
 }
+/* Changes under review, drawn on the page's own text (src/features/review/change-marks-kit.tsx). */
+.ul-added { background: var(--dt-ok-surface); border-radius: 2px; }
+[data-removed-before]::before,
+[data-removed-after]::after {
+  color: var(--destructive);
+  background: var(--dt-danger-surface);
+  border-radius: 2px;
+  text-decoration: line-through;
+}
+[data-removed-before]::before { content: attr(data-removed-before); margin-inline-end: 0.25em; }
+[data-removed-after]::after { content: attr(data-removed-after); }
+@media print {
+  [data-removed-before]::before, [data-removed-after]::after { content: none; }
+}
 .dt-tnum { font-variant-numeric: tabular-nums; }
 
 @keyframes dt-dot-wave {
@@ -1270,5 +1285,6 @@ html.os-win.has-os-highlight[data-accent="system"] ::selection {
 .slate-blockWrapper[data-block-selected="dragging"]::after { opacity: 0; }
 
 @media screen {
+  ::highlight(underleaf-held-selection) { background-color: color-mix(in srgb, var(--brand) 25%, transparent); }
   ::highlight(underleaf-comment) { background-color: color-mix(in srgb, var(--brand) 18%, transparent); }
 }

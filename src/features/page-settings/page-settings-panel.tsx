@@ -1,3 +1,4 @@
+import type { OpenedVersion } from '@/features/history/history-tab';
 import { Activity, lazy, Suspense, useEffect, useState, type CSSProperties } from 'react';
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -7,7 +8,7 @@ import { AgentDownloadPrompt } from '@/features/browser-editor/agent-download-pr
 import { cn } from '@/lib/utils';
 import { FormatTab } from './format-tab';
 
-const HistoryTab = lazy(() => import('./history-tab').then((module) => ({ default: module.HistoryTab })));
+const HistoryTab = lazy(() => import('@/features/history/history-tab').then((module) => ({ default: module.HistoryTab })));
 
 const PANEL_OPEN_KEY = 'underleaf:page-settings-open';
 const PANEL_TAB_KEY = 'underleaf:panel-tab';
@@ -63,7 +64,7 @@ function useStoredState<T>(key: string, fallback: T, parse: (stored: string | nu
  * With `agentDownloadPrompt` (the browser editor) the Chipi tab is still there,
  * asking the person to get the app.
  */
-export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownloadPrompt = false, historyDocumentId, onPreviewVersion, inSheet = false, side = 'right', className, style, ...rest }: {
+export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownloadPrompt = false, historyDocumentId, openedVersionId, onOpenVersion, inSheet = false, side = 'right', className, style, ...rest }: {
   tab: PanelTab;
   onTabChange: (tab: PanelTab) => void;
   agentSessionId?: string;
@@ -71,7 +72,9 @@ export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownl
   /** Document id for the History tab; omitted for browser drafts with no file history. */
   historyDocumentId?: string;
   /** Opens full-page preview for a saved version. */
-  onPreviewVersion?: (versionId: string) => void;
+  /** The saved version on the page, and how to put another there. */
+  openedVersionId?: string;
+  onOpenVersion?: (version: OpenedVersion | null) => void;
   /** In a sheet, whose close button sits in the top right corner beside the tabs. */
   inSheet?: boolean;
   /** The window edge it docks to. */
@@ -136,7 +139,7 @@ export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownl
                 {candidate.id === 'format' && <FormatTab />}
                 {candidate.id === 'history' && historyDocumentId && (
                   <Suspense fallback={null}>
-                    <HistoryTab documentId={historyDocumentId} onPreviewVersion={onPreviewVersion} />
+                    <HistoryTab documentId={historyDocumentId} openedId={openedVersionId} onOpenVersion={onOpenVersion} />
                   </Suspense>
                 )}
               </Activity>

@@ -49,17 +49,19 @@ const PRESETS = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
  * Cmd/Ctrl with +, - and 0 zoom the page instead of the whole browser tab,
  * as in other document editors. `shownZoom` is the scale on screen now.
  */
-export function usePageZoomShortcuts(shownZoom: number, continuous: boolean) {
+export function usePageZoomShortcuts(shownZoom: number, continuous: boolean, enabled = true) {
   const [, setZoom] = useViewZoom(continuous);
   const shown = useRef(shownZoom);
   shown.current = shownZoom;
   // The desktop app's View menu (Zoom In, Zoom Out, Fit to Window) calls these; see apps/desktop/src/menu.ts.
   useEffect(() => {
+    if (!enabled) return;
     const target = window as ZoomWindow;
     target.underleafZoom = { step: (direction) => setZoom(stepZoom(shown.current, direction)), fit: () => setZoom(null) };
     return () => { delete target.underleafZoom; };
-  }, [setZoom]);
+  }, [setZoom, enabled]);
   useEffect(() => {
+    if (!enabled) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
       if (event.key === '=' || event.key === '+') setZoom(stepZoom(shownZoom, 1));
@@ -70,7 +72,7 @@ export function usePageZoomShortcuts(shownZoom: number, continuous: boolean) {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [setZoom, shownZoom]);
+  }, [setZoom, shownZoom, enabled]);
 }
 
 /**

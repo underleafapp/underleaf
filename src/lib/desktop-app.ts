@@ -48,12 +48,6 @@ export interface DocumentDeltaRequest {
   summary?: string
 }
 
-export interface VersionChanges {
-  edited: number
-  broughtBack: number
-  removed: number
-}
-
 export interface RenderedPdf {
   /** Names the PDF the app keeps until `pdf.save`. */
   token: string
@@ -140,7 +134,6 @@ export interface DesktopApp {
     review?(path: string, request: Record<string, unknown>): Promise<unknown>
     versions(path: string, before?: string, limit?: number): Promise<unknown>
     version(path: string, version: number): Promise<unknown>
-    compareVersion?(path: string, version: number, currentContent?: unknown[]): Promise<VersionChanges>
     checkpoint(path: string, label: string): Promise<void>
     /** The Agent panel's saved conversations for the file (null when there are none). */
     chats(path: string): Promise<unknown | null>

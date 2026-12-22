@@ -19,23 +19,6 @@ test("Insert searches page elements and inserts blocks from the keyboard", async
   await expect.poll(async () => (await app.saved()).content.some((node) => node.type === "terminal")).toBe(true)
 })
 
-test("selection opens Agent with the draft and keeps comments under More", async ({ app, page }) => {
-  await app.open([p("Passage")])
-  await app.editor.getByText("Passage").dblclick()
-  const comment = page.getByRole("button", { name: "Comment", exact: true })
-  await expect(comment).toBeHidden()
-  await page.getByRole("button", { name: "More options", exact: true }).click()
-  await expect(comment).toBeVisible()
-  await page.getByRole("button", { name: "Ask AI", exact: true }).click()
-  await page.getByPlaceholder("Describe an edit…").fill("Explain the premise")
-  await page.getByRole("button", { name: "Continue in Agent chat" }).click()
-  const panel = page.getByRole("complementary", { name: "Document panel" })
-  await expect(panel.getByRole("tab", { name: "Chipi" })).toHaveAttribute("aria-selected", "true")
-  await expect(panel.getByRole("tab", { name: "Insert" })).toHaveCount(0)
-  await expect(panel.locator("textarea").last()).toHaveValue("Explain the premise")
-  await expect(panel.getByText("Selection · Passage", { exact: true })).toBeVisible()
-})
-
 test("dragging a block from Insert places it on the page", async ({ app, page }) => {
   await app.open([p("One"), p("Two")])
   await page.getByRole("button", { name: "Insert", exact: true }).click()
@@ -50,19 +33,6 @@ test("dragging a block from Insert places it on the page", async ({ app, page })
   await expect
     .poll(async () => (await app.saved()).content.map((node) => (node.type === "hr" ? "hr" : textOf(node))))
     .toEqual(["One", "hr", "", "Two"])
-})
-
-test("the comment shortcut opens a private thread on the selected passage", async ({ app, page }) => {
-  await app.open([p("Passage")])
-  await app.editor.getByText("Passage").dblclick()
-  await expect(page.getByRole("button", { name: "Ask AI", exact: true })).toBeVisible()
-  await page.keyboard.press("ControlOrMeta+Alt+m")
-  const dialog = page.getByRole("dialog").filter({ hasText: "Comments and changes" })
-  await dialog.getByRole("textbox", { name: "Comment" }).fill("Check the source")
-  await dialog.getByRole("button", { name: "Comment", exact: true }).click()
-  await expect(dialog.getByText("Check the source")).toBeVisible()
-  await dialog.getByRole("button", { name: "Resolve", exact: true }).click()
-  await expect(dialog.getByText("Check the source")).toBeHidden()
 })
 
 test("MCP settings show the setup prompt and individual local fields together", async ({ page }) => {

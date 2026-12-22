@@ -6,6 +6,7 @@ import { HEADER_PX } from '@/components/progressive-fade';
 import { Editor, EditorContainer } from '@/components/ui/editor';
 import { UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE } from '@/components/editor/plugins/block-selection-kit';
 import { useUnderleafEditor } from '@/editor/create-editor';
+import type { PublishingSettings } from '@/editor/document/schema';
 import { useDocumentStore } from '@/editor/document/store';
 import { cn } from '@/lib/utils';
 import { scrollEditorSelectionIntoView, useCaretInView } from '@/components/editor/caret-in-view';
@@ -54,6 +55,8 @@ interface DocumentEditorCanvasProps {
    * view setting decides. The app's print window always lays out pages.
    */
   continuous?: boolean;
+  /** A saved version drawn over the document: its own title and settings, at the zoom the document is at. */
+  version?: { title: string; publishing: PublishingSettings };
   /** Hide the zoom and view buttons (the shared view has its own). */
   hideViewControls?: boolean;
 }
@@ -134,6 +137,7 @@ export function DocumentEditorCanvas({
   onPagePlaced,
   continuous: continuousProp,
   hideViewControls = false,
+  version,
 }: DocumentEditorCanvasProps) {
   const viewMode = usePageViewMode((state) => state.mode);
   const continuous = !PRINT_MODE && (continuousProp ?? viewMode === 'continuous');
@@ -151,15 +155,15 @@ export function DocumentEditorCanvas({
     dropRef(node);
   }, [setScrollContainerRef, dropRef]);
 
-  const title = useDocumentStore((state) => state.title) || 'Untitled document';
-  const ownPublishing = useDocumentStore((state) => state.publishing);
+  const documentTitle = useDocumentStore((state) => version?.title ?? state.title);
+  const title = documentTitle || 'Untitled document';
+  const ownPublishing = useDocumentStore((state) => version?.publishing ?? state.publishing);
   const geometry = useMemo(() => sheetGeometry(ownPublishing), [ownPublishing]);
   // The continuous view follows the app's theme: a light page goes dark in a dark app (on screen only; the pages
   // view and print keep the document's colors). Every block under the canvas draws with this view of the settings.
   const appDark = useAppDark();
   const publishing = useMemo(() => continuous && appDark ? darkViewPublishing(ownPublishing) : ownPublishing, [continuous, appDark, ownPublishing]);
   const coverEditable = !readOnly && !isMutationLocked;
-  const documentTitle = useDocumentStore((state) => state.title);
   const front = useMemo(() => buildSheetFront(publishing, { editableCover: coverEditable, documentTitle }), [publishing, coverEditable, documentTitle]);
   const hasCover = front.coverHtml !== '';
   const sheetCss = useMemo(
@@ -209,8 +213,8 @@ export function DocumentEditorCanvas({
         : placePage(fullDeskWidth > 0 ? deskWidth : 0, geometry.widthPx, outlineLeft, chosenZoom, panelPx > 0, outlineRight),
     [continuous, column.fluid, sheetWidthPx, fullDeskWidth, deskWidth, geometry.widthPx, outlineLeft, outlineRight, chosenZoom, textZoom, panelPx],
   );
-  usePageZoomShortcuts(zoom, continuous);
-  useViewModeMenuHook();
+  usePageZoomShortcuts(zoom, continuous, !version);
+  useViewModeMenuHook(!version);
   useCaretInView(scrollContainerRef);
 
   // Keep the line in the middle of the window in place while the pages' zoom changes. In the continuous view, where
@@ -244,7 +248,7 @@ export function DocumentEditorCanvas({
     canvas.addEventListener('wheel', onWheel, { passive: false });
     return () => canvas.removeEventListener('wheel', onWheel);
   }, [scrollContainerRef, setChosenZoom, continuous, hideViewControls]);
-  const zoomButtons = PRINT_MODE || hideViewControls ? { layout: undefined, reserve: 0 } : zoomLayout(deskWidth);
+  const zoomButtons = PRINT_MODE || hideViewControls || version ? { layout: undefined, reserve: 0 } : zoomLayout(deskWidth);
   // The page glides to its new place while the panel's edge travels, and only then: a page
   // that eased on every window resize or zoom would trail behind the window.
   // Known in the same render as the change, so the move itself is the one that eases.

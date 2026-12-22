@@ -104,7 +104,6 @@ pub fn dispatch(id: &Value, cmd: &str, args: &Value) -> Result<Value, String> {
         "editor_review" => review::command(&arg::<std::path::PathBuf>(args, "path")?, &args["request"], false),
         "editor_versions" => editor::versions(arg(args, "path")?, arg(args, "before")?, arg(args, "limit")?),
         "editor_version" => editor::version(arg(args, "path")?, arg(args, "version")?),
-        "editor_compare_version" => editor::compare_version(&e.sessions, arg(args, "path")?, arg(args, "version")?, arg(args, "currentContent")?),
         "editor_checkpoint" => to(editor::checkpoint(arg(args, "path")?, arg(args, "label")?)),
         "editor_chats" => editor::chats(arg(args, "path")?).map(|c| c.unwrap_or(Value::Null)),
         "editor_save_chats" => to(editor::save_chats(arg(args, "path")?, arg(args, "chats")?)),

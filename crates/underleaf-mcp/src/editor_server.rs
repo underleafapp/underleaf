@@ -53,7 +53,6 @@ const COMMANDS: &[&str] = &[
     "editor_review",
     "editor_versions",
     "editor_version",
-    "editor_compare_version",
     "editor_checkpoint",
     "editor_upload",
     "markdown_parse_paste",

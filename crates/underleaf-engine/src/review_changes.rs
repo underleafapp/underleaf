@@ -9,6 +9,11 @@ use std::{
 use underleaf_document::DocumentState;
 use underleaf_service::repository::{LocalRepository, Snapshot};
 
+/// A group's change to the document settings, decided on its own like a block.
+pub const SETTINGS: &str = "@settings";
+/// Blocks a group lists one by one; past it only the whole group can be decided.
+const MAX_CHANGES: usize = 400;
+
 pub fn record(
     path: &Path,
     id: &str,
@@ -46,24 +51,36 @@ pub fn record(
                 .map(|b| &b["id"])
                 .collect::<Vec<_>>()
         );
+        let step = group["steps"].as_array().map_or(0, |s| s.len() - 1);
         let changes = group["changes"].as_array_mut().ok_or("Invalid changes.")?;
-        for block in summary["blocks"].as_array().into_iter().flatten() {
+        // The report shortens a large write; the rest of its blocks are listed by id alone.
+        let mut listed: Vec<Value> = summary["blocks"].as_array().cloned().unwrap_or_default();
+        if summary.get("more").is_some() {
+            let known: HashSet<String> = listed
+                .iter()
+                .filter_map(|b| b["id"].as_str().map(String::from))
+                .collect();
+            listed.extend(
+                changed_ids(path, id, pair)
+                    .into_iter()
+                    .filter(|i| !known.contains(i))
+                    .map(|i| json!({"id":i})),
+            );
+        }
+        for block in &listed {
             let excerpt = |k: &str| {
                 block[k]
                     .as_str()
                     .map(|s| s.chars().take(250).collect::<String>())
             };
-            if changes.len() < 32 {
+            if changes.len() < MAX_CHANGES {
                 changes.push(
-                    json!({"id":block["id"],"before":excerpt("before"),"after":excerpt("after")}),
+                    json!({"id":block["id"],"step":step,"before":excerpt("before"),"after":excerpt("after")}),
                 );
             } else {
                 group["truncated"] = json!(true);
                 break;
             }
-        }
-        if summary.get("more").is_some() {
-            group["truncated"] = json!(true);
         }
         if summary.get("settings").is_some() || summary.get("frontMatter").is_some() {
             group["settings"] = json!(true);
@@ -72,6 +89,71 @@ pub fn record(
         groups.truncate(50);
         Ok(())
     })
+}
+
+fn revision(path: &Path, id: &str, version: &str) -> Option<DocumentState> {
+    LocalRepository::new(path.parent()?)
+        .read_revision(&path.to_string_lossy(), version)
+        .filter(|d| d.id == id)
+        .map(|d| d.state())
+}
+
+fn changed_ids(path: &Path, id: &str, pair: (&str, &str)) -> Vec<String> {
+    let (Some(before), Some(after)) = (revision(path, id, pair.0), revision(path, id, pair.1))
+    else {
+        return Vec::new();
+    };
+    let (old, new) = (blocks(&before), blocks(&after));
+    let ids = |state: &DocumentState| {
+        state
+            .content
+            .iter()
+            .filter_map(|b| b["id"].as_str().map(String::from))
+            .collect::<Vec<_>>()
+    };
+    let mut out: Vec<String> = ids(&after)
+        .into_iter()
+        .filter(|i| old.get(i.as_str()) != new.get(i.as_str()))
+        .collect();
+    out.extend(
+        ids(&before)
+            .into_iter()
+            .filter(|i| !new.contains_key(i.as_str())),
+    );
+    out
+}
+
+/// Each block of a group as it was before the group first touched it (null for one the group added), with the block
+/// that sat above it, so the page can mark what changed.
+pub fn originals(path: &Path, snapshot: &Snapshot, data: &Value, review: &Value) -> Value {
+    let mut out = serde_json::Map::new();
+    let Some(group) = data["groups"]
+        .as_array()
+        .and_then(|g| g.iter().find(|g| g["reviewId"] == *review))
+    else {
+        return json!({"blocks":out});
+    };
+    let mut read: HashMap<u64, Option<DocumentState>> = HashMap::new();
+    for change in group["changes"].as_array().into_iter().flatten() {
+        let Some(id) = change["id"].as_str().filter(|i| !out.contains_key(*i)) else {
+            continue;
+        };
+        let step = change["step"].as_u64().unwrap_or(0);
+        let state = read.entry(step).or_insert_with(|| {
+            let version = group["steps"][step as usize]["before"].as_str()?;
+            revision(path, &snapshot.document.id, version)
+        });
+        let Some(state) = state else { continue };
+        let at = state.content.iter().position(|b| b["id"] == id);
+        let prev = at
+            .and_then(|i| i.checked_sub(1))
+            .and_then(|i| state.content[i]["id"].as_str());
+        out.insert(
+            id.into(),
+            json!({"before":at.map(|i| &state.content[i]),"prev":prev}),
+        );
+    }
+    json!({"blocks":out})
 }
 
 fn blocks(state: &DocumentState) -> HashMap<&str, &Value> {
@@ -138,7 +220,11 @@ fn reverse(
             prev = Some(id);
         }
     }
-    if only.is_some() {
+    if only.is_some_and(|wanted| wanted != SETTINGS) {
+        current.content = retained;
+        return kept;
+    }
+    if decided[SETTINGS].as_u64().unwrap_or(0) > index as u64 {
         current.content = retained;
         return kept;
     }
@@ -211,8 +297,14 @@ pub fn decide(
         .transpose()?;
     if let Some(id) = only {
         let mut rest = group.clone();
+        if id == SETTINGS {
+            if rest["settings"] != true {
+                return Err("Change already reviewed.".into());
+            }
+            rest["settings"] = json!(false);
+        }
         let changes = rest["changes"].as_array_mut().ok_or("Invalid group.")?;
-        if !changes.iter().any(|c| c["id"] == id) {
+        if id != SETTINGS && !changes.iter().any(|c| c["id"] == id) {
             return Err("Change already reviewed.".into());
         }
         changes.retain(|c| c["id"] != id);

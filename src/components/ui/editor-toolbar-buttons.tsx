@@ -6,7 +6,7 @@ import { BoldIcon, HighlighterIcon, ItalicIcon, UnderlineIcon } from '@/componen
 import { KEYS } from 'platejs';
 import { useEditorReadOnly, useEditorSelector } from 'platejs/react';
 
-import { AiToolbarButton } from './ai-toolbar-button';
+import { AskChipiButton } from '@/features/ask-chipi/ask-chipi-button';
 import { InlineEquationToolbarButton } from './equation-toolbar-button';
 import { FontColorToolbarButton } from './font-color-toolbar-button';
 import { LinkToolbarButton } from './link-toolbar-button';
@@ -33,7 +33,7 @@ export function EditorToolbarButtons() {
   return (
     <div className="flex flex-nowrap items-center [&_.flex-wrap]:flex-nowrap">
       <ToolbarGroup>
-        <AiToolbarButton />
+        <AskChipiButton />
       </ToolbarGroup>
       <ToolbarGroup>
         <MarkToolbarButton nodeType={KEYS.bold} tooltip="Bold (Mod+B)">

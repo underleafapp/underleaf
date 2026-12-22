@@ -7,7 +7,8 @@ import { modelKey, useEnabledAgents } from './enabled-agents';
 import { desktopApp, type AgentAttachment } from '@/lib/desktop-app';
 import { runLocalAgent } from './local-agent-client';
 import { getDocumentBridge, settledDocument } from './document-bridge';
-import { keepable, OutsideRecorder, planOrder, planUndo, reviewAfterUndo, runUndoOps, sameValue, type BlockChange, type BlockNode, type OrderChange, type SettingsChange, type TurnReview } from './turn-changes';
+import { keepable, OutsideRecorder, type BlockChange, type BlockNode, type OrderChange, type SettingsChange, type TurnReview } from './turn-changes';
+import { decideTurn, endQuickEdit, type QuickEditResult } from './turn-decisions';
 import { onOutsideChange } from '@/features/desktop-editor/apply-outside';
 
 const AGENT_KEY = 'underleaf:local-agent';
@@ -55,6 +56,8 @@ export interface AgentTurn {
   order?: OrderChange;
   settings?: SettingsChange;
   review?: TurnReview;
+  /** What the person decided for each change on its own, by block id (and `SETTINGS_CHANGE`). */
+  decided?: Record<string, 'kept' | 'undone'>;
   /** Why the turn cannot be undone here, or what an undo left alone. */
   reviewNote?: string;
 }
@@ -139,10 +142,16 @@ interface LocalAgentState {
   editQueued(id: string, prompt: string): void;
   removeQueued(id: string): void;
   resumeQueue(): void;
-  /** Keeps what the turn changed and puts its buttons away. */
+  /** Shows an edit made without the agent's tools (a quick edit from the selection) as a request in the conversation. */
+  addQuickEdit(sessionId: string, prompt: string, selection?: string): Promise<string | undefined>;
+  /** Ends it: with what it changed on the page, or with why it did not. */
+  finishQuickEdit(id: string, result: QuickEditResult): void;
+  /** Keeps what the turn changed. */
   acceptTurn(id: string): void;
   /** Rolls the turn's changes back on the page as it is now. */
   undoTurn(id: string): void;
+  /** Keeps or rolls back one change of a turn: a block's, or the settings' (`SETTINGS_CHANGE`). */
+  decideChange(id: string, change: string, undo: boolean): void;
   /** Loads the document's saved conversations when the panel opens on a file. */
   openSession(sessionId: string): Promise<void>;
   /** Reopens a saved conversation to read or carry on. */
@@ -340,6 +349,15 @@ function recordChanges(id: string, recorder: OutsideRecorder, set: StoreSet, get
   persist(get());
 }
 
+/** Keeps or rolls back one change of a turn, or everything in it still open. */
+function decide(id: string, only: string | undefined, undo: boolean, set: StoreSet, get: () => LocalAgentState): void {
+  const turn = get().turns.find((candidate) => candidate.id === id);
+  const settled = turn && decideTurn(turn, only, undo, getDocumentBridge());
+  if (!settled) return;
+  set((state) => ({ turns: state.turns.map((candidate) => candidate.id === id ? { ...candidate, ...settled } : candidate) }));
+  persist(get());
+}
+
 /**
  * The agent panel's conversation. It lives outside the panel so a run keeps
  * going while another tab is open. Conversations are saved beside the
@@ -415,34 +433,26 @@ export const useLocalAgentStore = create<LocalAgentState>((set, get) => ({
     set({ queuePaused: false });
     void drain(set, get);
   },
-  acceptTurn(id) {
-    set((state) => ({ turns: state.turns.map((turn) => turn.id === id && turn.review === 'pending' ? { ...turn, review: 'accepted' } : turn) }));
+  async addQuickEdit(sessionId, prompt, selection) {
+    await get().openSession(sessionId);
+    if (get().liveSessionId !== sessionId) return undefined;
+    const id = crypto.randomUUID();
+    const turn: AgentTurn = { id, agent: get().agent, prompt, items: [], status: 'running', startedAt: Date.now(), ...(selection?.trim() ? { selection: selection.trim().slice(0, 140) } : {}) };
+    set((state) => ({ turns: [...state.turns, turn] }));
+    return id;
+  },
+  finishQuickEdit(id, result) {
+    set((state) => ({ turns: state.turns.map((turn) => turn.id === id ? endQuickEdit(turn, result) : turn) }));
     persist(get());
   },
+  acceptTurn(id) {
+    decide(id, undefined, false, set, get);
+  },
   undoTurn(id) {
-    const turn = get().turns.find((candidate) => candidate.id === id);
-    const bridge = getDocumentBridge();
-    if (!turn?.changes || turn.review !== 'pending' || !bridge) return;
-    const current = bridge.read();
-    const plan = planUndo(current, turn.changes);
-    const moves = planOrder(runUndoOps(current, plan.ops), turn.order);
-    if (plan.ops.length > 0 || moves.length > 0) bridge.apply([...plan.ops, ...moves]);
-    if (turn.order && moves.length === 0) plan.kept += 1;
-    if (turn.settings && bridge.readSettings && bridge.applySettings) {
-      // Settings go back only where they still are as the turn left them.
-      const now = bridge.readSettings();
-      const restored: Record<string, unknown> = {};
-      for (const key of Object.keys(turn.settings.before)) {
-        if (sameValue(now[key], turn.settings.after[key]) && !sameValue(turn.settings.before[key], turn.settings.after[key])) restored[key] = turn.settings.before[key];
-        else if (!sameValue(now[key], turn.settings.after[key])) plan.kept += 1;
-      }
-      if (Object.keys(restored).length > 0) { bridge.applySettings(restored); plan.reverted += 1; }
-    }
-    const note = plan.kept > 0
-      ? `${plan.kept === 1 ? '1 block was' : `${plan.kept} blocks were`} edited since, so ${plan.kept === 1 ? 'it was' : 'they were'} left as is.`
-      : undefined;
-    set((state) => ({ turns: state.turns.map((candidate) => candidate.id === id ? { ...candidate, review: reviewAfterUndo(plan), ...(note ? { reviewNote: note } : {}) } : candidate) }));
-    persist(get());
+    decide(id, undefined, true, set, get);
+  },
+  decideChange(id, change, undo) {
+    decide(id, change, undo, set, get);
   },
   async openSession(sessionId) {
     if (get().liveSessionId === sessionId || get().running) return;
