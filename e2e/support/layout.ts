@@ -103,7 +103,6 @@ export async function setPanel(page: Page, open: boolean): Promise<void> {
 /** The side panel closed and the page fitted to the window, as a new window shows it. */
 export async function resetView(page: Page): Promise<void> {
   await setPanel(page, false)
-  const zoom = page.getByRole("button", { name: /^Zoom \d+%/ }).first()
-  if (await zoom.isVisible()) await zoom.click()
+  await page.keyboard.press("ControlOrMeta+0")
   await page.waitForTimeout(200)
 }

@@ -31,13 +31,6 @@ const WITH_OPTIONS = new Set<string>([
   ...Object.keys(FIGURES), KEYS.codeBlock, KEYS.table, KEYS.equation, KEYS.callout, KEYS.columnGroup, KEYS.toc, KEYS.hr, 'theorem', 'entry', 'bibliography',
 ]);
 
-/** Subscribe only to availability so typing does not redraw the whole sidebar. */
-export function useHasBlockOptions() {
-  return useEditorSelector((editor) => !!editor.selection && !!editor.api.above<TElement>({
-    match: (node) => WITH_OPTIONS.has((node as TElement).type) || typeof (node as TElement).listStyleType === 'string',
-  }), []);
-}
-
 /** The innermost block at the caret that has settings of its own, if any. */
 export function useOptionsBlock(): TElement | undefined {
   return useEditorSelector((editor) => {

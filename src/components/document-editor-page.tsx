@@ -50,11 +50,12 @@ import { useOptionalCommandMenu } from '@/components/command-menu-context';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { DocumentEditorCommands } from '@/features/document-workspace/document-editor-commands';
 import { useEditorPlatformCommands } from '@/features/document-workspace/use-editor-platform-commands';
-import { flushDesktopSave, useDesktopRoom } from '@/features/desktop-editor/use-desktop-room';
+import { flushDesktopSave, retryDesktopSave, useDesktopRoom } from '@/features/desktop-editor/use-desktop-room';
 import { OUTLINE_RAIL_RESERVE_PX, OutlineList, OutlineRail, useMediaQuery, useOutlineRailFits } from '@/features/document-outline/outline-rail';
 import { OutlineHover } from '@/features/document-outline/outline-hover';
 import { useLocalAgentStore } from '@/features/local-agent/local-agent-store';
 import { TourCoach } from '@/features/onboarding/tour-coach';
+import { WordCount, wordCountReserve } from '@/features/page-settings/word-count';
 import { PAGE_SETTINGS_DOCK_QUERY, PageSettingsPanel, usePageSettingsOpen, usePanelTab } from '@/features/page-settings/page-settings-panel';
 // Share only matters once pressed; its popover and account code load on their own.
 const DocumentReview = lazy(() => import('@/features/desktop-editor/document-review').then((module) => ({ default: module.DocumentReview })));
@@ -322,6 +323,7 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                   editable={!isReadOnly}
                   inBrowser={inBrowser}
                   titleCenterPx={pagePlacement?.centerPx}
+                  onRetrySave={inBrowser ? () => { void saveBrowserNow(); } : retryDesktopSave}
                   className={cn(SIDEBAR_EASE, 'border-b border-line bg-desk')}
                   style={sidebarSide === 'right' ? { marginRight: panelPx } : { marginLeft: panelPx }}
                 />
@@ -353,7 +355,10 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                     <FindBar />
                   </div>
                   {desktopApp()?.served && <ServedConnectionNotice />}
-                  <EditorDock placement={pagePlacement} className={SIDEBAR_EASE} style={sidebarSide === 'right' ? { right: panelPx } : { left: panelPx }} />
+                  {!isReadOnly && wordCountReserve(pagePlacement?.deskWidthPx ?? 0) > 0 && (
+                    <WordCount className={cn('absolute bottom-[1.375rem] z-30', !outlineOpen && 'bg-background/85 backdrop-blur-sm', SIDEBAR_EASE)} style={{ left: (sidebarSide === 'left' ? panelPx : 0) + 10 }} />
+                  )}
+                  <EditorDock placement={pagePlacement} leftReservePx={wordCountReserve(pagePlacement?.deskWidthPx ?? 0)} className={SIDEBAR_EASE} style={sidebarSide === 'right' ? { right: panelPx } : { left: panelPx }} />
                 </div>
                 </div>
               </div>

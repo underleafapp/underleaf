@@ -732,7 +732,7 @@ impl Editor {
         }
         let folder = tempfile::Builder::new().prefix("underleaf-pdf-").tempdir().map_err(|e| e.to_string())?;
         let output = folder.path().join("document.pdf");
-        let printed = crate::export_pdf::print_value(&title, document, Path::new(document_path), &output, &|line| eprintln!("{line}")).map_err(|e| e.message)?;
+        let printed = crate::export_pdf::render(&title, document, Path::new(document_path), &output, Some(1), &|line| eprintln!("{line}")).map_err(|e| e.message)?;
         let token = uuid::Uuid::new_v4().simple().to_string();
         let name: String = title.chars().map(|c| if "/\\:*?\"<>|".contains(c) || c.is_control() { '-' } else { c }).collect();
         self.pdfs.lock().map_err(|e| e.to_string())?.insert(token.clone(), (folder, format!("{}.pdf", name.trim())));

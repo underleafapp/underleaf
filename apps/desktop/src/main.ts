@@ -660,10 +660,19 @@ async function answer(sender: WebContents, cmd: string, args: Record<string, unk
       const chosen = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options)
       return chosen.canceled ? null : (chosen.filePaths[0] ?? null)
     }
-    case "pdf_render":
-      return pdf.render(args.request as pdf.PrintRequest)
+    case "pdf_render": {
+      const rendered = await pdf.render(args.request as pdf.PrintRequest)
+      // Pages kept for the Export dialog go with its window: a hidden one left behind would keep the app from quitting.
+      if (window?.isDestroyed()) pdf.forget(rendered.token)
+      else window?.once("closed", () => pdf.forget(rendered.token))
+      return rendered
+    }
     case "pdf_print":
       return pdf.print(args.request as pdf.PrintRequest)
+    case "pdf_page":
+      return pdf.page(String(args.token), Number(args.page))
+    case "pdf_forget":
+      return pdf.forget(String(args.token))
     case "pdf_save":
       return pdf.save(window, String(args.token))
     case "open_editor":

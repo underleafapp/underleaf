@@ -117,7 +117,11 @@ export interface DesktopApp {
   print?: boolean
   /** PDFs: Chromium prints the editor's own pages in a hidden window. */
   pdf?: {
-    render(request: { title: string; document: { title: string; content: unknown[]; publishing: unknown; variables: unknown[] }; documentPath: string }): Promise<RenderedPdf>
+    render(request: { title: string; document: { title: string; content: unknown[]; publishing: unknown; variables: unknown[] }; documentPath: string; keepPages?: boolean; previewPage?: number }): Promise<RenderedPdf>
+    /** One page as a PNG data URL, of a PDF rendered with `keepPages`. */
+    page?(token: string, page: number): Promise<string>
+    /** Drops a rendered PDF nobody will save. */
+    forget?(token: string): Promise<void>
     /** Saves a rendered PDF with a Save panel; false when cancelled. */
     save(token: string): Promise<boolean>
     /** Opens the system's print dialog with the document's pages; false when cancelled. */

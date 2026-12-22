@@ -29,21 +29,23 @@ const DOCK_EDGE_PX = 12;
 /**
  * How far to slide the pill from the desk's center: under the page's center,
  * then back left just enough to clear `rightReservePx` (the zoom buttons), and
- * never past the desk's left edge.
+ * never past the desk's left edge or `leftReservePx` (the word count).
  */
-export function dockShift(centerPx: number, deskWidthPx: number, rightReservePx: number, pillWidthPx: number): number {
+export function dockShift(centerPx: number, deskWidthPx: number, rightReservePx: number, pillWidthPx: number, leftReservePx = 0): number {
   if (pillWidthPx <= 0) return 0;
   const maxLeft = deskWidthPx - rightReservePx - pillWidthPx;
-  const left = Math.max(DOCK_EDGE_PX, Math.min(centerPx - pillWidthPx / 2, maxLeft));
+  const left = Math.max(DOCK_EDGE_PX, leftReservePx, Math.min(centerPx - pillWidthPx / 2, maxLeft));
   return Math.round(left - (deskWidthPx - pillWidthPx) / 2);
 }
 
-export function EditorDock({ className, style, placement }: {
+export function EditorDock({ className, style, placement, leftReservePx }: {
   className?: string;
   /** Insets that keep the dock beside the side panel. */
   style?: CSSProperties;
   /** Where the page sits, so the pill centers under it rather than under the desk. */
   placement?: PagePlacement;
+  /** Desk on the left kept clear for the word count. */
+  leftReservePx?: number;
 }) {
   const editor = useEditorRef();
   const readOnly = useEditorReadOnly();
@@ -64,7 +66,7 @@ export function EditorDock({ className, style, placement }: {
   const [askOpen, setAskOpen] = useState(false);
   const [askText, setAskText] = useState('');
   if (readOnly) return null;
-  const shift = placement ? dockShift(placement.centerPx, placement.deskWidthPx, placement.rightReservePx, pillWidth) : 0;
+  const shift = placement ? dockShift(placement.centerPx, placement.deskWidthPx, placement.rightReservePx, pillWidth, leftReservePx) : 0;
   const submitAsk = () => {
     const prompt = askText.trim();
     if (!askAgent || !prompt) return;

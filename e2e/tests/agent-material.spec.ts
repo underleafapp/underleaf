@@ -74,7 +74,7 @@ test("pictures pasted and dropped in the Agent chat are placed on the pages, and
   }
 
   await setPanel(page, true)
-  await page.getByRole("tab", { name: "Agent" }).click()
+  await page.getByRole("tab", { name: "Chipi" }).click()
 
   // "Add a folder" opens the system's Open panel; here it answers with the folder.
   await electron.app.evaluate(({ dialog }, chosen) => {
@@ -126,7 +126,7 @@ test("pictures pasted and dropped in the Agent chat are placed on the pages, and
   await page.reload()
   await expect(app.editor).toBeVisible()
   await setPanel(page, true)
-  await page.getByRole("tab", { name: "Agent" }).click()
+  await page.getByRole("tab", { name: "Chipi" }).click()
   await expect(page.getByRole("list", { name: "Source folders" })).toContainText("Research")
   await page.getByRole("button", { name: "Stop using Research" }).click()
   await expect(page.getByRole("list", { name: "Source folders" })).toHaveCount(0)
@@ -136,7 +136,7 @@ test("pictures pasted and dropped in the Agent chat are placed on the pages, and
 test("long pasted text goes with the message as a file, and a file that can't be read is refused", async ({ app, page }) => {
   await app.open([p("Start")], "Notes.underleaf")
   await setPanel(page, true)
-  await page.getByRole("tab", { name: "Agent" }).click()
+  await page.getByRole("tab", { name: "Chipi" }).click()
   const long = Array.from({ length: 400 }, (_, i) => `Line ${i} of the lab notes.`).join("\n")
   await page.evaluate((text) => {
     const data = new DataTransfer()
@@ -167,7 +167,7 @@ test("long pasted text goes with the message as a file, and a file that can't be
 test("a reply of a thousand messages arrives without freezing the window, and its earlier messages open on request", async ({ app, page }) => {
   await app.open([p("Start")], "Reply.underleaf")
   await setPanel(page, true)
-  await page.getByRole("tab", { name: "Agent" }).click()
+  await page.getByRole("tab", { name: "Chipi" }).click()
   await page.getByRole("textbox", { name: /Message/ }).last().click()
   await page.keyboard.type("flood 1000")
   await page.keyboard.press("Enter")

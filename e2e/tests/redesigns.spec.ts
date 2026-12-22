@@ -1,4 +1,5 @@
 import { test, expect, p, h, textOf } from "../support/app"
+import { setPanel } from "../support/layout"
 import type { Page } from "@playwright/test"
 
 /** Pictures of what a test looked at, for a person to go through (E2E_SHOTS names a folder). */
@@ -106,3 +107,77 @@ test("chart data is a sheet that takes cells from a spreadsheet", async ({ app, 
   expect(await chart()).toEqual({ labels: ["Q1", "Q2", "Aorta"], datasets: [{ label: "2025", data: [1200, 4, 120] }, { label: "2026", data: [3, 5, 0] }] })
 })
 
+
+const paragraph = (n: number) => p(`Paragraph ${n}. The quick study shows that a longer look at the same data changes what we think happened, and by how much. A second sentence makes it wrap onto a few lines at every width.`)
+
+test("opening the side panel keeps the line you are on where it was", async ({ app, page }) => {
+  await app.open([h(1, "Field report"), ...Array.from({ length: 40 }, (_, n) => paragraph(n + 1))])
+  await setPanel(page, false)
+  const top = (text: string) => app.editor.getByText(text).first().evaluate((el) => el.getBoundingClientRect().top)
+  const title = await top("Field report")
+  const lines = () => app.editor.getByText("Paragraph 2.").first().evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getClientRects().length })
+  const wrapped = await lines()
+  await look(page, "11-closed")
+  await setPanel(page, true)
+  expect(Math.abs((await top("Field report")) - title)).toBeLessThan(2)
+  // The margins gave way, so the lines break where they did.
+  expect(await lines()).toBe(wrapped)
+  await look(page, "11-open")
+  await setPanel(page, false)
+  // Far down, with the caret in a line: that line stays, whatever wrapped above it.
+  await page.setViewportSize({ width: 1100, height: 800 }).catch(() => undefined)
+  await app.editor.getByText("Paragraph 30.").scrollIntoViewIfNeeded()
+  await app.editor.getByText("Paragraph 30.").click()
+  const before = await caretBox(page)
+  await setPanel(page, true)
+  expect(Math.abs((await caretBox(page)).top - before.top)).toBeLessThan(2)
+  await setPanel(page, false)
+  expect(Math.abs((await caretBox(page)).top - before.top)).toBeLessThan(2)
+})
+
+test("zoom stays in reach, and enlarges the continuous view's text without changing the document", async ({ app, page }) => {
+  await app.open(Array.from({ length: 30 }, (_, n) => paragraph(n + 1)))
+  await setPanel(page, true)
+  const zoom = page.getByRole("button", { name: /^Zoom \d+%/ })
+  await expect(zoom).toHaveText("100%")
+  const saved = JSON.stringify((await app.saved()).content)
+  const height = () => app.editor.getByText("Paragraph 1.").first().evaluate((el) => { const r = document.createRange(); r.setStart(el.firstChild ?? el, 0); r.setEnd(el.firstChild ?? el, 1); return r.getBoundingClientRect().height })
+  const small = await height()
+  await zoom.click()
+  await look(page, "12-zoom-menu")
+  await page.getByRole("menuitemradio", { name: "150%" }).click()
+  await expect(zoom).toHaveText("150%")
+  expect((await height()) / small).toBeCloseTo(1.5, 1)
+  await look(page, "12-zoomed")
+  // Wrapped again to the room there is, not wider than it.
+  const canvas = await page.locator("[data-underleaf-editor-scroll], [data-editor-scroll]").first().evaluate((el) => el.scrollWidth - el.clientWidth).catch(() => 0)
+  expect(canvas).toBeLessThanOrEqual(1)
+  await page.keyboard.press("ControlOrMeta+0")
+  await expect(zoom).toHaveText("100%")
+  expect(JSON.stringify((await app.saved()).content)).toBe(saved)
+  await setPanel(page, false)
+})
+
+test("Format, the word count and Export", async ({ app, page }) => {
+  await app.open([h(1, "Field report"), { type: "callout", variant: "tip", children: [p("Check the second reading.")] }, ...Array.from({ length: 30 }, (_, n) => paragraph(n + 1))])
+  await setPanel(page, true)
+  await page.getByRole("tab", { name: "Format" }).click()
+  await app.editor.getByText("Check the second reading.").click()
+  await expect(page.getByRole("button", { name: "Callout", exact: true })).toBeVisible()
+  await look(page, "13-format")
+  await setPanel(page, false)
+  await app.editor.getByText("Check the second reading.").dblclick()
+  await expect(page.getByRole("button", { name: /Show document statistics/ })).toHaveText(/^1 of [\d,]+ words$/)
+  await look(page, "14-words")
+  await page.getByRole("button", { name: "Export", exact: true }).click()
+  const dialog = page.getByRole("dialog", { name: "Export" })
+  await expect(dialog.getByText(/^Page 1 of \d+$/)).toBeVisible({ timeout: 30_000 })
+  await look(page, "16-export")
+  await dialog.getByRole("button", { name: "Next page" }).click()
+  await expect(dialog.getByRole("img", { name: "Page 2" })).toBeVisible()
+  await page.waitForTimeout(300)
+  await look(page, "16-export-page-2")
+  await dialog.getByRole("radio", { name: "Word (.docx)" }).click()
+  await look(page, "16-export-word")
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+})

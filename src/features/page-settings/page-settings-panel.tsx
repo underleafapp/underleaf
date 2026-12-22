@@ -5,10 +5,7 @@ import { AgentTab } from '@/features/local-agent/agent-tab';
 import { useLocalAgentStore } from '@/features/local-agent/local-agent-store';
 import { AgentDownloadPrompt } from '@/features/browser-editor/agent-download-prompt';
 import { cn } from '@/lib/utils';
-import { BlockTab } from './block-tab';
-import { DocumentTab } from './document-tab';
-import { useHasBlockOptions } from './block-options';
-import { DocumentStatsButton } from './document-stats-button';
+import { FormatTab } from './format-tab';
 
 const HistoryTab = lazy(() => import('./history-tab').then((module) => ({ default: module.HistoryTab })));
 
@@ -20,9 +17,8 @@ export const PAGE_SETTINGS_DOCK_QUERY = '(min-width: 1024px)';
 export const PAGE_SETTINGS_PANEL_PX = 380;
 
 export const PANEL_TABS = [
-  { id: 'agent', label: 'Agent' },
-  { id: 'document', label: 'Document' },
-  { id: 'block', label: 'Block' },
+  { id: 'agent', label: 'Chipi' },
+  { id: 'format', label: 'Format' },
   { id: 'history', label: 'History' },
 ] as const;
 export type PanelTab = (typeof PANEL_TABS)[number]['id'];
@@ -34,7 +30,7 @@ export function usePageSettingsOpen(): [boolean, (next: boolean | ((current: boo
 
 /** The panel's open tab, remembered between documents. */
 export function usePanelTab(): [PanelTab, (next: PanelTab) => void] {
-  const [tab, setTab] = useStoredState<PanelTab>(PANEL_TAB_KEY, 'document', (stored) => PANEL_TABS.find((candidate) => candidate.id === stored)?.id ?? 'document');
+  const [tab, setTab] = useStoredState<PanelTab>(PANEL_TAB_KEY, 'format', (stored) => PANEL_TABS.find((candidate) => candidate.id === stored)?.id ?? 'format');
   return [tab, setTab];
 }
 
@@ -57,14 +53,14 @@ function useStoredState<T>(key: string, fallback: T, parse: (stored: string | nu
 }
 
 /**
- * The column beside the page, in tabs: Agent, Document (look, page, header and
- * footer), Block (when the selection has its own settings), and History.
+ * The column beside the page, in tabs that never come and go: Chipi, Format (the clicked block's settings over the
+ * whole document's) and History.
  * Docked over one edge of the desk in a wide window (the side is a setting), or the body of a sheet.
- * Render inside `<Plate>`: Block, History, and document statistics work on the editor.
+ * Render inside `<Plate>`: Format and History work on the editor.
  *
  * With `agentSessionId` (a file opened with `underleaf open`) it leads with
- * the Agent tab, which hands requests to Claude or Codex on this computer.
- * With `agentDownloadPrompt` (the browser editor) the Agent tab is still there,
+ * the Chipi tab, which hands requests to Claude or Codex on this computer.
+ * With `agentDownloadPrompt` (the browser editor) the Chipi tab is still there,
  * asking the person to get the app.
  */
 export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownloadPrompt = false, historyDocumentId, onPreviewVersion, inSheet = false, side = 'right', className, style, ...rest }: {
@@ -85,17 +81,15 @@ export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownl
   inert?: boolean;
   'aria-hidden'?: boolean;
 }) {
-  const configurable = useHasBlockOptions();
   const tabs = PANEL_TABS.filter(({ id }) => {
     if (id === 'agent') return agentSessionId || agentDownloadPrompt;
     if (id === 'history') return Boolean(historyDocumentId);
-    return id !== 'block' || configurable;
+    return true;
   });
-  const active = tabs.some((candidate) => candidate.id === tab) ? tab : 'document';
+  const active = tabs.some((candidate) => candidate.id === tab) ? tab : 'format';
   useEffect(() => {
-    if (tab === 'block' && !configurable) onTabChange('document');
-    if (tab === 'history' && !historyDocumentId) onTabChange('document');
-  }, [configurable, historyDocumentId, tab, onTabChange]);
+    if (tab === 'history' && !historyDocumentId) onTabChange('format');
+  }, [historyDocumentId, tab, onTabChange]);
   const [visited, setVisited] = useState<PanelTab[]>([active]);
   if (!visited.includes(active)) setVisited([...visited, active]);
   const agentWorking = useLocalAgentStore((state) => state.running);
@@ -114,7 +108,7 @@ export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownl
                 data-tour={`panel-tab-${candidate.id}`}
               >
                 {candidate.label}
-                {/* The agent keeps working while another tab is open: say so on its tab. */}
+                {/* Chipi keeps working while another tab is open: say so on its tab. */}
                 {candidate.id === 'agent' && agentWorking && active !== 'agent' && (
                   <span aria-label="working" className="relative ml-0.5 flex size-1.5">
                     <span className="absolute inset-0 animate-ping rounded-full bg-brand/60" />
@@ -124,14 +118,13 @@ export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownl
               </TabsTrigger>
             ))}
           </TabsList>
-          <DocumentStatsButton />
         </div>
         {tabs.map((candidate) => (
           <TabsContent
             key={candidate.id}
             value={candidate.id}
             keepMounted
-            // Agent and History scroll their own lists and keep their bottom action bars pinned.
+            // Chipi and History scroll their own lists and keep their bottom action bars pinned.
             className={candidate.id === 'agent' || candidate.id === 'history' ? 'flex min-h-0 flex-col' : 'min-h-0 overflow-y-auto overscroll-contain pb-3 [scrollbar-width:thin]'}
           >
             {/* A tab once opened stays built but hidden, so going back to it is instant and keeps its scroll;
@@ -140,8 +133,7 @@ export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownl
               <Activity mode={candidate.id === active ? 'visible' : 'hidden'}>
                 {candidate.id === 'agent' && agentSessionId && <AgentTab liveSessionId={agentSessionId} />}
                 {candidate.id === 'agent' && !agentSessionId && agentDownloadPrompt && <AgentDownloadPrompt />}
-                {candidate.id === 'block' && <BlockTab />}
-                {candidate.id === 'document' && <DocumentTab />}
+                {candidate.id === 'format' && <FormatTab />}
                 {candidate.id === 'history' && historyDocumentId && (
                   <Suspense fallback={null}>
                     <HistoryTab documentId={historyDocumentId} onPreviewVersion={onPreviewVersion} />

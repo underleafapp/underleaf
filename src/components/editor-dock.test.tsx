@@ -97,5 +97,7 @@ describe('dockShift', () => {
 
   it('never passes the desk left edge', () => {
     expect(dockShift(100, 800, 140, 700)).toBe(12 - 50);
+    // Nor the word count in the corner.
+    expect(dockShift(100, 800, 140, 400, 120)).toBe(120 - 200);
   });
 });

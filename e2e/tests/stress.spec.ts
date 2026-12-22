@@ -157,7 +157,7 @@ test.describe("the torture document: every block at its worst", () => {
     await page.evaluate(() => document.documentElement.classList.add("dark"))
     await settle(page, "in the dark theme")
     await page.evaluate(() => document.documentElement.classList.remove("dark"))
-    await page.getByRole("button", { name: /^Zoom \d+%/ }).first().click()
+    await page.keyboard.press("ControlOrMeta+0")
     await setPanel(page, true)
     await settle(page, "with the side panel open")
   })

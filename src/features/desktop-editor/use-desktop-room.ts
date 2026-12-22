@@ -10,9 +10,6 @@ import { DeltaTracker } from "@/features/desktop-editor/document-delta"
 import { applyOutsideDocument } from "@/features/desktop-editor/apply-outside"
 import { baseDigests, desktopSessionPath, isDesktopSession } from "@/features/desktop-editor/desktop-session"
 
-/** The one notice shown while saves fail. */
-const SAVE_TOAST = "underleaf-save-failed"
-
 /** Edits are written this long after the last one. */
 const SAVE_DELAY_MS = 300
 
@@ -30,6 +27,12 @@ let activeFlush: (() => Promise<void>) | undefined
  */
 export function flushDesktopSave(): Promise<void> {
   return activeFlush ? activeFlush() : Promise.resolve()
+}
+
+/** Try Again beside the document's name: saves now rather than at the next retry. A failure shows there again. */
+export function retryDesktopSave(): void {
+  useDocumentStore.getState().setSaveStatus("saving")
+  void flushDesktopSave().catch(() => undefined)
 }
 
 /**
@@ -125,15 +128,14 @@ export function useDesktopRoom(editor: PlateEditor): void {
         }
         if (!editedMeanwhile) store().markSaved(revision)
         else schedule()
-        if (failures > 0) { failures = 0; toast.dismiss(SAVE_TOAST) }
+        failures = 0
       } catch (error) {
         deltaTracker.invalidate()
         const message = error instanceof Error ? error.message : typeof error === "object" && error !== null && "message" in error ? String((error as { message: unknown }).message) : String(error)
         logger.warn(`[desktop] save failed: ${message}`)
-        store().setSaveStatus("error")
+        // The header says so beside the name until a save works again (SaveNotice). Keep trying: the edits are only on this page.
+        store().setSaveError(message)
         failures += 1
-        // Say so (once, until a save works again), and keep trying: the edits are only on this page.
-        toast.error("Your latest edits aren't saved yet", { id: SAVE_TOAST, description: message, duration: Infinity })
         if (!closed) { clearTimeout(timer); timer = setTimeout(() => { timer = undefined; void save() }, Math.min(30_000, 2_000 * failures)) }
       } finally {
         saving = false

@@ -108,6 +108,8 @@ contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
   closeWindow: () => invoke("close_window"),
   pdf: {
     render: (request: unknown) => invoke("pdf_render", { request }),
+    page: (token: string, page: number) => invoke("pdf_page", { token, page }),
+    forget: (token: string) => invoke("pdf_forget", { token }),
     save: (token: string) => invoke("pdf_save", { token }),
     print: (request: unknown) => invoke("pdf_print", { request }),
   },

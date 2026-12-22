@@ -30,7 +30,7 @@ test("selection opens Agent with the draft and keeps comments under More", async
   await page.getByPlaceholder("Describe an edit…").fill("Explain the premise")
   await page.getByRole("button", { name: "Continue in Agent chat" }).click()
   const panel = page.getByRole("complementary", { name: "Document panel" })
-  await expect(panel.getByRole("tab", { name: "Agent" })).toHaveAttribute("aria-selected", "true")
+  await expect(panel.getByRole("tab", { name: "Chipi" })).toHaveAttribute("aria-selected", "true")
   await expect(panel.getByRole("tab", { name: "Insert" })).toHaveCount(0)
   await expect(panel.locator("textarea").last()).toHaveValue("Explain the premise")
   await expect(panel.getByText("Selection · Passage", { exact: true })).toBeVisible()

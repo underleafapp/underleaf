@@ -111,7 +111,7 @@ test("with an accent picked in Settings, nothing in the app stays orange", async
     await page.keyboard.press("Escape")
 
     await page.getByRole("button", { name: "Sidebar" }).click()
-    for (const tab of ["Agent", "Document"]) {
+    for (const tab of ["Chipi", "Format"]) {
       const button = page.getByRole("tab", { name: tab })
       if ((await button.count()) === 0) continue
       await button.click()
