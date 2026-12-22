@@ -25,6 +25,8 @@ pub(crate) fn available_in_app(action: &ActionDef) -> bool {
             | "history_read"
             | "history_diff"
             | "operations"
+            | "insert_markdown"
+            | "replace_markdown"
             | "comment"
             | "comment_resolve"
             | "suggest_change"
@@ -180,7 +182,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(recorded.len(), 35);
+        assert_eq!(recorded.len(), 37);
         assert_eq!(
             recorded,
             rt.actions
@@ -205,7 +207,7 @@ mod tests {
                     .unwrap()
                     .len())
                 .sum::<usize>(),
-            20
+            22
         );
         for tool in tools.as_array().unwrap() {
             let actions = &tool["inputSchema"]["properties"]["action"]["enum"];

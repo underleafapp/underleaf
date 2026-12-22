@@ -95,6 +95,18 @@ test("the comment shortcut opens the box, and Escape puts it away", async ({ app
   await expect(box).toHaveCount(0)
 })
 
+test("the comment shortcut takes words selected a moment before", async ({ app, page }) => {
+  await app.open([p("Passage")])
+  await app.editor.getByText("Passage").click()
+  // The selection and the key in one task, before the editor has heard of the selection.
+  await app.editor.getByText("Passage").evaluate((element) => {
+    window.getSelection()!.selectAllChildren(element)
+    const init = { key: "m", code: "KeyM", ctrlKey: true, altKey: true, bubbles: true, cancelable: true }
+    element.dispatchEvent(new KeyboardEvent("keydown", init))
+  })
+  await expect(page.getByRole("group", { name: "New comment" }).getByRole("textbox")).toBeFocused()
+})
+
 test("a saved version opens on the page with its changes marked", async ({ app, page }) => {
   await app.open([h(1, "Results"), p("The quick study shows that a longer look changes what we think."), p("Last line.")])
   await app.editor.getByText("Last line.").click()
