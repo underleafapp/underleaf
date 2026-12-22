@@ -1,5 +1,8 @@
-import { render, type TextMeasurer } from "pele"
+import type { TextMeasurer } from "pele"
 import { resolveTheme, type ResolvedTheme } from "@underleaf/document-core/theme"
+import { renderFitted } from "./mermaid-fit"
+
+export { forgetTextWidths } from "pele"
 
 /**
  * The one Mermaid renderer, built on Pele: synchronous, no DOM, native SVG text.
@@ -26,6 +29,8 @@ export interface MermaidSvgOptions {
   /** The node's stored theme. `default` (or none) takes `look`; the others keep their own colors. */
   theme?: unknown
   look?: MermaidLook
+  /** The diagram is drawn at about half the column's width, so it is laid out for that. */
+  narrow?: boolean
   /** Text widths for layout; Pele measures with a canvas in the browser and with built-in metrics elsewhere. */
   measurer?: TextMeasurer
 }
@@ -81,7 +86,8 @@ export function renderMermaidSvg(source: string, options: MermaidSvgOptions = {}
   if (!text) throw new Error("Diagram source is empty")
   const named = isMermaidTheme(options.theme) && options.theme !== "default" ? NAMED_THEMES[options.theme] : undefined
   const fontFamily = options.look?.fontFamily
-  const result = render(text, {
+  const result = renderFitted(text, {
+    narrow: options.narrow === true,
     ...(fontFamily ? { fontFamily } : {}),
     ...(options.measurer ? { measurer: options.measurer } : {}),
     // Links and images are not part of a printed diagram.
