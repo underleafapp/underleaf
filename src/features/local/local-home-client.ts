@@ -7,6 +7,8 @@ export interface LocalDocument {
   modifiedAt: string
   size: number
   open: boolean
+  /** When it was moved to the trash; in the trash's list. */
+  trashedAt?: string
 }
 
 export interface LocalDocumentList {

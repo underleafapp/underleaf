@@ -127,10 +127,10 @@ test("the Settings window is tall enough to show all of General without scrollin
   expect(Math.max(0, ...overflow)).toBeLessThanOrEqual(1)
   await window.screenshot({ path: testInfo.outputPath("settings.png"), scale: "css", animations: "disabled" })
   const tabs = window.getByRole("tablist", { name: "Settings sections" })
-  for (const label of ["Account", "AI agents", "Help", "About", "General"]) {
-    await tabs.getByRole("tab", { name: label }).click()
-    await expect(window.getByRole("tabpanel", { name: label })).toBeVisible()
-    if (label === "AI agents") {
+  for (const label of ["Documents", "Account", "AI", "Help", "About", "General"]) {
+    await tabs.getByRole("tab", { name: label, exact: true }).click()
+    await expect(window.getByRole("tabpanel", { name: label, exact: true })).toBeVisible()
+    if (label === "AI") {
       await window.getByRole("button", { name: /Underleaf in other apps/ }).click()
       await expect(window.getByRole("button", { name: "Copy prompt" })).toBeInViewport()
       await expect(window.getByRole("button", { name: "Copy Argument 2" })).toBeInViewport()

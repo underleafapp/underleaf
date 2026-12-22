@@ -25,7 +25,6 @@ it('hands off one draft with optional details and attachments outside the URL', 
   fireEvent.change(field, { target: { value: 'Explain tides' } });
   fireEvent.keyDown(field, { key: 'Enter', shiftKey: true });
   expect(create).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByText('Add audience and length'));
   fireEvent.change(screen.getByLabelText('Audience'), { target: { value: 'Students' } });
   fireEvent.change(container.querySelector('input[type=file]')!, { target: { files: [
     { name: 'brief.txt', type: 'text/plain', arrayBuffer: async () => new ArrayBuffer(2) }

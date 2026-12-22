@@ -10,7 +10,7 @@ import { BLURBS, nextStep, statusLine, useAgentSetup, type Work } from './agent-
 import { isEnabled, modelKey, useEnabledAgents } from './enabled-agents';
 
 /**
- * Settings > AI agents: one group per assistant, as a macOS settings pane draws them. Its row says
+ * Settings > AI: one group per assistant, as a macOS settings pane draws them. Its row says
  * where it stands and offers the one thing it needs (Install, Sign in), with a switch for whether the
  * Agent panel offers it; under it, the models the picker shows, folded away until opened.
  */

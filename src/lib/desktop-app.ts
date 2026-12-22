@@ -167,6 +167,13 @@ export interface DesktopApp {
     list(trashed?: boolean): Promise<import("@/features/local/local-home-client").LocalDocumentList>
     preview(path: string): Promise<{ blocks: import("@/features/local/local-home-client").LocalPreviewBlock[] }>
     templates(): Promise<{ templates: import("@/features/local/local-home-client").LocalTemplate[] }>
+    /** The first page as it prints, as a data URL; null when there is no picture of it. */
+    picture?(path: string): Promise<string | null>
+    templatePicture?(template: string): Promise<string | null>
+    /** The publishing settings new blank documents start with. */
+    defaults?(): Promise<{ publishing: Record<string, unknown> }>
+    /** Replaces them (only settings about the look are kept) and resolves what was kept. */
+    setDefaults?(publishing: Record<string, unknown>): Promise<{ publishing: Record<string, unknown> }>
     create(title: string, template?: string): Promise<{ path: string; url: string }>
     open(path: string): Promise<{ url: string }>
     rename(path: string, title: string): Promise<{ title: string; path?: string }>
@@ -233,7 +240,7 @@ export interface DesktopApp {
   openEditor?(url: string, options?: { draft?: LaunchDraft }): Promise<void>
   takeDraft?(): Promise<LaunchDraft | null>
   /** Opens Settings in a window of its own, or brings it forward (the app). */
-  openSettings?(section?: "general" | "account" | "agents" | "help" | "about"): Promise<void>
+  openSettings?(section?: "general" | "documents" | "account" | "agents" | "help" | "about"): Promise<void>
   /** Sets the windows' theme ("light", "dark" or "system"). */
   setWindowTheme?(theme: "light" | "dark" | "system"): Promise<void>
   restartToUpdate?(): Promise<void>

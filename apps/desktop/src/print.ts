@@ -7,7 +7,7 @@
 import { randomUUID } from "node:crypto"
 import { writeFile } from "node:fs/promises"
 import path from "node:path"
-import { app, BrowserWindow, dialog } from "electron"
+import { app, BrowserWindow, dialog, type NativeImage } from "electron"
 import { documentUrl, servePrintFolder } from "./protocol"
 
 export interface PrintRequest {
@@ -112,7 +112,7 @@ async function withPages<T>(token: string, request: PrintRequest, use: (window: 
 const PICTURE_WIDTH = 1000
 
 /** Shows one page alone in the print window and takes its picture. */
-async function picturePage(window: BrowserWindow, layout: Layout, page: number, width: number): Promise<string> {
+async function capturePage(window: BrowserWindow, layout: Layout, page: number, width: number): Promise<NativeImage> {
   if (!Number.isSafeInteger(page) || page < 1 || page > layout.pageCount) throw new Error(`Choose a page from 1 to ${layout.pageCount}.`)
   // The other sheets are hidden rather than scrolled past: a page's height can be a fraction of a pixel.
   await window.webContents.executeJavaScript(`new Promise(resolve => {
@@ -120,7 +120,20 @@ async function picturePage(window: BrowserWindow, layout: Layout, page: number, 
     requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))
   })`)
   const image = await window.webContents.capturePage({ x: 0, y: 0, width: Math.floor(layout.widthPx), height: Math.floor(layout.heightPx) })
-  return image.resize({ width }).toDataURL()
+  return image.resize({ width })
+}
+
+const picturePage = async (window: BrowserWindow, layout: Layout, page: number, width: number) => (await capturePage(window, layout, page, width)).toDataURL()
+
+/** The first page alone as a JPEG, for the home screen's cards (pictures.ts). */
+export async function firstPage(request: PrintRequest, width: number): Promise<Buffer> {
+  const token = randomUUID()
+  jobs.set(token, { request })
+  try {
+    return await withPages(token, request, async (window, layout) => (await capturePage(window, layout, 1, width)).toJPEG(88))
+  } finally {
+    jobs.delete(token)
+  }
 }
 
 /** One page of a rendered PDF as a PNG data URL (`render` with `keepPages`). */

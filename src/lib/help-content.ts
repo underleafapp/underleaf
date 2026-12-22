@@ -118,7 +118,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Bring your own AI",
         content: [
-          { type: "p", text: "Underleaf has no AI service of its own. It runs an assistant you already have, under your own account: Claude, Codex, Antigravity or OpenCode. The welcome flow and Settings, AI agents install a missing assistant with its vendor's own installer and sign you in through its own browser sign-in." },
+          { type: "p", text: "Underleaf has no AI service of its own. It runs an assistant you already have, under your own account: Claude, Codex, Antigravity or OpenCode. The welcome flow and Settings, AI install a missing assistant with its vendor's own installer and sign you in through its own browser sign-in." },
           { type: "badges", items: ["Claude", "Codex", "Antigravity", "OpenCode"] },
         ],
       },
@@ -149,7 +149,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Use Underleaf in other AI apps",
         content: [
-          { type: "p", text: "Settings, AI agents, Underleaf in other apps has a prompt to paste into any agent that can run commands or edit its own settings, such as Claude Code, Claude with Cowork, Codex or Cursor. The agent adds Underleaf's MCP server the way its own app does, then asks you to restart it. After that it can read and edit the documents in your Underleaf library, even while Underleaf is closed." },
+          { type: "p", text: "Settings, AI, Underleaf in other apps has a prompt to paste into any agent that can run commands or edit its own settings, such as Claude Code, Claude with Cowork, Codex or Cursor. The agent adds Underleaf's MCP server the way its own app does, then asks you to restart it. After that it can read and edit the documents in your Underleaf library, even while Underleaf is closed." },
           { type: "p", text: "For ChatGPT Work on desktop, choose ChatGPT Work to copy the command and each argument separately. After setup, start a new chat and ask “List my Underleaf documents.”" },
         ],
       },
@@ -177,7 +177,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Add the MCP server to an agent",
         content: [
-          { type: "p", text: "The quickest way is the setup prompt in the app's Settings, AI agents, or the one on underleaf.xyz: paste it into your agent and it registers the server itself. By hand, register a stdio server named underleaf whose command is underleaf with the arguments mcp serve --root and the folder that holds your documents. The app's own library is ~/Library/Application Support/Underleaf/Documents on macOS, %APPDATA%\\Underleaf\\Documents on Windows and ~/.local/share/Underleaf/Documents on Linux; any other folder works too." },
+          { type: "p", text: "The quickest way is the setup prompt in the app's Settings, AI, or the one on underleaf.xyz: paste it into your agent and it registers the server itself. By hand, register a stdio server named underleaf whose command is underleaf with the arguments mcp serve --root and the folder that holds your documents. The app's own library is ~/Library/Application Support/Underleaf/Documents on macOS, %APPDATA%\\Underleaf\\Documents on Windows and ~/.local/share/Underleaf/Documents on Linux; any other folder works too." },
           { type: "code", text: "# Claude Code\nclaude mcp add --scope user underleaf -- underleaf mcp serve --root ~/Documents\n# Codex\ncodex mcp add underleaf -- underleaf mcp serve --root ~/Documents" },
           { type: "p", text: "Apps configured with a JSON file (the Claude desktop app's claude_desktop_config.json, Cursor's ~/.cursor/mcp.json) take one entry under mcpServers:" },
           { type: "code", text: "{\n  \"mcpServers\": {\n    \"underleaf\": {\n      \"command\": \"underleaf\",\n      \"args\": [\"mcp\", \"serve\", \"--root\", \"/Users/you/Documents\"]\n    }\n  }\n}" },
@@ -368,7 +368,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "My agent does not see Underleaf",
         content: [
-          { type: "p", text: "In the app, check Settings, AI agents: the assistant must be installed, signed in and switched on. For another app, paste the setup prompt from Underleaf in other apps there, then restart that app. If you added the server by hand, run underleaf check on a document from a terminal to make sure the command works, and give the app the full path to underleaf." },
+          { type: "p", text: "In the app, check Settings, AI: the assistant must be installed, signed in and switched on. For another app, paste the setup prompt from Underleaf in other apps there, then restart that app. If you added the server by hand, run underleaf check on a document from a terminal to make sure the command works, and give the app the full path to underleaf." },
         ],
       },
       {

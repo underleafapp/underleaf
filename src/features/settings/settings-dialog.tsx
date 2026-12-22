@@ -21,14 +21,16 @@ import { setSidebarSide, useSidebarSide } from "@/features/page-settings/sidebar
 import { cn } from "@/lib/utils"
 
 import { AccountSettings } from "./account-settings"
+import { NewDocumentSettings } from "./new-document-settings"
 import { useSettingsStore, type SettingsSection } from "./settings-store"
 import { readAnalyticsChoice, saveAnalyticsChoice, type AnalyticsChoice } from "./analytics-choice-client"
 import { SUPPORT_LINKS } from "./support-links"
 
 const SECTIONS = [
   { id: "general", label: "General" },
+  { id: "documents", label: "Documents" },
   { id: "account", label: "Account" },
-  { id: "agents", label: "AI agents" },
+  { id: "agents", label: "AI" },
   { id: "help", label: "Help" },
   { id: "about", label: "About" },
 ] as const
@@ -209,9 +211,10 @@ function AgentPreferences() {
   )
 }
 
-/** Accounts are for sharing, which the app does; the editor in a browser has no Account section. */
+/** Accounts are for sharing, which the app does; the editor in a browser has no Account section, nor a library to make documents in. */
 function settingsSections() {
-  return SECTIONS.filter(({ id }) => id !== "account" || desktopApp()?.account)
+  const app = desktopApp()
+  return SECTIONS.filter(({ id }) => id === "account" ? app?.account : id === "documents" ? app?.library?.defaults : true)
 }
 
 /** The desktop window and browser dialog share the inspector's navigation and groups. */
@@ -239,6 +242,7 @@ function SettingsPanes({ section, onSection, title }: {
       {sections.map(({ id }) => (
         <TabsContent key={id} value={id} className="min-h-0 select-text overflow-y-auto">
           {id === "general" && <General />}
+          {id === "documents" && <NewDocumentSettings />}
           {id === "account" && <AccountSettings />}
           {id === "agents" && <div className="m-3"><AgentPreferences /></div>}
           {id === "help" && <LinkList title="Resources" links={SUPPORT_LINKS.help} />}
