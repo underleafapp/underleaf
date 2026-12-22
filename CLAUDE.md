@@ -25,7 +25,7 @@ Bun workspaces with no per-package scripts; all commands run from the repo root.
 
 ## The engine (`crates/*`, Rust)
 
-Files, history, agents and MCP are Rust, in the root Cargo workspace (`cargo test --workspace`). Each crate was checked against fixtures recorded from the former TypeScript engine (`tests/gen-*.ts` write JSON, the Rust tests replay it byte for byte; the generators import the deleted `packages/{runtime-node,application-core,...}`, so regenerate from a checkout before that removal).
+Files, history, agents and MCP are Rust, in the root Cargo workspace (`cargo test --workspace`). The JSON fixtures in `crates/*/tests` were first recorded from the TypeScript engine this one replaced; they now change with the Rust code, which is the source of truth.
 
 | Crate | What it holds |
 |---|---|
@@ -53,7 +53,7 @@ The desktop app is the product (Electron, `apps/desktop`). Building, packing and
 ## Desktop app (`apps/desktop`)
 
 - `apps/desktop/src/main.ts`: windows (launcher, one per document, Settings), menus (`menu.ts`), the `underleaf://localhost` scheme that serves the pages and a document's own files (`protocol.ts`), and the command dispatcher: most commands go to the engine (`engine.ts`), a few are the shell's own (dialogs, windows, PDFs).
-- `apps/desktop/src/preload.ts` gives the page `window.__UNDERLEAF_APP__` (`src/lib/desktop-app.ts`), the same API the Tauri app had.
+- `apps/desktop/src/preload.ts` gives the page `window.__UNDERLEAF_APP__` (`src/lib/desktop-app.ts`).
 - PDFs (`apps/desktop/src/print.ts`): a hidden window opens the document with `?print=<token>`; the page lays itself out as in the editor (`src/lib/print-mode.ts`: no desk, read only, one clipped box per page) and Chromium prints it. What you see in the editor is what prints. `UNDERLEAF_SAVE_DIR` saves without a dialog (tests).
 - Print (`editor.print`, Cmd/Ctrl+P): the same hidden window, then the system's print dialog (`print` in `print.ts`); where there is no app, it opens Export instead.
 - System integrations: documents open at quit reopen at start (`session.ts`); a `.underleaf` file from Finder, Explorer or a file manager opens in place, a `.uleaf` is imported; recent documents go to macOS's list and the Windows Jump List (`recent.ts`); the system accent and highlight colors reach pages live as `system-colors` (`system-colors.ts`, Linux through the desktop portal); a badge, bounce or flashing taskbar button and a notification when an agent waits or finishes while the app is in the background (`attention.ts`); macOS document windows are tabs (`tabbingIdentifier`), with Share in File and the text menu, Handoff and the proxy icon; Windows draws its caption buttons over the header (Window Controls Overlay, so Snap Layouts work; `html.win-app`, Alt or the header's menu button opens the app menu); `file-types.ts` registers file types, the Linux desktop file and MIME types, and on Windows the thumbnail handler and the Start menu shortcut's AppUserModelID at each start of an installed app. Native code: `apps/desktop/native/macos` (Quick Look preview and thumbnail extensions, Spotlight importer; built and signed by `scripts/build-macos-extensions.ts`) and `apps/desktop/native/windows` (Explorer thumbnails, `scripts/build-windows-thumbnails.ts`, MSVC). CI checks them with `scripts/check-native-integrations.ts`; Linux's in `e2e/tests/native.spec.ts`.

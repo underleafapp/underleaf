@@ -227,7 +227,7 @@ export interface DesktopApp {
     parsePaste?(request: MarkdownPasteRequest): Promise<{ nodes: unknown[]; bibtexImports: string[] } | null>
     serialize?(request: { content: unknown[]; publishing: unknown }): Promise<string | null>
   }
-  /** System menus and alerts drawn by the operating system instead of the page (the Tauri app; `src/lib/native-ui.ts`). */
+  /** System menus and alerts drawn by the operating system instead of the page (`src/lib/native-ui.ts`). */
   native?: {
     /** Shows a menu at `x`, `y` (CSS pixels in the window) or at the pointer; the chosen row's id, or null when dismissed. */
     menu(items: import("@/lib/native-ui").NativeMenuItem[], x?: number, y?: number): Promise<string | null>
