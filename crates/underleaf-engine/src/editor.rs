@@ -14,7 +14,6 @@ use rustc_hash::FxHashMap;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use underleaf_document::delta::{BlockPatch, DeltaDocument, DocumentDelta};
-use underleaf_document::diff::VersionChanges;
 use underleaf_document::state::Variable;
 use underleaf_editor::Editor;
 
@@ -239,32 +238,6 @@ pub fn version(path: String, version: u64) -> Result<Value, String> {
     editor.version(&name, version).map_err(error)
 }
 
-/// Compares a stored historical version against the live document state (or optional `current_content`).
-pub fn compare_version(sessions: &Sessions, path: String, version: u64, current_content: Option<Vec<Value>>) -> Result<Value, String> {
-    let (editor, name) = editor_for(&path)?;
-    let live_slot = sessions.live_doc(&path);
-    let changes: VersionChanges = (|| {
-        let blocks = if let Some(explicit) = current_content {
-            explicit
-        } else {
-            let live = live_slot.lock();
-            if live.initialized {
-                live.content().to_vec()
-            } else {
-                drop(live);
-                let opened = editor.open(&name).map_err(error)?;
-                opened
-                    .document
-                    .get("content")
-                    .and_then(Value::as_array)
-                    .cloned()
-                    .unwrap_or_default()
-            }
-        };
-        editor.compare_version(&name, version, &blocks).map_err(error)
-    })()?;
-    serde_json::to_value(changes).map_err(|e| e.to_string())
-}
 
 /// Parses clipboard Underleaf Markdown into Plate nodes + BibTeX imports off the UI thread
 /// (`underleaf_markdown::paste`, the same parser the browser editor runs as WebAssembly).

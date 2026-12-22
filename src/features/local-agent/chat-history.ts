@@ -154,6 +154,9 @@ function parseTurn(raw: unknown): AgentTurn | undefined {
   const settings = isRecord(raw.settings) && isRecord(raw.settings.before) && isRecord(raw.settings.after) ? { before: raw.settings.before, after: raw.settings.after } : undefined;
   const review = REVIEWS.find((candidate) => candidate === raw.review);
   const reviewNote = text(raw.reviewNote, 500);
+  const decided = isRecord(raw.decided)
+    ? Object.fromEntries(Object.entries(raw.decided).filter((entry): entry is [string, 'kept' | 'undone'] => entry[1] === 'kept' || entry[1] === 'undone'))
+    : undefined;
   const attachments = parseAttachments(raw.attachments);
   return {
     id, agent, prompt, status,
@@ -161,6 +164,7 @@ function parseTurn(raw: unknown): AgentTurn | undefined {
     ...(changes && order ? { order } : {}),
     ...(changes && settings ? { settings } : {}),
     ...(reviewNote ? { reviewNote } : {}),
+    ...(changes && decided ? { decided } : {}),
     items: raw.items.flatMap((item) => parseItem(item) ?? []),
     ...(selection ? { selection } : {}),
     ...(attachments ? { attachments } : {}),

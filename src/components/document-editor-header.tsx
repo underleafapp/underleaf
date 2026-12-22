@@ -13,6 +13,7 @@ import { UpdateCorner } from '@/features/app-update/update-corner';
 import { inDesktopApp } from '@/features/local/local-home-client';
 import { Button } from '@/components/ui/button';
 import { DocumentTitle } from '@/components/document-title';
+import { SaveNotice } from '@/components/save-notice';
 import type { SidebarSide } from '@/features/page-settings/sidebar-side';
 import { desktopApp } from '@/lib/desktop-app';
 import { cn } from '@/lib/utils';
@@ -56,12 +57,15 @@ export function DocumentEditorHeader({
   className,
   style,
   titleCenterPx,
+  onRetrySave,
 }: {
   editable: boolean;
   inBrowser?: boolean;
   className?: string;
   /** Where the page's middle is, from the header's left edge: the title is centered over the page, not the window. */
   titleCenterPx?: number;
+  /** Saves again after a failure. */
+  onRetrySave: () => void;
   /** Margins that keep the title centered on the desk beside the side panel. */
   style?: CSSProperties;
 }) {
@@ -91,11 +95,13 @@ export function DocumentEditorHeader({
 
         {/* Center: Document Title */}
         {/* On phones the title takes the space between the two button groups instead of sitting under them. */}
-        <DocumentTitle
-          editable={editable}
+        <div
           style={titleCenterPx === undefined ? undefined : { left: titleCenterPx }}
-          className="min-w-0 flex-1 px-1 font-title text-base text-foreground sm:absolute sm:left-1/2 sm:w-auto sm:max-w-[340px] sm:flex-none sm:-translate-x-1/2 md:max-w-md"
-        />
+          className="flex min-w-0 flex-1 items-baseline gap-2 sm:absolute sm:left-1/2 sm:max-w-[340px] sm:flex-none sm:-translate-x-1/2 md:max-w-md"
+        >
+          <DocumentTitle editable={editable} className="min-w-0 px-1 font-title text-base text-foreground" />
+          <SaveNotice onRetry={onRetrySave} />
+        </div>
 
         {/* The actions live in a corner of the window of their own (HeaderActions), over the side panel's top bar when it is open. */}
       </header>

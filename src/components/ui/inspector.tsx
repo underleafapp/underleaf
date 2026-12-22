@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { MinusIcon, PlusIcon } from '@underleaf/document-export/product-icons';
+import { createContext, useContext, type ReactNode } from 'react';
+import { CaretDownIcon, MinusIcon, PlusIcon } from '@underleaf/document-export/product-icons';
 import { IconButton } from './icon-button';
 import { CONTROL_TRACK } from './segmented';
 import { cn } from '@/lib/utils';
@@ -7,8 +7,33 @@ import { cn } from '@/lib/utils';
 /** Selects and text fields in the panel: the same recessed track as the segmented controls. */
 export const FIELD = 'h-7 w-[8.5rem] border-0 px-2.5 text-xs shadow-none md:text-xs data-placeholder:text-foreground [&_svg]:size-3';
 
+/** Which sections are folded, and how to fold one: set around sections that fold. */
+export const FoldingSections = createContext<{ folded: (title: string) => boolean; toggle: (title: string) => void } | null>(null);
+
+/** A section's heading as a button that folds what is under it. */
+export function FoldHeading({ title, open, onToggle, className }: { title: string; open: boolean; onToggle: () => void; className?: string }) {
+  return (
+    <h3 className={cn('text-ui font-semibold', className)}>
+      <button type="button" aria-expanded={open} onClick={onToggle} className="ui-focus flex w-full items-center justify-between rounded-md px-1 py-0.5 text-left">
+        {title}
+        <CaretDownIcon className={cn('size-3 text-muted-foreground transition-transform motion-reduce:transition-none', open && 'rotate-180')} />
+      </button>
+    </h3>
+  );
+}
+
 /** A titled group in the panel; the heading stays outside its group. */
 export function PanelSection({ title, children }: { title: string; children: ReactNode }) {
+  const folding = useContext(FoldingSections);
+  if (folding) {
+    const open = !folding.folded(title);
+    return (
+      <section className="mx-3 my-3">
+        <FoldHeading title={title} open={open} onToggle={() => folding.toggle(title)} className={open ? 'mb-1' : undefined} />
+        {open && <div className="surface-group @container flex flex-col gap-1 px-3 py-2">{children}</div>}
+      </section>
+    );
+  }
   return (
     <section className="mx-3 my-3">
       <h3 className="mb-1.5 px-1 text-ui font-semibold">{title}</h3>

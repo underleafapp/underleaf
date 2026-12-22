@@ -16,6 +16,7 @@ import { setDocumentBridge } from './document-bridge';
 import { useLocalAgentStore, type AgentTurn } from './local-agent-store';
 import { runUndoOps } from './turn-changes';
 import { TurnReviewRow } from './turn-review';
+import { useReviewStore } from '@/features/review/review-store';
 
 const AGENTS: LocalAgentInfo[] = [
   {
@@ -238,12 +239,12 @@ describe('AgentComposer tray', () => {
   });
 });
 
-describe('TurnReviewRow diff inspector', () => {
+describe('TurnReviewRow', () => {
   afterEach(() => {
     useLocalAgentStore.setState({ turns: [], running: false });
   });
 
-  it('shows DiffTicks, expands inline word-level block diffs, and accepts changes', () => {
+  it('says what the turn changed and opens the review on the page', () => {
     const turn: AgentTurn = {
       id: 'turn-diff',
       agent: 'claude',
@@ -275,17 +276,10 @@ describe('TurnReviewRow diff inspector', () => {
       </MotionConfig>,
     );
 
-    expect(screen.getByRole('button', { name: 'Changed 2 blocks' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Diff/ }));
-    expect(screen.getByText('Paragraph')).toBeInTheDocument();
-    expect(screen.getByText('Edited')).toBeInTheDocument();
-    expect(screen.getByText('Heading 2')).toBeInTheDocument();
-    expect(screen.getByText('Added')).toBeInTheDocument();
-    expect(screen.getByText('Old')).toBeInTheDocument();
-    expect(screen.getByText('Sharper')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Keep edits' }));
-    expect(useLocalAgentStore.getState().turns[0]?.review).toBe('accepted');
+    expect(screen.getByText('Changed 2 blocks')).toBeInTheDocument();
+    useReviewStore.setState({ hidden: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Review' }));
+    expect(useReviewStore.getState().hidden).toBe(false);
   });
 
   it('undoes pending block changes back through the document bridge', () => {
@@ -316,12 +310,7 @@ describe('TurnReviewRow diff inspector', () => {
       ],
     };
     useLocalAgentStore.setState({ turns: [turn], running: false });
-    render(
-      <MotionConfig reducedMotion="user">
-        <TurnReviewRow turn={turn} />
-      </MotionConfig>,
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Undo turn' }));
+    useLocalAgentStore.getState().undoTurn('turn-undo');
     expect(blocks[0]?.children[0]?.text).toBe('Original text.');
     expect(useLocalAgentStore.getState().turns[0]?.review).toBe('undone');
     setDocumentBridge(undefined);

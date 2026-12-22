@@ -159,6 +159,10 @@ pub fn command(path: &Path, input: &Value, agent: bool) -> Result<Value, String>
         }
         return Ok(data);
     }
+    if !agent && action == "review_originals" {
+        let data = load(&file)?;
+        return Ok(crate::review_changes::originals(&path, &snapshot, &data, &input["reviewId"]));
+    }
     let mut result = json!({"ok":true});
     update(&path, id, |data| {
         if !agent && matches!(action, "review_accept" | "review_undo") {
@@ -167,7 +171,12 @@ pub fn command(path: &Path, input: &Value, agent: bool) -> Result<Value, String>
             return Ok(());
         }
         let threads = data["threads"].as_array_mut().ok_or("Invalid threads.")?;
-        let author = if agent { "Agent" } else { "You" };
+        // The app's own assistant signs as Chipi; an agent in another app is just an agent.
+        let author = match (agent, input["chipi"] == true) {
+            (true, true) => "Chipi",
+            (true, false) => "Agent",
+            _ => "You",
+        };
         match action {
             "comment_add" | "suggest_change" => {
                 let thread_id = Uuid::new_v4().to_string();

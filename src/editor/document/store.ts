@@ -35,6 +35,8 @@ export interface DocumentState {
   publishing: PublishingSettings
   variables: VariableDefinition[]
   saveStatus: SaveState
+  /** Why the last save failed (may be empty), until one works again; null while saving works. */
+  saveError: string | null
   globalRevision: number
   savedRevision: number
   createdAt: string | null
@@ -59,6 +61,7 @@ export interface DocumentActions {
   setPublishing: (p: PublishingSettings | ((prev: PublishingSettings) => PublishingSettings)) => void
   setVariables: (v: VariableDefinition[]) => void
   setSaveStatus: (status: SaveState) => void
+  setSaveError: (reason: string) => void
   touchContent: () => void
   markSaved: (revision?: number) => void
   setCloudVersion: (version?: number) => void
@@ -76,6 +79,7 @@ const initialState: DocumentState = {
   publishing: {},
   variables: [],
   saveStatus: "idle",
+  saveError: null,
   globalRevision: 0,
   savedRevision: 0,
   createdAt: null,
@@ -107,10 +111,12 @@ export const useDocumentStore = create<DocumentState & DocumentActions>((set) =>
     saveStatus: "idle",
   })),
   setSaveStatus: (saveStatus) => set({ saveStatus }),
+  setSaveError: (saveError) => set({ saveStatus: "error", saveError }),
   touchContent: () => set((s) => ({ globalRevision: s.globalRevision + 1 })),
   markSaved: (revision) => set((s) => ({
     savedRevision: Math.max(s.savedRevision, revision ?? s.globalRevision),
     saveStatus: "saved",
+    saveError: null,
   })),
   setCloudVersion: (cloudVersion) => set({ cloudVersion }),
   setMutationLocked: (isMutationLocked) => set({ isMutationLocked }),

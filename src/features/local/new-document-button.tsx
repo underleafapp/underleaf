@@ -3,7 +3,7 @@ import { PlusIcon } from "@underleaf/document-export/product-icons"
 
 import { Button } from "@/components/ui/button"
 
-/** "New document". Its look is set afterwards in the editor's Document tab. */
+/** "New document". Its look is set afterwards in the editor's Format tab. */
 export function NewDocumentButton({ busy, disabled, onCreate }: { busy: boolean; disabled: boolean; onCreate: () => void }) {
   return (
     <Button variant="brand" onClick={onCreate} disabled={disabled}>

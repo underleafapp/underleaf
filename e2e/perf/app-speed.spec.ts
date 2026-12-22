@@ -273,7 +273,7 @@ test("a document of tables: open", async ({ page }) => {
 test("a long agent reply: 1,000 messages of 2 KB", async ({ app, page }) => {
   await app.open([p("Start")], "Reply.underleaf")
   await setPanel(page, true)
-  await page.getByRole("tab", { name: "Agent" }).click()
+  await page.getByRole("tab", { name: "Chipi" }).click()
   const composer = page.getByRole("textbox", { name: /Message/ }).last()
   await composer.click()
   await page.keyboard.type("flood 1000")

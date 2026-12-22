@@ -30,6 +30,7 @@ import { ToggleKit } from "@/components/editor/plugins/toggle-kit"
 import { UndoPausePlugin } from "@/components/editor/plugins/undo-pause-plugin"
 import { SelectionSyncPlugin } from "@/components/editor/plugins/selection-sync-plugin"
 import { PageBreakKit } from "@/components/editor/plugins/page-break-kit"
+import { ChangeMarksKit } from "@/features/review/change-marks-kit"
 import { FindKit } from "@/components/editor/plugins/find-kit"
 import { DataImagesPlugin } from "@/components/editor/plugins/data-images-plugin"
 import { ClipboardOutPlugin } from "@/components/editor/plugins/clipboard-out-plugin"
@@ -77,7 +78,8 @@ const interactiveFeatureBindings: SurfaceFeaturePluginBindings = {
   theorem: TheoremKit,
   entry: EntryKit,
   "floating-toolbar": FloatingToolbarKit,
-  find: FindKit,
+  // Both draw over the text without changing it: matches, and what agents changed.
+  find: [...FindKit, ...ChangeMarksKit],
 }
 
 /** Interactive feature registrations in descriptor-defined order. */

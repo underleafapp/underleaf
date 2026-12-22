@@ -34,13 +34,13 @@ function copyFor(step: Step, name: string): { title: string; line: string } {
     case 'theme':
       return { title: 'How should it look?', line: 'Light, dark, or whatever your computer is set to. Pick one and watch the room change.' };
     case 'sidebar':
-      return { title: 'Which side for the sidebar?', line: 'The sidebar holds Agent chat and document settings. The outline opens on the other side. You can change this in Settings.' };
+      return { title: 'Which side for the sidebar?', line: 'The sidebar holds Chipi, formatting and history. The outline opens on the other side. You can change this in Settings.' };
     case 'agents':
       return { title: 'Where do you want to work?', line: 'Use an assistant in Underleaf or connect your documents to ChatGPT Work. You can set this up later in Settings.' };
     case 'ready':
       return {
         title: name ? `You’re all set, ${name}.` : 'You’re all set.',
-        line: 'I live in the Agent panel of every document. Ask me for a draft, a rewrite or a check. Want me to show you around first?',
+        line: 'I live in the sidebar of every document. Ask me for a draft, a rewrite or a check. Want me to show you around first?',
       };
   }
 }
@@ -191,7 +191,7 @@ export function WelcomeFlow({ onDone }: { onDone: (next: 'blank' | 'tour' | 'hom
                       name={name}
                       slot={docked ? (
                         <motion.div layoutId="chipi" transition={{ type: 'spring', stiffness: 170, damping: 20 }}>
-                          <Chipi size={34} mood={mood === 'happy' ? 'happy' : 'idle'} label="Chipi in the Agent panel" />
+                          <Chipi size={34} mood={mood === 'happy' ? 'happy' : 'idle'} label="Chipi in the sidebar" />
                         </motion.div>
                       ) : <div className="size-[34px]" />}
                     />

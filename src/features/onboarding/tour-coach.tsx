@@ -254,7 +254,7 @@ export function TourCoach({ surface, panelOpen, panelTab, exportOpen }: TourCoac
   );
 }
 
-/** Whether the Agent tab's message box exists, takes text, and has focus. */
+/** Whether the Chipi tab's message box exists, takes text, and has focus. */
 function agentComposerState(): Pick<TourSnapshot, 'agentComposerFocused' | 'agentComposerUsable'> {
   const composer = document.querySelector<HTMLTextAreaElement>(AGENT_COMPOSER);
   return {
