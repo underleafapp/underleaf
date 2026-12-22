@@ -1,6 +1,6 @@
 'use client';
 
-import { diagramMaxWidth } from '@/components/ui/mermaid-size';
+import { diagramMaxWidth, isNarrowDiagram } from '@/components/ui/mermaid-size';
 import * as React from 'react';
 import { PlateElement, useEditorRef, useReadOnly, withHOC } from 'platejs/react';
 import { Code2, RefreshCw, AlertTriangle } from "@/components/ui/icons";
@@ -35,7 +35,9 @@ function MermaidElementBase({
   const theme = (element.theme as MermaidTheme) || 'default';
   // The diagram sits on the paper, so a default-theme diagram takes the document's look, as in the PDF.
   const publishing = useViewPublishing();
-  const lookKey = React.useMemo(() => JSON.stringify(resolveTheme(publishing)), [publishing]);
+  const narrow = isNarrowDiagram(element.width);
+  // What the drawing depends on besides its source and theme.
+  const lookKey = React.useMemo(() => JSON.stringify([resolveTheme(publishing), narrow]), [publishing, narrow]);
   const align = element.align === 'left' || element.align === 'right' ? element.align : 'center';
   const caption = typeof element.caption === 'string' ? element.caption : '';
 
@@ -74,7 +76,7 @@ function MermaidElementBase({
     setIsRendering(true);
     setRenderError(null);
     try {
-      const res = await renderMermaid(src, th, publishing ?? {});
+      const res = await renderMermaid(src, th, publishing ?? {}, narrow);
       if (requestId === renderRequestRef.current) setSvgHtml(res.svg);
     } catch {
       if (requestId === renderRequestRef.current) {
@@ -85,7 +87,7 @@ function MermaidElementBase({
     } finally {
       if (requestId === renderRequestRef.current) setIsRendering(false);
     }
-  }, [lookKey, publishing]);
+  }, [lookKey, narrow, publishing]);
 
   const scheduleRender = React.useCallback((nextSource: string, nextTheme: MermaidTheme, delayMs: number) => {
     if (renderTimerRef.current !== null) window.clearTimeout(renderTimerRef.current);
