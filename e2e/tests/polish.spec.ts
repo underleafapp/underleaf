@@ -131,17 +131,15 @@ test("home finds words inside documents, lists every one and imports Markdown", 
   expect(readFileSync(path.join(library, "Field notes.underleaf"), "utf8")).toContain("otters")
 })
 
-test("the command line answers a wrong command in words", async ({}, testInfo) => {
+test("the command line suggests the right command and keeps its errors in JSON", async ({}, testInfo) => {
   const run = (...args: string[]) => spawnSync(cli, args, { encoding: "utf8", cwd: testInfo.outputDir })
   mkdirSync(testInfo.outputDir, { recursive: true })
   const missing = run("check", "missing.underleaf")
   expect(missing.status).toBe(1)
-  expect(missing.stdout).toBe("")
-  expect(missing.stderr).not.toContain("{")
-  expect(missing.stderr).toContain("missing.underleaf")
+  // Agents run these: errors stay JSON, as from `tool`.
+  expect(JSON.parse(missing.stdout)).toMatchObject({ ok: false })
+  expect(JSON.parse(run("read", "missing.underleaf").stdout)).toMatchObject({ ok: false })
   expect(run("chekc", "a.underleaf").stderr).toContain("Did you mean check?")
   expect(run("export").stderr).toContain("underleaf export <file>")
-  // Scripts keep one shape from `tool`.
-  expect(JSON.parse(run("tool", "underleaf_read", '{"action":"document_check","target":{"kind":"local","path":"missing.underleaf"}}').stdout)).toMatchObject({ ok: false })
   expect(execFileSync(cli, ["help"], { encoding: "utf8" })).toContain("underleaf check <file>")
 })

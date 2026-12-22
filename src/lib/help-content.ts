@@ -171,7 +171,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
             "open: serve the full editor for the document at a local address (http://127.0.0.1:…, printed with a key) that any browser can open, including the browser built into Claude, ChatGPT or Codex. Edits there are saved to the file, and changes made to the file meanwhile (by an agent, git or the app) show at once. It keeps running until you press Ctrl+C; --browser also opens it in your default browser, --port picks the port. Agents connected over MCP get the same address from underleaf_document open",
             "tool: call any MCP tool once with a JSON input (or - to read it from stdin) and print the result",
           ] },
-          { type: "p", text: "When something goes wrong a command says so in a sentence and exits with status 1 (tool answers with JSON). check exits with status 2 when the document has errors." },
+          { type: "p", text: "A command exits with status 1 when it fails; read, check and tool answer with JSON, errors included. check exits with status 2 when the document has errors." },
         ],
       },
       {

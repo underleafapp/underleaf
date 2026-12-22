@@ -267,8 +267,10 @@ impl Line {
     }
 
     /// The inline content on its own (inside a link), with anything that is a block left out.
-    fn inline(self) -> Vec<Value> {
-        self.pieces.into_iter().filter_map(|p| if let Piece::Inline(v) = p { Some(v) } else { None }).collect()
+    fn link(&mut self, url: &str, words: &mut Vec<Value>) {
+        if !words.is_empty() {
+            self.pieces.push(Piece::Inline(json!({ "type": "a", "url": url, "id": id(), "children": std::mem::take(words) })));
+        }
     }
 }
 
@@ -493,11 +495,19 @@ impl Reader<'_> {
                     self.inline(node, marks, &mut inner, depth + 1);
                     match url {
                         Some(url) => {
-                            // Word underlines links with a style or by hand; here the link itself shows that.
-                            let children: Vec<Value> = inner.inline().into_iter().filter(|n| n.get("text").is_some()).map(without_underline).collect();
-                            if !children.is_empty() {
-                                line.pieces.push(Piece::Inline(json!({ "type": "a", "url": url, "id": id(), "children": children })));
+                            // Word underlines links with a style or by hand; here the link itself shows that. A link
+                            // holds only text here: a picture or an equation in it stands on its own, between its words.
+                            let mut words = vec![];
+                            for piece in inner.pieces {
+                                match piece {
+                                    Piece::Inline(leaf) if leaf.get("text").is_some() => words.push(without_underline(leaf)),
+                                    other => {
+                                        line.link(&url, &mut words);
+                                        line.pieces.push(other);
+                                    }
+                                }
                             }
+                            line.link(&url, &mut words);
                         }
                         None => line.pieces.extend(inner.pieces),
                     }

@@ -173,3 +173,14 @@ fn markdown_comes_in_with_the_pictures_beside_it() {
     assert_eq!(import(&library, b"Just words.", "shopping list.markdown", None)["title"], "shopping list");
     assert_eq!(import(&library, b"---\ntitle: Paper\nauthor: Ada\n---\n\nText", "x.md", None)["publishing"]["frontMatter"]["title"], "Paper");
 }
+
+#[test]
+fn a_linked_picture_or_equation_is_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let body = r#"<w:p><w:hyperlink r:id="rId1"><w:r><w:t xml:space="preserve">see </w:t></w:r><m:oMath><m:r><m:t>x</m:t></m:r></m:oMath><w:r><w:t> here</w:t></w:r></w:hyperlink></w:p><w:p><w:hyperlink r:id="rId1"><w:r><w:drawing><wp:inline><a:blip r:embed="rId2"/></wp:inline></w:drawing></w:r></w:hyperlink></w:p>"#;
+    let links = br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Target="https://example.com/a" TargetMode="External"/><Relationship Id="rId2" Target="media/image1.png"/></Relationships>"#;
+    let document = import(dir.path(), &docx(body, &[("word/_rels/document.xml.rels", links), ("word/media/image1.png", PNG)]), "linked.docx", None);
+    assert_eq!(kinds(&document), ["p", "img"]);
+    let line: Vec<_> = document["content"][0]["children"].as_array().unwrap().iter().filter_map(|n| n["type"].as_str()).collect();
+    assert_eq!(line, ["a", "inline_equation", "a"]);
+}

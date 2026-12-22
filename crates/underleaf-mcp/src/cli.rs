@@ -77,13 +77,6 @@ fn print_output(output: crate::result::ToolOutput) -> ExitCode {
     if output.is_error { ExitCode::FAILURE } else { ExitCode::SUCCESS }
 }
 
-/// `read` and `check` are typed by people: what went wrong is a sentence on stderr. (`tool` answers in JSON.)
-fn fail_in_words(file: &str, output: &crate::result::ToolOutput) -> ExitCode {
-    let message = output.structured.as_ref().and_then(|v| v["error"]["message"].as_str());
-    eprintln!("{file}: {}", message.unwrap_or(&output.text));
-    ExitCode::FAILURE
-}
-
 /// What a person meant by a command that does not exist: the closest one, two typos away at most.
 fn closest_command(word: &str) -> Option<&'static str> {
     let word = word.to_lowercase();
@@ -234,18 +227,15 @@ fn command_line() -> ExitCode {
         ["read", file] => {
             let format = args.flag("--format").and_then(Option::as_deref).unwrap_or(if args.flag("--compact").is_some() { "compact" } else { "json" });
             let output = Runtime::new(args.root_for(file)).call("underleaf_read", &json!({ "action": "document_read", "target": target(&abs(&args, file)), "format": format }));
-            if output.is_error { fail_in_words(file, &output) } else { print_output(output) }
+            print_output(output)
         }
         ["check", file] => {
             let runtime = Runtime::new(args.root_for(file));
             let output = runtime.call("underleaf_read", &json!({ "action": "document_check", "target": target(&abs(&args, file)) }));
-            if output.is_error {
-                return fail_in_words(file, &output);
-            }
             // A script or CI step gates on the exit status: 2 when the document has errors (what prints wrongly).
             let errors = output.structured.as_ref().and_then(|v| v["diagnostics"].as_array()).is_some_and(|d| d.iter().any(|d| d["severity"] == "error"));
-            print_output(output);
-            if errors { ExitCode::from(2) } else { ExitCode::SUCCESS }
+            let printed = print_output(output);
+            if errors { ExitCode::from(2) } else { printed }
         }
         ["export", file] => {
             let document = args.root.join(file);

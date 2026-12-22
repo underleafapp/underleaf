@@ -25,6 +25,14 @@ describe("one draft open in two tabs", () => {
     expect(words(mergeDrafts(base, draft("T", ["a", "mine"], ["b", "two"], ["c", "three"]), draft("T", ["a", "theirs"], ["b", "two"], ["c", "three"])))).toEqual(["mine", "two", "three"])
   })
 
+  it("keeps blocks moved in either tab while the other one writes", () => {
+    const moved = draft("T", ["b", "two"], ["a", "one"], ["c", "three"])
+    const wrote = draft("T", ["a", "one"], ["b", "two"], ["new", "added"], ["c", "three!"])
+    expect(words(mergeDrafts(base, moved, wrote))).toEqual(["two", "added", "one", "three!"])
+    expect(words(mergeDrafts(base, wrote, moved))).toEqual(["two", "added", "one", "three!"])
+    expect(words(mergeDrafts(base, moved, draft("T", ["a", "one"], ["c", "three!"])))).toEqual(["one", "three!"])
+  })
+
   it("keeps both when two new tabs started a draft each", () => {
     const merged = mergeDrafts(draft("U", ["x", ""]), draft("U", ["x", "from here"]), draft("U", ["y", "from there"]))
     expect(words(merged).sort()).toEqual(["from here", "from there"])
