@@ -13,7 +13,7 @@ const base: TourSnapshot = {
   publishingKey: '{}',
   commandMenuOpen: false,
   panelOpen: false,
-  panelTab: 'document',
+  panelTab: 'format',
   exportOpen: false,
   agentComposerFocused: false,
   agentComposerUsable: true,

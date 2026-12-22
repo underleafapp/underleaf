@@ -3,7 +3,7 @@
   "defaultMaxLines": 500,
   "moduleSizeExceptions": {
     "src/components/ui/block-draggable.tsx": {
-      "maxLines": 630
+      "maxLines": 617
     },
     "src/components/ui/block-menu.tsx": {
       "maxLines": 524
@@ -15,7 +15,7 @@
       "maxLines": 512
     },
     "src/components/ui/table-node.tsx": {
-      "maxLines": 1210
+      "maxLines": 1208
     },
     "src/vendor/stageshow/kit/act.ts": {
       "maxLines": 669
@@ -58,13 +58,7 @@
     "src/components/ui/paragraph-node.tsx": {
       "design-arbitrary-font-size": 1
     },
-    "src/components/ui/plate/calendar.tsx": {
-      "design-arbitrary-font-size": 1
-    },
     "src/components/ui/sheet.tsx": {
-      "design-handwritten-shadow": 1
-    },
-    "src/components/ui/switch.tsx": {
       "design-handwritten-shadow": 1
     },
     "src/components/ui/toc-node-static.tsx": {
@@ -83,16 +77,7 @@
     "src/features/local/local-document-card.tsx": {
       "design-arbitrary-font-size": 4
     },
-    "src/features/page-settings/block-options-text.tsx": {
-      "design-handwritten-shadow": 1
-    },
     "src/features/page-settings/document-tab.tsx": {
-      "design-handwritten-shadow": 1
-    },
-    "src/features/page-settings/look-controls.tsx": {
-      "design-handwritten-shadow": 2
-    },
-    "src/features/page-view/zoom-control.tsx": {
       "design-handwritten-shadow": 1
     },
     "src/routes/help/index.tsx": {

@@ -1,11 +1,8 @@
 import { test, expect, p, h, textOf } from "../support/app"
+import { look } from "../support/look"
 import { setPanel } from "../support/layout"
 import type { Page } from "@playwright/test"
 
-/** Pictures of what a test looked at, for a person to go through (E2E_SHOTS names a folder). */
-const look = async (page: Page, name: string) => {
-  if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/${name}.png` })
-}
 const cell = (text: string, type = "td") => ({ type, children: [p(text)] })
 const row = (cells: string[], type = "td") => ({ type: "tr", children: cells.map((text) => cell(text, type)) })
 const caretBox = (page: Page) => page.evaluate(() => {

@@ -1,19 +1,13 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
-import path from "node:path"
+import { readFileSync, writeFileSync } from "node:fs"
 import type { Page } from "@playwright/test"
 import { test, expect, h, p } from "../support/app"
+import { look } from "../support/look"
 
 /** The home screen, as someone who has been through the welcome sees it. */
 async function home(page: Page): Promise<void> {
   await page.evaluate(() => localStorage.setItem("underleaf-welcome", JSON.stringify({ state: { done: true }, version: 0 })))
   await page.goto("underleaf://localhost/")
   await expect(page.getByRole("navigation", { name: "Library" })).toBeVisible()
-}
-
-async function look(page: Page, name: string): Promise<void> {
-  if (!process.env.E2E_SHOTS) return
-  mkdirSync(process.env.E2E_SHOTS, { recursive: true })
-  await page.screenshot({ path: path.join(process.env.E2E_SHOTS, `${name}.png`) })
 }
 
 type Library = { create(title: string): Promise<{ path: string; url: string }>; list(trashed?: boolean): Promise<{ files: { path: string; title: string }[] }>; trash(path: string): Promise<unknown>; delete(path: string): Promise<unknown>; setDefaults(publishing: object): Promise<unknown> }
