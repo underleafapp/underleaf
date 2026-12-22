@@ -54,6 +54,8 @@ export function whenPrintReady(sheet: () => HTMLElement | null, pageSize: () => 
       }
       observer.observe(root, { subtree: true, childList: true, attributes: true, characterData: true })
       await document.fonts.ready
+      // Code gets its colors once the grammars have loaded: the page must not print before that.
+      if (root.querySelector("pre")) await import("@/components/editor/plugins/lowlight").catch(() => undefined)
       const images = Array.from(root.querySelectorAll("img")).filter((img) => !img.complete)
       await Promise.all(images.map((img) => new Promise((done) => { img.addEventListener("load", done, { once: true }); img.addEventListener("error", done, { once: true }) })))
       /** Full measures asked for so far, and the changes seen when the last one was asked for. */

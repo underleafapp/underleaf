@@ -64,7 +64,7 @@ import {
   useSelected,
   withHOC,
 } from 'platejs/react';
-import { useElementSelector } from 'platejs/react';
+import { useEditorSelector, useElementSelector } from 'platejs/react';
 import { UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE } from '@/components/editor/plugins/block-selection-kit';
 
 import {
@@ -807,13 +807,11 @@ function TableFloatingToolbar({
   const [isExpandedSelectionToolbarReady, setIsExpandedSelectionToolbarReady] =
     React.useState(false);
   // `getSelectedCellIds` only reports cells once a range spans more than one
-  // cell, so a count of zero means the selection (a caret or an expanded
-  // range) is confined to a single cell. Gating on it instead of
-  // `editor.api.isCollapsed()` keeps the row/column controls available while a
-  // cell's content is fully selected (e.g. select-all inside a cell), not just
-  // while the caret is collapsed in it.
+  // cell, so zero means the selection is confined to a single cell. Text selected
+  // in it has the selection toolbar, which opens where this one sits.
+  const isTextSelected = useEditorSelector((editor) => editor.api.isExpanded(), []);
   const isSingleCellToolbarOpen =
-    isFocusedLast && selected && selectedCellCount === 0;
+    isFocusedLast && selected && selectedCellCount === 0 && !isTextSelected;
   const isExpandedSelectionPending = isFocusedLast && selectedCellCount > 1;
 
   React.useEffect(() => {
@@ -865,6 +863,8 @@ function ExpandedSelectionTableFloatingToolbarContent(
       canSplit={canSplit}
       onMerge={() => tf.table.merge()}
       onSplit={() => tf.table.split()}
+      // The selection toolbar is above the selected cells.
+      side="bottom"
       {...props}
     />
   );

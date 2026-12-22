@@ -113,8 +113,25 @@ fn document_lock(key: &str) -> Result<FileLock, String> {
     FileLock::acquire(&config_dir().join("share-locks").join(name)).map_err(|error| error.to_string())
 }
 
-fn file_key(path: &Path) -> String {
+pub(crate) fn file_key(path: &Path) -> String {
     path.canonicalize().unwrap_or_else(|_| path.to_path_buf()).to_string_lossy().into_owned()
+}
+
+/// A document renamed in the library keeps its link: `before` is its `file_key` from before the move.
+pub(crate) fn moved(before: &str, now: &Path) {
+    let after = file_key(now);
+    if after == before || !read_shares().contains_key(before) {
+        return;
+    }
+    let _ = update_shares(|shares| {
+        rekey(shares, before, after);
+    });
+}
+
+fn rekey<T>(shares: &mut BTreeMap<String, T>, before: &str, after: String) {
+    if let Some(record) = shares.remove(before) {
+        shares.insert(after, record);
+    }
 }
 
 fn agent() -> ureq::Agent {
@@ -346,6 +363,45 @@ pub fn unpublish(path: &Path) -> Result<Value, String> {
     Ok(json!({ "shared": false, "removed": record.url }))
 }
 
+/// The signed-in person's links, newest first: `{ shares: [{ id, url, title, updatedAt, path? }] }`, with the file on
+/// this computer each was made from when it is known.
+pub fn list() -> Result<Value, String> {
+    let account = signed_in()?;
+    let mut reply = call("GET", "/api/shares", Some(&account.token), None)?;
+    let files: BTreeMap<String, String> = read_shares().into_iter().filter(|(_, r)| r.server == account.server).map(|(file, r)| (r.id, file)).collect();
+    let mut shares = reply["shares"].take();
+    for share in shares.as_array_mut().into_iter().flatten() {
+        if let Some(file) = share["id"].as_str().and_then(|id| files.get(id)) {
+            share["path"] = json!(file);
+        }
+    }
+    Ok(json!({ "shares": if shares.is_array() { shares } else { json!([]) } }))
+}
+
+/// Turns off one of the person's links by its id, whether or not the file it was made from is still here.
+pub fn turn_off(id: &str) -> Result<Value, String> {
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')) {
+        return Err("That is not a share link.".into());
+    }
+    let account = signed_in()?;
+    match call("DELETE", &format!("/api/shares/{id}"), Some(&account.token), None) {
+        Ok(_) => {}
+        // Already off.
+        Err(error) if error.status == Some(404) => {}
+        Err(error) => return Err(error.into()),
+    }
+    update_shares(|shares| shares.retain(|_, record| record.id != id || record.server != account.server))?;
+    Ok(json!({ "id": id, "shared": false }))
+}
+
+/// Deletes the account on the server, which turns every link off, and forgets both here.
+pub fn delete_account() -> Result<Value, String> {
+    let account = signed_in()?;
+    call("DELETE", "/api/account", Some(&account.token), None)?;
+    update_shares(|shares| shares.retain(|_, record| record.server != account.server || record.owner.as_ref().is_some_and(|owner| owner != &account.email)))?;
+    sign_out()
+}
+
 /// The document as it is shared: checked, with each picture kept beside it inlined as a data URL, so the copy on
 /// the web needs nothing from this computer.
 pub fn shareable_document(path: &Path) -> Result<Value, String> {
@@ -418,6 +474,14 @@ fn inline_pictures(value: &mut Value, folder: &Path, budget: &mut usize) -> Resu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_renamed_document_keeps_its_link_and_no_other_moves() {
+        let mut shares = BTreeMap::from([("/a.underleaf".to_string(), 1), ("/b.underleaf".to_string(), 2)]);
+        rekey(&mut shares, "/a.underleaf", "/c.underleaf".into());
+        rekey(&mut shares, "/not-shared.underleaf", "/d.underleaf".into());
+        assert_eq!(shares, BTreeMap::from([("/b.underleaf".to_string(), 2), ("/c.underleaf".to_string(), 1)]));
+    }
 
     #[test]
     fn pictures_beside_the_document_are_inlined_and_nothing_outside_it() {

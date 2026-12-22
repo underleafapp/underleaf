@@ -49,7 +49,17 @@ export interface KeyboardCommandAdapterOptions {
    * selected blocks again. Other shortcuts there are Plate's own (undo, copy, delete of the selected blocks).
    */
   blockSelectionCommands?: readonly string[]
+  /**
+   * Commands about the whole document (Find, Save): they also run while focus is on a button, where a click on a
+   * toolbar leaves it. A button does nothing with these keys itself.
+   */
+  documentCommands?: readonly string[]
 }
+
+/** Focus is on a control that takes no text, and in no dialog, menu or list with keys of its own. */
+const isOnButton = (target: EventTarget | null) => typeof Element !== "undefined" && target instanceof Element
+  && target.closest("button, [role=button]") !== null
+  && target.closest("input, textarea, select, [role=dialog], [role=listbox], [role=menu], [role=menuitem], [data-plate-menu], [data-keyboard-shortcuts=\"false\"]") === null
 
 const isShadowInput = (target: EventTarget | null) => typeof Element !== "undefined" && target instanceof Element && target.matches("input.slate-shadow-input")
 
@@ -75,6 +85,7 @@ export function installKeyboardCommandAdapter({
     ].join(", ")))
   },
   blockSelectionCommands = ["editor.move-block-up", "editor.move-block-down"],
+  documentCommands = [],
 }: KeyboardCommandAdapterOptions): () => void {
   if (!target) return () => undefined
 
@@ -83,8 +94,10 @@ export function installKeyboardCommandAdapter({
     // listener. Never let a global command shadow a handled editor shortcut.
     if (event.defaultPrevented) return
     const fromBlockSelection = isShadowInput(event.target)
-    if (!fromBlockSelection && shouldIgnoreTarget(event.target)) return
-    const binding = bindings.find((candidate) => matchesKeyboardBinding(event, candidate) && (!fromBlockSelection || blockSelectionCommands.includes(candidate.id)))
+    const fromButton = !fromBlockSelection && shouldIgnoreTarget(event.target)
+    if (fromButton && !isOnButton(event.target)) return
+    const allowed = fromBlockSelection ? blockSelectionCommands : fromButton ? documentCommands : undefined
+    const binding = bindings.find((candidate) => matchesKeyboardBinding(event, candidate) && (!allowed || allowed.includes(candidate.id)))
     if (!binding || !bus.execute(binding.id, event)) return
     event.preventDefault()
   }

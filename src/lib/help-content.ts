@@ -107,7 +107,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Try it in your browser",
         content: [
-          { type: "p", text: "underleaf.xyz/write is the same editor in a web browser, with one draft kept in your browser's storage. It has no AI agent and no PDF export: those are part of the desktop app." },
+          { type: "p", text: "underleaf.xyz/write is the same editor in a web browser, with one draft kept in your browser's storage. Two tabs with the draft open keep each other's changes. It has no AI agent and no PDF export: those are part of the desktop app." },
         ],
       },
     ],
@@ -171,7 +171,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
             "open: serve the full editor for the document at a local address (http://127.0.0.1:…, printed with a key) that any browser can open, including the browser built into Claude, ChatGPT or Codex. Edits there are saved to the file, and changes made to the file meanwhile (by an agent, git or the app) show at once. It keeps running until you press Ctrl+C; --browser also opens it in your default browser, --port picks the port. Agents connected over MCP get the same address from underleaf_document open",
             "tool: call any MCP tool once with a JSON input (or - to read it from stdin) and print the result",
           ] },
-          { type: "p", text: "A command exits with status 1 when the tool fails." },
+          { type: "p", text: "When something goes wrong a command says so in a sentence and exits with status 1 (tool answers with JSON). check exits with status 2 when the document has errors." },
         ],
       },
       {
@@ -226,14 +226,26 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         heading: "Exporting a document",
         content: [
           { type: "p", text: "Choose Word (.docx) in Export to download an editable file for Microsoft Word or Google Docs. You can also download Markdown, HTML or plain text." },
-          { type: "p", text: "Export prints the document as a PDF on your computer. The editor lays out the pages exactly as print does, so the PDF matches the screen: page breaks, headers and footers, numbering and all. Cmd+P and Cmd+Shift+E open the export too." },
+          { type: "p", text: "Export prints the document as a PDF on your computer. The editor lays out the pages exactly as print does, so the PDF matches the screen: page breaks, headers and footers, numbering and all. Cmd+Shift+E opens the export too. Cmd+P opens your computer's print dialog with the same pages." },
           { type: "p", text: "Agents make the same PDF without the editor: underleaf export paper.underleaf on the command line, or the MCP tool underleaf_document with the action export_pdf. Neither opens a window, and the app can stay open meanwhile." },
+        ],
+      },
+      {
+        heading: "Importing Word and Markdown",
+        content: [
+          { type: "p", text: "Choose Import on the home screen or in the File menu, or drop a file on the home screen. A Word document (.docx) keeps its headings, lists, tables, pictures, links, footnotes and equations; its fonts and colors give way to the document's own look. A Markdown file brings the pictures beside it. Import makes a copy, so the original file is not changed." },
+        ],
+      },
+      {
+        heading: "Finding a document",
+        content: [
+          { type: "p", text: "The home screen's search looks in titles and in the text of every document, and shows the words around a match. Recents has your latest documents and All Documents has every one." },
         ],
       },
       {
         heading: "Moving to another computer",
         content: [
-          { type: "p", text: "Export can also save a .uleaf file: the document with its images in one file. Open it in Underleaf on another computer, or import it from the home screen. Copying the .underleaf file together with its .assets folder works too." },
+          { type: "p", text: "Export can also save a .uleaf file: the document with its images in one file. Open it in Underleaf on another computer, or import it from the home screen, which also takes Word (.docx) and Markdown files. Copying the .underleaf file together with its .assets folder works too." },
         ],
       },
     ],
@@ -293,7 +305,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
             { key: "Cmd+W", desc: "Close the window" },
             { key: "Cmd+,", desc: "Settings" },
             { key: "Cmd+F", desc: "Find in the document (Cmd+G next, Cmd+Shift+G previous, Cmd+Alt+F find and replace)" },
-            { key: "Cmd+P", desc: "Print or export as PDF" },
+            { key: "Cmd+P", desc: "Print" },
             { key: "Cmd+Shift+E", desc: "Export document" },
             { key: "Cmd+=", desc: "Zoom in (Cmd+- zooms out, Cmd+0 fits the page to the window)" },
             { key: "Cmd+Alt+P", desc: "Show or hide the sidebar" },

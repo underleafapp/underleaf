@@ -196,7 +196,7 @@ function OpenArea({ actions, chooser, className, children }: { actions: Document
 }
 
 /** A page-shaped card: a preview of the first blocks, then the title and when it was edited. */
-export function DocumentCard({ document, actions, compact = false, chooser }: { document: LocalDocument; actions: DocumentActions; compact?: boolean; chooser?: CardChooser }) {
+export function DocumentCard({ document, actions, compact = false, snippet, chooser }: { document: LocalDocument; actions: DocumentActions; compact?: boolean; /** The words around a search's match in the text. */ snippet?: string | undefined; chooser?: CardChooser }) {
   return (
     <li data-document-path={document.path} className="group relative flex min-w-0 flex-col" onContextMenu={onDocumentContextMenu(actions)}>
       <OpenArea actions={actions} chooser={chooser} className="block w-full rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40">
@@ -213,6 +213,7 @@ export function DocumentCard({ document, actions, compact = false, chooser }: { 
           <p className="mt-0.5 truncate text-xs text-muted-foreground">
             {actions.showPath && document.path.includes("/") ? `${document.path} · ` : null}Edited {formatRelativeTime(document.modifiedAt)}
           </p>
+          {snippet ? <p className="mt-1 line-clamp-2 text-xs leading-snug text-muted-foreground" data-testid="search-snippet">{snippet}</p> : null}
         </div>
         <DocumentMenu document={document} actions={actions} className="-mt-0.5 max-md:opacity-100" />
       </div>

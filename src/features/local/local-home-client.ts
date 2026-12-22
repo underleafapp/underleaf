@@ -74,11 +74,24 @@ export const trashLocalDocument = (path: string): Promise<{ trashed: boolean }> 
 export const restoreLocalDocument = (path: string): Promise<{ restored: boolean }> => desktopApp()?.library?.restore(path) ?? postJson("/api/local/restore", { path })
 export const deleteLocalDocument = (path: string): Promise<{ deleted: boolean }> => desktopApp()?.library?.delete(path) ?? postJson("/api/local/delete", { path })
 
-/** Adds a copy of a `.uleaf` file to the library and opens it. */
-export async function importLocalDocument(file: Blob): Promise<{ path: string; url: string }> {
+/** The files Import takes: Underleaf's own, Markdown and Word. */
+export const IMPORTABLE = [".uleaf", ".underleaf", ".md", ".markdown", ".docx"]
+
+export function isImportable(name: string): boolean {
+  return IMPORTABLE.some((extension) => name.toLowerCase().endsWith(extension))
+}
+
+/** Adds a copy of a document file to the library. */
+export async function importLocalDocument(file: File): Promise<{ path: string; url: string }> {
   const library = desktopApp()?.library
-  if (library) return library.import(new Uint8Array(await file.arrayBuffer()))
+  if (library) return library.import(file)
   return apiRequest("/api/local/import", { relative: true, method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file })
+}
+
+/** Which documents have these words in their text or title, by path, with the words around the first match. */
+export async function searchLocalDocuments(query: string): Promise<Map<string, string | undefined>> {
+  const found = await desktopApp()?.library?.search?.(query)
+  return new Map(found?.matches.map((match) => [match.path, match.snippet]) ?? [])
 }
 
 /** Where to download a document as `.uleaf`, by library path or by the open editor's session. */

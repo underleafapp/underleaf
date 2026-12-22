@@ -283,7 +283,7 @@ export function wrapHtmlDocument(bodyHtml: string, options: PlateToHtmlDocumentO
     .hljs-string, .hljs-attr { color: #c3e88d; }
     .hljs-number, .hljs-literal { color: #f78c6c; }
     .hljs-comment { color: #90a4ae; }
-    .hljs-title, .hljs-function { color: #82aaff; }
+    .hljs-title { color: #82aaff; }
     hr { border: none; border-top: 1px solid #e2e8f0; margin: 2rem 0; }
     a { color: #2563eb; text-decoration: underline; }
   </style>

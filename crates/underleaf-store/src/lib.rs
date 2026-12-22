@@ -8,6 +8,7 @@ pub mod history;
 pub mod io;
 pub mod library;
 pub mod paths;
+pub mod search;
 pub mod uleaf;
 
 #[derive(Debug, thiserror::Error)]
