@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { ENTRY_KIND_DEFINITIONS, ENTRY_KINDS, createEntryNode } from "@underleaf/document-core/entry"
 import { EntryPreview } from "./entry-element-static"
 import { cleanNumberText, contactHref, formatAmount, invoiceTotals, parseAmount } from "./entry-pages"
-import { normalizeCoverPageConfig, renderCoverHtml } from "./print/print-front"
+import { coverWithFrontMatter, normalizeCoverPageConfig, renderCoverHtml, renderFrontMatterHtml } from "./print/print-front"
 
 describe("whole-page record blocks", () => {
   it("works out an invoice's subtotal, tax and total from its line items", () => {
@@ -95,5 +95,24 @@ describe("cover page", () => {
       expect(normalizeCoverPageConfig({ logo: unsafe })).toEqual({})
       expect(renderCoverHtml({ ...cover, logo: unsafe })).not.toContain("<img")
     }
+  })
+})
+
+describe("the title block under the older cover setting", () => {
+  const front = { title: "Report", authors: [{ name: "Ada" }], affiliations: ["Acme"], abstract: "What we found.", keywords: ["one"] }
+
+  it("leaves the title and authors to the cover and keeps the abstract", () => {
+    const html = renderFrontMatterHtml(front, { afterCover: true })
+    expect(html).not.toContain("ul-front-title")
+    expect(html).not.toContain("Ada")
+    expect(html).toContain("What we found.")
+    expect(html).toContain("one")
+    expect(renderFrontMatterHtml({ title: "Report" }, { afterCover: true })).toBe("")
+    expect(renderFrontMatterHtml(front)).toContain("ul-front-title")
+  })
+
+  it("puts the affiliations on the cover", () => {
+    expect(coverWithFrontMatter({ enabled: true }, front)?.college).toBe("Acme")
+    expect(coverWithFrontMatter({ enabled: true, college: "Own" }, front)?.college).toBe("Own")
   })
 })

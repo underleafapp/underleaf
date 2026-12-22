@@ -6,6 +6,10 @@ import { Segmented } from '@/components/ui/segmented';
 import { useDocumentStore } from '@/editor/document/store';
 import { FIELD, PanelField, PanelRow, PanelSection } from '@/components/ui/inspector';
 import { patch, SwitchRow, TextSetting, type SetPublishing } from './page-settings-controls';
+import { useEditorRef } from 'platejs/react';
+import { addTitleBlock } from '@/components/editor/opener-transforms';
+import { hasTitleBlock } from '@/features/front-matter/title-block-sheet';
+import { usePageViewMode } from '@/features/page-view/view-mode-store';
 
 const FrontMatterDialog = lazy(() => import('@/features/front-matter/front-matter-dialog').then((module) => ({ default: module.FrontMatterDialog })));
 
@@ -58,9 +62,13 @@ export function HeaderFooterSection() {
   const setPublishing = useDocumentStore((s) => s.setPublishing) as SetPublishing;
   const [frontMatterOpen, setFrontMatterOpen] = useState(false);
   const frontMatter = publishing.frontMatter as { title?: string } | undefined;
+  const editor = useEditorRef();
+  const documentTitle = useDocumentStore((s) => s.title);
+  const continuous = usePageViewMode((s) => s.mode) === 'continuous';
 
   return (
     <PanelSection title="Header and footer">
+      {continuous && <p className="px-1 pb-1 text-xs text-muted-foreground">These show on pages and in the PDF, not in the continuous view.</p>}
       <SwitchRow id="page-numbers" label="Page numbers" checked={publishing.pageNumbers !== false} onChange={(pageNumbers) => patch(setPublishing, { pageNumbers })} />
       <SwitchRow id="page-header" label="Running header" checked={publishing.header === true} onChange={(header) => patch(setPublishing, { header })} />
       {publishing.header === true && (
@@ -73,7 +81,11 @@ export function HeaderFooterSection() {
       <TextSetting id="page-watermark" label="Watermark" placeholder="DRAFT" maxLength={24} value={publishing.watermark} onCommit={(watermark) => patch(setPublishing, { watermark })} />
       <button
         type="button"
-        onClick={() => setFrontMatterOpen(true)}
+        onClick={() => {
+          // A document has a cover or a title block: adding the title block here takes the cover's place.
+          if (!hasTitleBlock(publishing.frontMatter)) addTitleBlock(editor, documentTitle);
+          setFrontMatterOpen(true);
+        }}
         className="ui-focus flex min-h-8 cursor-default items-center justify-between gap-3 rounded-md px-1 text-left transition-colors hover:bg-fill-hover"
       >
         <span className="shrink-0 text-ui text-foreground/85">Title and authors</span>

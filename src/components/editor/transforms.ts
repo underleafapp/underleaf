@@ -25,6 +25,7 @@ import { createCustomDocumentNode, type CustomDocumentNodeType } from '@underlea
 import { insertDocumentNodes } from '@/editor/document/editor-command-adapter';
 import { openReferencePicker } from '@/components/editor/reference-transforms';
 import { insertPageBreakAtCaret } from '@/components/editor/page-break-transforms';
+import { insertCoverBlock } from '@/components/editor/opener-transforms';
 import { holdCaretUntilPainted } from '@/components/editor/hold-caret';
 import { THEOREM_KINDS } from '@underleaf/document-core/theorem';
 import { ENTRY_KIND_DEFINITIONS, ENTRY_KINDS, createEntryNode } from '@underleaf/document-core/entry';
@@ -167,18 +168,8 @@ const insertBlockMap: Record<
       if (insertDocumentNodes(editor, [node], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) })) placeCaretAfterInserted(editor, 'entry');
       return;
     }
-    if (kind === 'cover') {
-      // The cover opens the document, ahead of whatever is there; it is an ordinary block, so it can be dragged anywhere.
-      // The caret stays where the person was writing (a block's index moves down by one).
-      const first = editor.children[0];
-      const beforeId = first && typeof first.id === 'string' ? first.id : undefined;
-      const here = editor.selection?.anchor.path[0];
-      if (beforeId) insertDocumentNodes(editor, [node], { select: true, beforeId });
-      else insertDocumentNodes(editor, [node], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) });
-      if (beforeId && here !== undefined) editor.tf.select(editor.api.start([here + 1])!);
-      else placeCaretAfterInserted(editor, 'entry');
-      return;
-    }
+    // The cover opens the document, ahead of whatever is there, and takes the place of a title block.
+    if (kind === 'cover') return insertCoverBlock(editor);
     // A whole-page block starts its own page: in an empty document it takes the place of the
     // empty paragraph, otherwise a page break goes before it.
     const only = editor.children.length === 1 ? editor.children[0] : undefined;
