@@ -380,6 +380,9 @@ describe('Reply timeline, AgentHistory and AgentSetup', () => {
     // Made good later, after the agent said something.
     expect(show([failed, said, fixed], 'done')).toEqual({ red: false, reason: false });
     expect(show([failed], 'done')).toEqual({ red: true, reason: true });
+    // A comment is not the edit made good.
+    const comment = { kind: 'step', step: { id: 's3', name: 'underleaf_apply', action: 'comment', status: 'done' } } as const;
+    expect(show([failed, said, comment], 'done')).toEqual({ red: true, reason: true });
   });
 
   it('filters and opens saved chats in AgentHistory', () => {

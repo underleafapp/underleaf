@@ -94,11 +94,17 @@ export function agentStepKind(step: Pick<AgentStep, 'name' | 'action'>): AgentSt
   }
 }
 
+/** What a step was for, so a comment left after a failed edit does not count as that edit made good. */
+const stepAim = (step: AgentStep): string => {
+  const key = toolKey(step.name);
+  return key === 'underleaf_apply' && step.action && APPLY_LABELS[step.action] ? `${key} ${step.action}` : key;
+};
+
 /**
  * Steps that failed and were never made good. Agents often try a call, get an error (a stale revision, an
  * invalid argument) and make the same call again successfully; that run did not fail, so a failure followed by a
- * finished step of the same tool is not counted.
+ * finished step of the same tool and aim is not counted.
  */
 export function unrecoveredFailures(steps: readonly AgentStep[]): AgentStep[] {
-  return steps.filter((step, index) => step.status === 'failed' && !steps.slice(index + 1).some((later) => later.name === step.name && later.status === 'done'));
+  return steps.filter((step, index) => step.status === 'failed' && !steps.slice(index + 1).some((later) => later.status === 'done' && stepAim(later) === stepAim(step)));
 }
