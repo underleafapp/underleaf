@@ -23,6 +23,7 @@ For “this” or “the highlighted text”, use `editor_context`. If passage.v
 
 Send `underleaf_apply` action `operations` with target, expectedRevision, a short reason and operations. Reuse one fresh reviewId across the batches of one user request. Each distinct batch needs its own operationId if supplied. Pass the latest expectedRevision back unchanged. On STALE_REVISION, reread the affected section and preserve intervening changes. If the response is lost, retry the identical batch with the same operationId when one was supplied.
 
+- For a long section use action `insert_markdown` with expectedRevision, markdown and optional afterId, or `replace_markdown` with nodeIds and markdown: plain fields, nothing nested in operations.
 - Append one coherent section at a time with `{"name":"insertMarkdown","args":{"markdown":"## Risks\\n\\n..."}}`. Specify afterId for placement.
 - Change a passage with `replaceText` using nodeId, find and replace. For a structural rewrite use `replaceWithMarkdown` and keep referenced block IDs.
 - Use native tables, math, citations, chart and Mermaid fences. See `underleaf://guide/academic` and `underleaf://guide/visuals` for examples. Use `updatePublishing` for document settings.

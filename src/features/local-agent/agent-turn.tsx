@@ -30,7 +30,7 @@ import { Message, MessageContent } from '@/components/ui/message';
 import { cn } from '@/lib/utils';
 
 import { AgentMarkdown } from './agent-markdown';
-import { agentStepKind, agentStepLabel, unrecoveredFailures, type AgentStepKind } from './agent-step-label';
+import { agentStepFailure, agentStepKind, agentStepLabel, unrecoveredFailures, type AgentStepKind } from './agent-step-label';
 import type { AgentStep, AgentTurn } from './local-agent-store';
 import { TurnReviewRow } from './turn-review';
 
@@ -127,6 +127,8 @@ export function Reply({ turn, isLatest = false }: { turn: AgentTurn; isLatest?: 
   const [limit, setLimit] = useState(SHOWN_PARTS);
   const earlier = Math.max(0, all.length - limit);
   const parts = earlier > 0 ? all.slice(earlier) : all;
+  // While the agent works it usually sends a refused call again, so only a failure left at the end is shown as one.
+  const lost = new Set(running ? [] : unrecoveredFailures(turn.items.flatMap((item) => (item.kind === 'step' ? [item.step] : []))));
   return (
     <Message align="start">
       <MessageContent className="gap-2.5 px-0.5">
@@ -142,7 +144,7 @@ export function Reply({ turn, isLatest = false }: { turn: AgentTurn; isLatest?: 
           part.kind === 'text' ? (
             <RevealMarkdown key={part.key} text={part.text} live={running} superseded={index < parts.length - 1} />
           ) : (
-            <StepTimeline key={part.key} steps={part.steps} live={running && index === parts.length - 1} />
+            <StepTimeline key={part.key} steps={part.steps} live={running && index === parts.length - 1} lost={lost} />
           ),
         )}
         {running && <WorkingLine turn={turn} />}
@@ -167,13 +169,13 @@ export function Reply({ turn, isLatest = false }: { turn: AgentTurn; isLatest?: 
  * work it shows the latest few, the active step breathing; once the turn ends
  * it folds into a quiet pill that opens smoothly on a click.
  */
-function StepTimeline({ steps, live }: { steps: AgentStep[]; live: boolean }) {
+function StepTimeline({ steps, live, lost }: { steps: AgentStep[]; live: boolean; lost: ReadonlySet<AgentStep> }) {
   const [open, setOpen] = useState(false);
   const reduce = useReducedMotion();
   const folded = !live && !open && steps.length > 1;
   const hidden = live ? Math.max(0, steps.length - LIVE_STEPS) : 0;
   const shown = hidden > 0 ? steps.slice(hidden) : steps;
-  const failed = unrecoveredFailures(steps).length;
+  const failed = steps.filter((step) => lost.has(step)).length;
 
   if (folded) {
     return (
@@ -221,7 +223,7 @@ function StepTimeline({ steps, live }: { steps: AgentStep[]; live: boolean }) {
         </li>
       )}
       {shown.map((step) => (
-        <StepRow key={step.id} step={step} />
+        <StepRow key={step.id} step={step} lost={lost.has(step)} />
       ))}
       {open && (
         <li className="pl-7">
@@ -237,7 +239,8 @@ function StepTimeline({ steps, live }: { steps: AgentStep[]; live: boolean }) {
   );
 }
 
-function StepRow({ step }: { step: AgentStep }) {
+/** One step. A failed one is red with its reason only when the agent never made it good (`lost`). */
+function StepRow({ step, lost }: { step: AgentStep; lost: boolean }) {
   const KindIcon = STEP_ICONS[agentStepKind(step)];
   const running = step.status === 'running';
   return (
@@ -252,10 +255,10 @@ function StepRow({ step }: { step: AgentStep }) {
             'relative flex size-5 items-center justify-center rounded-full bg-background ring-1 ring-line transition-colors duration-300',
             running && 'text-brand ring-brand/40',
             step.status === 'done' && 'text-foreground/75',
-            step.status === 'failed' && 'text-destructive ring-destructive/40',
+            step.status === 'failed' && (lost ? 'text-destructive ring-destructive/40' : 'text-muted-foreground'),
           )}
         >
-          {step.status === 'failed' ? (
+          {lost ? (
             <WarningCircleIcon className="size-3" />
           ) : running ? (
             <Spinner size={11} />
@@ -268,13 +271,13 @@ function StepRow({ step }: { step: AgentStep }) {
         <span
           className={cn(
             'min-w-0 truncate',
-            running ? 'text-shimmer font-medium' : step.status === 'failed' ? 'text-destructive' : 'text-muted-foreground',
+            running ? 'text-shimmer font-medium' : lost ? 'text-destructive' : 'text-muted-foreground',
           )}
         >
           {agentStepLabel(step)}
         </span>
-        {step.status === 'failed' && step.error && (
-          <span className="mt-0.5 line-clamp-2 text-2xs text-destructive/90">{step.error}</span>
+        {lost && step.error && (
+          <span className="mt-0.5 line-clamp-2 text-2xs text-destructive/90">{agentStepFailure(step.error)}</span>
         )}
       </span>
       {step.status === 'done' && <CheckIcon aria-label="Done" className="dt-ok mt-1 size-3 shrink-0 animate-scale-in" />}

@@ -360,6 +360,28 @@ describe('Reply timeline, AgentHistory and AgentSetup', () => {
     expect(screen.getByRole('button', { name: /Read the document · Edited the document/ })).toBeInTheDocument();
   });
 
+  it('shows a failed step as an error only when the run ended without making it good', () => {
+    const error = 'Invalid input: expected object, received null (at operations.0).';
+    const failed = { kind: 'step', step: { id: 's1', name: 'underleaf_apply', status: 'failed', error } } as const;
+    const fixed = { kind: 'step', step: { id: 's2', name: 'underleaf_apply', status: 'done' } } as const;
+    const said = { kind: 'text', text: 'Trying again.' } as const;
+    const show = (items: AgentTurn['items'], status: AgentTurn['status']) => {
+      const editor = createPlateEditor({ value: [{ id: 'p1', type: 'p', children: [{ text: 'A' }] }] });
+      const turn: AgentTurn = { id: 't', agent: 'antigravity', prompt: 'Write', items, status, startedAt: 1000 };
+      const view = render(<Plate editor={editor}><MotionConfig reducedMotion="user"><Reply turn={turn} isLatest /></MotionConfig></Plate>);
+      const label = screen.getByText('Tried editing the document');
+      const red = label.className.includes('text-destructive');
+      const reason = view.container.textContent?.includes('nothing was changed') ?? false;
+      expect(view.container.textContent).not.toContain('operations.0');
+      view.unmount();
+      return { red, reason };
+    };
+    expect(show([failed], 'running')).toEqual({ red: false, reason: false });
+    // Made good later, after the agent said something.
+    expect(show([failed, said, fixed], 'done')).toEqual({ red: false, reason: false });
+    expect(show([failed], 'done')).toEqual({ red: true, reason: true });
+  });
+
   it('filters and opens saved chats in AgentHistory', () => {
     const chats: SavedChat[] = Array.from({ length: 6 }, (_, i) => ({
       id: `c-${i}`,

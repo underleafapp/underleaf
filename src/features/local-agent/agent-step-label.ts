@@ -63,6 +63,14 @@ export function agentStepLabel(step: AgentStep): string {
   return running ? `${label[0]}…` : label[1];
 }
 
+/** Errors worded for the agent, about the shape of its call. The person can do nothing with them. */
+const CALL_ERROR = /^(Invalid (input|option|UUID)|Unrecognized key|Too (small|big)|The tool input|The operations arrived|An earlier operation|expectedRevision)/;
+
+/** Why a step failed, for the person: the agent's own call mistakes in plain words, any other reason as given. */
+export function agentStepFailure(error: string): string {
+  return CALL_ERROR.test(error) ? 'The assistant sent something Underleaf could not use, so nothing was changed.' : error;
+}
+
 /** What kind of step it is, for its icon. */
 export type AgentStepKind = 'read' | 'edit' | 'check' | 'render' | 'image' | 'history' | 'search' | 'shell' | 'file' | 'other';
 
