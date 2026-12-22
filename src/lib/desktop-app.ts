@@ -9,6 +9,8 @@
 import type { EditorSelection } from '@/editor/read-selection'
 
 export type AccountStatus = { signedIn: true; email: string; name: string | null; server: string } | { signedIn: false; server: string }
+/** A link in the person's account, with the file here it was made from when that is known. */
+export interface SharedLink { id: string; url: string; title: string; updatedAt: string; path?: string }
 export type ShareStatus = { shared: true; id: string; url: string } | { shared: false }
 
 /** A document as the app reads it from its file. */
@@ -118,6 +120,8 @@ export interface DesktopApp {
     render(request: { title: string; document: { title: string; content: unknown[]; publishing: unknown; variables: unknown[] }; documentPath: string }): Promise<RenderedPdf>
     /** Saves a rendered PDF with a Save panel; false when cancelled. */
     save(token: string): Promise<boolean>
+    /** Opens the system's print dialog with the document's pages; false when cancelled. */
+    print?(request: { title: string; document: { title: string; content: unknown[]; publishing: unknown; variables: unknown[] }; documentPath: string }): Promise<boolean>
   }
   /** The open document: the app reads, saves and watches the file (the app). */
   editor?: {
@@ -148,6 +152,8 @@ export interface DesktopApp {
     /** Opens Google's sign-in in the browser and resolves once it has finished (up to five minutes). */
     signIn(): Promise<AccountStatus>
     signOut(): Promise<AccountStatus>
+    /** Deletes the account and turns every link off. */
+    delete?(): Promise<AccountStatus>
   }
   /** Share links on underleaf.xyz for a document file (the app). */
   share?: {
@@ -155,6 +161,9 @@ export interface DesktopApp {
     /** Shares the file, or publishes its newer state behind the link it already has. */
     publish(path: string): Promise<ShareStatus & { updated?: boolean }>
     unpublish(path: string): Promise<ShareStatus>
+    /** Every link the signed-in person has, newest first. */
+    list?(): Promise<{ shares: SharedLink[] }>
+    turnOff?(id: string): Promise<{ id: string; shared: false }>
   }
   /** The library of documents: the app reads and writes the folder itself (the app). */
   library?: {
@@ -168,7 +177,10 @@ export interface DesktopApp {
     trash(path: string): Promise<{ trashed: boolean }>
     restore(path: string): Promise<{ restored: boolean }>
     delete(path: string): Promise<{ deleted: boolean }>
-    import(bytes: Uint8Array): Promise<{ path: string; url: string }>
+    /** Adds a copy of a document file (.uleaf, .underleaf, Markdown or Word). */
+    import(file: File): Promise<{ path: string; url: string }>
+    /** Documents with these words in their title or text. */
+    search?(query: string): Promise<{ matches: { path: string; snippet?: string }[] }>
     /** Saves the document as .uleaf where the person chooses; false when they cancel. */
     export(path: string): Promise<boolean>
   }
@@ -224,7 +236,7 @@ export interface DesktopApp {
   openEditor?(url: string, options?: { draft?: LaunchDraft; related?: boolean }): Promise<void>
   takeDraft?(): Promise<LaunchDraft | null>
   /** Opens Settings in a window of its own, or brings it forward (the app). */
-  openSettings?(section?: "general" | "agents" | "help" | "about"): Promise<void>
+  openSettings?(section?: "general" | "account" | "agents" | "help" | "about"): Promise<void>
   /** Sets the windows' theme ("light", "dark" or "system"). */
   setWindowTheme?(theme: "light" | "dark" | "system"): Promise<void>
   restartToUpdate?(): Promise<void>

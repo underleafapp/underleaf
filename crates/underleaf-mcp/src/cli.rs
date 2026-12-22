@@ -70,12 +70,45 @@ impl Args {
     }
 }
 
-fn run(runtime: &Runtime, tool: &str, input: Value) -> ExitCode {
-    let output = runtime.call(tool, &input);
+fn print_output(output: crate::result::ToolOutput) -> ExitCode {
     let text = output.structured.as_ref().map(|v| serde_json::to_string_pretty(v).unwrap_or_default()).unwrap_or(output.text);
     // A closed pipe (`underleaf read a.underleaf | head`) is not an error worth a panic.
     let _ = writeln!(std::io::stdout().lock(), "{text}");
     if output.is_error { ExitCode::FAILURE } else { ExitCode::SUCCESS }
+}
+
+/// What a person meant by a command that does not exist: the closest one, two typos away at most.
+fn closest_command(word: &str) -> Option<&'static str> {
+    let word = word.to_lowercase();
+    COMMANDS
+        .iter()
+        .map(|command| (typos(&word, command), *command))
+        .filter(|(distance, command)| *distance <= 2 && *distance < command.len() - 1)
+        .min()
+        .map(|(_, command)| command)
+}
+
+/// Letters to add, drop, change or swap with the next one to turn `a` into `b`.
+fn typos(a: &str, b: &str) -> usize {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let mut rows = vec![(0..=b.len()).collect::<Vec<usize>>()];
+    for i in 1..=a.len() {
+        let mut row = vec![i];
+        for j in 1..=b.len() {
+            let mut best = (rows[i - 1][j] + 1).min(row[j - 1] + 1).min(rows[i - 1][j - 1] + usize::from(a[i - 1] != b[j - 1]));
+            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                best = best.min(rows[i - 2][j - 2] + 1);
+            }
+            row.push(best);
+        }
+        rows.push(row);
+    }
+    rows[a.len()][b.len()]
+}
+
+/// The usage line of one command, for a command typed without what it needs.
+fn usage_of(command: &str) -> Option<&'static str> {
+    USAGE.lines().find(|line| line.split(' ').nth(1) == Some(command))
 }
 
 /// The system's default browser, for a person at a terminal (`--browser`).
@@ -176,7 +209,7 @@ fn command_line() -> ExitCode {
             match serde_json::from_str::<Value>(&raw) {
                 Ok(input) => {
                     let (root, input) = tool_root(&args, input);
-                    run(&Runtime::new(root), name, input)
+                    print_output(Runtime::new(root).call(name, &input))
                 }
                 Err(error) => {
                     // The same envelope the tool answers with, so a script reads one shape. JSON text with a
@@ -193,16 +226,16 @@ fn command_line() -> ExitCode {
         }
         ["read", file] => {
             let format = args.flag("--format").and_then(Option::as_deref).unwrap_or(if args.flag("--compact").is_some() { "compact" } else { "json" });
-            run(&Runtime::new(args.root_for(file)), "underleaf_read", json!({ "action": "document_read", "target": target(&abs(&args, file)), "format": format }))
+            let output = Runtime::new(args.root_for(file)).call("underleaf_read", &json!({ "action": "document_read", "target": target(&abs(&args, file)), "format": format }));
+            print_output(output)
         }
         ["check", file] => {
             let runtime = Runtime::new(args.root_for(file));
             let output = runtime.call("underleaf_read", &json!({ "action": "document_check", "target": target(&abs(&args, file)) }));
-            let text = output.structured.as_ref().map(|v| serde_json::to_string_pretty(v).unwrap_or_default()).unwrap_or(output.text);
-            let _ = writeln!(std::io::stdout().lock(), "{text}");
             // A script or CI step gates on the exit status: 2 when the document has errors (what prints wrongly).
             let errors = output.structured.as_ref().and_then(|v| v["diagnostics"].as_array()).is_some_and(|d| d.iter().any(|d| d["severity"] == "error"));
-            if output.is_error { ExitCode::FAILURE } else if errors { ExitCode::from(2) } else { ExitCode::SUCCESS }
+            let printed = print_output(output);
+            if errors { ExitCode::from(2) } else { printed }
         }
         ["export", file] => {
             let document = args.root.join(file);
@@ -354,7 +387,16 @@ fn command_line() -> ExitCode {
                 println!("{USAGE}");
                 return ExitCode::SUCCESS;
             }
-            eprintln!("{USAGE}");
+            match words.first() {
+                None => eprintln!("{USAGE}"),
+                Some(word) => match usage_of(word).filter(|_| COMMANDS.contains(word)) {
+                    Some(usage) => eprintln!("Use it like this:\n  {usage}"),
+                    None => {
+                        let meant = closest_command(word).map(|command| format!(" Did you mean {command}?")).unwrap_or_default();
+                        eprintln!("There is no command \"{word}\".{meant}\nRun underleaf help to see them all.");
+                    }
+                },
+            }
             ExitCode::FAILURE
         }
     }
@@ -391,6 +433,8 @@ pub fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Some(word) if COMMANDS.contains(&word) => command_line(),
+        // A mistyped command, not a server to start and wait on (the server takes only options).
+        Some(word) if called_as_server() && closest_command(word).is_some() => command_line(),
         _ if called_as_server() => mcp_server(),
         _ => command_line(),
     }
@@ -435,6 +479,27 @@ fn mcp_server() -> ExitCode {
         Err(error) => {
             eprintln!("Underleaf MCP server stopped: {error}");
             ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{closest_command, usage_of, COMMANDS};
+
+    #[test]
+    fn a_mistyped_command_finds_the_one_meant() {
+        for (typed, meant) in [("chekc", "check"), ("exprot", "export"), ("raed", "read"), ("Open", "open"), ("logn", "login")] {
+            assert_eq!(closest_command(typed), Some(meant), "{typed}");
+        }
+        assert_eq!(closest_command("frobnicate"), None);
+        assert_eq!(closest_command("x"), None);
+    }
+
+    #[test]
+    fn a_command_without_its_file_shows_its_own_line() {
+        for command in ["tool", "read", "check", "export", "open", "share"] {
+            assert!(COMMANDS.contains(&command) && usage_of(command).unwrap().contains(command));
         }
     }
 }

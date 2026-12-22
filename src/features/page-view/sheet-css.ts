@@ -159,9 +159,8 @@ li::marker, .ul-list-item::marker { color: var(--ul-muted); }
 /* Theorems: the label runs into the first line, as in print. */
 .slate-theorem { margin: 0.9em 0; position: relative; }
 .slate-theorem > [data-theorem-header] { float: left; margin: 0 0.35em 0 0; height: calc(var(--ul-leading) * 1em); }
-/* The title field and kind picker are controls over the block's top right, out of the line. */
-.slate-theorem > [data-theorem-header] > input { position: absolute; top: 0; right: 6rem; text-align: right; }
-.slate-theorem > [data-theorem-header] > [role="combobox"] { position: absolute; top: 0; right: 0; }
+/* The title field and kind picker are a small toolbar just above the block's top right, off the text. */
+.slate-theorem > [data-theorem-header] > [data-theorem-controls] { position: absolute; bottom: 100%; right: 0; }
 /* A proof ends with print's square on the last line. */
 .slate-theorem > [data-theorem-qed] { margin-top: calc(var(--ul-leading) * -1em - var(--ul-space)); }
 /* Side by side: the print layout, with a faint outline per column while the pointer is over the row. */

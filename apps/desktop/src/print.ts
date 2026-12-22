@@ -61,11 +61,10 @@ const WAIT_FOR_PAGES = `new Promise((resolve, reject) => {
   tick()
 })`
 
-/** Lays the document out in a hidden window and prints it; the PDF waits under `token` for `save`. */
-export async function render(request: PrintRequest): Promise<Rendered> {
-  const token = randomUUID()
-  const job: PrintJob = { request }
-  jobs.set(token, job)
+interface Layout { pageCount: number; widthPx: number; heightPx: number; positions: unknown[]; problems?: Rendered["problems"] }
+
+/** Opens the document in a hidden window, waits for its pages to be laid out and hands both to `use`. */
+async function withPages<T>(token: string, request: PrintRequest, use: (window: BrowserWindow, layout: Layout) => Promise<T>): Promise<T> {
   const window = new BrowserWindow({
     show: false,
     // Wider than any paper, so the sheet is never squeezed; sized to one sheet before the picture.
@@ -79,52 +78,83 @@ export async function render(request: PrintRequest): Promise<Rendered> {
   const stopServing = servePrintFolder(request.documentPath)
   try {
     await window.loadURL(`${documentUrl(request.documentPath)}?print=${token}`)
-    const layout = (await withTimeout(
-      window.webContents.executeJavaScript(WAIT_FOR_PAGES, true),
-      PAGES_TIMEOUT_MS,
-      "The pages took too long to lay out.",
-    )) as { pageCount: number; widthPx: number; heightPx: number; positions: unknown[]; problems?: Rendered["problems"] }
+    const layout = (await withTimeout(window.webContents.executeJavaScript(WAIT_FOR_PAGES, true), PAGES_TIMEOUT_MS, "The pages took too long to lay out.")) as Layout
     // The window shows exactly one sheet, so its picture is the first page.
     window.setContentSize(Math.ceil(layout.widthPx), Math.ceil(layout.heightPx))
-    // The PDF's title is the page's: the document's own, not the app shell's.
+    // The PDF's title (and the print queue's) is the page's: the document's own, not the app shell's.
     await window.webContents.executeJavaScript(`document.title = ${JSON.stringify(request.title.trim() || "Untitled")}`, true)
     await new Promise((resolve) => setTimeout(resolve, 50))
-    const pdf = await window.webContents.printToPDF({
-      printBackground: true,
-      preferCSSPageSize: true,
-      margins: { top: 0, bottom: 0, left: 0, right: 0 },
-      pageSize: { width: layout.widthPx / 96, height: layout.heightPx / 96 },
-      generateDocumentOutline: true,
-      generateTaggedPDF: true,
-    })
-    if (process.env.UNDERLEAF_PRINT_DEBUG) {
-      window.setContentSize(Math.ceil(layout.widthPx), Math.ceil(layout.heightPx * layout.pageCount))
-      await new Promise((resolve) => setTimeout(resolve, 300))
-      await writeFile(process.env.UNDERLEAF_PRINT_DEBUG, (await window.webContents.capturePage()).toPNG())
-      window.setContentSize(Math.ceil(layout.widthPx), Math.ceil(layout.heightPx))
-    }
-    // Switch sheets only after printing. Do not scroll a document with fractional page heights.
-    if (request.previewPage !== undefined) {
-      const page = request.previewPage
-      if (!Number.isSafeInteger(page) || page < 1 || page > layout.pageCount) throw new Error(`Choose a page from 1 to ${layout.pageCount}.`)
-      await window.webContents.executeJavaScript(`new Promise(resolve => {
-        document.querySelectorAll('.ul-print-page').forEach((el,i) => { if (i !== ${page - 1}) el.style.display = 'none' })
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))
-      })`)
-    }
-    const image = await window.webContents.capturePage({ x: 0, y: 0, width: Math.floor(layout.widthPx), height: Math.floor(layout.heightPx) })
-    job.pdf = pdf
-    // A PDF nobody saves is dropped after a while.
-    job.timer = setTimeout(() => jobs.delete(token), 10 * 60 * 1000)
-    return { token, pageCount: layout.pageCount, byteLength: pdf.byteLength, preview: image.resize({ width: request.previewPage ? 900 : 240 }).toDataURL(),
-      layout: request.previewPage ? { widthPx: layout.widthPx, heightPx: layout.heightPx, positions: layout.positions } : undefined, problems: layout.problems ?? [] }
-  } catch (error) {
-    jobs.delete(token)
-    throw error instanceof Error ? error.message : String(error)
+    return await use(window, layout)
   } finally {
     stopServing()
     printWindows.delete(window.webContents.id)
     window.destroy()
+  }
+}
+
+/** Micrometres in a CSS pixel, for the print dialog's paper. */
+const MICRONS_PER_PIXEL = 25_400 / 96
+
+/** File > Print: the same pages as Export, in the system's print dialog; false when the person cancels. */
+export async function print(request: PrintRequest): Promise<boolean> {
+  const token = randomUUID()
+  jobs.set(token, { request })
+  try {
+    return await withPages(token, request, (window, layout) => new Promise<boolean>((resolve, reject) => {
+      const pageSize = { width: Math.round(layout.widthPx * MICRONS_PER_PIXEL), height: Math.round(layout.heightPx * MICRONS_PER_PIXEL) }
+      window.webContents.print({ silent: false, printBackground: true, margins: { marginType: "none" }, pageSize }, (printed, reason) => {
+        if (printed) resolve(true)
+        else if (/cancell?ed/i.test(reason)) resolve(false)
+        else reject(new Error(/printer/i.test(reason) ? "No printer was found. Add one in your system's settings, or export a PDF." : `The document could not be printed. ${reason}`.trim()))
+      })
+    }))
+  } catch (error) {
+    throw error instanceof Error ? error.message : String(error)
+  } finally {
+    jobs.delete(token)
+  }
+}
+
+/** Lays the document out in a hidden window and prints it; the PDF waits under `token` for `save`. */
+export async function render(request: PrintRequest): Promise<Rendered> {
+  const token = randomUUID()
+  const job: PrintJob = { request }
+  jobs.set(token, job)
+  try {
+    return await withPages(token, request, async (window, layout) => {
+      const pdf = await window.webContents.printToPDF({
+        printBackground: true,
+        preferCSSPageSize: true,
+        margins: { top: 0, bottom: 0, left: 0, right: 0 },
+        pageSize: { width: layout.widthPx / 96, height: layout.heightPx / 96 },
+        generateDocumentOutline: true,
+        generateTaggedPDF: true,
+      })
+      if (process.env.UNDERLEAF_PRINT_DEBUG) {
+        window.setContentSize(Math.ceil(layout.widthPx), Math.ceil(layout.heightPx * layout.pageCount))
+        await new Promise((resolve) => setTimeout(resolve, 300))
+        await writeFile(process.env.UNDERLEAF_PRINT_DEBUG, (await window.webContents.capturePage()).toPNG())
+        window.setContentSize(Math.ceil(layout.widthPx), Math.ceil(layout.heightPx))
+      }
+      // Switch sheets only after printing. Do not scroll a document with fractional page heights.
+      if (request.previewPage !== undefined) {
+        const page = request.previewPage
+        if (!Number.isSafeInteger(page) || page < 1 || page > layout.pageCount) throw new Error(`Choose a page from 1 to ${layout.pageCount}.`)
+        await window.webContents.executeJavaScript(`new Promise(resolve => {
+          document.querySelectorAll('.ul-print-page').forEach((el,i) => { if (i !== ${page - 1}) el.style.display = 'none' })
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))
+        })`)
+      }
+      const image = await window.webContents.capturePage({ x: 0, y: 0, width: Math.floor(layout.widthPx), height: Math.floor(layout.heightPx) })
+      job.pdf = pdf
+      // A PDF nobody saves is dropped after a while.
+      job.timer = setTimeout(() => jobs.delete(token), 10 * 60 * 1000)
+      return { token, pageCount: layout.pageCount, byteLength: pdf.byteLength, preview: image.resize({ width: request.previewPage ? 900 : 240 }).toDataURL(),
+        layout: request.previewPage ? { widthPx: layout.widthPx, heightPx: layout.heightPx, positions: layout.positions } : undefined, problems: layout.problems ?? [] }
+    })
+  } catch (error) {
+    jobs.delete(token)
+    throw error instanceof Error ? error.message : String(error)
   }
 }
 

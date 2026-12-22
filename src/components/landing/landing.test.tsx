@@ -72,7 +72,7 @@ describe("landing components", () => {
     ])
     expect(screen.getAllByText(/claude, codex, antigravity or opencode/i).length).toBeGreaterThan(0)
     const text = document.body.textContent ?? ""
-    for (const stale of [/written in rust/i, /50 MB/, /4 ms/, /typst/i, /tauri/i, /DOCX/, /HTML/]) expect(text).not.toMatch(stale)
+    for (const stale of [/written in rust/i, /50 MB/, /4 ms/, /typst/i, /tauri/i, /DOCX/]) expect(text).not.toMatch(stale)
     expect(document.body.innerHTML).not.toMatch(/uppercase/)
   })
 
@@ -130,9 +130,9 @@ describe("landing components", () => {
   it("renders the templates", () => {
     render(<TemplatesShowcase />)
     expect(screen.getByRole("heading", { name: "Start from a template." })).toBeInTheDocument()
-    expect(screen.getByText("Conference paper")).toBeInTheDocument()
-    expect(screen.getByText("Thesis")).toBeInTheDocument()
-    expect(screen.getByRole("tab", { name: /thesis/i })).toHaveAttribute("aria-selected")
+    expect(screen.getByText("Paper with math")).toBeInTheDocument()
+    expect(screen.getByText("Letter")).toBeInTheDocument()
+    expect(screen.getByRole("tab", { name: /letter/i })).toHaveAttribute("aria-selected")
   })
 
   it("renders the import and export formats", () => {
@@ -141,7 +141,9 @@ describe("landing components", () => {
     expect(screen.getByText("Take out")).toBeInTheDocument()
     expect(screen.getByText(/happen on your own computer/i)).toBeInTheDocument()
     expect(screen.getAllByText("Underleaf file")).toHaveLength(2)
-    expect(screen.queryByText("DOCX")).not.toBeInTheDocument()
+    expect(screen.queryByText("Conference paper")).not.toBeInTheDocument()
+    for (const both of ["Word", "Markdown"]) expect(screen.getAllByText(both)).toHaveLength(2)
+    for (const out of ["PDF", "HTML", "Plain text"]) expect(screen.getByText(out)).toBeInTheDocument()
     expect(screen.queryByText("Print")).not.toBeInTheDocument()
     expect(screen.queryByText("Slides")).not.toBeInTheDocument()
     expect(screen.queryByText("Web page")).not.toBeInTheDocument()

@@ -59,7 +59,7 @@ export function OutlineHover({
       role="complementary"
       aria-label="Document outline"
       data-underleaf-ui
-      className={cn('absolute z-30 print:hidden', side === 'left' ? 'left-3' : 'right-3')}
+      className={cn('absolute z-30 print:hidden', side === 'left' ? 'left-3 max-md:left-0' : 'right-3 max-md:right-0')}
       style={{ top: `calc(50% - ${Math.min(marks.length, 16) * 4}px)` }}
       onPointerEnter={(event) => { if (event.pointerType === 'mouse') show(); }}
       onPointerLeave={(event) => { if (event.pointerType === 'mouse' && !holder.current?.contains(document.activeElement)) hideSoon(); }}
@@ -69,7 +69,7 @@ export function OutlineHover({
         aria-label="Document outline"
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
-        className={cn('flex flex-col gap-[7px] rounded-md px-2 py-2.5 transition-colors hover:bg-fill-hover/60 focus-visible:bg-fill-hover focus-visible:outline-none', side === 'left' ? 'items-start' : 'items-end')}
+        className={cn('flex flex-col gap-[7px] rounded-md px-2 py-2.5 max-md:px-1 transition-colors hover:bg-fill-hover/60 focus-visible:bg-fill-hover focus-visible:outline-none', side === 'left' ? 'items-start' : 'items-end')}
       >
         {marks.map((item) => {
           const active = item.url === activeUrl;
@@ -79,6 +79,8 @@ export function OutlineHover({
               aria-hidden
               className={cn(
                 'block rounded-full transition-all',
+                // On a phone the text starts close to the edge: shorter marks stay in its margin.
+                side === 'left' ? 'max-md:origin-left max-md:scale-x-[0.6]' : 'max-md:origin-right max-md:scale-x-[0.6]',
                 active ? 'h-[2px] bg-foreground' : 'h-[1.5px] bg-ink-faint/55',
               )}
               style={{ width: active ? 16 : Math.max(6, 12 - Math.min(item.level, 3) * 2) }}
