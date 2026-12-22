@@ -191,7 +191,7 @@ impl Reporter {
                 if let Ok(mut shared) = self.shared.lock() {
                     shared.tools.insert(id.clone());
                 }
-                let action = call.raw_input.as_ref().and_then(|i| i.get("action")).and_then(|a| a.as_str()).map(|a| clip(a, 120));
+                let action = call.raw_input.as_ref().and_then(call_action).map(|a| clip(a, 120));
                 self.send(AgentEvent::Tool { id: id.clone(), name: tool_name(&call.title, Some(&call.kind)), action });
                 // A call can arrive already finished.
                 if matches!(call.status, ToolCallStatus::Completed | ToolCallStatus::Failed) {
@@ -239,6 +239,11 @@ const EXECUTOR_ERROR: &str = "\u{26a0} agent executor error:";
 
 /// Sent once after a breakdown, so the work gets finished or honestly reported.
 const RETRY_PROMPT: &str = "Your last tool call was malformed and was discarded, so that change was not made. Send it again as several smaller calls, one change at a time. Then say what was done and what was not.";
+
+/// The action a call names. Antigravity can wrap an MCP call's own input as `{ServerName, ToolName, Arguments}`.
+fn call_action(input: &serde_json::Value) -> Option<&str> {
+    input.get("action").or_else(|| input.get("Arguments")?.get("action"))?.as_str()
+}
 
 fn tool_result(id: String, failed: bool, detail: Option<String>) -> AgentEvent {
     AgentEvent::ToolResult { id, ok: !failed, error: failed.then(|| detail.map(|d| clip(&d, ERROR_TEXT_MAX)).unwrap_or_else(|| "The step failed.".to_string())) }
@@ -514,6 +519,13 @@ mod permission_tests {
         assert!(reported_failure(&raw));
         let fine = serde_json::json!({ "status": "completed", "content": [{ "type": "content", "content": { "type": "text", "text": "{\"apiVersion\":1,\"ok\":true}" } }] });
         assert!(!reported_failure(&fine));
+    }
+
+    #[test]
+    fn a_wrapped_call_still_names_its_action() {
+        assert_eq!(call_action(&serde_json::json!({ "action": "comment" })), Some("comment"));
+        assert_eq!(call_action(&serde_json::json!({ "ToolName": "underleaf_apply", "Arguments": { "action": "comment" } })), Some("comment"));
+        assert_eq!(call_action(&serde_json::json!({ "Arguments": "text" })), None);
     }
 
     #[test]

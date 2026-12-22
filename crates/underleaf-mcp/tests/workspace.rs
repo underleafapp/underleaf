@@ -173,3 +173,26 @@ fn starters_use_real_settings_without_sample_copy() {
     assert_eq!(snapshot.document.publishing["theme"], "report");
     assert_eq!(snapshot.document.content.len(), 1);
 }
+
+/// Gemini through Antigravity sends long nested writes as `[null]` or `[-1]`: the error says what was lost and
+/// names the flat writes, which take the same Markdown.
+#[test]
+fn a_write_whose_operations_were_lost_points_to_the_flat_markdown_actions() {
+    let dir = tempfile::tempdir().unwrap();
+    let rt = Runtime::new(dir.path().canonicalize().unwrap());
+    let doc = call(&rt, "underleaf_document", json!({"action":"create","markdown":"# One {#one}\n\nFirst. {#first}"}));
+    for lost in [json!([null]), json!([-1]), json!([null, null]), json!([])] {
+        let refused = rt.call("underleaf_apply", &json!({"action":"operations","target":doc["target"],"expectedRevision":doc["expectedRevision"],"operations":lost}));
+        assert!(refused.is_error && refused.text.contains("insert_markdown") && refused.text.contains("nothing was changed"), "{}", refused.text);
+    }
+    let inserted = call(&rt, "underleaf_apply", json!({"action":"insert_markdown","target":doc["target"],"expectedRevision":doc["expectedRevision"],
+        "markdown":"## Two {#two}\n\nSecond. {#second}","afterId":"one","reason":"Add a section"}));
+    assert_eq!(inserted["ok"], true, "{inserted}");
+    let replaced = call(&rt, "underleaf_apply", json!({"action":"replace_markdown","target":doc["target"],"expectedRevision":inserted["expectedRevision"],
+        "nodeIds":["second"],"markdown":"Rewritten. {#second}"}));
+    assert_eq!(replaced["ok"], true, "{replaced}");
+    let read = call(&rt, "underleaf_read", json!({"action":"document_read","target":doc["target"],"format":"markdown"}));
+    let text = read["markdown"].as_str().or_else(|| read.as_str()).unwrap_or_default();
+    assert!(text.contains("Rewritten.") && !text.contains("Second."), "{text}");
+    assert!(text.find("Rewritten.") < text.find("First."), "{text}");
+}

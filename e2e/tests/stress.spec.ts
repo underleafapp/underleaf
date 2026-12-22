@@ -162,6 +162,28 @@ test.describe("the torture document: every block at its worst", () => {
     await settle(page, "with the side panel open")
   })
 
+  test("a figure that grows in the same frame as a layout pass still moves what follows it", async ({ app, page }) => {
+    await openTorture(app, page)
+    await setPanel(page, false)
+    await zoomTo(page, 100)
+    await settle(page, "before the figure grows")
+    // One block grows, which asks for a pass on the next frame; on that frame, just before the pass, another grows.
+    await page.evaluate(() => new Promise<void>((done) => {
+      const blocks = [...document.querySelector("[data-slate-editor]")!.children] as HTMLElement[]
+      const first = blocks.find((block) => block.querySelector('[data-block-id="fig-bar"]') || block.dataset.blockId === "fig-bar")!
+      const next = blocks[blocks.indexOf(first) + 1]!
+      const inner = (block: HTMLElement) => (block.matches('[data-slate-node="element"]') ? block : block.querySelector<HTMLElement>('[data-slate-node="element"]')!)
+      requestAnimationFrame(() => {
+        inner(next).style.paddingBottom = "40px"
+        requestAnimationFrame(() => {
+          inner(first).style.paddingBottom = "200px"
+          setTimeout(done, 300)
+        })
+      })
+    }))
+    await settle(page, "after a figure grew during a pass")
+  })
+
   test("the PDF has the editor's pages", async ({ app, page }) => {
     await openTorture(app, page)
     const pages = await page.locator("[data-page-sheet]").count()

@@ -219,9 +219,18 @@ pub fn all() -> Vec<ActionDef> {
             ],
             |rt, input| {
                 let operations = input["operations"].clone();
+                if lost_content(&operations) {
+                    return Err(AgentError::new("INVALID_INPUT", LOST_CONTENT));
+                }
                 apply(rt, &input, operations)
             },
         ),
+        write(APPLY, "insert_markdown", markdown_fields(&["afterId", "beforeId"]), |rt, input| {
+            apply_markdown(rt, &input, "insertMarkdown", &["markdown", "afterId", "beforeId"])
+        }),
+        write(APPLY, "replace_markdown", markdown_fields(&["nodeIds"]), |rt, input| {
+            apply_markdown(rt, &input, "replaceWithMarkdown", &["markdown", "nodeIds"])
+        }),
     ];
     actions.push(def(READ, "comment_list", vec![req("target", TARGET)], comment));
     let string = Ty::Str {min:1,max:8000};
@@ -271,6 +280,38 @@ fn lifecycle_request(input: &Input) -> Input {
     request.insert("expectedRevision".into(), input["expectedRevision"].clone());
     request.insert("operationId".into(), operation_id(input).into());
     request
+}
+
+/// Operations that arrived empty or as a bare null, number or boolean: the agent's program dropped what the model
+/// wrote (Gemini through Antigravity does this with long nested writes). The same call again loses it again, so the
+/// error says what happened and which call to send instead.
+fn lost_content(operations: &Value) -> bool {
+    operations.as_array().is_some_and(|list| list.is_empty() || list.iter().any(|o| o.is_null() || o.is_number() || o.is_boolean()))
+}
+
+const LOST_CONTENT: &str = "The operations arrived without their content, so nothing was changed. The content was lost before it reached Underleaf; its wording and characters are not the problem. To write text, call underleaf_apply action insert_markdown {expectedRevision, markdown, afterId?} or replace_markdown {expectedRevision, nodeIds, markdown}, one section per call. Send other operations one per call as operations:[{\"name\":…,\"args\":{…}}].";
+
+/// One Markdown write with its arguments beside `action`. Gemini through Antigravity often loses the content of a
+/// long write nested in `operations` (it arrives as `[null]`); plain text fields have nothing nested to lose.
+fn markdown_fields(place: &[&'static str]) -> Vec<Field> {
+    let mut fields = vec![
+        req("target", TARGET),
+        req("expectedRevision", Ty::Revision),
+        req("markdown", Ty::Str { min: 1, max: underleaf_markdown::expand::MAX_CHARACTERS }),
+        opt("operationId", OPERATION_ID),
+        opt("reason", Ty::Str { min: 1, max: 200 }),
+        opt("reviewId", OPERATION_ID),
+    ];
+    fields.extend(place.iter().map(|&name| match name {
+        "nodeIds" => req(name, Ty::Arr { max: 100 }),
+        _ => opt(name, Ty::Str { min: 1, max: 256 }),
+    }));
+    fields
+}
+
+fn apply_markdown(rt: &Runtime, input: &Input, name: &str, keys: &[&str]) -> Result<Value, AgentError> {
+    let args: Input = keys.iter().filter_map(|&key| input.get(key).map(|value| (key.to_string(), value.clone()))).collect();
+    apply(rt, input, json!([{ "name": name, "args": args }]))
 }
 
 fn apply(rt: &Runtime, input: &Input, operations: Value) -> Result<Value, AgentError> {

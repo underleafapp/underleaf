@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { syncSelection } from '@/components/editor/plugins/selection-sync-plugin';
 import { readEditorSelection } from '@/editor/read-selection';
 import { loadSendToChipi, saveSendToChipi } from '@/features/local-agent/comment-request';
 import { desktopApp } from '@/lib/desktop-app';
@@ -41,6 +42,8 @@ export function DocumentComments({ path, className, rightInset = 0 }: { path: st
     const keys = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.altKey && event.code === 'KeyM' && (event.target as Element)?.closest?.('[data-slate-editor]')) {
         event.preventDefault();
+        // This listener runs before the editor's own, so words selected a moment ago may not have reached it yet.
+        syncSelection(editor);
         comment();
       }
     };

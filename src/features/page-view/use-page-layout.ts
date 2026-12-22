@@ -351,6 +351,12 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
     const run = () => {
       frame = 0
       if (disposed) return
+      // A block that grew since the layout settled but whose resize report is still to come (reports follow the frame's
+      // callbacks) must be measured now: the heights kept below would make that report look like our own write.
+      for (const element of observed) {
+        const settled = settledHeights.get(element)
+        if (settled !== undefined && Math.abs((element as HTMLElement).offsetHeight - settled) >= 1) dirtyElements.add(element)
+      }
       // Opening splits can reflow lines within a block; a few passes settle it.
       let moving = true
       for (let count = 0; count < MAX_PASSES && moving; count += 1) moving = pass()
