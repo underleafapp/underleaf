@@ -80,7 +80,7 @@ contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
   /** Set in the hidden window that prints a document (src/lib/print-mode.ts). */
   print: print ? true : undefined,
   setWindowMode: () => Promise.resolve(),
-  openEditor: (url: string, options?: { draft?: unknown; related?: boolean }) => invoke("open_editor", { url, draft: options?.draft, related: options?.related }),
+  openEditor: (url: string, options?: { draft?: unknown }) => invoke("open_editor", { url, draft: options?.draft }),
   takeDraft: () => invoke("take_draft"),
   openSettings: (section?: string) => invoke("open_settings", { section }),
   setWindowTheme: (theme: string) => invoke("set_window_theme", { theme }),

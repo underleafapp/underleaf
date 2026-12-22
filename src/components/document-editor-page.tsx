@@ -52,7 +52,6 @@ import { DocumentEditorCommands } from '@/features/document-workspace/document-e
 import { useEditorPlatformCommands } from '@/features/document-workspace/use-editor-platform-commands';
 import { flushDesktopSave, useDesktopRoom } from '@/features/desktop-editor/use-desktop-room';
 import { OUTLINE_RAIL_RESERVE_PX, OutlineList, OutlineRail, useMediaQuery, useOutlineRailFits } from '@/features/document-outline/outline-rail';
-import { RelatedDocuments } from '@/features/document-outline/related-documents';
 import { OutlineHover } from '@/features/document-outline/outline-hover';
 import { useLocalAgentStore } from '@/features/local-agent/local-agent-store';
 import { TourCoach } from '@/features/onboarding/tour-coach';
@@ -225,7 +224,6 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
   // browser the Agent tab asks the person to download the app instead. A page
   // served by `underleaf open` was opened by an agent, which is where to ask.
   const agentSessionId = desktopApp()?.served ? undefined : liveSessionId;
-  const relatedPath = !isReadOnly && agentSessionId && isDesktopSession(agentSessionId) ? desktopSessionPath(agentSessionId) : undefined;
   // Share links are the app's (an account and the engine); a page served by `underleaf open` shares through MCP.
   const sharePath = liveSessionId && isDesktopSession(liveSessionId) && desktopApp()?.share && !desktopApp()?.served ? desktopSessionPath(liveSessionId) : undefined;
   const askAgent = useCallback((prompt?: string, options?: AskAgentOptions) => {
@@ -345,7 +343,6 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                   {outlineOpen ? (
                     <OutlineRail side={outlineSide}>
                       <OutlineList scrollContainerRef={scrollContainerRef} />
-                      {relatedPath && <RelatedDocuments key={relatedPath} path={relatedPath} />}
                     </OutlineRail>
                   ) : (
                     // Too narrow for the rail: a column of marks at the edge that opens the outline on hover.

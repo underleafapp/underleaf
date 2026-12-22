@@ -8,6 +8,7 @@ import { UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE } from '@/components/editor/plugins/b
 import { useUnderleafEditor } from '@/editor/create-editor';
 import { useDocumentStore } from '@/editor/document/store';
 import { cn } from '@/lib/utils';
+import { scrollEditorSelectionIntoView, useCaretInView } from '@/components/editor/caret-in-view';
 import { DESK_DROP_TYPES, dropOutsideBlocks, hoverOutsideBlocks } from '@/components/editor/plugins/dnd-kit';
 import { PageSheets } from '@/features/page-view/page-sheets';
 import { ViewPublishingContext, darkViewPublishing, useAppDark } from '@/features/page-view/view-publishing';
@@ -210,6 +211,7 @@ export function DocumentEditorCanvas({
   );
   usePageZoomShortcuts(zoom, !continuous);
   useViewModeMenuHook();
+  useCaretInView(scrollContainerRef);
 
   // Keep the line in the middle of the window in place while the zoom changes.
   const previousZoom = useRef(zoom);
@@ -385,6 +387,7 @@ export function DocumentEditorCanvas({
                 variant="page"
                 disabled={isMutationLocked}
                 readOnly={isMutationLocked || readOnly}
+                scrollSelectionIntoView={(_, range) => scrollEditorSelectionIntoView(scrollContainerRef.current, editor, range)}
                 placeholder="Start writing, or type '/' for commands…"
                 spellCheck
                 // The margins are part of the editable, so a click in one lands on the nearest line.

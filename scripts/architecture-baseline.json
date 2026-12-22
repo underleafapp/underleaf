@@ -9,13 +9,13 @@
       "maxLines": 524
     },
     "src/components/ui/font-color-toolbar-button.tsx": {
-      "maxLines": 523
+      "maxLines": 521
     },
     "src/components/ui/inline-combobox.tsx": {
       "maxLines": 512
     },
     "src/components/ui/table-node.tsx": {
-      "maxLines": 1530
+      "maxLines": 1210
     },
     "src/vendor/stageshow/kit/act.ts": {
       "maxLines": 669

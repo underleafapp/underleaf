@@ -667,7 +667,7 @@ async function answer(sender: WebContents, cmd: string, args: Record<string, unk
     case "pdf_save":
       return pdf.save(window, String(args.token))
     case "open_editor":
-      return openEditor(String(args.url), args.related && window ? window : undefined, window === launcher ? args.draft : undefined)
+      return openEditor(String(args.url), undefined, window === launcher ? args.draft : undefined)
     case "take_draft": {
       const draft = pendingDrafts.get(sender)
       pendingDrafts.delete(sender)

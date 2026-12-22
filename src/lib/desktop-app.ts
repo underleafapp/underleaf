@@ -233,7 +233,7 @@ export interface DesktopApp {
   /** Older shells sized their one window with this; windows now have their own sizes and it does nothing. */
   setWindowMode?(mode: "launcher" | "editor"): Promise<void>
   /** Opens a document (its absolute address) in its own editor window, or brings that window forward, and closes the Open browser (the app). */
-  openEditor?(url: string, options?: { draft?: LaunchDraft; related?: boolean }): Promise<void>
+  openEditor?(url: string, options?: { draft?: LaunchDraft }): Promise<void>
   takeDraft?(): Promise<LaunchDraft | null>
   /** Opens Settings in a window of its own, or brings it forward (the app). */
   openSettings?(section?: "general" | "account" | "agents" | "help" | "about"): Promise<void>
