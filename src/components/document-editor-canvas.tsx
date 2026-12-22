@@ -170,8 +170,8 @@ export function DocumentEditorCanvas({
   const front = useMemo(() => buildSheetFront(publishing, { editableCover: coverEditable, documentTitle }), [publishing, coverEditable, documentTitle]);
   const hasCover = front.coverHtml !== '';
   const sheetCss = useMemo(
-    () => buildSheetCss(publishing, { title, hasCover, hasFrontMatter: front.frontHtml !== '' }),
-    [publishing, title, hasCover, front.frontHtml],
+    () => buildSheetCss(publishing, { title, hasCover, hasFrontMatter: front.frontHtml !== '', version: Boolean(version) }),
+    [publishing, title, hasCover, front.frontHtml, version],
   );
   const paperTheme = useMemo(() => resolveTheme(publishing), [publishing]);
   const darkPaper = paperTheme.dark;
@@ -358,6 +358,7 @@ export function DocumentEditorCanvas({
         <div
           ref={sheetRef}
           className={cn('ul-sheet relative', continuous && 'ul-continuous')}
+          data-version={version ? '' : undefined}
           data-dark-paper={darkPaper || undefined}
           data-view={continuous ? 'continuous' : 'pages'}
           // Scaled, never zoomed: CSS zoom lays the text out again at the zoomed size,

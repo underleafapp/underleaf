@@ -42,6 +42,12 @@ pub fn record(
             .ok_or("Invalid review.")?
             .push(json!({"operationId":op,"before":pair.0,"after":pair.1}));
         group["commits"] = json!(group["steps"].as_array().map(Vec::len));
+        // When it last wrote, so an undo can take this and the chat's own turns back in reverse order.
+        group["at"] = json!(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_millis() as u64)
+        );
         group["latest"] = json!(
             summary["blocks"]
                 .as_array()

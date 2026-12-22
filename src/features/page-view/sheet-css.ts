@@ -228,6 +228,8 @@ export interface SheetCssOptions {
   /** The first block keeps its top margin when a title block sits above it. */
   hasFrontMatter: boolean
   hasCover: boolean
+  /** The sheet of a saved version, shown over the document's own: neither takes the other's styles. */
+  version?: boolean
 }
 
 export function buildSheetCss(publishing: Partial<PublishingSettings> | undefined, options: SheetCssOptions): string {
@@ -245,7 +247,7 @@ export function buildSheetCss(publishing: Partial<PublishingSettings> | undefine
     : `[data-slate-editor] > :first-child, [data-slate-editor] > :first-child [data-slate-node="element"]:first-child, [data-slate-editor] > :first-child > .slate-blockWrapper > [data-slate-node="element"], [data-slate-editor] > :first-child figure:first-child { margin-top: 0; }`
   // Faces for the theme's fonts; fonts picked on single blocks come from the app's own catalog rules (src/fonts.css).
   return `${documentFontFaces(undefined, publishing).join("\n")}
-.ul-sheet {
+.ul-sheet${options.version ? ":where([data-version])" : ":where(:not([data-version]))"} {
   ${parts.variables}
   ${parts.rootDeclarations}
   --ul-content-h: ${sheetGeometry(publishing).contentHeightPx}px;

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
 import type { AgentTurn } from '@/features/local-agent/local-agent-store';
-import { reviewItems, type Group } from './review-items';
+import { newestFirst, reviewItems, type Group } from './review-items';
 
 const p = (id: string, text: string) => ({ id, type: 'p', children: [{ text }] });
 const turn = (over: Partial<AgentTurn>): AgentTurn => ({ id: 't', agent: 'claude', prompt: '', items: [], status: 'done', review: 'pending', ...over });
@@ -31,4 +31,15 @@ it('leaves out what is decided, or back as it was', () => {
   ];
   expect(reviewItems([p('a', 'A'), p('b', 'B2')], [turn({ changes, decided: { b: 'kept' } })], [], {})).toEqual([]);
   expect(reviewItems([p('a', 'A2')], [turn({ changes, review: 'accepted' })], [], {})).toEqual([]);
+});
+
+it('takes the chat and other agents in the order they wrote', () => {
+  const chat = (endedAt: number) => turn({ endedAt, changes: [{ id: 'a', kind: 'changed', before: p('a', endedAt > 5 ? 'B' : 'A'), after: p('a', endedAt > 5 ? 'C' : 'B'), index: 0 }] });
+  const other: Group = { reviewId: 'g', label: '', at: 5, changes: [{ id: 'a' }] };
+  const names = (turns: AgentTurn[]) => newestFirst(turns, [other]).map((source) => 'turn' in source ? 'chat' : 'other');
+  expect(names([chat(1)])).toEqual(['other', 'chat']);
+  expect(names([chat(9)])).toEqual(['chat', 'other']);
+  const now = [p('a', 'C')];
+  expect(reviewItems(now, [chat(1)], [other], { g: { a: { before: p('a', 'B') } } })[0].before).toEqual(p('a', 'A'));
+  expect(reviewItems(now, [chat(9)], [other], { g: { a: { before: p('a', 'A') } } })[0].before).toEqual(p('a', 'A'));
 });

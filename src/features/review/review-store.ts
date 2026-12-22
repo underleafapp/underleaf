@@ -2,9 +2,12 @@ import { toast } from 'sonner';
 import { create } from 'zustand';
 
 import { jumpToBlock } from '@/features/block-jump/block-jump';
+import { onOutsideChange } from '@/features/desktop-editor/apply-outside';
 import { useLocalAgentStore } from '@/features/local-agent/local-agent-store';
 import { SETTINGS_CHANGE } from '@/features/local-agent/turn-changes';
-import type { Group, GroupOriginals, ReviewItem } from './review-items';
+import { newestFirst, type Group, type GroupOriginals, type ReviewItem } from './review-items';
+
+const PAGE_WAIT_MS = 2000;
 
 export type ReviewRequest = Record<string, unknown>;
 
@@ -59,7 +62,16 @@ export function openReview(turn?: string): void {
   jump(items[at]);
 }
 
-/** Keeps or undoes one change, or all of them. The newest change to a block goes first, so an undo unwinds in order. */
+/** Until the page shows the next change made to the file, or it is clear that none is coming. */
+function nextOutsideChange(): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => { window.clearTimeout(timer); stop(); resolve(); };
+    const stop = onOutsideChange(done);
+    const timer = window.setTimeout(done, PAGE_WAIT_MS);
+  });
+}
+
+/** Keeps or undoes one change, or all of them. The last to write goes first, so an undo unwinds in order. */
 export async function decideChanges(undo: boolean, only?: ReviewItem): Promise<void> {
   const { items, submit, busy } = getState();
   if (busy) return;
@@ -68,17 +80,27 @@ export async function decideChanges(undo: boolean, only?: ReviewItem): Promise<v
   setState({ busy: true });
   try {
     const agent = useLocalAgentStore.getState();
-    const turns = agent.turns.map((turn) => turn.id).reverse().filter((id) => chosen.some((item) => item.turns.includes(id)));
-    for (const id of turns) {
-      if (!only) { if (undo) agent.undoTurn(id); else agent.acceptTurn(id); }
-      else agent.decideChange(id, only.id, undo);
-      const note = undo ? useLocalAgentStore.getState().turns.find((turn) => turn.id === id)?.reviewNote : undefined;
-      if (note) toast.info(note);
-    }
-    const groups = getState().groups.map((group) => group.reviewId).filter((id) => chosen.some((item) => item.groups.includes(id)));
-    for (const reviewId of groups) {
+    const groups: string[] = [];
+    let arrived: Promise<void> | undefined;
+    for (const source of newestFirst(agent.turns, getState().groups)) {
+      // A turn is taken back on the page and a group in the file, so each waits for the one before to show in both.
+      await arrived;
+      arrived = undefined;
+      if ('turn' in source) {
+        const { id } = source.turn;
+        if (!chosen.some((item) => item.turns.includes(id))) continue;
+        if (!only) { if (undo) agent.undoTurn(id); else agent.acceptTurn(id); }
+        else agent.decideChange(id, only.id, undo);
+        const note = undo ? useLocalAgentStore.getState().turns.find((turn) => turn.id === id)?.reviewNote : undefined;
+        if (note) toast.info(note);
+        continue;
+      }
+      const { reviewId } = source.group;
+      if (!chosen.some((item) => item.groups.includes(reviewId))) continue;
       const whole = !only || only.kind === 'rest';
+      if (undo) arrived = nextOutsideChange();
       if (!await submit?.({ action, reviewId, ...(whole ? {} : { blockId: only.kind === 'settings' ? SETTINGS_CHANGE : only.id }) })) return;
+      groups.push(reviewId);
     }
     // Decided here at once; the next read of the file's reviews says the same.
     const done = new Set(chosen);

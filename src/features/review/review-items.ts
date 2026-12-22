@@ -7,6 +7,8 @@ export interface Group {
   reviewId: string;
   label: string;
   commits?: number;
+  /** When it last wrote, in milliseconds. */
+  at?: number;
   latest?: string[];
   changes: { id: string; before?: string; after?: string }[];
   settings?: boolean;
@@ -28,6 +30,15 @@ export interface ReviewItem {
   groups: string[];
 }
 
+/** The chat's turns and other agents' groups together, the last to write first: the order an undo takes them back in. */
+export function newestFirst(turns: readonly AgentTurn[], groups: readonly Group[]): ({ turn: AgentTurn } | { group: Group })[] {
+  const sources = [
+    ...groups.map((group) => ({ group, at: group.at ?? 0 })),
+    ...[...turns].reverse().map((turn) => ({ turn, at: turn.endedAt ?? turn.startedAt ?? 0 })),
+  ];
+  return sources.sort((a, b) => b.at - a.at);
+}
+
 /** Everything still waiting for a decision, once each, in the order it stands on the page. */
 export function reviewItems(blocks: readonly BlockNode[], turns: readonly AgentTurn[], groups: readonly Group[], originals: Readonly<Record<string, GroupOriginals>>): ReviewItem[] {
   const items = new Map<string, ReviewItem>();
@@ -39,15 +50,18 @@ export function reviewItems(blocks: readonly BlockNode[], turns: readonly AgentT
     if (source.group && !item.groups.includes(source.group)) item.groups.push(source.group);
     items.set(id, item);
   };
-  for (const turn of turns) {
-    const open = new Set(openChanges(turn));
-    for (const change of turn.changes ?? []) {
-      if (open.has(change.id)) note(change.id, { turn: turn.id }, { before: change.before ?? null, ...(change.prev ? { prev: change.prev } : {}) });
+  // Oldest first: what a block was before all of them comes from the first to change it.
+  for (const source of newestFirst(turns, groups).reverse()) {
+    if ('turn' in source) {
+      const { turn } = source;
+      const open = new Set(openChanges(turn));
+      for (const change of turn.changes ?? []) {
+        if (open.has(change.id)) note(change.id, { turn: turn.id }, { before: change.before ?? null, ...(change.prev ? { prev: change.prev } : {}) });
+      }
+      if (open.has(SETTINGS_CHANGE)) settings.turns.push(turn.id);
+      continue;
     }
-    if (open.has(SETTINGS_CHANGE)) settings.turns.push(turn.id);
-  }
-  // The engine lists the newest group first; what a block was before comes from the oldest.
-  for (const group of [...groups].reverse()) {
+    const { group } = source;
     for (const { id } of group.changes) {
       const was = originals[group.reviewId]?.[id];
       if (id) note(id, { group: group.reviewId }, was ? { before: was.before, ...(was.prev ? { prev: was.prev } : {}) } : {});
