@@ -11,6 +11,7 @@ import { preprocessMarkdown } from "@underleaf/document-export/underleaf-md-prep
 import { parseMarkdown } from "@/lib/markdown-parse"
 import { citationKeysOf, hasBibliography, mergeBibtexIntoEditor } from "./markdown-paste-bibtex"
 import { useDocumentStore } from "./document/store"
+import { moveTitleBlockIntoCover } from "@/components/editor/opener-transforms"
 
 /** A paste's front matter fills the document's title block (fields it names replace the ones there), as an agent's insertMarkdown does. */
 function mergeFrontMatter(fields: Record<string, unknown>): void {
@@ -477,7 +478,11 @@ export async function handleMarkdownPaste(
       if (tracked.hadSelection && !tracked.resolve()) return true
       if (nodes.length > 0) insertNodesAtSelection(editor, nodes, tracked.resolve())
       mergeBibtexIntoEditor(editor, bibtexImports)
-      if (frontMatter) mergeFrontMatter(frontMatter)
+      if (frontMatter) {
+        mergeFrontMatter(frontMatter)
+        // A document with a cover block has no title block: the pasted title and authors go on the cover instead.
+        moveTitleBlockIntoCover(editor, { overwrite: true, frontMatter })
+      }
       return true
     } catch {
       // The clipboard has already been intercepted, so preserve the original

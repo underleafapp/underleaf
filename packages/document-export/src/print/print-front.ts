@@ -71,6 +71,8 @@ export function coverWithFrontMatter(cover: CoverPageConfig | undefined, frontMa
   fill("author", frontMatterAuthorNames(frontMatter))
   fill("subject", frontMatter.subtitle)
   fill("date", frontMatter.date)
+  // The title block's affiliations are not printed under a cover, so the cover shows them.
+  if (!merged.college?.trim() && frontMatter.affiliations?.length) merged.college = frontMatter.affiliations.join("; ")
   return merged
 }
 
@@ -176,8 +178,13 @@ function paragraphs(value: string): string[] {
   return value.split(/\n\s*\n/).map((part) => part.trim()).filter(Boolean)
 }
 
-export function renderFrontMatterHtml(frontMatter: FrontMatter | undefined): string {
+/**
+ * The title block. `afterCover`: the document has the older cover setting on, which shows the title, authors and date
+ * (coverWithFrontMatter), so only the abstract and keywords follow it; a document opens with one or the other.
+ */
+export function renderFrontMatterHtml(frontMatter: FrontMatter | undefined, options: { afterCover?: boolean } = {}): string {
   if (!frontMatter || !frontMatterHasContent(frontMatter)) return ""
+  if (options.afterCover) frontMatter = { abstract: frontMatter.abstract, keywords: frontMatter.keywords }
   const parts: string[] = []
   const affiliations = frontMatter.affiliations ?? []
   const authors = frontMatter.authors ?? []
@@ -210,5 +217,6 @@ export function renderFrontMatterHtml(frontMatter: FrontMatter | undefined): str
     ? `<div class="ul-front-abstract">${abstract.map((paragraph, index) => `<p>${index === 0 ? `<span class="ul-front-abstract-label">Abstract.</span> ` : ""}${escapeHtml(paragraph)}</p>`).join("")}</div>`
     : ""
   const keywords = frontMatter.keywords?.length ? `<div class="ul-front-keywords"><strong>Keywords:</strong> ${frontMatter.keywords.map(escapeHtml).join(", ")}</div>` : ""
-  return `<header class="ul-front"><div style="text-align:center">${parts.join("\n")}</div>${abstractHtml}${keywords}</header>`
+  if (parts.length === 0 && !abstractHtml && !keywords) return ""
+  return `<header class="ul-front">${parts.length > 0 ? `<div style="text-align:center">${parts.join("\n")}</div>` : ""}${abstractHtml}${keywords}</header>`
 }

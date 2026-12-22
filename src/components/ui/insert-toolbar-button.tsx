@@ -4,6 +4,7 @@ import { ToolbarButton } from './toolbar';
 import { lazy, Suspense, useState } from 'react';
 import { BookOpenIcon, TextAaIcon } from '@underleaf/document-export/product-icons';
 import { hasTitleBlock } from '@/features/front-matter/title-block-sheet';
+import { addTitleBlock } from '@/components/editor/opener-transforms';
 import type { PlateEditor } from 'platejs/react';
 import { useEditorRef } from 'platejs/react';
 
@@ -11,7 +12,7 @@ import { insertGroups } from '@/components/ui/insert-groups';
 import { useDocumentStore } from '@/editor/document/store';
 import { useInsertDrag } from '@/features/drag-drop/use-insert-drag';
 import { PanelSection } from "@/components/ui/inspector";
-import { PanelTile, type SetPublishing } from '@/features/page-settings/page-settings-controls';
+import { PanelTile } from '@/features/page-settings/page-settings-controls';
 
 /** Brings a page-one element into view once the page has drawn it. */
 function scrollToPageStart(selector: string) {
@@ -58,11 +59,11 @@ export function InsertToolbarButton() {
   const matchesItem = (item: InsertItem) => matches([item.label, item.value, aliases[item.value]].join(' '));
   const close = () => setOpen(false);
   const editor = useEditorRef();
-  const setPublishing = useDocumentStore((s) => s.setPublishing) as SetPublishing;
   const hasCover = useDocumentStore(
     (s) => (s.publishing.coverPage as { enabled?: unknown } | undefined)?.enabled === true,
   );
-  const hasTitle = useDocumentStore((s) => hasTitleBlock(s.publishing.frontMatter));
+  // Under the older cover setting the front matter fills the cover, so the document has no title block of its own.
+  const hasTitle = useDocumentStore((s) => hasTitleBlock(s.publishing.frontMatter)) && !hasCover;
   const documentTitle = useDocumentStore((s) => s.title);
   const [coverOpen, setCoverOpen] = useState(false);
   const drag = useInsertDrag(editor);
@@ -177,11 +178,8 @@ export function InsertToolbarButton() {
                       pressed={hasTitle}
                       onSelect={() => {
                         close();
-                        if (!hasTitle)
-                          setPublishing((prev) => ({
-                            ...prev,
-                            frontMatter: { title: documentTitle.trim() || 'Untitled' },
-                          }));
+                        // A cover gives the title block its fields and goes: a document opens with one or the other.
+                        if (!hasTitle) addTitleBlock(editor, documentTitle);
                         scrollToPageStart('.ul-sheet .ul-front');
                       }}
                     />

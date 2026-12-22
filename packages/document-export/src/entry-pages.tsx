@@ -224,6 +224,7 @@ export function CoverPage({ entry, kit }: { entry: Entry; kit: EntryEditKit }) {
     if (!value && !kit.editing) return null
     return <div data-empty-part={value ? undefined : ""} style={style}>{kit.text([key], value, { placeholder })}</div>
   }
+  const date = text("date", "Date", { opacity: 0.65 })
   const logoControl = kit.image(["logo"], str(entry.logo) || undefined, { label: "logo", style: { display: "block", maxWidth: "60mm", maxHeight: "30mm", objectFit: "contain", margin: centered ? "0 auto 8mm" : "0 0 8mm" } })
   return (
     <div
@@ -239,7 +240,8 @@ export function CoverPage({ entry, kit }: { entry: Entry; kit: EntryEditKit }) {
       {text("author", "Author", { fontSize: "1.1em" })}
       {text("college", "University or organization", { fontSize: "1.2em", fontWeight: 600 })}
       {text("registrationNumber", "Registration or ID number", { opacity: 0.65 })}
-      {text("date", "Date", { opacity: 0.65, marginTop: "auto", paddingTop: "3em" })}
+      {/* Pushed to the foot of the page; the continuous view, with no page, keeps it under the rest (page-view/sheet-css.ts). */}
+      {date ? <div data-cover-date="" data-empty-part={str(entry.date).trim() ? undefined : ""} style={{ marginTop: "auto", paddingTop: "3em" }}>{date}</div> : null}
     </div>
   )
 }

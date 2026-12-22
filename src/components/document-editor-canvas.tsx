@@ -16,6 +16,9 @@ import { ViewPublishingContext, darkViewPublishing, useAppDark } from '@/feature
 import { buildSheetCss, buildSheetFront, coverBleedColor, sheetGeometry } from '@/features/page-view/sheet-css';
 import { useRunningSections } from '@/features/page-view/running-sections';
 import { useCoverPages } from '@/features/page-view/cover-pages';
+import { useStructureSelector } from '@/editor/document/structure';
+import { isCoverBlock } from '@underleaf/document-core/opener';
+import { moveTitleBlockIntoCover } from '@/components/editor/opener-transforms';
 import { CoverPageSheet } from '@/features/cover-page/cover-page-sheet';
 import { TitleBlockSheet } from '@/features/front-matter/title-block-sheet';
 import { usePageLayout } from '@/features/page-view/use-page-layout';
@@ -311,6 +314,7 @@ export function DocumentEditorCanvas({
 
   const sections = useRunningSections(editor, continuous ? 0 : pageCount);
   const coverPages = useCoverPages(editor);
+  const coverBlock = useStructureSelector((children) => children.some(isCoverBlock), []);
   const coverBleed = coverBleedColor(publishing, hasCover);
 
   // The paper below the last line is not part of the editable; a click there goes to the end of the document.
@@ -370,12 +374,12 @@ export function DocumentEditorCanvas({
           )}
           {hasCover && (
             // A full-bleed cover pads itself (print's `.ul-cover`) on a sheet with no margin. In the continuous view it
-            // keeps the paper's proportions at the column's width.
-            <CoverPageSheet html={front.coverHtml} editable={coverEditable} style={{ height: continuous ? Math.round(geometry.heightPx * sheetWidthPx / geometry.widthPx) : geometry.periodPx, padding: coverBleed ? 0 : marginPx }} />
+            // is as tall as what it holds (sheet-css.ts).
+            <CoverPageSheet html={front.coverHtml} editable={coverEditable} style={{ height: continuous ? undefined : geometry.periodPx, padding: coverBleed ? 0 : marginPx }} />
           )}
           <div className="ul-body relative">
             {front.frontHtml && (
-              <TitleBlockSheet editable={coverEditable} staticHtml={front.frontHtml} style={{ padding: `${continuous ? CONTINUOUS_TOP_PX : marginPx}px ${marginPx}px 0` }} />
+              <TitleBlockSheet editable={coverEditable} afterCover={hasCover} onMoveIntoCover={coverBlock ? () => moveTitleBlockIntoCover(editor) : undefined} staticHtml={front.frontHtml} style={{ padding: `${continuous ? CONTINUOUS_TOP_PX : marginPx}px ${marginPx}px 0` }} />
             )}
             <EditorContainer
               variant="page"

@@ -10,7 +10,7 @@ export function exportFrontMatter(title: string, publishing?: Publishing): strin
   const front = publishing?.frontMatter
   const cover = coverWithFrontMatter(normalizeCoverPageConfig(publishing?.coverPage), front)
   const coverHtml = cover?.enabled ? renderCoverHtml(cover, undefined, { documentTitle: title }) : ""
-  return coverHtml + renderFrontMatterHtml(front)
+  return coverHtml + renderFrontMatterHtml(front, { afterCover: !!coverHtml })
 }
 
 export function resolveExportValue(value: Value, publishing?: Publishing, variables?: Variables): Value {
