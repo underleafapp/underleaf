@@ -50,6 +50,8 @@ async function orangeLeftovers(page: Page, label: string): Promise<Leftover[]> {
     for (const element of document.querySelectorAll("body *")) {
       // The accent swatches (Settings and the document's own accent) show every color on purpose.
       if (element.closest('[aria-label="Accent color"]')) continue
+      // Under the letter and the marker is the color they last gave text, which is yellow for the marker.
+      if (element.closest('[aria-label="Text color"], [aria-label="Highlight color"]') && element.matches('[class*="--swatch"]')) continue
       const rect = element.getBoundingClientRect()
       if (rect.width === 0 && rect.height === 0) continue
       const style = getComputedStyle(element)
@@ -93,7 +95,7 @@ test("with an accent picked in Settings, nothing in the app stays orange", async
     await page.goto("underleaf://localhost/")
     await expect(page.getByRole("button", { name: /new document/i }).first()).toBeVisible()
     await scan(`${theme} open screen`)
-    for (const section of ["general", "agents", "help", "about"]) {
+    for (const section of ["general", "documents", "agents", "help", "about"]) {
       await page.goto(`underleaf://localhost/settings?section=${section}`)
       await page.waitForTimeout(300)
       await scan(`${theme} settings ${section}`)
@@ -111,7 +113,7 @@ test("with an accent picked in Settings, nothing in the app stays orange", async
     await page.keyboard.press("Escape")
 
     await page.getByRole("button", { name: "Sidebar" }).click()
-    for (const tab of ["Chipi", "Format"]) {
+    for (const tab of ["Chipi", "Format", "History"]) {
       const button = page.getByRole("tab", { name: tab })
       if ((await button.count()) === 0) continue
       await button.click()
