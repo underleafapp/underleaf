@@ -160,13 +160,13 @@ function splitTag(source: string): { tag?: string; bare?: boolean } {
   return depth ? {} : { tag: source.slice(start, end - 1), bare: Boolean(match[1]) }
 }
 
-/** Adds every heading under `table` to `into` (iteratively: nesting is untrusted). */
+/** Adds every heading under `table` to `into`, and every table and callout, whose headings are then in it too (iteratively: nesting is untrusted). */
 function markTableHeadings(table: Rec, into: WeakSet<object>): void {
   const stack: unknown[] = Array.isArray(table.children) ? [...table.children] : []
   while (stack.length > 0) {
     const node = stack.pop()
     if (!isRecord(node)) continue
-    if (typeof node.type === "string" && /^h[1-6]$/.test(node.type)) into.add(node)
+    if (typeof node.type === "string" && /^(?:h[1-6]|table|callout)$/.test(node.type)) into.add(node)
     if (Array.isArray(node.children)) for (const child of node.children) stack.push(child)
   }
 }
@@ -189,7 +189,7 @@ export function computeReferenceNumbering(content: unknown, options: NumberingOp
     byId.set(target.id, target)
   }
 
-  // Headings inside tables, found when their table is reached.
+  // Headings inside tables and callouts, found when the outermost one is reached: walking the ones inside again would take quadratic time.
   const inTable = new WeakSet<object>()
   // Depth-first, document order, with an explicit stack: nesting is untrusted.
   const stack: unknown[] = []
@@ -211,7 +211,7 @@ export function computeReferenceNumbering(content: unknown, options: NumberingOp
     const referenced = id !== undefined && index.referenced.has(id)
 
     // Headings in a table cell or a callout label that block: they are not sections.
-    if (type === "table" || type === "callout") markTableHeadings(node, inTable)
+    if ((type === "table" || type === "callout") && !inTable.has(node)) markTableHeadings(node, inTable)
 
     if (kind === "heading" && inTable.has(node)) {
       // A heading in a table cell or callout is not a section: no number, no step in the count.
