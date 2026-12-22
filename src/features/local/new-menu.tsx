@@ -33,7 +33,7 @@ export function NewMenu({ busy, disabled, onCreate, onTemplates, onImport, onDra
       </DropdownMenu>
       <Dialog open={drafting} onOpenChange={setDrafting}>
         <DialogContent className="gap-3 p-4 sm:max-w-[480px]">
-          <DialogTitle className="text-sm font-semibold">Draft with Chipi</DialogTitle>
+          <DialogTitle>Draft with Chipi</DialogTitle>
           <DialogDescription className="text-ui text-muted-foreground">Say what you need, and Chipi writes the first draft in a new document.</DialogDescription>
           <DraftComposer disabled={disabled} onBusy={onDrafting} />
         </DialogContent>

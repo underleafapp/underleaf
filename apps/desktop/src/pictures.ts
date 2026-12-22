@@ -103,13 +103,13 @@ export async function documentPicture(file: string, wanted: () => boolean): Prom
   }, wanted)
 }
 
-/** A template's first page, taken again with each version of the app or of the template. */
+/** A template's first page, taken again when the template changes. */
 export function templatePicture(id: string, made: { title: string; document: Record<string, unknown> }, wanted: () => boolean): Promise<string | null> {
   // Its blocks get new ids each time it is made; everything else is the template.
   const same = JSON.stringify([made.title, made.document.publishing, made.document.content], (name, value: unknown) => (name === "id" ? undefined : value))
   return pictureOf({
     key: `template:${id}`,
-    stamp: `${app.getVersion()}:${same}`,
+    stamp: same,
     read: async () => ({ ...made, documentPath: path.join(folder(), "template.underleaf") }),
   }, wanted)
 }
