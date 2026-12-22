@@ -17,6 +17,8 @@ describe("continuous view", () => {
     expect(continuousColumn(0, 794, 96)).toEqual({ widthPx: 794, marginPx: 96, fluid: false })
     const phone = continuousColumn(390, 794, 96)
     expect(phone).toEqual({ widthPx: 390, marginPx: 23, fluid: true })
+    // Between the two the margins give way first, so the lines break where they did.
+    expect(continuousColumn(700, 794, 96)).toEqual({ widthPx: 700, marginPx: 49, fluid: true })
     expect(continuousColumn(200, 794, 96).widthPx).toBe(240)
     expect(continuousColumn(700, 794, 30).marginPx).toBe(30)
   })

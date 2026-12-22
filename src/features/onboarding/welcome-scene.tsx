@@ -148,8 +148,8 @@ export function EditorPreview({ name, slot }: { name: string; slot: ReactNode })
         </div>
         <div className="relative z-10 flex w-[40%] flex-col rounded-br-xl border-l border-line bg-background/70 px-3 pt-2.5">
           <div className="flex gap-1">
-            <span className="rounded-xs bg-fill-selected px-2 py-0.5 text-2xs font-medium">Agent</span>
-            <span className="px-1.5 py-0.5 text-2xs text-ink-faint">Document</span>
+            <span className="rounded-xs bg-fill-selected px-2 py-0.5 text-2xs font-medium">Chipi</span>
+            <span className="px-1.5 py-0.5 text-2xs text-ink-faint">Format</span>
           </div>
           <div className="flex flex-1 flex-col items-center justify-center gap-2 pb-2 text-center">
             {slot}

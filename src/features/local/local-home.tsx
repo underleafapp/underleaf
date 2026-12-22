@@ -41,7 +41,7 @@ export function LocalHome() {
   const [renaming, setRenaming] = useState<string | null>(null)
   const picker = useRef<HTMLInputElement>(null)
   const app = inDesktopApp()
-  // The desktop app shows the home screen as the Open browser, a small fixed window of its own;
+  // The desktop app shows the home screen as the Open browser, a window of its own;
   // each document opens in an editor window.
   const launcher = typeof desktopApp()?.openEditor === "function"
   const welcomed = useWelcomeStore((state) => state.done)
@@ -132,6 +132,24 @@ export function LocalHome() {
     keepFocusAt(document.path)
   })
 
+  const emptyTrash = () => run("empty", async () => {
+    const files = list?.files ?? []
+    if (!await confirmAction({ title: files.length === 1 ? `Delete “${files[0]!.title}” for good?` : `Delete ${files.length} documents for good?`, message: "This can't be undone.", confirm: "Empty Trash", destructive: true })) return
+    try { for (const file of files) await deleteLocalDocument(file.path) }
+    finally { await refresh() }
+  })
+
+  // Help > Take the Tour, from this window's menu or, with `#tour`, from any other.
+  useEffect(() => {
+    const tour = () => { void startTour() }
+    window.addEventListener("underleaf:take-tour", tour)
+    if (window.location.hash === "#tour") {
+      window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search)
+      tour()
+    }
+    return () => window.removeEventListener("underleaf:take-tour", tour)
+  }, [])
+
   // Native app menu items (File > New Document, Import…) call these.
   useEffect(() => {
     const target = window as { underleafHome?: { create(): void; import(): void } }
@@ -175,7 +193,7 @@ export function LocalHome() {
         version={localTelemetry()?.version}
         view={view} list={list} error={error} busy={busy} dragging={dragging} dropHandlers={dropHandlers} picker={picked}
         actionsFor={actionsFor} templates={templates} onUseTemplate={(template) => { void useTemplate(template) }}
-        onCreate={() => { void create() }} onImport={() => picker.current?.click()} onTour={() => { void startTour() }}
+        onCreate={() => { void create() }} onImport={() => picker.current?.click()} onEmptyTrash={() => { void emptyTrash() }}
         onChangeView={setView} onRetry={() => { void refresh() }}
       />
     )

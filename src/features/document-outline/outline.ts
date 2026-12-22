@@ -2,10 +2,12 @@
 
 import { THEOREM_NAMES, theoremKindOf } from "@underleaf/document-core/theorem"
 import { entryTitle } from "@underleaf/document-core/entry"
+import { mediaCaptionText } from "@underleaf/document-export/media-caption"
 import {
   documentNodeText,
   firstNodeString,
   isNodeRecord,
+  nodeChildren,
   nodeId,
   nodeType,
   type DocumentNodeRecord,
@@ -54,6 +56,35 @@ function prefixedLabel(prefix: string, value: string | undefined, fallback: stri
   return `${prefix}: ${length ? truncateLabel(value, length) : value}`
 }
 
+/** A block's caption, kept as text or as the text nodes images and tables use. */
+function captionOf(record: DocumentNodeRecord): string | undefined {
+  return mediaCaptionText(record.caption).trim() || undefined
+}
+
+const OBJECT_LABEL_LENGTH = 32
+
+/** What sets a table apart when it has no caption: the words of its first row. */
+function firstRowWords(record: DocumentNodeRecord): string | undefined {
+  const row = nodeChildren(record)[0]
+  const cells = row ? nodeChildren(row).map((cell) => documentNodeText(cell).trim()).filter(Boolean) : []
+  return cells.length > 0 ? truncateLabel(cells.join(", "), OBJECT_LABEL_LENGTH) : undefined
+}
+
+/** A code block's first line that says something: not blank, a brace, or a comment's opening. */
+function firstCodeLine(record: DocumentNodeRecord): string | undefined {
+  const lines = nodeChildren(record).flatMap((line) => documentNodeText(line).split("\n"))
+  const line = lines.map((text) => text.trim()).find((text) => /[\p{L}\p{N}]/u.test(text))
+  return line ? truncateLabel(line, OBJECT_LABEL_LENGTH) : undefined
+}
+
+/** A chart's series, when they were given names. */
+function seriesNames(record: DocumentNodeRecord): string | undefined {
+  const names = Array.isArray(record.datasets)
+    ? record.datasets.map((series) => isNodeRecord(series) && typeof series.label === "string" ? series.label.trim() : "").filter((name) => name && !/^Series(?: \d+)?$/.test(name))
+    : []
+  return names.length > 0 ? truncateLabel(names.join(", "), OBJECT_LABEL_LENGTH) : undefined
+}
+
 function outlinePresentation(record: DocumentNodeRecord): OutlinePresentation | null {
   const type = nodeType(record, "p")
   const text = documentNodeText(record).trim()
@@ -70,16 +101,16 @@ function outlinePresentation(record: DocumentNodeRecord): OutlinePresentation | 
     case "code_block":
     case "code": {
       const language = firstNodeString(record, ["lang", "language"])
-      return { title: language ? `Code (${language})` : "Code block", depth: 3 }
+      return { title: prefixedLabel("Code", captionOf(record) ?? firstCodeLine(record), language ? `Code (${language})` : "Code block"), depth: 3 }
     }
     case "table":
-      return { title: prefixedLabel("Table", firstNodeString(record, ["caption"]), "Table"), depth: 3 }
+      return { title: prefixedLabel("Table", captionOf(record) ?? firstRowWords(record), "Table"), depth: 3 }
     case "callout":
       return { title: prefixedLabel("Callout", text, "Callout", 24), depth: 3 }
     case "theorem": {
       const kind = THEOREM_NAMES[theoremKindOf(record)]
       const title = firstNodeString(record, ["title"])
-      return { title: title ? `${kind}: ${truncateLabel(title, 24)}` : kind, depth: 3 }
+      return { title: prefixedLabel(kind, title || (kind === "Proof" ? undefined : text), kind, 24), depth: 3 }
     }
     case "entry":
       return { title: truncateLabel(entryTitle(record), 40), depth: 3 }
@@ -88,24 +119,24 @@ function outlinePresentation(record: DocumentNodeRecord): OutlinePresentation | 
       // TeX source reads as noise in a list of labels.
       return { title: "Equation", depth: 3 }
     case "mermaid":
-      return { title: prefixedLabel("Diagram", firstNodeString(record, ["caption"]), "Diagram"), depth: 3 }
+      return { title: prefixedLabel("Diagram", captionOf(record), "Diagram"), depth: 3 }
     case "chart":
     case "barchart":
-      return { title: prefixedLabel("Chart", firstNodeString(record, ["title", "caption"]), "Chart"), depth: 3 }
+      return { title: prefixedLabel("Chart", firstNodeString(record, ["title"]) ?? captionOf(record) ?? seriesNames(record), "Chart"), depth: 3 }
     case "terminal":
-      return { title: prefixedLabel("Terminal", firstNodeString(record, ["title", "caption"]), "Terminal"), depth: 3 }
+      return { title: prefixedLabel("Terminal", firstNodeString(record, ["title"]) ?? captionOf(record), "Terminal"), depth: 3 }
     case "plot":
-      return { title: prefixedLabel("Graph", firstNodeString(record, ["title", "caption"]), "Graph"), depth: 3 }
+      return { title: prefixedLabel("Graph", firstNodeString(record, ["title"]) ?? captionOf(record), "Graph"), depth: 3 }
     case "bibliography":
       return { title: firstNodeString(record, ["title"]) || "References", depth: 2 }
     case "drawing":
-      return { title: prefixedLabel("Drawing", firstNodeString(record, ["caption"]), "Drawing"), depth: 3 }
+      return { title: prefixedLabel("Drawing", captionOf(record), "Drawing"), depth: 3 }
     case "blockquote":
       return { title: prefixedLabel("Quote", text, "Quote", 24), depth: 3 }
     case "img":
     case "image":
     case "media_embed":
-      return { title: prefixedLabel("Image", firstNodeString(record, ["caption", "name", "alt"]), "Image"), depth: 3 }
+      return { title: prefixedLabel("Image", captionOf(record) ?? firstNodeString(record, ["name", "alt"]), "Image"), depth: 3 }
     default:
       return text ? { title: truncateLabel(text, 28), depth: 2 } : null
   }
@@ -165,9 +196,10 @@ const OUTLINE_OBJECT_TYPES = new Set(["table", "code_block", "code", "equation",
 /**
  * The document's structure for the outline beside the page: its headings,
  * with the tables, figures, equations and other objects under each. Running
- * text is left out; it is what the outline is a map of.
+ * text is left out; it is what the outline is a map of. `labelOf` gives a
+ * block's number as the page prints it ("Table 2"), which then leads its entry.
  */
-export function extractStructuredOutline(nodes: unknown): StructuredOutlineItem[] {
+export function extractStructuredOutline(nodes: unknown, labelOf?: (id: string) => string | undefined): StructuredOutlineItem[] {
   if (!Array.isArray(nodes)) return []
   const items: StructuredOutlineItem[] = []
   let headingLevel = -1
@@ -179,15 +211,23 @@ export function extractStructuredOutline(nodes: unknown): StructuredOutlineItem[
     const presentation = outlinePresentation(node)
     if (!presentation) return
     if (isHeading) headingLevel = HEADING_LEVELS[type]!
+    const id = getOutlineNodeId(node, index)
+    const number = isHeading ? undefined : labelOf?.(id)
     items.push({
-      title: presentation.title,
-      url: `#${getOutlineNodeId(node, index)}`,
+      title: number ? numbered(number, presentation.title) : presentation.title,
+      url: `#${id}`,
       level: isHeading ? headingLevel : headingLevel + 1,
       kind: isHeading ? "heading" : "object",
       ...(PREVIEW_TYPES.has(type) ? { preview: true as const } : {}),
     })
   })
   return items
+}
+
+/** "Table 2" and "Table: Results" as one entry, "Table 2: Results". */
+function numbered(number: string, title: string): string {
+  const colon = title.indexOf(": ")
+  return colon < 0 ? number : `${number}${title.slice(colon)}`
 }
 
 export function normalizedOutlineId(url: string): string {

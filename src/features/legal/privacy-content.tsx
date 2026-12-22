@@ -31,10 +31,10 @@ function PrivacyPolicyContent() {
 
       <LegalSection id="agents" title="AI Agents">
         <p>
-          Underleaf has no AI service of its own. The Agent panel, inline AI and find by meaning run an assistant you install and sign in to yourself, such as Claude, Codex, Antigravity or OpenCode, under your own account with that provider. What you ask, and the parts of the document the assistant reads to answer, go to that provider under its own terms and privacy policy. Underleaf does not receive them.
+          Underleaf has no AI service of its own. Chipi, quick edits and find by meaning run an assistant you install and sign in to yourself, such as Claude, Codex, Antigravity or OpenCode, under your own account with that provider. What you ask, and the parts of the document the assistant reads to answer, go to that provider under its own terms and privacy policy. Underleaf does not receive them.
         </p>
         <p>
-          An assistant reaches your documents only through Underleaf's tools on your computer: the open document, files you attach, and folders you add as sources. It can run a command only when you approve it, or when you switch the Agent panel to Turbo.
+          An assistant reaches your documents only through Underleaf's tools on your computer: the open document, files you attach, and folders you add as sources. It can run a command only when you approve it, or when you switch Chipi to Turbo.
         </p>
       </LegalSection>
 

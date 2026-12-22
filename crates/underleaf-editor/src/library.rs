@@ -13,7 +13,7 @@ use underleaf_markdown::parse::{parse_underleaf_markdown, ParseContext};
 use underleaf_store::history::iso;
 use underleaf_store::io::{write_atomic, WriteOptions};
 use underleaf_store::library::{
-    create_document, delete_document, duplicate_document, list_documents, preview_block, read_preview, rename_document, restore_document, trash_document, write_unique,
+    create_document_with, delete_document, duplicate_document, list_documents, preview_block, read_preview, rename_document, restore_document, trash_document, write_unique,
 };
 use underleaf_store::paths::resolve_project_path;
 use underleaf_store::search::search_documents;
@@ -21,6 +21,7 @@ use underleaf_store::uleaf::pack_uleaf;
 use underleaf_store::StoreError;
 
 use crate::import::import_file;
+use crate::new_documents;
 
 const MAX_PREVIEW_BLOCKS: usize = 8;
 
@@ -144,41 +145,17 @@ impl Library {
 
     /// A new document, blank or from a starter template; returns its relative path.
     pub fn create(&self, title: &str, template: Option<&str>) -> Result<String> {
-        self.create_with(title, template, &MARKETPLACE_SEED)
+        self.create_with(title, template, &MARKETPLACE_SEED, Map::new())
     }
 
-    /// As `create`, looking the template up among the starters and then in a marketplace catalog.
-    pub fn create_with(&self, title: &str, template: Option<&str>, catalog: &Value) -> Result<String> {
+    /// As `create`, looking the template up among the starters and then in a marketplace catalog. A blank
+    /// document starts with `defaults`, the person's settings for new documents; a template has its own.
+    pub fn create_with(&self, title: &str, template: Option<&str>, catalog: &Value, defaults: Map<String, Value>) -> Result<String> {
         let Some(id) = template else {
-            return Ok(self.relative(&create_document(&self.root, title).map_err(text)?));
+            return Ok(self.relative(&create_document_with(&self.root, title, new_documents::usable(defaults)).map_err(text)?));
         };
-        let market = marketplace_templates(catalog);
-        let template = TEMPLATES.iter().chain(market.iter()).find(|t| t["id"] == id).ok_or("That template does not exist.")?;
-        let parsed = parse_underleaf_markdown(template["markdown"].as_str().unwrap_or_default(), &ParseContext::default());
-        let person = title.trim();
-        let name = template["name"].as_str().unwrap_or("Untitled");
-        let front_title = parsed.front_matter.as_ref().and_then(|f| f.get("title")).and_then(Value::as_str).map(String::from);
-        let document_title = if !person.is_empty() { person.to_string() } else { front_title.clone().unwrap_or_else(|| name.to_string()) };
-        let mut document = create_blank_document(&document_title, &uuid::Uuid::new_v4().to_string(), &iso(OffsetDateTime::now_utc()));
-        let mut publishing: Map<String, Value> = template["publishing"].as_object().cloned().unwrap_or_default();
-        if let Some(mut front) = parsed.front_matter.clone() {
-            if !person.is_empty() && front.contains_key("title") {
-                front.insert("title".into(), json!(person));
-            }
-            publishing.insert("frontMatter".into(), Value::Object(front));
-        }
-        // `cover:` in the front matter fills in the cover page the template's settings start.
-        if let Some(cover) = &parsed.cover {
-            let mut merged = publishing.get("coverPage").and_then(Value::as_object).cloned().unwrap_or_default();
-            merged.extend(cover.clone());
-            publishing.insert("coverPage".into(), Value::Object(merged));
-        }
-        document.content = parsed.content;
-        document.publishing = publishing;
-        let value = serde_json::to_value(&document).map_err(|e| e.to_string())?;
-        UnderleafDocument::parse(value).map_err(|m| format!("The {name} template is not a valid document: {m}"))?;
-        let file_title = if person.is_empty() { document.title.clone() } else { person.to_string() };
-        let created = write_unique(&self.root, "", &file_title, |file| write_atomic(file, &document.to_file_bytes(), &WriteOptions::default()).map(|_| ())).map_err(text)?;
+        let document = template_document(title, id, catalog)?;
+        let created = write_unique(&self.root, "", &document.title, |file| write_atomic(file, &document.to_file_bytes(), &WriteOptions::default()).map(|_| ())).map_err(text)?;
         Ok(self.relative(&created))
     }
 
@@ -217,6 +194,36 @@ impl Library {
     pub fn export(&self, path: &str) -> Result<(Vec<u8>, String)> {
         pack_uleaf(&self.file(path)?).map(|(bytes, name, _)| (bytes, name)).map_err(text)
     }
+}
+
+/// The document a template makes, titled `title` or else as the template is.
+pub fn template_document(title: &str, id: &str, catalog: &Value) -> Result<UnderleafDocument> {
+    let market = marketplace_templates(catalog);
+    let template = TEMPLATES.iter().chain(market.iter()).find(|t| t["id"] == id).ok_or("That template does not exist.")?;
+    let parsed = parse_underleaf_markdown(template["markdown"].as_str().unwrap_or_default(), &ParseContext::default());
+    let person = title.trim();
+    let name = template["name"].as_str().unwrap_or("Untitled");
+    let front_title = parsed.front_matter.as_ref().and_then(|f| f.get("title")).and_then(Value::as_str).map(String::from);
+    let document_title = if !person.is_empty() { person.to_string() } else { front_title.clone().unwrap_or_else(|| name.to_string()) };
+    let mut document = create_blank_document(&document_title, &uuid::Uuid::new_v4().to_string(), &iso(OffsetDateTime::now_utc()));
+    let mut publishing: Map<String, Value> = template["publishing"].as_object().cloned().unwrap_or_default();
+    if let Some(mut front) = parsed.front_matter.clone() {
+        if !person.is_empty() && front.contains_key("title") {
+            front.insert("title".into(), json!(person));
+        }
+        publishing.insert("frontMatter".into(), Value::Object(front));
+    }
+    // `cover:` in the front matter fills in the cover page the template's settings start.
+    if let Some(cover) = &parsed.cover {
+        let mut merged = publishing.get("coverPage").and_then(Value::as_object).cloned().unwrap_or_default();
+        merged.extend(cover.clone());
+        publishing.insert("coverPage".into(), Value::Object(merged));
+    }
+    document.content = parsed.content;
+    document.publishing = publishing;
+    let value = serde_json::to_value(&document).map_err(|e| e.to_string())?;
+    UnderleafDocument::parse(value).map_err(|m| format!("The {name} template is not a valid document: {m}"))?;
+    Ok(document)
 }
 
 /// A resume block has no text children, so its card is built from its own data: the name, the

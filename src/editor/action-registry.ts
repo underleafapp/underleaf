@@ -62,14 +62,14 @@ export const EDITOR_ACTIONS = {
   togglePageSettings: {
     id: 'editor.toggle-page-settings',
     label: 'Toggle sidebar',
-    description: 'Open or close the sidebar for block settings, document design and info',
+    description: 'Open or close the sidebar with Chipi, Format and History',
     keywords: ['panel', 'sidebar', 'format', 'page', 'settings', 'theme', 'style', 'font', 'paper', 'margins', 'layout', 'pdf', 'header', 'footer', 'word count', 'info'],
   },
   askAgent: {
     id: 'editor.ask-agent',
-    label: 'Ask AI',
-    description: 'Open the Agent chat with the current selection',
-    keywords: ['agent', 'ai', 'claude', 'codex', 'ask', 'chat', 'assistant', 'rewrite', 'draft'],
+    label: 'Ask Chipi',
+    description: 'Open Chipi with the current selection',
+    keywords: ['chipi', 'agent', 'ai', 'claude', 'codex', 'ask', 'chat', 'assistant', 'rewrite', 'draft'],
   },
   bold: {
     id: 'editor.format-bold',

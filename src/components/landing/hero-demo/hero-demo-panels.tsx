@@ -1,7 +1,7 @@
 import type { ReactNode } from "react"
 
 // The two permanent tabs in the interactive editor demo.
-export const TABS = ["Agent", "Document"] as const
+export const TABS = ["Chipi", "Format"] as const
 export type Tab = (typeof TABS)[number]
 
 export type Look = { style: "paper" | "report" | "classic"; columns: 1 | 2; paper: "A4" | "Letter"; align: "left" | "justify" }

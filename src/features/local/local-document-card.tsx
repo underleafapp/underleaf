@@ -6,8 +6,11 @@ import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { formatRelativeTime } from "@/lib/use-relative-time"
 import { hasNativeMenus, showNativeMenu, type NativeMenuAnchor, type NativeMenuEntry } from "@/lib/native-ui"
+import { desktopApp } from "@/lib/desktop-app"
 import { cn } from "@/lib/utils"
+import { CardTitle } from "./card-title"
 import { loadLocalPreview, type LocalDocument, type LocalPreviewBlock } from "./local-home-client"
+import { PAGE_CHOSEN, PAGE_FRAME, PagePicture } from "./page-picture"
 
 export interface DocumentActions {
   trashView: boolean
@@ -26,13 +29,6 @@ export interface DocumentActions {
   onDestroy(): void
 }
 
-/**
- * The paper in a card's frame. It runs past the frame's clipped bottom edge, so lifting it on
- * hover never shows its edge or the frame behind it, and its text fades out with a mask (not a
- * gradient drawn over it in the frame's color, which reads as a seam once the paper moves).
- */
-export const PAPER = "block h-[calc(100%+16px)] overflow-hidden rounded-t-[3px] bg-card px-3.5 pt-3.5 shadow-sm transition-transform duration-200 [mask-image:linear-gradient(to_bottom,black_55%,transparent_92%)] group-hover:-translate-y-1 dark:bg-foreground/[0.14] dark:shadow-md"
-
 export function PreviewBlock({ block }: { block: LocalPreviewBlock }) {
   if (block.kind === "divider") return <div className="my-1 h-px bg-foreground/10" />
   if (block.kind === "media") return <div className="my-1 h-8 rounded-sm bg-foreground/[0.06]" />
@@ -44,47 +40,20 @@ export function PreviewBlock({ block }: { block: LocalPreviewBlock }) {
   return <p className="line-clamp-3 text-[7.5px] leading-[1.45] text-foreground/55">{block.text}</p>
 }
 
-/** The first blocks of a document as a tiny page; read once the card scrolls into view. */
+/** The first blocks of a document in words, for a card with no picture of its page. */
 function Preview({ path, modifiedAt }: { path: string; modifiedAt: string }) {
-  const host = useRef<HTMLDivElement>(null)
-  const [visible, setVisible] = useState(false)
-  const [blocks, setBlocks] = useState<LocalPreviewBlock[] | null>(null)
-
+  const [blocks, setBlocks] = useState<LocalPreviewBlock[]>([])
   useEffect(() => {
-    const element = host.current
-    if (!element || typeof IntersectionObserver === "undefined") { setVisible(true); return }
-    const observer = new IntersectionObserver((entries) => { if (entries.some((entry) => entry.isIntersecting)) { setVisible(true); observer.disconnect() } }, { rootMargin: "200px" })
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [])
-
-  useEffect(() => {
-    if (!visible) return
     const controller = new AbortController()
-    loadLocalPreview(path, controller.signal).then(setBlocks, () => { if (!controller.signal.aborted) setBlocks([]) })
+    loadLocalPreview(path, controller.signal).then(setBlocks, () => undefined)
     return () => controller.abort()
-  }, [visible, path, modifiedAt])
-
-  return (
-    <div ref={host} className="h-full">
-      {blocks === null ? (
-        <div className="animate-pulse space-y-1.5" aria-label="Loading preview">
-          <div className="h-2 w-3/5 rounded-full bg-foreground/10" />
-          <div className="h-1 w-full rounded-full bg-foreground/[0.06]" />
-          <div className="h-1 w-4/5 rounded-full bg-foreground/[0.06]" />
-        </div>
-      ) : blocks.length === 0 ? (
-        <div className="flex h-full items-center justify-center pb-4 text-2xs text-muted-foreground/60">Empty</div>
-      ) : (
-        <div className="space-y-1">{blocks.map((block, index) => <PreviewBlock key={index} block={block} />)}</div>
-      )}
-    </div>
-  )
+  }, [path, modifiedAt])
+  return <span className="block space-y-1">{blocks.map((block, index) => <PreviewBlock key={index} block={block} />)}</span>
 }
 
 function documentMenuEntries(actions: DocumentActions): NativeMenuEntry[] {
   return actions.trashView
-    ? [{ label: "Restore", run: actions.onRestore }, { separator: true }, { label: "Delete forever", run: actions.onDestroy }]
+    ? [{ label: "Restore", run: actions.onRestore }, { separator: true }, { label: "Delete…", run: actions.onDestroy }]
     : [
       { label: "Rename", run: actions.onStartRename },
       { label: "Duplicate", run: actions.onDuplicate },
@@ -101,7 +70,7 @@ function showDocumentMenu(actions: DocumentActions, anchor: NativeMenuAnchor): b
   return true
 }
 
-function onDocumentContextMenu(actions: DocumentActions) {
+export function onDocumentContextMenu(actions: DocumentActions) {
   return (event: ReactMouseEvent) => {
     if (actions.renaming) return
     if (showDocumentMenu(actions, { x: event.clientX, y: event.clientY })) event.preventDefault()
@@ -132,7 +101,7 @@ function DocumentMenu({ document, actions, className }: { document: LocalDocumen
           <>
             <DropdownMenuItem onClick={actions.onRestore}><ArrowCounterClockwiseIcon className="size-4" />Restore</DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onClick={actions.onDestroy}><TrashIcon className="size-4" />Delete forever</DropdownMenuItem>
+            <DropdownMenuItem variant="destructive" onClick={actions.onDestroy}><TrashIcon className="size-4" />Delete…</DropdownMenuItem>
           </>
         ) : (
           <>
@@ -195,21 +164,22 @@ function OpenArea({ actions, chooser, className, children }: { actions: Document
   )
 }
 
-/** A page-shaped card: a preview of the first blocks, then the title and when it was edited. */
-export function DocumentCard({ document, actions, compact = false, snippet, chooser }: { document: LocalDocument; actions: DocumentActions; compact?: boolean; /** The words around a search's match in the text. */ snippet?: string | undefined; chooser?: CardChooser }) {
+/** A document as its first page, then the title and when it was edited. */
+export function DocumentCard({ document, actions, snippet, chooser }: { document: LocalDocument; actions: DocumentActions; /** The words around a search's match in the text. */ snippet?: string | undefined; chooser?: CardChooser }) {
+  const picture = desktopApp()?.library?.picture
   return (
     <li data-document-path={document.path} className="group relative flex min-w-0 flex-col" onContextMenu={onDocumentContextMenu(actions)}>
-      <OpenArea actions={actions} chooser={chooser} className="block w-full rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40">
-        <span className={cn("relative block overflow-hidden rounded-xl border border-line bg-fill-hover transition-colors group-hover:border-line-strong dark:bg-black/35", compact ? "h-[124px] px-3.5 pt-3.5" : "h-[168px] px-5 pt-5", chooser?.selected && "border-transparent ring-2 ring-brand ring-offset-2 ring-offset-background")}>
-          <span className={PAPER}>
+      <OpenArea actions={actions} chooser={chooser} className="block w-full rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40">
+        <span className={cn(PAGE_FRAME, chooser?.selected && PAGE_CHOSEN)}>
+          <PagePicture load={picture && (() => picture(document.path))} version={`${document.path}:${document.modifiedAt}`}>
             <Preview path={document.path} modifiedAt={document.modifiedAt} />
-          </span>
+          </PagePicture>
           {actions.loading ? <span className="absolute inset-0 flex items-center justify-center bg-background/40"><Spinner size="md" aria-hidden /></span> : null}
         </span>
       </OpenArea>
       <div className="flex min-w-0 items-start gap-1 px-0.5 pt-2.5">
         <div className="min-w-0 flex-1">
-          {actions.renaming ? <TitleField document={document} actions={actions} /> : <h3 className="truncate text-ui font-medium leading-snug" title={document.title} onDoubleClick={actions.trashView ? undefined : actions.onStartRename}>{document.title}</h3>}
+          {actions.renaming ? <TitleField document={document} actions={actions} /> : <CardTitle title={document.title} onDoubleClick={actions.trashView ? undefined : actions.onStartRename} />}
           <p className="mt-0.5 truncate text-xs text-muted-foreground">
             {actions.showPath && document.path.includes("/") ? `${document.path} · ` : null}Edited {formatRelativeTime(document.modifiedAt)}
           </p>

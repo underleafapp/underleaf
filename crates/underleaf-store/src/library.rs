@@ -36,6 +36,9 @@ pub struct FileSummary {
     pub size: u64,
     /// The document is open in an editor right now.
     pub open: bool,
+    /// When it was moved to the trash; only for the trash's own listing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trashed_at: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -59,6 +62,11 @@ fn flags_file(file: &Path) -> PathBuf {
 
 pub fn read_flags(file: &Path) -> Flags {
     read_bounded(&flags_file(file), 1000).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+/// When the flags were last written, which for a trashed document is when it was trashed.
+fn flags_written(file: &Path) -> Option<String> {
+    Some(modified_iso(fs::metadata(flags_file(file)).ok()?.modified().ok()?))
 }
 
 pub fn write_flags(file: &Path, flags: Flags) -> Result<()> {
@@ -157,7 +165,7 @@ fn modified_iso(time: SystemTime) -> String {
     iso(OffsetDateTime::from(time))
 }
 
-/// Every `.underleaf` file under `root` (or only the trashed ones), newest first.
+/// Every `.underleaf` file under `root`, newest first, or only the trashed ones, last trashed first.
 /// Hidden folders and node_modules are skipped.
 pub fn list_documents(root: &Path, open_paths: &[PathBuf], trashed: bool) -> Listing {
     let mut found: Vec<PathBuf> = vec![];
@@ -198,10 +206,11 @@ pub fn list_documents(root: &Path, open_paths: &[PathBuf], trashed: bool) -> Lis
                 modified_at: modified_iso(meta.modified().ok()?),
                 size: meta.len(),
                 open: open_paths.iter().any(|p| p == &file),
+                trashed_at: if trashed { flags_written(&file) } else { None },
             })
         })
         .collect();
-    files.sort_by(|a, b| b.modified_at.cmp(&a.modified_at));
+    files.sort_by(|a, b| b.trashed_at.cmp(&a.trashed_at).then_with(|| b.modified_at.cmp(&a.modified_at)));
     Listing { files, truncated }
 }
 
@@ -238,8 +247,14 @@ fn document_bytes(document: &UnderleafDocument) -> Vec<u8> {
 
 /// Creates a blank document in `root`.
 pub fn create_document(root: &Path, title: &str) -> Result<PathBuf> {
+    create_document_with(root, title, Default::default())
+}
+
+/// Creates a blank document in `root` that starts with these publishing settings.
+pub fn create_document_with(root: &Path, title: &str, publishing: serde_json::Map<String, Value>) -> Result<PathBuf> {
     let title = if title.trim().is_empty() { "Untitled" } else { title.trim() };
-    let document = create_blank_document(title, &uuid::Uuid::new_v4().to_string(), &iso(OffsetDateTime::now_utc()));
+    let mut document = create_blank_document(title, &uuid::Uuid::new_v4().to_string(), &iso(OffsetDateTime::now_utc()));
+    document.publishing = publishing;
     write_unique(root, "", title, |file| write_atomic(file, &document_bytes(&document), &WriteOptions::default()).map(|_| ()))
 }
 

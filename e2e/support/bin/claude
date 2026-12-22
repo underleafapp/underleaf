@@ -124,6 +124,14 @@ async function arrangeMaterial(file, prompt) {
 async function main() {
   let prompt = ""
   for await (const chunk of process.stdin) prompt += chunk
+  // A quick edit of a selection: the answer is the text to put in its place.
+  if (prompt.startsWith("You are the inline AI")) {
+    await sleep(300)
+    const result = "looking longer changes the result"
+    say({ type: "assistant", message: { content: [{ type: "text", text: result }] } })
+    say({ type: "result", subtype: "success", is_error: false, result })
+    return
+  }
   const file = (prompt.match(/(\/[^\s"'`]+\.underleaf)\b/) ?? [])[1]
   say({ type: "system", subtype: "init", session_id: "e2e-session" })
   if (!file) {
@@ -137,6 +145,19 @@ async function main() {
     const line = "The agent keeps talking about the document, its sections and **what it found**. "
     for (let i = 0; i < Number(flood[1]); i++) say({ type: "assistant", message: { content: [{ type: "text", text: `Message ${i}. ${line.repeat(26)}` }] } })
     say({ type: "result", subtype: "success", is_error: false, result: "Done." })
+    return
+  }
+  // Edits named in the request: replace "this" with "that".
+  const edits = [...prompt.matchAll(/replace "([^"]+)" with "([^"]*)"/g)]
+  if (edits.length > 0) {
+    const target = { kind: "local", path: file }
+    const revision = JSON.stringify(tool("underleaf_read", { action: "document_read", target })).match(/"revision":"([^"]+)"/)[1]
+    const server = mcpServer()
+    await server.start()
+    const answer = await server.call("underleaf_apply", { action: "operations", target, expectedRevision: revision, operations: edits.map(([, find, replace]) => ({ name: "replaceText", args: { find, replace } })) })
+    server.stop()
+    say({ type: "assistant", message: { content: [{ type: "text", text: "I made the edits you named." }] } })
+    say({ type: "result", subtype: "success", is_error: answer.isError === true, result: "Done." })
     return
   }
   const sections = readFileSync(path.join(root, "e2e/fixtures/heart.md"), "utf8").split(/\n(?=# )/)

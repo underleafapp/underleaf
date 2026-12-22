@@ -16,6 +16,8 @@ import { TOC_DEFAULT_TITLE, TOC_STYLES, tocMaxLevel, tocStyle } from '@underleaf
 import { CALLOUT_ICON_OPTIONS, resolveCalloutId } from '@/lib/callout-icons';
 import { CALLOUT_VARIANT_ICONS, CALLOUT_VARIANT_OPTIONS, CALLOUT_VARIANTS, calloutVariantOf, type CalloutVariant } from '@/lib/callout-colors';
 import { useDocumentStore } from '@/editor/document/store';
+import { CellBordersMenu, CellFillMenu } from '@/features/table/table-cell-look';
+import { setHeaderRow } from '@/features/table/table-handles';
 import { cn } from '@/lib/utils';
 import { ChoiceField, text, TextField, useBlockSetter, type Fields } from './block-fields';
 import { Button } from '@/components/ui/button';
@@ -120,16 +122,15 @@ export function TableOptions({ table }: { table: TElement }) {
           onChange={(on) => {
             const at = editor.api.findPath(table);
             if (!at) return;
-            const type = editor.getType(on ? KEYS.th : KEYS.td);
-            editor.tf.withoutNormalizing(() => {
-              cells.forEach((_, index) => editor.tf.setNodes({ type }, { at: [...at, 0, index] }));
-            });
+            setHeaderRow(editor, [...at, 0], on);
           }}
         />
         <TextField label="Caption" wide value={mediaCaptionText(node.caption)} placeholder="No caption" onCommit={(caption) => set({ caption: caption === undefined ? undefined : [{ text: caption }] })} />
       </PanelSection>
       {cellNode && (
         <PanelSection title="Cell">
+          <PanelRow label="Fill"><CellFillMenu value={text(cellNode.background) || undefined} /></PanelRow>
+          <PanelRow label="Borders"><CellBordersMenu /></PanelRow>
           <PanelField label="Text alignment">
             <Segmented label="Cell text alignment" value={text(cellNode.align) || 'left'} options={ALIGNMENTS} onChange={(align) => setCell({ align: align === 'left' ? undefined : align })} />
           </PanelField>

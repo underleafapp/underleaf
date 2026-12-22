@@ -180,7 +180,7 @@ export const BlockSelectionKit = [
     },
   })),
   // A click on a figure (a chart, graph, diagram or drawing has no caret of
-  // its own) puts the selection in it, so the Block tab shows its settings.
+  // its own) puts the selection in it, so the Format tab shows its settings.
   // Clicks on the figure's own fields and buttons keep their behaviour.
   createPlatePlugin({
     key: 'underleaf-select-figure',

@@ -19,9 +19,36 @@ interface NodeLike {
   children?: unknown;
 }
 
-/** Counts for the Info tab, from the editor's value. Pure, so it can run on every change. */
+const empty = (): DocumentStats => ({ words: 0, characters: 0, readingMinutes: 0, headings: 0, tables: 0, figures: 0, equations: 0 });
+
+/** A block's own counts, kept for as long as the block is: an edit replaces only the block it is in. */
+const counted = new WeakMap<object, DocumentStats>();
+
+/** The document's counts, from the editor's value. Only blocks that changed since the last call are counted again. */
 export function documentStats(value: readonly unknown[]): DocumentStats {
-  const stats: DocumentStats = { words: 0, characters: 0, readingMinutes: 0, headings: 0, tables: 0, figures: 0, equations: 0 };
+  const stats = empty();
+  for (const node of value) {
+    if (typeof node !== 'object' || node === null) continue;
+    let block = counted.get(node);
+    if (!block) counted.set(node, (block = blockStats(node as NodeLike)));
+    stats.words += block.words;
+    stats.characters += block.characters;
+    stats.headings += block.headings;
+    stats.tables += block.tables;
+    stats.figures += block.figures;
+    stats.equations += block.equations;
+  }
+  stats.readingMinutes = stats.words === 0 ? 0 : Math.max(1, Math.round(stats.words / 230));
+  return stats;
+}
+
+/** Words in some blocks. */
+export function countWords(value: readonly unknown[]): number {
+  return documentStats(value).words;
+}
+
+function blockStats(root: NodeLike): DocumentStats {
+  const stats = empty();
 
   const textOf = (node: NodeLike): string => {
     if (typeof node.text === 'string') return node.text;
@@ -45,8 +72,7 @@ export function documentStats(value: readonly unknown[]): DocumentStats {
     if (Array.isArray(node.children)) node.children.forEach((child) => visit(child as NodeLike));
   };
 
-  value.forEach((node) => visit(node as NodeLike));
-  stats.readingMinutes = stats.words === 0 ? 0 : Math.max(1, Math.round(stats.words / 230));
+  visit(root);
   return stats;
 }
 

@@ -25,7 +25,7 @@ function snapshot() {
 }
 
 /**
- * Makes changes to the document's settings (the Document tab, the name, variables) steps of the editor's own
+ * Makes changes to the document's settings (the Format tab, the name, variables) steps of the editor's own
  * undo history, so Cmd+Z takes them back like any edit. Each is an empty batch carrying the settings before and
  * after (`metadataUndo`, applied by `enableMetadataUndo`). Returns the unsubscribe.
  */

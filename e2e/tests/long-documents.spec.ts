@@ -37,7 +37,7 @@ test.describe("long, rich documents", () => {
         await expectClean(page, `at ${zoom}%`)
       }
       // And fitted to the window with the side panel open, which narrows the room beside it.
-      await page.getByRole("button", { name: /^Zoom \d+%/ }).first().click()
+      await page.keyboard.press("ControlOrMeta+0")
       await setPanel(page, true)
       await expectClean(page, "with the side panel open")
     })
@@ -190,7 +190,7 @@ test("a whole agent turn writes a long document that lies on its pages, and a re
   test.setTimeout(120_000)
   await app.openPages([p("Start")])
   await setPanel(page, true)
-  await page.getByRole("tab", { name: "Agent" }).click()
+  await page.getByRole("tab", { name: "Chipi" }).click()
   const composer = page.getByRole("textbox", { name: /Ask|Message|agent/i }).last()
   await composer.click()
   await page.keyboard.type("Make a visual guide to the anatomy of the heart")
