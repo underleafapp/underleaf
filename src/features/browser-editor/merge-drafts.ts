@@ -27,36 +27,49 @@ export function mergeDrafts(base: DraftState, mine: DraftState, theirs: DraftSta
   return { title: pick("title"), publishing: pick("publishing"), variables: pick("variables"), content: mergeContent(base.content, mine.content, theirs.content) }
 }
 
+/** Whether blocks of the base stand in another order here (blocks added or deleted do not count). */
+function reordered(base: Block[], now: Block[]): boolean {
+  const place = new Map(base.map((block, index) => [idOf(block), index]))
+  let last = -1
+  return now.some((block) => {
+    const at = place.get(idOf(block))
+    if (at === undefined) return false
+    const back = at < last
+    last = at
+    return back
+  })
+}
+
 function mergeContent(base: Block[], mine: Block[], theirs: Block[]): Block[] {
   if (sameContent(mine, base)) return theirs
   if (sameContent(theirs, base)) return mine
-  const before = new Map(base.map((block) => [idOf(block), block]))
-  const own = new Map(mine.map((block) => [idOf(block), block]))
+  const byId = (blocks: Block[]) => new Map(blocks.map((block) => [idOf(block), block]))
+  const before = byId(base)
+  const own = byId(mine)
+  const other = byId(theirs)
+  const untouched = (block: Block) => { const original = before.get(idOf(block)); return original !== undefined && same(block, original) }
+  // The order is the tab's that moved blocks; this one's when both did.
+  const [frame, rest] = reordered(base, mine) ? [mine, theirs] : [theirs, mine]
+  const inFrame = byId(frame)
+  const inRest = byId(rest)
   const merged: Block[] = []
-  const placed = new Set<string>()
-  for (const block of theirs) {
+  for (const block of frame) {
     const id = idOf(block)
-    const original = before.get(id)
+    // Deleted in one tab, and not written in since in the other.
+    if (!inRest.has(id) && untouched(block)) continue
     const here = own.get(id)
-    // Deleted here, and not written in there since.
-    if (!here && original && same(block, original)) continue
-    merged.push(here && !(original && same(here, original)) ? here : block)
-    placed.add(id)
+    const there = other.get(id)
+    merged.push(here && there ? (untouched(here) ? there : here) : block)
   }
-  mine.forEach((block, index) => {
-    const id = idOf(block)
-    if (placed.has(id)) return
-    const original = before.get(id)
-    // Deleted there, and not written in here since.
-    if (original && same(block, original)) return
-    // New here: it goes after the block it follows in this tab.
+  rest.forEach((block, index) => {
+    if (inFrame.has(idOf(block)) || untouched(block)) return
+    // Only in this tab: it goes after the block it follows there.
     let at = 0
     for (let previous = index - 1; previous >= 0; previous -= 1) {
-      const found = merged.findIndex((other) => idOf(other) === idOf(mine[previous]!))
+      const found = merged.findIndex((placed) => idOf(placed) === idOf(rest[previous]!))
       if (found >= 0) { at = found + 1; break }
     }
     merged.splice(at, 0, block)
-    placed.add(id)
   })
   return merged.length > 0 ? merged : mine
 }
