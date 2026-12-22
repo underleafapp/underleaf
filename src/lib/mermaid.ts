@@ -56,6 +56,26 @@ export function getSvgViewBox(svg: string): { width: number; height: number } | 
   return { width, height }
 }
 
+const measuredFonts = new Set<string>()
+
+/**
+ * Pele lays a diagram out by the width of its words, so its font has to be loaded first: measured in a
+ * stand-in font, the same diagram could wrap differently in the editor and in the PDF.
+ */
+async function loadDiagramFont(family: string, text: string, forgetTextWidths: () => void): Promise<void> {
+  if (typeof document === "undefined" || !document.fonts?.load) return
+  const fonts = ["400", "700"].map((weight) => `${weight} 16px ${family}`)
+  try {
+    await Promise.all(fonts.map((font) => document.fonts.load(font, text)))
+  } catch {
+    // A font that can't be loaded is drawn in its stand-in too.
+  }
+  if (!measuredFonts.has(family)) {
+    measuredFonts.add(family)
+    forgetTextWidths()
+  }
+}
+
 /**
  * Render a diagram. A diagram on the default theme takes the document's look
  * (`publishing`), the same one the CLI prints with; a named theme keeps its colors.
@@ -66,6 +86,7 @@ export async function renderMermaid(source: string, theme?: unknown, publishing?
   const renderer = await loadRenderer()
   try {
     const look = publishing === undefined ? undefined : renderer.documentMermaidLook(publishing as Parameters<MermaidSvgModule["documentMermaidLook"]>[0])
+    if (look?.fontFamily) await loadDiagramFont(look.fontFamily, text, renderer.forgetTextWidths)
     const { svg } = renderer.renderMermaidSvg(text, { theme: isMermaidTheme(theme) ? theme : "default", narrow, ...(look ? { look } : {}) })
     return { svg, viewBox: getSvgViewBox(svg) }
   } catch (err) {

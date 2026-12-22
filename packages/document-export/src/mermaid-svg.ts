@@ -2,6 +2,8 @@ import type { TextMeasurer } from "pele"
 import { resolveTheme, type ResolvedTheme } from "@underleaf/document-core/theme"
 import { renderFitted } from "./mermaid-fit"
 
+export { forgetTextWidths } from "pele"
+
 /**
  * The one Mermaid renderer, built on Pele: synchronous, no DOM, native SVG text.
  * The editor, the browser print view and the CLI all draw diagrams from this
