@@ -4,14 +4,10 @@ import { CopyIcon, GoogleLogoIcon, ShareNetworkIcon, SpinnerGapIcon } from '@und
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { desktopApp, type AccountStatus, type ShareStatus } from '@/lib/desktop-app';
+import { errorText } from '@/lib/error-text';
 import { cn } from '@/lib/utils';
 
 type Busy = null | 'signing-in' | 'publishing' | 'removing';
-
-function message(error: unknown): string {
-  const text = typeof error === 'string' ? error : error instanceof Error ? error.message : String(error);
-  return text || 'Something went wrong.';
-}
 
 /**
  * Share in the app's header: a read-only link to this document on underleaf.xyz that anyone can open, in the
@@ -28,13 +24,14 @@ export function ShareButton({ documentPath, saveNow, className }: { documentPath
   const [copied, setCopied] = useState(false);
   const [updatedNow, setUpdatedNow] = useState(false);
 
-  useEffect(() => {
-    if (!open || !app?.account || !app.share) return;
+  const check = useCallback(() => {
+    if (!app?.account || !app.share) return;
     setError(null);
     setUpdatedNow(false);
-    void app.account.status().then(setAccount, (e: unknown) => setError(message(e)));
+    void app.account.status().then(setAccount, (e: unknown) => setError(errorText(e)));
     void app.share.status(documentPath).then(setShare, () => setShare({ shared: false }));
-  }, [open, app, documentPath]);
+  }, [app, documentPath]);
+  useEffect(() => { if (open) check(); }, [open, check]);
 
   const copy = useCallback((url: string) => {
     void navigator.clipboard?.writeText(url).then(() => {
@@ -46,7 +43,7 @@ export function ShareButton({ documentPath, saveNow, className }: { documentPath
   const run = async (kind: Exclude<Busy, null>, task: () => Promise<void>) => {
     setBusy(kind);
     setError(null);
-    try { await task(); } catch (e) { setError(message(e)); } finally { setBusy(null); }
+    try { await task(); } catch (e) { setError(errorText(e)); } finally { setBusy(null); }
   };
 
   if (!app?.account || !app.share) return null;
@@ -85,8 +82,10 @@ export function ShareButton({ documentPath, saveNow, className }: { documentPath
           <p className="text-muted-foreground">Anyone with the link can read this document on the web, as one continuous page. They can't edit it.</p>
         </div>
 
-        {account === null ? (
-          <p className="flex items-center gap-2 text-muted-foreground"><SpinnerGapIcon className="size-4 animate-spin" /> Checking your account…</p>
+        {account === null && error ? (
+          <Button variant="secondary" className="w-full" onClick={check}>Try again</Button>
+        ) : account === null || (account.signedIn && share === null) ? (
+          <p className="flex items-center gap-2 text-muted-foreground"><SpinnerGapIcon className="size-4 animate-spin" /> {account === null ? 'Checking your account…' : 'Looking for a link…'}</p>
         ) : !account.signedIn ? (
           <div className="space-y-2">
             <Button className="w-full" onClick={signIn} disabled={busy !== null}>

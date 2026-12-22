@@ -13,11 +13,14 @@ use underleaf_markdown::parse::{parse_underleaf_markdown, ParseContext};
 use underleaf_store::history::iso;
 use underleaf_store::io::{write_atomic, WriteOptions};
 use underleaf_store::library::{
-    create_document, delete_document, duplicate_document, import_document, list_documents, preview_block, read_preview, rename_document, restore_document, trash_document, write_unique,
+    create_document, delete_document, duplicate_document, list_documents, preview_block, read_preview, rename_document, restore_document, trash_document, write_unique,
 };
 use underleaf_store::paths::resolve_project_path;
+use underleaf_store::search::search_documents;
 use underleaf_store::uleaf::pack_uleaf;
 use underleaf_store::StoreError;
+
+use crate::import::import_file;
 
 const MAX_PREVIEW_BLOCKS: usize = 8;
 
@@ -54,8 +57,8 @@ pub fn marketplace_templates(catalog: &Value) -> Vec<Value> {
     out
 }
 
-/// Markdown a template may hold: at most 2 MB, and no line nested deeper than 32 levels of quotes or lists.
-fn sane_markdown(markdown: &str) -> bool {
+/// Markdown read whole (a template, an imported file): at most 2 MB, and no line nested deeper than 32 levels of quotes or lists.
+pub(crate) fn sane_markdown(markdown: &str) -> bool {
     markdown.len() <= 2 * 1024 * 1024
         && markdown.lines().all(|line| {
             let nesting = line.chars().take_while(|c| matches!(c, '>' | ' ' | '\t' | '-' | '*' | '+')).filter(|c| matches!(c, '>' | '-' | '*' | '+')).count();
@@ -179,8 +182,14 @@ impl Library {
         Ok(self.relative(&created))
     }
 
-    pub fn import(&self, bytes: &[u8]) -> Result<String> {
-        Ok(self.relative(&import_document(&self.root, bytes).map_err(text)?))
+    /// Adds a copy of a document file; see `import::import_file`.
+    pub fn import(&self, bytes: &[u8], name: &str, folder: Option<&Path>) -> Result<String> {
+        Ok(self.relative(&import_file(&self.root, bytes, name, folder)?))
+    }
+
+    /// The documents whose title or text has `query`, newest first, each with the words around its first match.
+    pub fn search(&self, query: &str) -> Value {
+        json!({ "matches": search_documents(&self.root, query) })
     }
 
     pub fn rename(&self, path: &str, title: &str, file_may_move: bool) -> Result<Value> {

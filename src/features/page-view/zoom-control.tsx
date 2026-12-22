@@ -7,6 +7,11 @@ import { stepZoom, usePageZoom } from './zoom-store';
 
 const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+';
 
+type ZoomWindow = { underleafZoom?: { step(direction: 1 | -1): void; fit(): void } };
+
+/** The page's zoom, while the page view has one. */
+export const currentZoomHook = () => (window as ZoomWindow).underleafZoom;
+
 /**
  * Cmd/Ctrl with +, - and 0 zoom the page instead of the whole browser tab,
  * as in other document editors. `shownZoom` is the scale on screen now.
@@ -19,7 +24,7 @@ export function usePageZoomShortcuts(shownZoom: number, enabled = true) {
   useEffect(() => {
     // The continuous view is always at full size: the menu's zoom items and the shortcuts are left to the browser.
     if (!enabled) return;
-    const target = window as { underleafZoom?: { step(direction: 1 | -1): void; fit(): void } };
+    const target = window as ZoomWindow;
     target.underleafZoom = { step: (direction) => setZoom(stepZoom(shown.current, direction)), fit: () => setZoom(null) };
     return () => { delete target.underleafZoom; };
   }, [setZoom, enabled]);

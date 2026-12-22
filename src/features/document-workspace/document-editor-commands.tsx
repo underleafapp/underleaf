@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -12,11 +12,13 @@ import {
 } from '@underleaf/document-export/product-icons';
 import { useEditorSelector } from 'platejs/react';
 import { BlockSelectionPlugin } from '@platejs/selection/react';
-import { useRegisterCommands, type Command } from '@/components/command-menu-context';
+import { useCommandMenu, useRegisterCommands, type Command } from '@/components/command-menu-context';
 import { EDITOR_ACTIONS } from '@/editor/action-registry';
 import type { useUnderleafEditor } from '@/editor/create-editor';
 import type { CommandBus } from '@/features/commands/command-bus';
 import { usePageViewMode } from '@/features/page-view/view-mode-store';
+
+const PaletteEditingCommands = lazy(() => import('./palette-editing-commands'));
 
 export function DocumentEditorCommands({
   editor,
@@ -107,8 +109,8 @@ export function DocumentEditorCommands({
     {
       id: 'editor.toggle-view-mode',
       label: viewMode === 'continuous' ? 'Show Pages' : 'Show Continuous',
-      description: viewMode === 'continuous' ? 'Lay the document out on pages, as the PDF prints' : 'One long column with no page breaks, like a web page',
-      keywords: ['view', 'continuous', 'pages', 'unpaginated', 'web', 'scroll', 'layout'],
+      description: viewMode === 'continuous' ? 'Lay the document out on pages, as the PDF prints. Pages can be zoomed' : 'One long column with no page breaks, like a web page',
+      keywords: ['zoom', 'view', 'continuous', 'pages', 'unpaginated', 'web', 'scroll', 'layout'],
       icon: RowsIcon,
       onSelect: () => setViewMode(viewMode === 'continuous' ? 'pages' : 'continuous'),
     },
@@ -121,5 +123,12 @@ export function DocumentEditorCommands({
   ], [commandBus, onAskAgent, onExport, pageSettingsOpen, selectedBlockIds, viewMode, setViewMode]);
 
   useRegisterCommands('Editor', commands);
-  return null;
+  const { open } = useCommandMenu();
+  const [opened, setOpened] = useState(false);
+  if (open && !opened) setOpened(true);
+  return opened ? (
+    <Suspense fallback={null}>
+      <PaletteEditingCommands editor={editor} commandBus={commandBus} editable={pageSettingsOpen !== undefined} />
+    </Suspense>
+  ) : null;
 }
