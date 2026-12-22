@@ -5,7 +5,7 @@
 
 use comrak::nodes::{AstNode, ListType, NodeValue, TableAlignment};
 use comrak::{Arena, Options, parse_document};
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 use crate::shared::Json;
 
@@ -507,9 +507,6 @@ fn canonical_node(value: Value) -> Value {
     }
     Value::Object(map)
 }
-
-#[allow(dead_code)]
-fn unused(_: Map<String, Value>) {}
 
 /// `<br>`, `<br/>` and `<br />` (any case) are a line break, as in the page's paste path.
 fn break_tags(html: &str) -> String {

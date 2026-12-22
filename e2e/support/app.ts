@@ -48,7 +48,7 @@ export function textOf(node: unknown): string {
 }
 
 /** Errors the page throws or logs fail the test; these are the known harmless ones. */
-const IGNORED_ERRORS = [/ResizeObserver loop/, /Failed to load resource/, /posthog/i, /sentry/i]
+const IGNORED_ERRORS = [/ResizeObserver loop/, /Failed to load resource/, /posthog/i]
 
 export class App {
   readonly errors: string[] = []

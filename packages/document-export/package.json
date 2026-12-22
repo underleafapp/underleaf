@@ -8,7 +8,6 @@
     "./markdown-rules": "./src/markdown-rules.ts",
     "./markdown-paste-heuristics": "./src/markdown-paste-heuristics.ts",
     "./underleaf-md-preprocess": "./src/underleaf-md-preprocess.ts",
-    "./underleaf-md-sample.test-data": "./src/underleaf-md-sample.test-data.ts",
     "./html": "./src/html.ts",
     "./variables": "./src/variables.ts",
     "./product-icons": "./src/product-icons.tsx",

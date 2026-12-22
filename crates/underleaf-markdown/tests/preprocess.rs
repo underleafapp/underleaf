@@ -1,4 +1,4 @@
-//! Replays `preprocess.json`, recorded from the TypeScript preprocessor by `gen-preprocess.ts`.
+//! Replays `preprocess.json`, recorded from the TypeScript preprocessor.
 
 use serde_json::{Value, json};
 use underleaf_markdown::preprocess::{CitationToken, preprocess_markdown};

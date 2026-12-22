@@ -2,7 +2,7 @@ import { desktopApp } from "@/lib/desktop-app"
 
 /**
  * In the desktop app a document is opened by its file path, and the page's session id is that path
- * behind a prefix. The app reads, saves and watches the file itself (`apps/tauri/src-tauri/src/editor.rs`).
+ * behind a prefix. The app reads, saves and watches the file itself (`crates/underleaf-engine`).
  */
 const PREFIX = "file:"
 

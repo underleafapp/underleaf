@@ -1,7 +1,6 @@
 /**
- * The widest an unsized diagram is drawn, as the PDF draws it (`figure_svg` in
- * crates/underleaf-typst/src/convert.rs): its natural size with the 0.9 shrink,
- * and no taller than 10.5 cm. The text width caps it as well (CSS does that).
+ * The widest an unsized diagram is drawn on the page and in print: its
+ * natural size with the 0.9 shrink, and no taller than 10.5 cm. The text width caps it as well (CSS does that).
  * Undefined when the SVG gives no size.
  */
 const MAX_HEIGHT_PX = (10.5 * 96) / 2.54

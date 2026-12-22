@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { CONTENT_SCHEMA, NATIVE_ELEMENT_EDITABLE_PROPERTY_SCHEMAS } from "./schema"
+import { NATIVE_ELEMENT_EDITABLE_PROPERTY_SCHEMAS } from "./schema"
 import type { DocumentContent } from "./schema"
 import type { NativeDocumentState } from "./operations"
 import { drawingShapeIssues, isShapeStroke, withCompiledShapes } from "./drawing-shapes"
@@ -385,11 +385,4 @@ export function applyExtendedNativeOperation(state: NativeDocumentState, operati
   }
 }
 
-export function validateExtendedResult(content: DocumentContent): string | null {
-  const parsed = CONTENT_SCHEMA.safeParse(content)
-  return parsed.success ? null : parsed.error.issues[0]?.message ?? "Edited native content is invalid"
-}
-
-export const EXTENDED_OPERATION_NAMES = [...EXTENDED_NAMES]
-export const EXTENDED_PROPERTY_NAMES = [...new Set(Object.values(NATIVE_ELEMENT_EDITABLE_PROPERTY_SCHEMAS).flatMap((fields) => Object.keys(fields)))]
 export const EXTENDED_OPERATION_ARGUMENT_SCHEMAS = OPERATION_ARGUMENT_SCHEMAS

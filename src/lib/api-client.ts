@@ -163,19 +163,3 @@ export async function apiRequestParsed<T>(
   }
   return parsed.data as T
 }
-
-/** Shared JSON POST used by telemetry when sendBeacon is unavailable. */
-export function apiJson(path: string, payload: unknown, options: Pick<ApiRequestOptions, "fetchImpl" | "signal" | "keepalive"> = {}): Promise<void> {
-  const fetchImpl = options.fetchImpl ?? fetch
-  const init: RequestInit = {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-    credentials: defaultCredentials(),
-  }
-  if (options.keepalive !== undefined) init.keepalive = options.keepalive
-  if (options.signal) init.signal = options.signal
-  return fetchImpl(resolveUrl(path, true), init).then((response) => {
-    if (response.ok === false) throw new ApiError(`Request failed (${response.status})`, response.status)
-  })
-}

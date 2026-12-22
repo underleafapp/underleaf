@@ -1,4 +1,4 @@
-//! Replays the TypeScript bounded reader's answers (`gen-read.ts`).
+//! Replays the TypeScript bounded reader's answers.
 use serde_json::{json, Value};
 use underleaf_service::read::read_document;
 use underleaf_service::repository::LocalRepository;

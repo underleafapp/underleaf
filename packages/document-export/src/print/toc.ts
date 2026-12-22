@@ -73,7 +73,7 @@ export function tocEntries(children: readonly unknown[], numbering: ReferenceNum
   return entries
 }
 
-/** The looks of a table of contents block (`style`); the PDF draws each the same way (crates/underleaf-typst `toc`). */
+/** The looks of a table of contents block (`style`). */
 export const TOC_STYLES = [
   { id: "classic", label: "Classic", hint: "Dotted leaders and page numbers" },
   { id: "minimal", label: "Minimal", hint: "Page numbers, no dots" },

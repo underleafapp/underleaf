@@ -54,7 +54,7 @@ function isExtensionStack(stack?: string): boolean {
 
 /**
  * Errors the browser itself or third-party extensions dispatch on `window` —
- * never actionable, always noise. Filter before it reaches logs/Sentry.
+ * never actionable, always noise. Filter before it reaches the log.
  * Matching is exact on the trimmed message: an app error that merely
  * embeds one of these strings is still reported.
  */
@@ -63,33 +63,7 @@ export function isBenignBrowserError(message: string, stack?: string): boolean {
   return isExtensionStack(stack)
 }
 
-function toError(body: ErrorReport): Error {
-  const err = new Error(body.message)
-  if (body.name) err.name = body.name
-  if (body.stack) err.stack = body.stack
-  return err
-}
-
-/**
- * Keep Sentry's SDK out of the application shell and route entry chunks. The
- * error-reporting call remains fire-and-forget because telemetry must never
- * delay or fail the user-visible operation that discovered the error.
- */
-export function captureSentryExceptionDeferred(
-  error: Error,
-  context?: Record<string, unknown>,
-  fingerprint?: string[],
-): void {
-  void import("@/lib/sentry")
-    .then(({ captureSentryException }) => captureSentryException(error, context, fingerprint))
-    .catch(() => undefined)
-}
-
-/**
- * Errors go to the console in development and to Sentry, which follows the
- * person's telemetry choice. There is no error endpoint: the website is
- * static hosting and the local editor server has none.
- */
+/** Errors go to the console in development. There is no crash reporting. */
 function sendError(body: ErrorReport) {
   if (isBenignBrowserError(body.message, body.stack)) return
 
@@ -98,11 +72,6 @@ function sendError(body: ErrorReport) {
     stack: body.stack,
     cause: body.cause,
     componentStack: body.componentStack,
-  })
-
-  captureSentryExceptionDeferred(toError(body), {
-    componentStack: body.componentStack,
-    cause: body.cause,
   })
 }
 

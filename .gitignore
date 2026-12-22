@@ -1,55 +1,31 @@
+# Dependencies and builds
 node_modules/
 dist/
-.turbo/
-*.log
-.env
-.env.local
-.DS_Store
+dist-desktop/
+/target/
+/apps/desktop/build/
+src/generated/*
+!src/generated/.gitkeep
 *.tsbuildinfo
+.*.bun-build
+.tanstack/
 .wrangler/
-.dev.vars
 
-*.dmg
-release/
-
+# npm lockfiles; the repository uses bun.lock (worker/ keeps its own)
 package-lock.json
 
-# Coverage reports
+# Local settings and secrets
+.env
+.env.local
+.dev.vars
+
+# Tests and logs
+/test-results/
 coverage/
+*.log
 
-# One-off document rendering and review artifacts
-latex_pdf_qa*/
-review1_docx_qa*/
-output/pdf/
-screenshots/
-tmp/pdf-qa/
-tmp/light-captures/
-tmp/preview/
-SentinelDSL_*
-build_review1_*.py
-
-# Font acquisition working directory (scripts/fonts/)
+# Font sources downloaded by scripts/fonts
 .fonts-work/
-
-# Standalone CLI build and release artifacts
-dist-cli/
-dist-cli-binary/
-dist-desktop/
-.cli-binary/
-release-cli/
-.cli-runtime-cache/
 __pycache__/
 
-# Leftover temp executables from interrupted `bun build --compile` runs
-.*.bun-build
-.playwright-browsers/
-.tanstack/
-
-# Rust
-/target/
-
-apps/tauri/src-tauri/binaries/
-.desktop-engine/
-/test-results/
-/apps/desktop/build/
-src/generated/
+.DS_Store

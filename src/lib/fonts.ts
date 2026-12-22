@@ -2,12 +2,8 @@
 export {
   DEFAULT_FONT_FAMILY,
   FONT_CATALOG,
-  FONT_CATEGORIES,
-  FONT_CATEGORY_LABELS,
-  FONT_FACE_NAMES,
   FONT_IDS,
   catalogFontUrls,
-  catalogFontUrlsForFamilies,
   cssFontStack,
   fontDisplayLabel,
   fontFacesForFamily,

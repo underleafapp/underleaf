@@ -1,4 +1,4 @@
-//! Block-data validation against the first issue Zod reports (tests/schema.json from gen-schema.ts).
+//! Block-data validation against the first issue Zod reports (tests/schema.json).
 use serde_json::Value;
 use underleaf_document::schema::{barchart_node, check, entry_node, plot_node};
 

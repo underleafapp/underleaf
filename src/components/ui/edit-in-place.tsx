@@ -105,11 +105,6 @@ export function bindEditableField(node: HTMLElement, get: () => FieldHandlers): 
   };
 }
 
-/** Put the caret in the field `fieldKey` once it appears, e.g. an optional field just asked for. */
-export function focusFieldWhenShown(fieldKey: string) {
-  pendingFocus = fieldKey;
-}
-
 export function EditableText({ fieldKey, value, placeholder, multiline, readOnly, style, display, onCommit, onEnter, onEmptyBackspace }: EditableTextProps) {
   const ref = React.useRef<HTMLSpanElement>(null);
   // With a display (typeset math), the text shows only while it is being edited.

@@ -78,9 +78,6 @@ export const EDITOR_FEATURE_MANIFESTS: readonly EditorFeatureManifest[] = Object
   }),
 )
 
-/** Compatibility name for callers that need the ordered feature manifest. */
-export const EDITOR_FEATURE_REGISTRY = EDITOR_FEATURE_MANIFESTS
-
 const manifestsById = new Map(EDITOR_FEATURE_MANIFESTS.map((manifest) => [manifest.id, manifest]))
 
 export function getEditorFeatureManifest(id: string): EditorFeatureManifest | undefined {

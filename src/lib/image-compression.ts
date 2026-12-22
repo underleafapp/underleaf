@@ -93,16 +93,6 @@ export async function assertImageDecodable(file: File): Promise<void> {
   }
 }
 
-export const COMPRESS_FOR_UPLOAD: CompressOptions = {
-  maxWidth: 2000,
-  quality: 0.7,
-}
-
-export const COMPRESS_FOR_PDF: CompressOptions = {
-  maxWidth: 1600,
-  quality: 0.6,
-}
-
 const UNSUPPORTED_CROP_TYPES = ["image/svg+xml", "image/gif"]
 const UNSUPPORTED_CROP_EXT_RE = /\.(svg|gif)(?:[?#]|$)/i
 

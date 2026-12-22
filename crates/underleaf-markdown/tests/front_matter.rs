@@ -1,4 +1,4 @@
-//! Replays `front-matter.json`, recorded from the TypeScript parser by `gen-front-matter.ts`.
+//! Replays `front-matter.json`, recorded from the TypeScript parser.
 
 use serde_json::{Value, json};
 use underleaf_markdown::front_matter::{Split, split_front_matter};

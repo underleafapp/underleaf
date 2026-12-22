@@ -16,9 +16,6 @@ export const SENTINEL_PATTERN = /[\u0000-]/g
 export const MAX_ID_LENGTH = 256
 /** An ID that can be written as `{#id}`. */
 export const WRITABLE_ID = /^[^\s{}\\-]{1,256}$/
-/** A citation key or node ID written without braces: `@key`. */
-export const PLAIN_KEY = /^[A-Za-z0-9_](?:[A-Za-z0-9_:.-]*[A-Za-z0-9_])?$/
-/** A key inside `@{...}`. */
 export const BRACED_KEY = /^[^{}\s\\-]{1,256}$/
 const IMAGE_WITH_ATTRIBUTES = /^( {0,3}!\[.*\]\(.*\))((?:[ \t]*\{[^{}]*\})+)[ \t]*$/
 const ATTRIBUTE = /^(?:#\S+|\.[\w-]+|[\w-]+=(?:"[^"]*"|'[^']*'|\S+))$/
@@ -47,8 +44,6 @@ export function imageAttributes(line: string): { image: string; id?: string; dro
   return { image: match[1]!, ...(id === undefined ? {} : { id }), dropped }
 }
 
-export const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
-
 export type MarkdownDiagnosticCode =
   | "markdown-fence-invalid"
   | "markdown-duplicate-id"
@@ -57,14 +52,6 @@ export type MarkdownDiagnosticCode =
   | "markdown-image-attributes"
   | "bibtex-key-conflict"
   | string
-
-export interface MarkdownDiagnostic {
-  code: MarkdownDiagnosticCode
-  severity: "info" | "warning" | "error"
-  message: string
-  /** Top-level block the observation is about. */
-  path?: string[]
-}
 
 export type Json = Record<string, unknown>
 
@@ -80,16 +67,4 @@ export function fingerprint(value: string): string {
     hash = Math.imul(hash, 0x01000193) >>> 0
   }
   return hash.toString(16).padStart(8, "0")
-}
-
-/** Every element ID at any depth. */
-export function collectElementIds(nodes: unknown, into = new Set<string>()): Set<string> {
-  const pending: unknown[] = Array.isArray(nodes) ? [...nodes] : [nodes]
-  while (pending.length) {
-    const node = pending.pop()
-    if (!isRecord(node)) continue
-    if (typeof node.id === "string") into.add(node.id)
-    if (Array.isArray(node.children)) pending.push(...node.children)
-  }
-  return into
 }

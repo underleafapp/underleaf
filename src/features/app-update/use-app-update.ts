@@ -25,8 +25,6 @@ export function downloadFraction(status: AppUpdateStatus): number | null {
   return Math.min(1, progress.received / progress.total)
 }
 
-export const isUpdateBusy = (status: AppUpdateStatus | null) => status?.state === "downloading" || status?.state === "verifying"
-
 /** One line on where updating stands, for Settings > About and the corner button's tooltip. */
 export function updateLine(status: AppUpdateStatus): string {
   switch (status.state) {

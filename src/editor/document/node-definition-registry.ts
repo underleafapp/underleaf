@@ -140,8 +140,6 @@ export const NODE_DEFINITION_REGISTRY: readonly CanonicalNodeDefinition[] = Obje
   CANONICAL_ELEMENT_TYPES.map(buildNodeDefinition),
 )
 
-/** Descriptive alias for callers that prefer the domain name over the storage name. */
-export const NodeDefinitionRegistry = NODE_DEFINITION_REGISTRY
 export const CANONICAL_NODE_DEFINITIONS = NODE_DEFINITION_REGISTRY
 
 const definitionsByType = new Map(NODE_DEFINITION_REGISTRY.map((definition) => [definition.type, definition]))
@@ -205,11 +203,4 @@ export function findNodeDefinitionParityIssues(
     }
   }
   return issues
-}
-
-export function assertNodeDefinitionParity(
-  definitions: readonly CanonicalNodeDefinition[] = NODE_DEFINITION_REGISTRY,
-): void {
-  const issues = findNodeDefinitionParityIssues(definitions)
-  if (issues.length > 0) throw new Error(issues.map((issue) => issue.message).join("; "))
 }

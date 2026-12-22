@@ -2,8 +2,7 @@ export type LogLevel = "debug" | "info" | "warn" | "error"
 
 /**
  * Console logging for development builds. There is no log server: the
- * website is static hosting and the local editor server has no log route,
- * so errors reach Sentry through `report-error.ts` instead.
+ * website is static hosting and the local editor server has no log route.
  */
 class ClientLogger {
   private write(level: LogLevel, message: string, context?: Record<string, unknown>) {
