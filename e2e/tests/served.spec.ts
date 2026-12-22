@@ -150,8 +150,8 @@ test("Export prints the PDF through the app and the browser saves it", async ({ 
   const { page } = served
   await page.getByRole("button", { name: /download|export/i }).first().click()
   const dialog = page.getByRole("dialog")
-  await expect(dialog.getByText(/1 page/)).toBeVisible({ timeout: 90_000 })
-  await expect(dialog.getByRole("img", { name: "First page" })).toBeVisible()
+  await expect(dialog.getByText("Page 1 of 1")).toBeVisible({ timeout: 90_000 })
+  await expect(dialog.getByRole("img", { name: "Page 1" })).toBeVisible()
   const [download] = await Promise.all([page.waitForEvent("download"), dialog.getByRole("button", { name: /export pdf/i }).last().click()])
   expect(download.suggestedFilename()).toBe("Served paper.pdf")
   const pdf = readFileSync(await download.path()).toString("latin1")
