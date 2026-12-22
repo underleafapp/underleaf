@@ -98,7 +98,7 @@ test("the open side panel at rest does not keep changing the page", async ({ app
   const panel = page.getByRole("complementary", { name: "Document panel" })
   if (!(await panel.isVisible())) await page.getByRole("button", { name: "Sidebar" }).click()
   await expect(panel).toBeVisible()
-  await page.getByRole("tab", { name: "Agent" }).click()
+  await page.getByRole("tab", { name: "Chipi" }).click()
   await page.waitForTimeout(1500)
   const mutations = await page.evaluate(
     () =>
@@ -158,7 +158,7 @@ test("panel tabs slide their selection and keep what was opened", async ({ app, 
   if (!(await panel.isVisible())) await page.getByRole("button", { name: "Sidebar" }).click()
   await expect(panel).toBeVisible()
   const indicator = panel.locator("[data-panel-tab-indicator]")
-  for (const name of ["Agent", "Document", "Agent", "Document"]) {
+  for (const name of ["Chipi", "Format", "Chipi", "Format"]) {
     const tab = panel.getByRole("tab", { name, exact: true })
     await tab.click()
     await expect(tab).toHaveAttribute("aria-selected", "true")
@@ -169,7 +169,7 @@ test("panel tabs slide their selection and keep what was opened", async ({ app, 
     }).toBe(true)
   }
   expect(await indicator.evaluate((el) => getComputedStyle(el).transitionProperty)).toContain("left")
-  // The Agent tab was built once and is still there, hidden, while Document shows.
+  // The Chipi tab was built once and is still there, hidden, while Format shows.
   const panels = panel.locator('[role="tabpanel"]')
   expect(await panels.evaluateAll((all) => all.filter((el) => el.childElementCount > 0).length)).toBeGreaterThanOrEqual(2)
   await expect(panel.getByRole("tabpanel")).toHaveCount(1)
@@ -225,20 +225,25 @@ test("a page under the side panel is blurred and dimmed, not shown on top", asyn
   }
 })
 
-test("contextual block settings and document statistics", async ({ app, page }) => {
+test("Format shows the clicked block over the document, and the word count sits in the corner", async ({ app, page }) => {
   await app.open([p("One two"), { type: "code_block", children: [{ type: "code_line", children: [{ text: "example" }] }] }, p("Three")])
   await app.editor.getByText("One two").click()
   const panel = page.getByRole("complementary", { name: "Document panel" })
   if (!(await panel.isVisible())) await page.getByRole("button", { name: "Sidebar" }).click()
-  await expect(panel.getByRole("tab")).toHaveCount(3)
-  await expect(panel.getByRole("tab", { name: "History" })).toBeVisible()
-  await panel.getByRole("button", { name: "Document statistics" }).click()
+  await panel.getByRole("tab", { name: "Format" }).click()
+  await expect(panel.getByRole("tab")).toHaveText(["Chipi", "Format", "History"])
+  await app.editor.getByText("example", { exact: true }).click()
+  const code = panel.getByRole("button", { name: "Code", exact: true })
+  await expect(code).toBeVisible()
+  await expect(panel.getByRole("tab")).toHaveText(["Chipi", "Format", "History"])
+  await app.editor.getByText("Three").click()
+  await expect(code).toBeHidden()
+  await expect(panel.getByRole("tab", { name: "Format" })).toHaveAttribute("aria-selected", "true")
+  const count = page.getByRole("button", { name: /Show document statistics/ })
+  await expect(count).toHaveText("3 words")
+  await app.editor.getByText("One two").dblclick({ position: { x: 6, y: 8 } })
+  await expect(count).toHaveText("1 of 3 words")
+  await count.click()
   await expect(page.getByText("Reading time", { exact: true })).toBeVisible()
   await page.keyboard.press("Escape")
-  await app.editor.getByText("example", { exact: true }).click()
-  const block = panel.getByRole("tab", { name: "Block" })
-  await block.click()
-  await app.editor.getByText("Three").click()
-  await expect(block).toBeHidden()
-  await expect(panel.getByRole("tab", { name: "Document" })).toHaveAttribute("aria-selected", "true")
 })

@@ -11,6 +11,7 @@ import {
   shouldDeferTableColumnResize,
   tableColumnVariables,
   tableWidth,
+  fitColumnsToWords,
 } from "./table-layout"
 
 describe("table layout policy", () => {
@@ -78,5 +79,18 @@ describe("table layout policy", () => {
       delta: 30,
       minColumnWidth: 80,
     })).toEqual({ marginLeft: 50, columnWidth: 90 })
+  })
+})
+
+describe("columns and their longest words", () => {
+  it("leaves columns that already hold their words alone", () => {
+    expect(fitColumnsToWords([100, 200], [60, 60], true)).toEqual([100, 200])
+  })
+  it("takes the room a word needs from the columns that have some, keeping the table's width", () => {
+    expect(fitColumnsToWords([50, 100, 250], [80, 100, 100], false)).toEqual([80, 100, 220])
+  })
+  it("lets a table scroll when its words need more than it has, except on a page", () => {
+    expect(fitColumnsToWords([50, 50], [80, 70], true)).toEqual([80, 70])
+    expect(fitColumnsToWords([50, 50], [80, 70], false)).toEqual([50, 50])
   })
 })

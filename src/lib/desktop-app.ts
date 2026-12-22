@@ -48,12 +48,6 @@ export interface DocumentDeltaRequest {
   summary?: string
 }
 
-export interface VersionChanges {
-  edited: number
-  broughtBack: number
-  removed: number
-}
-
 export interface RenderedPdf {
   /** Names the PDF the app keeps until `pdf.save`. */
   token: string
@@ -117,7 +111,11 @@ export interface DesktopApp {
   print?: boolean
   /** PDFs: Chromium prints the editor's own pages in a hidden window. */
   pdf?: {
-    render(request: { title: string; document: { title: string; content: unknown[]; publishing: unknown; variables: unknown[] }; documentPath: string }): Promise<RenderedPdf>
+    render(request: { title: string; document: { title: string; content: unknown[]; publishing: unknown; variables: unknown[] }; documentPath: string; keepPages?: boolean; previewPage?: number }): Promise<RenderedPdf>
+    /** One page as a PNG data URL, of a PDF rendered with `keepPages`. */
+    page?(token: string, page: number): Promise<string>
+    /** Drops a rendered PDF nobody will save. */
+    forget?(token: string): Promise<void>
     /** Saves a rendered PDF with a Save panel; false when cancelled. */
     save(token: string): Promise<boolean>
     /** Opens the system's print dialog with the document's pages; false when cancelled. */
@@ -136,7 +134,6 @@ export interface DesktopApp {
     review?(path: string, request: Record<string, unknown>): Promise<unknown>
     versions(path: string, before?: string, limit?: number): Promise<unknown>
     version(path: string, version: number): Promise<unknown>
-    compareVersion?(path: string, version: number, currentContent?: unknown[]): Promise<VersionChanges>
     checkpoint(path: string, label: string): Promise<void>
     /** The Agent panel's saved conversations for the file (null when there are none). */
     chats(path: string): Promise<unknown | null>
@@ -170,6 +167,13 @@ export interface DesktopApp {
     list(trashed?: boolean): Promise<import("@/features/local/local-home-client").LocalDocumentList>
     preview(path: string): Promise<{ blocks: import("@/features/local/local-home-client").LocalPreviewBlock[] }>
     templates(): Promise<{ templates: import("@/features/local/local-home-client").LocalTemplate[] }>
+    /** The first page as it prints, as a data URL; null when there is no picture of it. */
+    picture?(path: string): Promise<string | null>
+    templatePicture?(template: string): Promise<string | null>
+    /** The publishing settings new blank documents start with. */
+    defaults?(): Promise<{ publishing: Record<string, unknown> }>
+    /** Replaces them (only settings about the look are kept) and resolves what was kept. */
+    setDefaults?(publishing: Record<string, unknown>): Promise<{ publishing: Record<string, unknown> }>
     create(title: string, template?: string): Promise<{ path: string; url: string }>
     open(path: string): Promise<{ url: string }>
     rename(path: string, title: string): Promise<{ title: string; path?: string }>
@@ -233,10 +237,10 @@ export interface DesktopApp {
   /** Older shells sized their one window with this; windows now have their own sizes and it does nothing. */
   setWindowMode?(mode: "launcher" | "editor"): Promise<void>
   /** Opens a document (its absolute address) in its own editor window, or brings that window forward, and closes the Open browser (the app). */
-  openEditor?(url: string, options?: { draft?: LaunchDraft; related?: boolean }): Promise<void>
+  openEditor?(url: string, options?: { draft?: LaunchDraft }): Promise<void>
   takeDraft?(): Promise<LaunchDraft | null>
   /** Opens Settings in a window of its own, or brings it forward (the app). */
-  openSettings?(section?: "general" | "account" | "agents" | "help" | "about"): Promise<void>
+  openSettings?(section?: "general" | "documents" | "account" | "agents" | "help" | "about"): Promise<void>
   /** Sets the windows' theme ("light", "dark" or "system"). */
   setWindowTheme?(theme: "light" | "dark" | "system"): Promise<void>
   restartToUpdate?(): Promise<void>

@@ -20,13 +20,11 @@ import {
 import { AgentComposer } from './agent-composer';
 import { AgentSetup, AgentWelcome, DOCUMENT_IDEAS, markIntroSeen } from './agent-welcome';
 import { Reply, Request } from './agent-turn';
-import { editorBridge, setDocumentBridge } from './document-bridge';
 import { usableAgents, useEnabledAgents } from './enabled-agents';
 import { listLocalAgents } from './local-agent-client';
 import { currentChat, useLocalAgentStore } from './local-agent-store';
 import { useAgentAttachments } from './agent-attachments';
 import { AgentHistory } from './agent-history';
-import { PendingHighlights } from './turn-review';
 
 /** The request sent when the person attaches files and writes nothing. */
 const ARRANGE_ATTACHMENTS = 'Put these into the document and arrange them.';
@@ -109,10 +107,6 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
     void openSession(liveSessionId);
   }, [liveSessionId, openSession]);
   useEffect(() => {
-    setDocumentBridge(editorBridge(editor));
-    return () => setDocumentBridge(undefined);
-  }, [editor]);
-  useEffect(() => {
     if (!focusRequest) return;
     const { focusPrompt } = useLocalAgentStore.getState();
     if (focusPrompt) {
@@ -178,7 +172,6 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <PendingHighlights turns={turns} />
       {(turns.length > 0 || chats.length > 0) && (
         <div className="flex h-8 shrink-0 items-center gap-0.5 pr-2.5 pl-3.5" data-underleaf-ui>
           <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={openChatRow?.title}>

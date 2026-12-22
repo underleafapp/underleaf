@@ -156,3 +156,17 @@ fn content_too_wide_to_read_is_flagged() {
     assert_eq!(flagged.len(), 3, "{found:?}");
     assert!(!flagged.iter().any(|(_, p)| p.ends_with("ok")));
 }
+
+#[test]
+fn a_cover_block_with_a_title_block_is_flagged() {
+    let content = json!([
+        { "type": "entry", "id": "cover", "kind": "cover", "title": "Report", "children": [{ "text": "" }] },
+        { "type": "p", "id": "p", "children": [{ "text": "Body." }] },
+    ]);
+    let both = check_document(&content, Some(&json!({ "frontMatter": { "title": "Report" } })));
+    assert!(both.iter().any(|d| d.code == "cover-and-title-block" && d.severity == "warning"), "{both:?}");
+    // The older cover setting is filled from the front matter: one opener, not two.
+    let legacy = check_document(&json!([{ "type": "p", "id": "p", "children": [{ "text": "Body." }] }]), Some(&json!({ "coverPage": { "enabled": true }, "frontMatter": { "title": "Report" } })));
+    assert!(!legacy.iter().any(|d| d.code == "cover-and-title-block"));
+    assert!(!check_document(&content, Some(&json!({ "frontMatter": {} }))).iter().any(|d| d.code == "cover-and-title-block"));
+}

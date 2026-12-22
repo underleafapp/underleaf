@@ -6,25 +6,31 @@ import { HEADER_PX } from '@/components/progressive-fade';
 import { Editor, EditorContainer } from '@/components/ui/editor';
 import { UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE } from '@/components/editor/plugins/block-selection-kit';
 import { useUnderleafEditor } from '@/editor/create-editor';
+import type { PublishingSettings } from '@/editor/document/schema';
 import { useDocumentStore } from '@/editor/document/store';
 import { cn } from '@/lib/utils';
+import { scrollEditorSelectionIntoView, useCaretInView } from '@/components/editor/caret-in-view';
 import { DESK_DROP_TYPES, dropOutsideBlocks, hoverOutsideBlocks } from '@/components/editor/plugins/dnd-kit';
 import { PageSheets } from '@/features/page-view/page-sheets';
 import { ViewPublishingContext, darkViewPublishing, useAppDark } from '@/features/page-view/view-publishing';
 import { buildSheetCss, buildSheetFront, coverBleedColor, sheetGeometry } from '@/features/page-view/sheet-css';
 import { useRunningSections } from '@/features/page-view/running-sections';
 import { useCoverPages } from '@/features/page-view/cover-pages';
+import { useStructureSelector } from '@/editor/document/structure';
+import { isCoverBlock } from '@underleaf/document-core/opener';
+import { moveTitleBlockIntoCover } from '@/components/editor/opener-transforms';
 import { CoverPageSheet } from '@/features/cover-page/cover-page-sheet';
 import { TitleBlockSheet } from '@/features/front-matter/title-block-sheet';
 import { usePageLayout } from '@/features/page-view/use-page-layout';
 import { setPageLabel } from '@/features/page-view/block-pages-store';
 import { pageNumberLabel } from '@underleaf/document-export/print/print-css';
-import { ZoomControl, usePageZoomShortcuts } from '@/features/page-view/zoom-control';
+import { ZoomControl, usePageZoomShortcuts, zoomLayout } from '@/features/page-view/zoom-control';
+import { KeepPlace } from '@/features/page-view/keep-place';
 import { SIDEBAR_EASE, type SidebarSide } from '@/features/page-settings/sidebar-side';
-import { clampZoom, usePageZoom } from '@/features/page-view/zoom-store';
+import { clampZoom, useViewZoom } from '@/features/page-view/zoom-store';
 import { PRINT_MODE } from '@/lib/print-mode';
 import { usePageViewMode } from '@/features/page-view/view-mode-store';
-import { ViewModeToggle, useViewModeMenuHook } from '@/features/page-view/view-mode-toggle';
+import { useViewModeMenuHook } from '@/features/page-view/view-mode-toggle';
 
 interface DocumentEditorCanvasProps {
   editor: ReturnType<typeof useUnderleafEditor>;
@@ -52,6 +58,8 @@ interface DocumentEditorCanvasProps {
    * view setting decides. The app's print window always lays out pages.
    */
   continuous?: boolean;
+  /** A saved version drawn over the document: its own title and settings, at the zoom the document is at. */
+  version?: { title: string; publishing: PublishingSettings };
   /** Hide the zoom and view buttons (the shared view has its own). */
   hideViewControls?: boolean;
 }
@@ -68,25 +76,21 @@ export interface PagePlacement {
 const DESK_GUTTER_PX = 12;
 /** The narrowest text margin in the continuous view, where a narrow window (a phone) gets the whole width. */
 const CONTINUOUS_MIN_MARGIN_PX = 18;
+/** Room above the first line in the continuous view: the same at every width, so the text stays put when it narrows. */
+const CONTINUOUS_TOP_PX = 48;
 
 /**
- * Width and margin of the continuous view's column in `room` px of desk: the paper's width and margins when they fit,
- * otherwise the whole room edge to edge with margins that shrink with it, so text reflows rather than scaling down.
+ * Width and margin of the continuous view's column in `room` px of desk: the paper's width and margins when they fit.
+ * With less room the margins give way first, so the lines keep their breaks; then the column runs edge to edge and
+ * the text reflows rather than scaling down.
  */
 export function continuousColumn(room: number, paperWidth: number, paperMargin: number): { widthPx: number; marginPx: number; fluid: boolean } {
   if (room <= 0 || room >= paperWidth + 2 * DESK_GUTTER_PX) return { widthPx: paperWidth, marginPx: paperMargin, fluid: false };
   const widthPx = Math.max(240, Math.round(room));
-  return { widthPx, marginPx: Math.round(Math.min(paperMargin, Math.max(CONTINUOUS_MIN_MARGIN_PX, widthPx * 0.06))), fluid: true };
+  const spare = (widthPx - (paperWidth - 2 * paperMargin)) / 2;
+  const narrowest = Math.max(CONTINUOUS_MIN_MARGIN_PX, widthPx * 0.06);
+  return { widthPx, marginPx: Math.min(paperMargin, spare >= narrowest ? spare : Math.round(narrowest)), fluid: true };
 }
-
-/** Below this desk width the zoom buttons would crowd the toolbar; the shortcuts and pinch still work. */
-const ZOOM_CONTROL_MIN_DESK_PX = 960;
-/** The view and zoom buttons' footprint from the desk's right edge (16px inset, ~178px wide), plus a gap. */
-const ZOOM_CONTROL_RESERVE_PX = 206;
-/** Narrower than `ZOOM_CONTROL_MIN_DESK_PX` (an agent app's browser pane, a small window), the view switch stays on its own. */
-const VIEW_TOGGLE_MIN_DESK_PX = 420;
-/** Its footprint: 16px inset, two 28px buttons in a 4px frame, and a gap. */
-const VIEW_TOGGLE_RESERVE_PX = 96;
 
 /**
  * Scale and left edge of the page on a desk `deskWidth` wide.
@@ -136,6 +140,7 @@ export function DocumentEditorCanvas({
   onPagePlaced,
   continuous: continuousProp,
   hideViewControls = false,
+  version,
 }: DocumentEditorCanvasProps) {
   const viewMode = usePageViewMode((state) => state.mode);
   const continuous = !PRINT_MODE && (continuousProp ?? viewMode === 'continuous');
@@ -153,20 +158,20 @@ export function DocumentEditorCanvas({
     dropRef(node);
   }, [setScrollContainerRef, dropRef]);
 
-  const title = useDocumentStore((state) => state.title) || 'Untitled document';
-  const ownPublishing = useDocumentStore((state) => state.publishing);
+  const documentTitle = useDocumentStore((state) => version?.title ?? state.title);
+  const title = documentTitle || 'Untitled document';
+  const ownPublishing = useDocumentStore((state) => version?.publishing ?? state.publishing);
   const geometry = useMemo(() => sheetGeometry(ownPublishing), [ownPublishing]);
   // The continuous view follows the app's theme: a light page goes dark in a dark app (on screen only; the pages
   // view and print keep the document's colors). Every block under the canvas draws with this view of the settings.
   const appDark = useAppDark();
   const publishing = useMemo(() => continuous && appDark ? darkViewPublishing(ownPublishing) : ownPublishing, [continuous, appDark, ownPublishing]);
   const coverEditable = !readOnly && !isMutationLocked;
-  const documentTitle = useDocumentStore((state) => state.title);
   const front = useMemo(() => buildSheetFront(publishing, { editableCover: coverEditable, documentTitle }), [publishing, coverEditable, documentTitle]);
   const hasCover = front.coverHtml !== '';
   const sheetCss = useMemo(
-    () => buildSheetCss(publishing, { title, hasCover, hasFrontMatter: front.frontHtml !== '' }),
-    [publishing, title, hasCover, front.frontHtml],
+    () => buildSheetCss(publishing, { title, hasCover, hasFrontMatter: front.frontHtml !== '', version: Boolean(version) }),
+    [publishing, title, hasCover, front.frontHtml, version],
   );
   const paperTheme = useMemo(() => resolveTheme(publishing), [publishing]);
   const darkPaper = paperTheme.dark;
@@ -191,12 +196,15 @@ export function DocumentEditorCanvas({
   const deskWidth = Math.max(0, fullDeskWidth - panelPx);
   const outlineLeft = panelSide === 'right' ? outlinePx : 0;
   const outlineRight = panelSide === 'left' ? outlinePx : 0;
-  const chosenZoom = usePageZoom((state) => state.zoom);
-  const setChosenZoom = usePageZoom((state) => state.setZoom);
-  // The continuous view is a column at full size that narrows with the window instead of scaling (features/page-view).
+  // The shared view has no zoom of its own: a browser zooms it like any page.
+  const [viewZoom, setChosenZoom] = useViewZoom(continuous);
+  const chosenZoom = continuous && hideViewControls ? null : viewZoom;
+  const textZoom = chosenZoom ?? 1;
+  // The continuous view is a column that narrows with the window instead of scaling; zoomed, its text is drawn larger
+  // in the same room and wraps again (features/page-view).
   const column = useMemo(
-    () => continuous ? continuousColumn(fullDeskWidth > 0 ? deskWidth - outlineLeft - outlineRight : 0, geometry.widthPx, geometry.marginPx) : { widthPx: geometry.widthPx, marginPx: geometry.marginPx, fluid: false },
-    [continuous, fullDeskWidth, deskWidth, outlineLeft, outlineRight, geometry.widthPx, geometry.marginPx],
+    () => continuous ? continuousColumn(fullDeskWidth > 0 ? (deskWidth - outlineLeft - outlineRight) / textZoom : 0, geometry.widthPx, geometry.marginPx) : { widthPx: geometry.widthPx, marginPx: geometry.marginPx, fluid: false },
+    [continuous, fullDeskWidth, deskWidth, outlineLeft, outlineRight, textZoom, geometry.widthPx, geometry.marginPx],
   );
   const sheetWidthPx = column.widthPx;
   const marginPx = column.marginPx;
@@ -204,20 +212,22 @@ export function DocumentEditorCanvas({
     () => PRINT_MODE
       ? { zoom: 1, pageLeft: 0 }
       : continuous
-        ? (column.fluid ? { zoom: 1, pageLeft: outlineLeft } : placePage(fullDeskWidth > 0 ? deskWidth : 0, sheetWidthPx, outlineLeft, 1, panelPx > 0, outlineRight))
+        ? (column.fluid ? { zoom: textZoom, pageLeft: outlineLeft } : placePage(fullDeskWidth > 0 ? deskWidth : 0, sheetWidthPx, outlineLeft, textZoom, panelPx > 0, outlineRight))
         : placePage(fullDeskWidth > 0 ? deskWidth : 0, geometry.widthPx, outlineLeft, chosenZoom, panelPx > 0, outlineRight),
-    [continuous, column.fluid, sheetWidthPx, fullDeskWidth, deskWidth, geometry.widthPx, outlineLeft, outlineRight, chosenZoom, panelPx],
+    [continuous, column.fluid, sheetWidthPx, fullDeskWidth, deskWidth, geometry.widthPx, outlineLeft, outlineRight, chosenZoom, textZoom, panelPx],
   );
-  usePageZoomShortcuts(zoom, !continuous);
-  useViewModeMenuHook();
+  usePageZoomShortcuts(zoom, continuous, !version);
+  useViewModeMenuHook(!version);
+  useCaretInView(scrollContainerRef);
 
-  // Keep the line in the middle of the window in place while the zoom changes.
+  // Keep the line in the middle of the window in place while the pages' zoom changes. In the continuous view, where
+  // zooming wraps the lines again, KeepPlace holds the line the person is on.
   const previousZoom = useRef(zoom);
   useLayoutEffect(() => {
     const canvas = scrollContainerRef.current;
     const before = previousZoom.current;
     previousZoom.current = zoom;
-    if (!canvas || before === zoom) return;
+    if (!canvas || before === zoom || continuous) return;
     const ratio = zoom / before;
     const middle = canvas.clientHeight / 2;
     canvas.scrollTop = (canvas.scrollTop + middle) * ratio - middle;
@@ -225,7 +235,7 @@ export function DocumentEditorCanvas({
       const center = canvas.clientWidth / 2;
       canvas.scrollLeft = (canvas.scrollLeft + center) * ratio - center;
     }
-  }, [zoom, scrollContainerRef]);
+  }, [zoom, continuous, scrollContainerRef]);
 
   // A pinch on a trackpad (and Ctrl with the scroll wheel) zooms the page, not the browser tab.
   const zoomRef = useRef(zoom);
@@ -234,15 +244,14 @@ export function DocumentEditorCanvas({
     const canvas = scrollContainerRef.current;
     if (!canvas) return;
     const onWheel = (event: WheelEvent) => {
-      if (!event.ctrlKey || continuous) return;
+      if (!event.ctrlKey || (continuous && hideViewControls)) return;
       event.preventDefault();
       setChosenZoom(clampZoom(zoomRef.current * Math.exp(-event.deltaY * 0.01)));
     };
     canvas.addEventListener('wheel', onWheel, { passive: false });
     return () => canvas.removeEventListener('wheel', onWheel);
-  }, [scrollContainerRef, setChosenZoom, continuous]);
-  const showZoomControl = !PRINT_MODE && !hideViewControls && deskWidth >= ZOOM_CONTROL_MIN_DESK_PX;
-  const showViewToggleOnly = !PRINT_MODE && !hideViewControls && !showZoomControl && deskWidth >= VIEW_TOGGLE_MIN_DESK_PX;
+  }, [scrollContainerRef, setChosenZoom, continuous, hideViewControls]);
+  const zoomButtons = PRINT_MODE || hideViewControls || version ? { layout: undefined, reserve: 0 } : zoomLayout(deskWidth);
   // The page glides to its new place while the panel's edge travels, and only then: a page
   // that eased on every window resize or zoom would trail behind the window.
   // Known in the same render as the change, so the move itself is the one that eases.
@@ -263,9 +272,9 @@ export function DocumentEditorCanvas({
     onPagePlaced?.({
       centerPx: pageLeft === undefined ? deskWidth / 2 : (Math.max(0, pageLeft) + Math.min(deskWidth, pageLeft + width)) / 2,
       deskWidthPx: deskWidth,
-      rightReservePx: hideViewControls ? 0 : deskWidth >= ZOOM_CONTROL_MIN_DESK_PX ? ZOOM_CONTROL_RESERVE_PX : deskWidth >= VIEW_TOGGLE_MIN_DESK_PX ? VIEW_TOGGLE_RESERVE_PX : 0,
+      rightReservePx: zoomButtons.reserve,
     });
-  }, [deskWidth, sheetWidthPx, zoom, pageLeft, onPagePlaced, hideViewControls]);
+  }, [deskWidth, sheetWidthPx, zoom, pageLeft, onPagePlaced, zoomButtons.reserve]);
 
   const sheetRef = useRef<HTMLDivElement>(null);
   // The sheet is scaled with a transform, which leaves its layout box at full
@@ -305,6 +314,7 @@ export function DocumentEditorCanvas({
 
   const sections = useRunningSections(editor, continuous ? 0 : pageCount);
   const coverPages = useCoverPages(editor);
+  const coverBlock = useStructureSelector((children) => children.some(isCoverBlock), []);
   const coverBleed = coverBleedColor(publishing, hasCover);
 
   // The paper below the last line is not part of the editable; a click there goes to the end of the document.
@@ -344,16 +354,17 @@ export function DocumentEditorCanvas({
     >
       <style>{sheetCss}</style>
       {/* Top room clears the header the canvas runs under, then the page (and its shadow) stays clear of the fade; bottom room clears the floating toolbar. */}
-      <main className={PRINT_MODE ? undefined : cn('pb-28', gliding && SIDEBAR_EASE)} style={PRINT_MODE ? { width: geometry.widthPx } : { paddingTop: column.fluid ? HEADER_PX : `calc(4rem + ${HEADER_PX}px)`, paddingRight: rightPanelPx, width: sheetWidthPx * zoom + rightPanelPx, height: sheetHeight > 0 ? `calc(${sheetHeight * zoom}px + 11rem)` : undefined, marginLeft: pageLeft === undefined ? 'auto' : pageLeft + leftPanelPx, marginRight: pageLeft === undefined ? 'auto' : undefined }}>
+      <main className={PRINT_MODE ? undefined : cn('pb-28', gliding && SIDEBAR_EASE)} style={PRINT_MODE ? { width: geometry.widthPx } : { paddingTop: continuous ? HEADER_PX : `calc(4rem + ${HEADER_PX}px)`, paddingRight: rightPanelPx, width: sheetWidthPx * zoom + rightPanelPx, height: sheetHeight > 0 ? `calc(${sheetHeight * zoom}px + 11rem)` : undefined, marginLeft: pageLeft === undefined ? 'auto' : pageLeft + leftPanelPx, marginRight: pageLeft === undefined ? 'auto' : undefined }}>
         <div
           ref={sheetRef}
           className={cn('ul-sheet relative', continuous && 'ul-continuous')}
+          data-version={version ? '' : undefined}
           data-dark-paper={darkPaper || undefined}
           data-view={continuous ? 'continuous' : 'pages'}
           // Scaled, never zoomed: CSS zoom lays the text out again at the zoomed size,
           // and WebKit (the Mac app) rounds each line there, so lines crept against
           // the pages as the zoom changed. A transform keeps print layout at every zoom.
-          style={{ width: sheetWidthPx, minHeight: continuous ? (column.fluid ? undefined : geometry.heightPx) : pageCount * geometry.periodPx - (geometry.periodPx - geometry.heightPx), transform: zoom === 1 ? undefined : `scale(${zoom})`, transformOrigin: '0 0', ...(continuous ? { '--ul-bg': pageColor } as CSSProperties : {}) }}
+          style={{ width: sheetWidthPx, minHeight: continuous ? (column.fluid || zoom !== 1 ? undefined : geometry.heightPx) : pageCount * geometry.periodPx - (geometry.periodPx - geometry.heightPx), transform: zoom === 1 ? undefined : `scale(${zoom})`, transformOrigin: '0 0', ...(continuous ? { '--ul-bg': pageColor } as CSSProperties : {}) }}
           onMouseDown={focusEnd}
         >
           {continuous ? (
@@ -364,12 +375,12 @@ export function DocumentEditorCanvas({
           )}
           {hasCover && (
             // A full-bleed cover pads itself (print's `.ul-cover`) on a sheet with no margin. In the continuous view it
-            // keeps the paper's proportions at the column's width.
-            <CoverPageSheet html={front.coverHtml} editable={coverEditable} style={{ height: continuous ? Math.round(geometry.heightPx * sheetWidthPx / geometry.widthPx) : geometry.periodPx, padding: coverBleed ? 0 : marginPx }} />
+            // is as tall as what it holds (sheet-css.ts).
+            <CoverPageSheet html={front.coverHtml} editable={coverEditable} style={{ height: continuous ? undefined : geometry.periodPx, padding: coverBleed ? 0 : marginPx }} />
           )}
           <div className="ul-body relative">
             {front.frontHtml && (
-              <TitleBlockSheet editable={coverEditable} staticHtml={front.frontHtml} style={{ padding: `${marginPx}px ${marginPx}px 0` }} />
+              <TitleBlockSheet editable={coverEditable} afterCover={hasCover} onMoveIntoCover={coverBlock ? () => moveTitleBlockIntoCover(editor) : undefined} staticHtml={front.frontHtml} style={{ padding: `${continuous ? CONTINUOUS_TOP_PX : marginPx}px ${marginPx}px 0` }} />
             )}
             <EditorContainer
               variant="page"
@@ -385,10 +396,11 @@ export function DocumentEditorCanvas({
                 variant="page"
                 disabled={isMutationLocked}
                 readOnly={isMutationLocked || readOnly}
+                scrollSelectionIntoView={(_, range) => scrollEditorSelectionIntoView(scrollContainerRef.current, editor, range)}
                 placeholder="Start writing, or type '/' for commands…"
                 spellCheck
                 // The margins are part of the editable, so a click in one lands on the nearest line.
-                style={{ padding: `${front.frontHtml ? 0 : marginPx}px ${marginPx}px ${marginPx}px` }}
+                style={{ padding: `${front.frontHtml ? 0 : continuous ? CONTINUOUS_TOP_PX : marginPx}px ${marginPx}px ${marginPx}px` }}
               />
             </EditorContainer>
           </div>
@@ -398,7 +410,8 @@ export function DocumentEditorCanvas({
         </div>
       </main>
     </div>
-    {(showZoomControl || showViewToggleOnly) && <ZoomControl shownZoom={zoom} zoomable={showZoomControl && !continuous} leading={<ViewModeToggle />} className={cn('absolute bottom-4 z-40', SIDEBAR_EASE)} style={{ right: (panelSide === 'right' ? panelPx : 0) + 16 }} />}
+    <KeepPlace canvasRef={scrollContainerRef} layout={continuous ? `${sheetWidthPx} ${marginPx} ${zoom}` : 'pages'} />
+    {zoomButtons.layout && <ZoomControl shownZoom={zoom} layout={zoomButtons.layout} continuous={continuous} className={cn('absolute bottom-4 z-40', SIDEBAR_EASE)} style={{ right: (panelSide === 'right' ? panelPx : 0) + 16 }} />}
     </ViewPublishingContext.Provider>
   );
 }

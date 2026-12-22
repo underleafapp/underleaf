@@ -4,10 +4,11 @@
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
-use underleaf_editor::library::Library;
+use underleaf_editor::library::{template_document, Library};
+use underleaf_editor::new_documents;
 
 use crate::editor::Sessions;
-use crate::locations::library_dir;
+use crate::locations::{config_dir, library_dir};
 
 fn library() -> Result<Library, String> {
     library_dir().map(Library::new).map_err(|e| e.to_string())
@@ -35,8 +36,23 @@ pub fn templates() -> Result<Value, String> {
 
 pub fn create(title: String, template: Option<String>) -> Result<Value, String> {
     let library = library()?;
-    let path = library.create_with(&title.chars().take(200).collect::<String>(), template.as_deref(), &crate::marketplace::known_catalog())?;
+    let path = library.create_with(&title.chars().take(200).collect::<String>(), template.as_deref(), &crate::marketplace::known_catalog(), new_documents::read(&config_dir()))?;
     Ok(json!({ "path": path, "url": editor_url(&library.absolute(&path)?) }))
+}
+
+/// A template as the document it makes, for the picture of its first page: `{ title, document }`.
+pub fn template(id: String) -> Result<Value, String> {
+    let document = template_document("", &id, &crate::marketplace::known_catalog())?;
+    Ok(json!({ "title": document.title, "document": document }))
+}
+
+/// The settings new blank documents start with: `{ publishing }`.
+pub fn defaults() -> Value {
+    json!({ "publishing": new_documents::read(&config_dir()) })
+}
+
+pub fn set_defaults(publishing: serde_json::Map<String, Value>) -> Result<Value, String> {
+    Ok(json!({ "publishing": new_documents::write(&config_dir(), publishing)? }))
 }
 
 pub fn open(path: String) -> Result<Value, String> {

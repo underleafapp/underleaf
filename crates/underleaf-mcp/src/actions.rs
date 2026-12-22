@@ -461,6 +461,7 @@ fn comment(rt: &Runtime, mut input: Input) -> Result<Value,AgentError> {
         input.insert("action".into(),json!(if reply {"comment_reply"} else {"comment_add"}));
     }
     let path = rt.resolve(&path_of(&input))?;
+    input.insert("chipi".into(),json!(rt.only.is_some()));
     underleaf_engine::review::command(&path,&Value::Object(input),true)
         .map_err(|e|AgentError::new("INVALID_INPUT",e))
 }
