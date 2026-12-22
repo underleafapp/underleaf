@@ -78,7 +78,7 @@ describe('EditorDock', () => {
       </TooltipProvider>,
     );
     await user.click(screen.getByRole('button', { name: /Ask Chipi/ }));
-    await user.type(screen.getByRole('textbox', { name: 'Describe a change' }), 'Tighten this paragraph{Enter}');
+    await user.type(screen.getByRole('textbox', { name: 'Ask Chipi for a change' }), 'Tighten this paragraph{Enter}');
     expect(askAgent).toHaveBeenCalledWith('Tighten this paragraph', expect.objectContaining({ silent: true }));
   });
 });
@@ -97,5 +97,7 @@ describe('dockShift', () => {
 
   it('never passes the desk left edge', () => {
     expect(dockShift(100, 800, 140, 700)).toBe(12 - 50);
+    // Nor the word count in the corner.
+    expect(dockShift(100, 800, 140, 400, 120)).toBe(120 - 200);
   });
 });

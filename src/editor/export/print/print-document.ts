@@ -50,9 +50,20 @@ export async function renderPdf(value: Value, options: PrintOptions, signal?: Ab
   const app = desktopApp()
   const documentPath = openPath()
   if (!app?.pdf || !documentPath) throw new Error("PDFs are made by the Underleaf app.")
-  const rendered = await app.pdf.render(printRequest(value, options, documentPath))
+  const rendered = await app.pdf.render({ ...printRequest(value, options, documentPath), keepPages: true })
+  if (signal?.aborted) forgetPdf(rendered.token)
   if (signal?.aborted) throw new DOMException("Export aborted", "AbortError")
   return rendered
+}
+
+/** A picture of one page of a rendered PDF, or undefined where only the first page has one (a page served to a browser). */
+export async function pdfPage(token: string, page: number): Promise<string | undefined> {
+  return desktopApp()?.pdf?.page?.(token, page)
+}
+
+/** Lets the app drop a PDF nobody will save. */
+export function forgetPdf(token: string): void {
+  void desktopApp()?.pdf?.forget?.(token).catch(() => undefined)
 }
 
 /** Saves a rendered PDF with a Save panel; false when the person cancelled. */

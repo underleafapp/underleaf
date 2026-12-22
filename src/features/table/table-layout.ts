@@ -55,6 +55,22 @@ export function fitTableColumnSizes(columnSizes: readonly number[], available: n
   return columnSizes.map((size) => (size / total) * available)
 }
 
+/**
+ * Widen the columns that are narrower than their longest word, so no word is
+ * cut in two, taking the room from the columns that have some to spare, each in
+ * proportion to it. When the words need more than the table has, a table that
+ * may scroll sideways gets the room they need and one on a page keeps its sizes.
+ */
+export function fitColumnsToWords(columnSizes: readonly number[], longestWords: readonly number[], mayScroll: boolean): number[] {
+  const least = columnSizes.map((_, index) => longestWords[index] ?? 0)
+  const total = columnSizes.reduce((sum, size) => sum + size, 0)
+  if (least.reduce((sum, size) => sum + size, 0) > total) return mayScroll ? least.map((size, index) => size || columnSizes[index]!) : [...columnSizes]
+  const missing = columnSizes.reduce((sum, size, index) => sum + Math.max(0, least[index]! - size), 0)
+  if (missing <= 0) return [...columnSizes]
+  const spare = columnSizes.reduce((sum, size, index) => sum + Math.max(0, size - least[index]!), 0)
+  return columnSizes.map((size, index) => size < least[index]! ? least[index]! : size - ((size - least[index]!) / spare) * missing)
+}
+
 /** A table with no stored column sizes is laid out by its content, as print does. */
 export function isAutoTableLayout(columnSizes: readonly (number | null | undefined)[]): boolean {
   return !columnSizes.some((size) => typeof size === "number" && size > 0)

@@ -40,7 +40,7 @@ it('B19: a task checkbox has the task text as its accessible name', () => {
 it('B29/B30: row controls are named and excluded from the accessible cell grid', () => {
   const editor = createPlateEditor({ plugins: [DndPlugin, ...TableKit], value: [{ id: 't', type: 'table', children: [{ id: 'row', type: 'tr', children: [{ id: 'cell', type: 'td', children: [p('content', 'Cell')] }] }] }] })
   render(<PlateDndProvider><Plate editor={editor}><PlateContent /></Plate></PlateDndProvider>)
-  expect(screen.getByRole('button', { name: 'Move table row' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Row options, or drag to move the row' })).toBeInTheDocument()
   expect(screen.getAllByRole('cell')).toHaveLength(1)
 })
 

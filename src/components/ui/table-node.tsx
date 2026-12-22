@@ -1,4 +1,4 @@
-import { RowDragHandle } from './table-row-drag-handle';
+import { TableColumnHandle, TableRowHandle } from '@/features/table/table-handles';
 import { TableCaption } from './table-caption';
 import { cellBorderStyles } from '@/editor/html-node-properties';
 'use client';
@@ -24,7 +24,6 @@ import {
   useOverrideColSize,
   useOverrideMarginLeft,
   useOverrideRowSize,
-  useTableBordersDropdownMenuContentState,
   useTableCellBorders,
   useTableColSizes,
   useTableElement,
@@ -32,15 +31,9 @@ import {
   useTableValue,
 } from '@platejs/table/react';
 import {
-  ColumnsPlusLeftIcon,
-  ColumnsPlusRightIcon,
   CombineIcon,
-  Grid2X2Icon,
   PlusIcon,
-  RowsPlusBottomIcon,
-  RowsPlusTopIcon,
   SquareSplitHorizontalIcon,
-  Trash2Icon,
 } from "@/components/ui/icons";
 import {
   type TElement,
@@ -58,29 +51,15 @@ import {
   useEditorRef,
   useElement,
   useFocusedLast,
+  useElementSelector,
   usePluginOption,
   useReadOnly,
-  useRemoveNodeButton,
   useSelected,
   withHOC,
 } from 'platejs/react';
-import { useEditorSelector, useElementSelector } from 'platejs/react';
 import { UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE } from '@/components/editor/plugins/block-selection-kit';
 
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuPortal,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import {
-  Popover,
-  PopoverAnchor,
-  PopoverContent,
-} from '@/components/ui/popover';
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 
 import {
@@ -91,6 +70,7 @@ import {
   calculateAdjacentColumnResize,
   calculateMarginResize,
   columnBoundaryOffset,
+  fitColumnsToWords,
   fitTableColumnSizes,
   isAutoTableLayout,
   resolveTableColumnSizes,
@@ -100,20 +80,12 @@ import {
   tableWidth,
 } from '@/features/table/table-layout';
 
+import { useLongestWords } from '@/features/table/longest-words';
+
 import { blockSelectionVariants } from './block-selection';
-import { TableColorMenu } from '@/features/table/table-color-menu';
-import {
-  BorderAllIcon,
-  BorderBottomIcon,
-  BorderLeftIcon,
-  BorderNoneIcon,
-  BorderRightIcon,
-  BorderTopIcon,
-} from './table-icons';
 import {
   Toolbar,
   ToolbarButton,
-  ToolbarGroup,
 } from './toolbar';
 
 type TableResizeDirection = 'bottom' | 'left' | 'right';
@@ -676,18 +648,23 @@ export const TableElement = withHOC(
       wrapperRef,
       controlColumnWidth + marginLeft
     );
+    const longestWords = useLongestWords(tableRef, props.element, isAutoLayout);
     const resolvedColSizes = React.useMemo(
       () =>
         isAutoLayout
           ? []
-          : fitTableColumnSizes(
-              resolveTableColumnSizes(
-                colSizes,
-                getTableColumnCount(props.element)
+          : fitColumnsToWords(
+              fitTableColumnSizes(
+                resolveTableColumnSizes(
+                  colSizes,
+                  getTableColumnCount(props.element)
+                ),
+                availableWidth
               ),
-              availableWidth
+              longestWords.widths,
+              longestWords.mayScroll
             ),
-      [availableWidth, colSizes, isAutoLayout, props.element]
+      [availableWidth, colSizes, isAutoLayout, longestWords, props.element]
     );
     const tableVariableStyle = React.useMemo(() => {
       if (isAutoLayout) {
@@ -777,6 +754,7 @@ export const TableElement = withHOC(
             </table>
 
             {hasControls && <TableAppendControls />}
+            {hasControls && isActive && <TableColumnHandle tableRef={tableRef} />}
 
             {isSelectingTable && (
               <div
@@ -793,285 +771,62 @@ export const TableElement = withHOC(
       return content;
     }
 
-    return <TableFloatingToolbar>{content}</TableFloatingToolbar>;
+    return <SelectedCellsBar>{content}</SelectedCellsBar>;
   }
 );
 
-function TableFloatingToolbar({
-  children,
-  ...props
-}: React.ComponentProps<typeof PopoverContent>) {
+/** Several cells selected: a small bar under the table that says what can be done to them together. */
+function SelectedCellsBar({ children }: { children: React.ReactElement }) {
+  const editor = useEditorRef();
+  const { tf } = useEditorPlugin(TablePlugin);
   const selectedCellCount = useSelectedCellIds()?.length ?? 0;
+  const focused = useFocusedLast();
   const selected = useSelected();
-  const isFocusedLast = useFocusedLast();
-  const [isExpandedSelectionToolbarReady, setIsExpandedSelectionToolbarReady] =
-    React.useState(false);
-  // `getSelectedCellIds` only reports cells once a range spans more than one
-  // cell, so zero means the selection is confined to a single cell. Text selected
-  // in it has the selection toolbar, which opens where this one sits.
-  const isTextSelected = useEditorSelector((editor) => editor.api.isExpanded(), []);
-  const isSingleCellToolbarOpen =
-    isFocusedLast && selected && selectedCellCount === 0 && !isTextSelected;
-  const isExpandedSelectionPending = isFocusedLast && selectedCellCount > 1;
+  const pending = focused && selected && selectedCellCount > 1;
+  const { canMerge, canSplit } = useTableMergeState();
+  const [ready, setReady] = React.useState(false);
 
   React.useEffect(() => {
-    if (!isExpandedSelectionPending) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- Reset the delayed toolbar gate when selection is no longer expanded.
-      setIsExpandedSelectionToolbarReady(false);
-
-      return;
-    }
-
-    const timeoutId = window.setTimeout(() => {
-      setIsExpandedSelectionToolbarReady(true);
-    }, TABLE_MULTI_SELECTION_TOOLBAR_DELAY_MS);
-
+    if (!pending) return;
+    // Not while the cells are still being dragged over.
+    const timer = window.setTimeout(() => setReady(true), TABLE_MULTI_SELECTION_TOOLBAR_DELAY_MS);
     return () => {
-      window.clearTimeout(timeoutId);
+      window.clearTimeout(timer);
+      setReady(false);
     };
-  }, [isExpandedSelectionPending]);
+  }, [pending]);
 
-  const shouldRenderExpandedSelectionToolbar =
-    isExpandedSelectionToolbarReady && isExpandedSelectionPending;
-  const isToolbarOpen =
-    isSingleCellToolbarOpen || shouldRenderExpandedSelectionToolbar;
+  const open = ready && pending && (canMerge || canSplit);
+  // Inside the editor's scroll area, so it never covers the header.
+  const boundary = open ? editor.api.toDOMNode(editor)?.closest<HTMLElement>(`[${UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE}]`) ?? undefined : undefined;
+  const keepSelection = (event: React.MouseEvent) => event.preventDefault();
 
   return (
-    <Popover open={isToolbarOpen} modal={false}>
+    <Popover open={open} modal={false}>
       <PopoverAnchor asChild>{children}</PopoverAnchor>
-      {isSingleCellToolbarOpen && (
-        <SingleCellTableFloatingToolbarContent {...props} />
-      )}
-      {shouldRenderExpandedSelectionToolbar && (
-        <ExpandedSelectionTableFloatingToolbarContent {...props} />
-      )}
+      <PopoverContent
+        asChild
+        align="start"
+        // The selection toolbar is above the selected cells.
+        side="bottom"
+        sideOffset={6}
+        collisionAvoidance={TABLE_TOOLBAR_COLLISION}
+        collisionBoundary={boundary}
+        collisionPadding={8}
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        contentEditable={false}
+        className="native-toolbar flex w-auto flex-row items-center p-[3px] print:hidden"
+      >
+        <Toolbar aria-label="Selected cells" contentEditable={false}>
+          {canMerge && <ToolbarButton onClick={() => tf.table.merge()} onMouseDown={keepSelection}><CombineIcon />Merge cells</ToolbarButton>}
+          {canSplit && <ToolbarButton onClick={() => tf.table.split()} onMouseDown={keepSelection}><SquareSplitHorizontalIcon />Split cell</ToolbarButton>}
+        </Toolbar>
+      </PopoverContent>
     </Popover>
   );
 }
 
-function ExpandedSelectionTableFloatingToolbarContent(
-  props: React.ComponentProps<typeof PopoverContent>
-) {
-  const { tf } = useEditorPlugin(TablePlugin);
-  const { canMerge, canSplit } = useTableMergeState();
-
-  if (!canMerge && !canSplit) return null;
-
-  return (
-    <TableFloatingToolbarContent
-      canMerge={canMerge}
-      canSplit={canSplit}
-      onMerge={() => tf.table.merge()}
-      onSplit={() => tf.table.split()}
-      // The selection toolbar is above the selected cells.
-      side="bottom"
-      {...props}
-    />
-  );
-}
-
-function SingleCellTableFloatingToolbarContent(
-  props: React.ComponentProps<typeof PopoverContent>
-) {
-  const { tf } = useEditorPlugin(TablePlugin);
-  const element = useElement<TTableElement>();
-  const { props: buttonProps } = useRemoveNodeButton({ element });
-  const { canSplit } = useTableMergeState();
-
-  return (
-    <TableFloatingToolbarContent
-      buttonProps={buttonProps}
-      canSplit={canSplit}
-      singleCellMode
-      onDeleteColumn={() => {
-        tf.remove.tableColumn();
-      }}
-      onDeleteRow={() => {
-        tf.remove.tableRow();
-      }}
-      onInsertColumnAfter={() => {
-        tf.insert.tableColumn();
-      }}
-      onInsertColumnBefore={() => {
-        tf.insert.tableColumn({ before: true });
-      }}
-      onInsertRowAfter={() => {
-        tf.insert.tableRow();
-      }}
-      onInsertRowBefore={() => {
-        tf.insert.tableRow({ before: true });
-      }}
-      onSplit={() => tf.table.split()}
-      {...props}
-    />
-  );
-}
-
 const TABLE_TOOLBAR_COLLISION = { side: 'shift', align: 'shift', fallbackAxisSide: 'none' } as const;
-
-function TableFloatingToolbarContent({
-  buttonProps,
-  canMerge = false,
-  canSplit = false,
-  singleCellMode = false,
-  onDeleteColumn,
-  onDeleteRow,
-  onInsertColumnAfter,
-  onInsertColumnBefore,
-  onInsertRowAfter,
-  onInsertRowBefore,
-  onMerge,
-  onSplit,
-  className,
-  ...props
-}: React.ComponentProps<typeof PopoverContent> & {
-  buttonProps?: React.ComponentProps<typeof ToolbarButton>;
-  canMerge?: boolean;
-  canSplit?: boolean;
-  singleCellMode?: boolean;
-  onDeleteColumn?: () => void;
-  onDeleteRow?: () => void;
-  onInsertColumnAfter?: () => void;
-  onInsertColumnBefore?: () => void;
-  onInsertRowAfter?: () => void;
-  onInsertRowBefore?: () => void;
-  onMerge?: () => void;
-  onSplit?: () => void;
-}) {
-  const keepSelection = (event: React.MouseEvent) => event.preventDefault();
-  const editor = useEditorRef();
-  // Stay above the table inside the editor's scroll area: flipping would put the bar under a tall table,
-  // and the viewport as the boundary would let it cover the header.
-  const boundary = editor.api.toDOMNode(editor)?.closest<HTMLElement>(`[${UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE}]`) ?? undefined;
-
-  return (
-    <PopoverContent
-      asChild
-      align="start"
-      side="top"
-      sideOffset={6}
-      collisionAvoidance={TABLE_TOOLBAR_COLLISION}
-      collisionBoundary={boundary}
-      collisionPadding={8}
-      onOpenAutoFocus={(e) => e.preventDefault()}
-      contentEditable={false}
-      // The sizes are set here, not on the toolbar: this is where they are merged with the popover's own.
-      className={cn(blockToolbarClassName, className)}
-      {...props}
-    >
-      <Toolbar contentEditable={false}>
-        {singleCellMode && (
-          <ToolbarGroup>
-            <ToolbarButton onClick={onInsertRowBefore} onMouseDown={keepSelection} tooltip="Insert row above">
-              <RowsPlusTopIcon />
-            </ToolbarButton>
-            <ToolbarButton onClick={onInsertRowAfter} onMouseDown={keepSelection} tooltip="Insert row below">
-              <RowsPlusBottomIcon />
-            </ToolbarButton>
-            <ToolbarButton onClick={onInsertColumnBefore} onMouseDown={keepSelection} tooltip="Insert column left">
-              <ColumnsPlusLeftIcon />
-            </ToolbarButton>
-            <ToolbarButton onClick={onInsertColumnAfter} onMouseDown={keepSelection} tooltip="Insert column right">
-              <ColumnsPlusRightIcon />
-            </ToolbarButton>
-          </ToolbarGroup>
-        )}
-
-        <ToolbarGroup>
-          {singleCellMode && <TableHeaderRowButton />}
-          <TableColorMenu />
-          <DropdownMenu modal={false}>
-            <DropdownMenuTrigger asChild>
-              <ToolbarButton tooltip="Cell borders">
-                <Grid2X2Icon />
-              </ToolbarButton>
-            </DropdownMenuTrigger>
-
-            <DropdownMenuPortal>
-              <TableBordersDropdownMenuContent />
-            </DropdownMenuPortal>
-          </DropdownMenu>
-          {canMerge && onMerge && (
-            <ToolbarButton onClick={onMerge} onMouseDown={keepSelection} tooltip="Merge cells">
-              <CombineIcon />
-            </ToolbarButton>
-          )}
-          {canSplit && onSplit && (
-            <ToolbarButton onClick={onSplit} onMouseDown={keepSelection} tooltip="Split cell">
-              <SquareSplitHorizontalIcon />
-            </ToolbarButton>
-          )}
-        </ToolbarGroup>
-
-        {singleCellMode && (
-          <ToolbarGroup>
-            <DropdownMenu modal={false}>
-              <DropdownMenuTrigger asChild>
-                <ToolbarButton tooltip="Delete">
-                  <Trash2Icon />
-                </ToolbarButton>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="min-w-[180px]">
-                <DropdownMenuGroup>
-                  <DropdownMenuItem onClick={onDeleteRow}>Delete row</DropdownMenuItem>
-                  <DropdownMenuItem onClick={onDeleteColumn}>Delete column</DropdownMenuItem>
-                  <DropdownMenuItem
-                    className="not-data-highlighted:text-destructive"
-                    onClick={(event) => buttonProps?.onClick?.(event as never)}
-                  >
-                    Delete table
-                  </DropdownMenuItem>
-                </DropdownMenuGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </ToolbarGroup>
-        )}
-      </Toolbar>
-    </PopoverContent>
-  );
-}
-
-/** One look for the small toolbars that float above a block. */
-const blockToolbarClassName =
-  'native-toolbar p-[3px] flex w-auto max-w-[80vw] flex-row flex-nowrap items-center overflow-x-auto scrollbar-hide print:hidden';
-
-/** Makes the first row a header (bold, repeated on every page in print) or plain again. */
-function TableHeaderRowButton() {
-  const editor = useEditorRef();
-  const element = useElement<TTableElement>();
-  const firstRow = element.children[0] as TTableRowElement | undefined;
-  const cells = (firstRow?.children ?? []) as TTableCellElement[];
-  const isHeader = cells.length > 0 && cells.every((cell) => cell.type === KEYS.th);
-
-  return (
-    <ToolbarButton
-      pressed={isHeader}
-      tooltip={isHeader ? 'Remove header row' : 'Make first row a header'}
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={() => {
-        const tablePath = editor.api.findPath(element);
-        if (!tablePath) return;
-        const type = editor.getType(isHeader ? KEYS.td : KEYS.th);
-        editor.tf.withoutNormalizing(() => {
-          cells.forEach((_, index) => {
-            editor.tf.setNodes({ type }, { at: [...tablePath, 0, index] });
-          });
-        });
-      }}
-    >
-      <HeaderRowIcon />
-    </ToolbarButton>
-  );
-}
-
-function HeaderRowIcon() {
-  return (
-    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className="size-4">
-      <rect x="2" y="2.5" width="12" height="11" rx="1.5" stroke="currentColor" strokeWidth="1.2" />
-      <rect x="2" y="2.5" width="12" height="3.6" rx="1.5" fill="currentColor" />
-    </svg>
-  );
-}
 
 /** How wide the table may be: the block's width less the row handles and any left margin. */
 function useAvailableTableWidth(
@@ -1148,83 +903,6 @@ function TableAppendControls() {
   );
 }
 
-function TableBordersDropdownMenuContent(
-  props: React.ComponentProps<typeof DropdownMenuContent>
-) {
-  const editor = useEditorRef();
-  const {
-    getOnSelectTableBorder,
-    hasBottomBorder,
-    hasLeftBorder,
-    hasNoBorders,
-    hasOuterBorders,
-    hasRightBorder,
-    hasTopBorder,
-  } = useTableBordersDropdownMenuContentState();
-
-  return (
-    <DropdownMenuContent
-      className="min-w-[220px]"
-      onCloseAutoFocus={(e) => {
-        e.preventDefault();
-        editor.tf.focus();
-      }}
-      align="start"
-      side="right"
-      sideOffset={0}
-      {...props}
-    >
-      <DropdownMenuGroup>
-        <DropdownMenuCheckboxItem
-          checked={hasTopBorder}
-          onCheckedChange={getOnSelectTableBorder('top')}
-        >
-          <BorderTopIcon />
-          <div>Top Border</div>
-        </DropdownMenuCheckboxItem>
-        <DropdownMenuCheckboxItem
-          checked={hasRightBorder}
-          onCheckedChange={getOnSelectTableBorder('right')}
-        >
-          <BorderRightIcon />
-          <div>Right Border</div>
-        </DropdownMenuCheckboxItem>
-        <DropdownMenuCheckboxItem
-          checked={hasBottomBorder}
-          onCheckedChange={getOnSelectTableBorder('bottom')}
-        >
-          <BorderBottomIcon />
-          <div>Bottom Border</div>
-        </DropdownMenuCheckboxItem>
-        <DropdownMenuCheckboxItem
-          checked={hasLeftBorder}
-          onCheckedChange={getOnSelectTableBorder('left')}
-        >
-          <BorderLeftIcon />
-          <div>Left Border</div>
-        </DropdownMenuCheckboxItem>
-      </DropdownMenuGroup>
-
-      <DropdownMenuGroup>
-        <DropdownMenuCheckboxItem
-          checked={hasNoBorders}
-          onCheckedChange={getOnSelectTableBorder('none')}
-        >
-          <BorderNoneIcon />
-          <div>No Border</div>
-        </DropdownMenuCheckboxItem>
-        <DropdownMenuCheckboxItem
-          checked={hasOuterBorders}
-          onCheckedChange={getOnSelectTableBorder('outer')}
-        >
-          <BorderAllIcon />
-          <div>Outside Borders</div>
-        </DropdownMenuCheckboxItem>
-      </DropdownMenuGroup>
-    </DropdownMenuContent>
-  );
-}
-
 export function TableRowElement({
   children,
   ...props
@@ -1287,7 +965,7 @@ export function TableRowElement({
           className="w-2 min-w-2 max-w-2 select-none p-0"
           contentEditable={false}
         >
-          <RowDragHandle dragRef={handleRef} />
+          <TableRowHandle dragRef={handleRef} />
           <RowDropLine />
         </td>
       )}

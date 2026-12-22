@@ -3,7 +3,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { SettingsWindow } from "@/features/settings/settings-dialog"
 import type { SettingsSection } from "@/features/settings/settings-store"
 
-const SECTIONS: readonly SettingsSection[] = ["general", "account", "agents", "help", "about"]
+const SECTIONS: readonly SettingsSection[] = ["general", "documents", "account", "agents", "help", "about"]
 
 export const Route = createFileRoute("/settings")({
   validateSearch: (search: Record<string, unknown>): { section: SettingsSection } => ({

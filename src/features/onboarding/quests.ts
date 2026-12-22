@@ -22,7 +22,7 @@ export interface TourSnapshot {
   panelOpen: boolean
   panelTab: string
   exportOpen: boolean
-  /** The Agent tab's message box has focus. */
+  /** The Chipi tab's message box has focus. */
   agentComposerFocused: boolean
   /** The message box can take text (it is disabled when no assistant is installed). */
   agentComposerUsable: boolean
@@ -118,17 +118,17 @@ export const QUESTS: Quest[] = [
   {
     id: "style",
     title: "Try on a new look",
-    prompt: "Open the sidebar, go to Document, and change something: the typeface, the accent color or the headings.",
-    hint: "Press the panel button at the top right, pick the Document tab, then change the Typeface or pick a color.",
+    prompt: "Open the sidebar, go to Format, and change something: the typeface, the accent color or the headings.",
+    hint: "Press the panel button at the top right, pick the Format tab, then change the Typeface or pick a color.",
     cheer: "Stunning. The whole document changed outfits at once.",
-    target: panelTarget("document"),
+    target: panelTarget("format"),
     done: (now, start) => now.publishingKey !== start.publishingKey,
   },
   {
     id: "agent",
-    title: "Find me in the Agent tab",
-    prompt: "Open the Agent tab in the sidebar and click into the message box. That's where I live: I can draft, fix and restyle this document with you, thinking with the AI on your computer.",
-    hint: "Press the panel button at the top right, pick the Agent tab, then click the box that says \"Ask for an edit\". No need to send anything.",
+    title: "Find me in the sidebar",
+    prompt: "Open the Chipi tab in the sidebar and click into the message box. That's where I live: I can draft, fix and restyle this document with you, thinking with the AI on your computer.",
+    hint: "Press the panel button at the top right, pick the Chipi tab, then click the box that says \"Ask for an edit\". No need to send anything.",
     cheer: "That's my spot. Say hi anytime; I read and edit this very file.",
     only: "app",
     target: panelTarget("agent", AGENT_COMPOSER),

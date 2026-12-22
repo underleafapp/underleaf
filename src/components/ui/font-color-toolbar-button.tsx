@@ -53,12 +53,10 @@ function getEditorColorMarks(editor: PlateEditor, nodeType: string): string[] {
   return Array.from(usedColors);
 }
 
-export function FontColorToolbarButton({
-  children,
-  nodeType,
-  tooltip,
-}: {
+export function FontColorToolbarButton({ children, nodeType, clears = nodeType, tooltip }: {
   nodeType: string;
+  /** Marks that Clear removes, when more than one draws this color. */
+  clears?: string | string[];
   tooltip?: string;
 } & React.ComponentProps<typeof DropdownMenu>) {
   const editor = useEditorRef();
@@ -157,10 +155,10 @@ export function FontColorToolbarButton({
   const clearColor = React.useCallback(() => {
     if (editor.selection) {
       editor.tf.select(editor.selection);
-      editor.tf.removeMarks(nodeType);
+      editor.tf.removeMarks(clears);
       onToggle();
     }
-  }, [editor, onToggle, nodeType]);
+  }, [editor, onToggle, clears]);
 
   React.useEffect(() => {
     if (selectionDefined) {

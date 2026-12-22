@@ -1,14 +1,14 @@
-import { Spinner } from "@/components/ui/spinner"
 'use client';
 
 import * as React from 'react';
 import type { PlateEditor } from 'platejs/react';
 import type { Value } from 'platejs';
-import { DownloadSimpleIcon } from '@underleaf/document-export/product-icons';
 import { toast } from 'sonner';
 import { stripTransientEditorNodes } from '@/editor/document/document-persistence-utils';
 
 import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
+import { ExportNotes, PdfPages } from './export-preview';
 import {
   Dialog,
   DialogContent,
@@ -17,7 +17,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { renderPdf, savePdf } from '@/editor/export/print/print-document';
+import { forgetPdf, renderPdf, savePdf } from '@/editor/export/print/print-document';
 import type { RenderedPdf } from '@/lib/desktop-app';
 import { createExportJob, type ExportJobFormat } from '@/editor/export/export-job';
 import { useDocumentStore } from '@/editor/document/store';
@@ -43,19 +43,13 @@ function errorDetail(err: unknown): string {
 export type ExportFormat = 'pdf' | ExportJobFormat;
 
 const FORMATS = [
-  { value: 'pdf', label: 'PDF', description: '', action: 'Export PDF' },
-  { value: 'docx', label: 'Word (.docx)', description: 'Open and edit in Microsoft Word or Google Docs.', action: 'Export Word file' },
-  { value: 'markdown', label: 'Markdown', description: 'Text and structure in Underleaf Markdown.', action: 'Export Markdown' },
-  { value: 'html', label: 'HTML', description: 'A web page you can open in a browser.', action: 'Export HTML' },
-  { value: 'text', label: 'Plain text', description: 'Text without rich formatting.', action: 'Export text' },
-  { value: 'underleaf', label: 'Underleaf file', description: 'Everything in this document, images included. Open it again with Import.', action: 'Export file' },
-] as const satisfies readonly { value: ExportFormat; label: string; description: string; action: string }[];
-
-function formatSize(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  const mb = bytes / (1024 * 1024);
-  return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`;
-}
+  { value: 'pdf', label: 'PDF', action: 'Export PDF…' },
+  { value: 'docx', label: 'Word (.docx)', action: 'Export Word File' },
+  { value: 'markdown', label: 'Markdown', action: 'Export Markdown' },
+  { value: 'html', label: 'HTML', action: 'Export HTML' },
+  { value: 'text', label: 'Plain text', action: 'Export Text' },
+  { value: 'underleaf', label: 'Underleaf file', action: 'Export File…' },
+] as const satisfies readonly { value: ExportFormat; label: string; action: string }[];
 
 /** Pick a format and download. Page look and the cover page are set on the document, not here. */
 export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) {
@@ -72,7 +66,7 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
   const isUploadingImages = useUploadStore((s) => hasUploadingImages(s.uploads));
   const value = () => stripTransientEditorNodes(editor.children) as Value;
 
-  // The PDF is printed as soon as the dialog opens: its first page is the thumbnail, and Export only saves it.
+  // The PDF is printed as soon as the dialog opens: the preview is its pages, and Export only saves it.
   const [rendered, setRendered] = React.useState<RenderedPdf | null>(null);
   const [previewState, setPreviewState] = React.useState<'compiling' | 'ready' | 'error'>('compiling');
   const [previewError, setPreviewError] = React.useState('');
@@ -103,7 +97,12 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
       controller.abort();
       window.clearTimeout(timer);
     };
+  // Uploads finishing change what the document prints.
   }, [open, format, retryNonce, title, publishing, variables, editor, isUploadingImages]);
+
+  // The app keeps a PDF's pages open while they can be looked at here; the last one goes with the dialog.
+  const token = rendered?.token;
+  React.useEffect(() => () => { if (token) forgetPdf(token); }, [token]);
 
   const download = async (run: () => Promise<{ blob: Blob; filename: string }>, success: string, failure: string, track: () => void) => {
     setBusy(true);
@@ -162,14 +161,14 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
     || (format === 'pdf' && previewState !== 'ready');
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[calc(100dvh-1rem)] w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
+      <DialogContent className="flex h-[min(42rem,calc(100dvh-1rem))] w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
         <DialogHeader className="shrink-0 px-5 pt-5 pb-3 pr-12">
           <DialogTitle>Export</DialogTitle>
           <DialogDescription className="truncate">{title}</DialogDescription>
         </DialogHeader>
 
-        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 pb-5">
-          <fieldset className="grid grid-cols-2 gap-2" disabled={busy} aria-label="Format" aria-describedby={selected.description ? 'export-format-description' : undefined}>
+        <div className="flex min-h-0 flex-1 flex-col gap-4 px-5 pb-5 sm:flex-row">
+          <fieldset className="grid shrink-0 grid-cols-2 content-start gap-2 sm:w-44 sm:grid-cols-1" disabled={busy} aria-label="Format" aria-describedby={format === 'pdf' ? undefined : 'export-notes'}>
             {FORMATS.map((option) => (
               <label key={option.value} className="flex min-h-9 items-center gap-2 rounded-md border border-line-strong px-3 text-ui hover:bg-fill-hover has-checked:border-brand has-checked:bg-fill-selected">
                 <input
@@ -184,38 +183,22 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
               </label>
             ))}
           </fieldset>
-          {selected.description && <p id="export-format-description" className="text-xs text-muted-foreground">{format === 'underleaf' && servedMarker() ? 'Editable .underleaf file. Keep linked images beside the file.' : selected.description}</p>}
-          {needsImages && isUploadingImages && <p role="status" className="text-xs text-muted-foreground">Waiting for images to finish uploading…</p>}
 
-          {format === 'pdf' && (
-            <div className="flex items-start gap-4">
-              <div className="relative h-36 w-[6.5rem] shrink-0 overflow-hidden rounded-md border bg-background shadow-xs">
-                {rendered?.preview && <img src={rendered.preview} alt="First page" className="block size-full object-cover object-top" />}
-                {previewState === 'compiling' && (
-                  <div className="absolute inset-0 flex items-center justify-center bg-background/60"><Spinner size="sm" aria-hidden /></div>
-                )}
+          <section aria-label="Preview" className="flex min-h-0 min-w-0 flex-1 flex-col rounded-xl bg-desk">
+            {format !== 'pdf' ? <ExportNotes id="export-notes" format={format} /> : previewState === 'error' ? (
+              <div role="alert" className="m-auto flex max-w-sm flex-col items-center gap-2 p-6 text-center text-ui text-destructive">
+                <span className="min-w-0 break-words">Preview could not render{previewError ? `: ${previewError}` : '.'}</span>
+                <Button variant="outline" size="sm" onClick={() => setRetryNonce((n) => n + 1)}>Try Again</Button>
               </div>
-              <div className="flex min-w-0 flex-1 flex-col gap-1 text-xs">
-                {rendered && (
-                  <p className="text-muted-foreground">{rendered.pageCount} {rendered.pageCount === 1 ? 'page' : 'pages'}, about {formatSize(rendered.byteLength)}</p>
-                )}
-                {previewState === 'error' && (
-                  <div role="alert" className="mt-1 flex items-center gap-2 text-destructive">
-                    <span className="min-w-0 break-words">Preview could not render{previewError ? `: ${previewError}` : '.'}</span>
-                    <Button variant="ghost" size="xs" className="text-destructive" onClick={() => setRetryNonce((n) => n + 1)}>Try again</Button>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
+            ) : <PdfPages rendered={rendered} loading={previewState === 'compiling'} />}
+          </section>
         </div>
 
         <DialogFooter className="m-0 shrink-0 flex-row items-center justify-end gap-2 rounded-none border-t bg-background px-5 py-3">
-          <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>Cancel</Button>
+          {needsImages && isUploadingImages && <p role="status" className="mr-auto text-xs text-muted-foreground">Waiting for images to finish uploading…</p>}
+          <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button variant="brand" size="sm" onClick={() => void handleExport()} disabled={exportDisabled}>
-            {busy || (format === 'pdf' && previewState === 'compiling')
-              ? <Spinner size="sm" aria-hidden />
-              : <DownloadSimpleIcon data-icon="inline-start" />}
+            {(busy || (format === 'pdf' && previewState === 'compiling')) && <Spinner size="sm" aria-hidden />}
             {selected.action}
           </Button>
         </DialogFooter>

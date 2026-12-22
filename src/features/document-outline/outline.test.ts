@@ -23,6 +23,24 @@ describe("document outline", () => {
     ])
   })
 
+  it("tells tables, code and charts apart by what they say, with the number the page prints", () => {
+    const row = (...cells: string[]) => ({ type: "tr", children: cells.map((text) => ({ type: "td", children: [{ type: "p", children: [{ text }] }] })) })
+    const nodes = [
+      { id: "a", type: "table", children: [row("Site", "Before", "After"), row("Clinic A", "7", "14")] },
+      { id: "b", type: "table", caption: [{ text: "Results by site" }], children: [row("Site")] },
+      { id: "c", type: "code_block", lang: "python", children: [{ type: "code_line", children: [{ text: "" }] }, { type: "code_line", children: [{ text: "def mean(xs):" }] }] },
+      { id: "d", type: "chart", datasets: [{ label: "mmHg", data: [1] }], children: [{ text: "" }] },
+      { id: "e", type: "equation", children: [{ text: "" }] },
+    ]
+    expect(extractStructuredOutline(nodes, (id) => ({ b: "Table 1", e: "Equation 1" })[id]).map((item) => item.title)).toEqual([
+      "Table: Site, Before, After",
+      "Table 1: Results by site",
+      "Code: def mean(xs):",
+      "Chart: mmHg",
+      "Equation 1",
+    ])
+  })
+
   it("extracts stable titles and heading ids from Plate blocks", () => {
     const nodes = [
       { id: "intro", type: "h1", children: [{ text: "Introduction" }] },
@@ -33,7 +51,7 @@ describe("document outline", () => {
     expect(extractHeadingIds(nodes)).toEqual(["intro"])
     expect(extractDocumentOutline(nodes)).toEqual([
       { title: "Introduction", url: "#intro", depth: 2 },
-      { title: "Code (ts)", url: "#code", depth: 3 },
+      { title: "Code: const x = 1", url: "#code", depth: 3 },
       { title: "A paragraph", url: "#body", depth: 2 },
     ])
   })

@@ -1,5 +1,7 @@
 import { HEADER_PX } from '@/components/progressive-fade';
+import { useDocumentStore } from '@/editor/document/store';
 import { useStructureSelector } from '@/editor/document/structure';
+import { numberingFor } from '@/editor/features/references/numbering';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { useEditorRef, type PlateEditor } from 'platejs/react';
 
@@ -129,13 +131,18 @@ function sameOutline(a: readonly StructuredOutlineItem[], b: readonly Structured
 /** The outline's entries, kept the same while typing inside a paragraph leaves them as they were. */
 export function useOutlineItems(): StructuredOutlineItem[] {
   const previous = useRef<StructuredOutlineItem[]>([]);
+  const publishing = useDocumentStore((state) => state.publishing);
   // Typing inside a paragraph leaves the outline as it was, so the list does not re-render per key.
   return useStructureSelector((children) => {
-    const next = extractStructuredOutline(children);
+    const numbers = numberingFor(children, publishing).byId;
+    const next = extractStructuredOutline(children, (id) => {
+      const target = numbers.get(id);
+      return target && !target.provisional ? target.label : undefined;
+    });
     if (sameOutline(previous.current, next)) return previous.current;
     previous.current = next;
     return next;
-  }, []);
+  }, [publishing]);
 }
 
 /**
@@ -315,6 +322,7 @@ export function OutlineList({ scrollContainerRef, onItemClick }: {
                   setPreview((current) => (current?.url === item.url ? undefined : current));
                 }}
                 aria-current={active ? 'location' : undefined}
+                title={item.title}
                 onClick={() => {
                   if (suppressClick.current) return;
                   scrollToOutlineTarget(item.url);

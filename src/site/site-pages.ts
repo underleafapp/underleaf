@@ -13,7 +13,7 @@ export const SITE_URL = "https://underleaf.xyz"
 export const SITE_NAME = "Underleaf"
 export const GITHUB_URL = "https://github.com/underleafapp/underleaf"
 export const RELEASES_URL = `${GITHUB_URL}/releases/latest`
-export const SOCIAL_IMAGE = { url: `${SITE_URL}/underleafthumb.jpg`, width: 1200, height: 712, alt: "The Underleaf editor with a finished page and the Agent panel" }
+export const SOCIAL_IMAGE = { url: `${SITE_URL}/underleafthumb.jpg`, width: 1200, height: 712, alt: "The Underleaf editor with a finished page and Chipi beside it" }
 
 export const TAGLINE = "The document tool for every agent."
 export const SUMMARY = "Underleaf is the free, open source document tool for every AI agent. Ask Claude, Codex, Cursor or any other agent for a report, a paper or a plan, and Underleaf turns it into a real document you can print as a PDF or share with a link. Documents are files on your computer, and the desktop app for Mac, Windows and Linux keeps them all in one place."

@@ -129,6 +129,9 @@ export type UndoOp =
   | { type: 'insert'; node: BlockNode; afterId?: string; index: number }
   | { type: 'move'; id: string; index: number };
 
+/** Stands for a turn's moved blocks and changed settings where its changes are named by block id. */
+export const SETTINGS_CHANGE = '@settings';
+
 /** The order of the blocks a turn moved, by id, before and after it. */
 export interface OrderChange { before: string[]; after: string[] }
 
@@ -293,10 +296,6 @@ export function runUndoOps(blocks: readonly BlockNode[], ops: readonly UndoOp[])
     else next[at] = op.node;
   }
   return next;
-}
-
-export function reviewAfterUndo(plan: UndoPlan): TurnReview {
-  return plan.kept > 0 ? 'partly-undone' : 'undone';
 }
 
 /** "3 blocks", "1 block". */

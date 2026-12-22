@@ -6,15 +6,19 @@ import { createPlateEditor } from 'platejs/react'
 import { ExportDialog } from './export-dialog'
 import { resetDocumentStore, useDocumentStore } from '@/editor/document/store'
 
-const { renderPdf, savePdf, downloadBlob } = vi.hoisted(() => ({
+const { renderPdf, savePdf, pdfPage, forgetPdf, downloadBlob } = vi.hoisted(() => ({
   renderPdf: vi.fn(),
   savePdf: vi.fn(async () => true),
+  pdfPage: vi.fn(async (_token: string, page: number): Promise<string | undefined> => `data:image/png;base64,page${page}`),
+  forgetPdf: vi.fn(),
   downloadBlob: vi.fn(),
 }))
 
 vi.mock('@/editor/export/print/print-document', () => ({
   renderPdf,
   savePdf,
+  pdfPage,
+  forgetPdf,
 }))
 vi.mock('@/lib/file-download', () => ({ downloadBlob }))
 
@@ -60,9 +64,28 @@ describe('ExportDialog', () => {
     expect(screen.queryByRole('slider')).not.toBeInTheDocument()
   })
 
-  it('shows the page count and size of the printed PDF', async () => {
+  it('flips through the pages of the printed PDF, and lets them go when it closes', async () => {
+    const { unmount } = renderDialog()
+    expect(await screen.findByText('Page 1 of 2', {}, { timeout: 1000 })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Previous page' })).toBeDisabled()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Next page' }))
+    expect(await screen.findByRole('img', { name: 'Page 2' })).toHaveAttribute('src', 'data:image/png;base64,page2')
+    expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled()
+    unmount()
+    expect(forgetPdf).toHaveBeenCalledWith('job-1')
+  })
+
+  it('shows the first page alone where the others have no picture', async () => {
+    pdfPage.mockResolvedValue(undefined)
     renderDialog()
-    expect(await screen.findByText(/2 pages, about/, {}, { timeout: 1000 })).toBeInTheDocument()
+    await screen.findByText('Page 1 of 2', {}, { timeout: 1000 })
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Next page' })).toBeNull())
+  })
+
+  it('says what another format keeps and leaves out', async () => {
+    renderDialog()
+    await userEvent.setup().click(screen.getByRole('radio', { name: 'Word (.docx)' }))
+    expect(screen.getByText('Equations become LaTeX text')).toBeInTheDocument()
   })
 
   it('saves the PDF once the preview is ready', async () => {
@@ -97,7 +120,7 @@ describe('ExportDialog', () => {
     renderDialog(onOpenChange)
     const user = userEvent.setup()
     await user.click(screen.getByRole('radio', { name: 'Plain text' }))
-    await user.click(screen.getByRole('button', { name: 'Export text' }))
+    await user.click(screen.getByRole('button', { name: 'Export Text' }))
     await waitFor(() => expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), 'Quarterly_Report.txt'))
     expect(savePdf).not.toHaveBeenCalled()
     expect(onOpenChange).toHaveBeenCalledWith(false)

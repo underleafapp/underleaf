@@ -99,7 +99,7 @@ export function useBrowserAutosave(editor: PlateEditor, enabled: boolean): () =>
       throw new Error("another tab keeps writing")
     } catch (error) {
       logger.warn(`[browser] draft could not be saved: ${error instanceof Error ? error.message : String(error)}`)
-      useDocumentStore.getState().setSaveStatus("error")
+      useDocumentStore.getState().setSaveError(error instanceof Error ? error.message : "")
     }
   }, [current, takeIn])
 

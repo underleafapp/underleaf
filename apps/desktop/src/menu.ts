@@ -8,6 +8,7 @@ export interface MenuActions {
   newDocument(): void
   importDocument(): void
   showLauncher(): void
+  takeTour(): void
   showSettings(): void
   openRecent(path: string): void
   openLink(url: string): void
@@ -149,7 +150,7 @@ export function buildMenu(state: MenuState, a: MenuActions): Menu {
     {
       role: "help",
       submenu: [
-        item("Take the Tour", () => a.run("window.dispatchEvent(new Event('underleaf:take-tour'))")),
+        item("Take the Tour", a.takeTour),
         { type: "separator" },
         link("Underleaf Help", "/help"),
         link("Release Notes", "https://github.com/underleafapp/underleaf/releases"),
