@@ -156,7 +156,7 @@
   },
   {
     "name": "underleaf_apply",
-    "description": "Atomic edits: operations with expectedRevision and operations=[{name,args}]. Use replaceText, insertMarkdown, replaceWithMarkdown, updatePublishing or setVariables. Check edited, diagnostics and the new expectedRevision. Without revision: comment(text,blockId,quote?) or comment(text,threadId) for replies, suggest_change(blockId,quote,replacement,text) for approval, comment_resolve(threadId).",
+    "description": "Edits, each atomic, with expectedRevision. For a new or rewritten section use insert_markdown(markdown, afterId?) or replace_markdown(nodeIds, markdown). For several changes at once use operations=[{name,args}] with replaceText, insertMarkdown, replaceWithMarkdown, updatePublishing or setVariables. Check edited, diagnostics and the new expectedRevision. Without revision: comment(text,blockId,quote?) or comment(text,threadId) for replies, suggest_change(blockId,quote,replacement,text) for approval, comment_resolve(threadId).",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -164,11 +164,13 @@
           "type": "string",
           "enum": [
             "operations",
+            "insert_markdown",
+            "replace_markdown",
             "comment",
             "suggest_change",
             "comment_resolve"
           ],
-          "description": "Required fields by action (pass as sibling properties): operations(target, expectedRevision, operations), comment(target, text, blockId or threadId), suggest_change(target, blockId, quote, replacement, text), comment_resolve(target, threadId)."
+          "description": "Required fields by action (pass as sibling properties): operations(target, expectedRevision, operations), insert_markdown(target, expectedRevision, markdown), replace_markdown(target, expectedRevision, markdown, nodeIds), comment(target, text, blockId or threadId), suggest_change(target, blockId, quote, replacement, text), comment_resolve(target, threadId)."
         },
         "apiVersion": {
           "type": "integer",
@@ -221,6 +223,25 @@
             ]
           },
           "description": "[{name,args}]; see underleaf://guide/operations",
+          "maxItems": 100
+        },
+        "markdown": {
+          "type": "string",
+          "description": "Underleaf Markdown for insert_markdown or replace_markdown"
+        },
+        "afterId": {
+          "type": "string",
+          "description": "Insert after this block; the end of the document when left out"
+        },
+        "beforeId": {
+          "type": "string"
+        },
+        "nodeIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Neighbouring blocks to replace",
           "maxItems": 100
         },
         "reason": {

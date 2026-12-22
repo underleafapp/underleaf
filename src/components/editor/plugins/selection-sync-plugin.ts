@@ -8,7 +8,7 @@ import { createPlatePlugin, useEditorRef, type PlateEditor } from 'platejs/react
  * the selection from a moment before. Before each key or copy reaches the editor, take the
  * selection the person sees.
  */
-function syncSelection(editor: PlateEditor): void {
+export function syncSelection(editor: PlateEditor): void {
   const dom = window.getSelection();
   if (!dom || dom.rangeCount === 0) return;
   const root = editor.api.toDOMNode(editor);

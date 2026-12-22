@@ -63,6 +63,14 @@ export function agentStepLabel(step: AgentStep): string {
   return running ? `${label[0]}…` : label[1];
 }
 
+/** Errors worded for the agent, about the shape of its call. The person can do nothing with them. */
+const CALL_ERROR = /^(Invalid (input|option|UUID)|Unrecognized key|Too (small|big)|The tool input|The operations arrived|An earlier operation|expectedRevision)/;
+
+/** Why a step failed, for the person: the agent's own call mistakes in plain words, any other reason as given. */
+export function agentStepFailure(error: string): string {
+  return CALL_ERROR.test(error) ? 'The assistant sent something Underleaf could not use, so nothing was changed.' : error;
+}
+
 /** What kind of step it is, for its icon. */
 export type AgentStepKind = 'read' | 'edit' | 'check' | 'render' | 'image' | 'history' | 'search' | 'shell' | 'file' | 'other';
 
@@ -86,11 +94,17 @@ export function agentStepKind(step: Pick<AgentStep, 'name' | 'action'>): AgentSt
   }
 }
 
+/** What a step was for, so a comment left after a failed edit does not count as that edit made good. */
+const stepAim = (step: AgentStep): string => {
+  const key = toolKey(step.name);
+  return key === 'underleaf_apply' && step.action && APPLY_LABELS[step.action] ? `${key} ${step.action}` : key;
+};
+
 /**
  * Steps that failed and were never made good. Agents often try a call, get an error (a stale revision, an
  * invalid argument) and make the same call again successfully; that run did not fail, so a failure followed by a
- * finished step of the same tool is not counted.
+ * finished step of the same tool and aim is not counted.
  */
 export function unrecoveredFailures(steps: readonly AgentStep[]): AgentStep[] {
-  return steps.filter((step, index) => step.status === 'failed' && !steps.slice(index + 1).some((later) => later.name === step.name && later.status === 'done'));
+  return steps.filter((step, index) => step.status === 'failed' && !steps.slice(index + 1).some((later) => later.status === 'done' && stepAim(later) === stepAim(step)));
 }
