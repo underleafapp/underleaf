@@ -9,6 +9,9 @@ import { FONT_CATALOG } from '@/lib/fonts';
 import { cn } from '@/lib/utils';
 import { FIELD } from '@/components/ui/inspector';
 
+/** The body sizes offered, in points. */
+export const FONT_SIZES = [9, 10, 10.5, 11, 12, 13, 14] as const;
+
 export type LookChange = { tokens?: Partial<StyleTokens>; layout?: Partial<StyleLayout> };
 
 type Publishing = PublishingSettings & Record<string, unknown>;

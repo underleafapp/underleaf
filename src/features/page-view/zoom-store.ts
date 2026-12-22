@@ -21,15 +21,27 @@ interface PageZoomState {
   /** Chosen scale of the page, or null to fit the page to the window (never above 100%). */
   zoom: number | null
   setZoom: (zoom: number | null) => void
+  /** Scale of the text in the continuous view, whose lines wrap again to fit; null is actual size. */
+  textZoom: number | null
+  setTextZoom: (zoom: number | null) => void
 }
 
-/** The page view's zoom, a per-person view setting kept across documents (never part of the document). */
+/** The views' zoom, per-person settings kept across documents (never part of the document). */
 export const usePageZoom = create<PageZoomState>()(
   persist(
     (set) => ({
       zoom: null,
       setZoom: (zoom) => set({ zoom: zoom === null ? null : clampZoom(zoom) }),
+      textZoom: null,
+      setTextZoom: (zoom) => set({ textZoom: zoom === null ? null : clampZoom(zoom) }),
     }),
     { name: "page-zoom" },
   ),
 )
+
+/** The zoom of the view on screen: the pages' (null fits the window) or the continuous view's (null is actual size). */
+export function useViewZoom(continuous: boolean): [number | null, (zoom: number | null) => void] {
+  const zoom = usePageZoom((state) => continuous ? state.textZoom : state.zoom)
+  const setZoom = usePageZoom((state) => continuous ? state.setTextZoom : state.setZoom)
+  return [zoom, setZoom]
+}

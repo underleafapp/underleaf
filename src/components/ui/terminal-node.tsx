@@ -85,7 +85,7 @@ function TerminalElementBase({ attributes, children, className, editor, element,
                   wrap="off"
                 />
                 <p className="mt-1.5 text-muted-foreground">
-                  Paste the output as it came out, colors included. Lines that start with <span className="font-mono">$ </span> are commands. Title and theme are in the Block tab.
+                  Paste the output as it came out, colors included. Lines that start with <span className="font-mono">$ </span> are commands. Title and theme are in the Format tab.
                 </p>
               </BlockEditorPopover>
             )}

@@ -25,16 +25,16 @@ function PrivacyPolicyContent() {
           Sharing a document with a link is optional and needs an Underleaf account, made by signing in with Google. We keep your Google account's e-mail address, name and picture, a record of each signed-in browser or computer, and the documents you share.
         </p>
         <p>
-          When you share a document, a copy of it, with its pictures, is stored on Cloudflare (R2 and D1) under a link with a random address. Anyone with the link can read that copy without signing in, and sees your name as the person who shared it. Sharing again replaces the copy. Turning the link off deletes the copy at once. Shared pages are kept out of search engines. Deleting your account turns every link off and deletes the copies.
+          When you share a document, a copy of it, with its pictures, is stored on Cloudflare (R2 and D1) under a link with a random address. Anyone with the link can read that copy without signing in, and sees your name as the person who shared it. Sharing again replaces the copy. Turning the link off deletes the copy at once. Shared pages are kept out of search engines. You can see and turn off your links, and delete your account, in the app under Settings, Account. Deleting your account turns every link off and deletes the copies.
         </p>
       </LegalSection>
 
       <LegalSection id="agents" title="AI Agents">
         <p>
-          Underleaf has no AI service of its own. The Agent panel, inline AI and find by meaning run an assistant you install and sign in to yourself, such as Claude, Codex, Antigravity or OpenCode, under your own account with that provider. What you ask, and the parts of the document the assistant reads to answer, go to that provider under its own terms and privacy policy. Underleaf does not receive them.
+          Underleaf has no AI service of its own. Chipi, quick edits and find by meaning run an assistant you install and sign in to yourself, such as Claude, Codex, Antigravity or OpenCode, under your own account with that provider. What you ask, and the parts of the document the assistant reads to answer, go to that provider under its own terms and privacy policy. Underleaf does not receive them.
         </p>
         <p>
-          An assistant reaches your documents only through Underleaf's tools on your computer: the open document, files you attach, and folders you add as sources. It can run a command only when you approve it, or when you switch the Agent panel to Turbo.
+          An assistant reaches your documents only through Underleaf's tools on your computer: the open document, files you attach, and folders you add as sources. It can run a command only when you approve it, or when you switch Chipi to Turbo.
         </p>
       </LegalSection>
 

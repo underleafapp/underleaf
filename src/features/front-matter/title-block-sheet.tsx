@@ -42,7 +42,15 @@ const same = (a: FrontMatter | undefined, b: FrontMatter | undefined) => JSON.st
  * are dropped from what is saved; Backspace in an empty author or affiliation
  * removes it. Author details (affiliation marks, e-mail, ORCID) are in Details….
  */
-export function TitleBlockSheet({ editable, style, staticHtml }: { editable: boolean; style: CSSProperties; staticHtml: string }) {
+export function TitleBlockSheet({ editable, afterCover = false, onMoveIntoCover, style, staticHtml }: {
+  editable: boolean;
+  /** The older cover setting is on and shows the title, authors and date, so only the abstract and keywords are here. */
+  afterCover?: boolean;
+  /** Given when the document has a cover block too (an agent or a paste wrote both): the toolbar offers to move the title block into it. */
+  onMoveIntoCover?: () => void;
+  style: CSSProperties;
+  staticHtml: string;
+}) {
   const raw = useDocumentStore((s) => s.publishing.frontMatter);
   const stored = React.useMemo(() => parseFrontMatter(raw), [raw]);
   const setPublishing = useDocumentStore((s) => s.setPublishing);
@@ -89,7 +97,7 @@ export function TitleBlockSheet({ editable, style, staticHtml }: { editable: boo
   return (
     <div className="group/front relative" style={style} data-entry-kind="title-block">
       <header className="ul-front" contentEditable={false}>
-        <div style={{ textAlign: 'center' }}>
+        {!afterCover && <div style={{ textAlign: 'center' }}>
           <h1 className="ul-front-title">{kit.text(['title'], d.title, { placeholder: 'Title' })}</h1>
           <div className="ul-front-subtitle" data-empty-part={d.subtitle.trim() ? undefined : ''}>{kit.text(['subtitle'], d.subtitle, { placeholder: 'Subtitle' })}</div>
           <div className="ul-front-authors">
@@ -139,7 +147,7 @@ export function TitleBlockSheet({ editable, style, staticHtml }: { editable: boo
             </div>
           )}
           <div className="ul-front-date" data-empty-part={d.date.trim() ? undefined : ''}>{kit.text(['date'], d.date, { placeholder: 'Date' })}</div>
-        </div>
+        </div>}
         <div className="ul-front-abstract" data-empty-part={abstractShown ? undefined : ''}>
           <p><span className="ul-front-abstract-label">Abstract.</span> {kit.text(['abstract'], d.abstract, { placeholder: 'A short summary of the work', multiline: true })}</p>
         </div>
@@ -155,13 +163,21 @@ export function TitleBlockSheet({ editable, style, staticHtml }: { editable: boo
         <span className="px-1.5 text-muted-foreground">Title block</span>
         <span aria-hidden className="mx-0.5 h-4 w-px bg-line" />
         <button type="button" onClick={() => setDetailsOpen(true)}>Details…</button>
+        {onMoveIntoCover && (
+          <button type="button" title="A document opens with a cover or a title block, not both" onMouseDown={keepEditorFocus} onClick={onMoveIntoCover}>
+            Move into cover
+          </button>
+        )}
         <button
           type="button"
           className="text-destructive!"
           onMouseDown={keepEditorFocus}
           onClick={() => setPublishing((prev) => {
             const publishing = { ...prev } as Record<string, unknown>;
-            delete publishing.frontMatter;
+            // Under a cover only the abstract and keywords are shown here; the rest still fills the cover.
+            const kept = afterCover && stored ? frontMatterFromDraft({ ...normalize({ ...draftFromFrontMatter(stored) }), abstract: '', keywords: '' }) : undefined;
+            if (kept) publishing.frontMatter = kept;
+            else delete publishing.frontMatter;
             return publishing as typeof prev;
           })}
         >

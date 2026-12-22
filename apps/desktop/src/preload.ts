@@ -6,6 +6,9 @@ import { contextBridge, ipcRenderer, webUtils } from "electron"
 
 type Listener = (payload: unknown) => void
 
+/** Where a dropped or chosen file is on disk ("" for pasted data). */
+const pathOf = (file: File): string => { try { return webUtils.getPathForFile(file) } catch { return "" } }
+
 const invoke = <T = unknown>(cmd: string, args: Record<string, unknown> = {}): Promise<T> =>
   ipcRenderer.invoke("underleaf", cmd, args).then((answer: { ok?: unknown; err?: unknown }) => {
     if ("err" in answer) throw answer.err
@@ -77,7 +80,7 @@ contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
   /** Set in the hidden window that prints a document (src/lib/print-mode.ts). */
   print: print ? true : undefined,
   setWindowMode: () => Promise.resolve(),
-  openEditor: (url: string, options?: { draft?: unknown; related?: boolean }) => invoke("open_editor", { url, draft: options?.draft, related: options?.related }),
+  openEditor: (url: string, options?: { draft?: unknown }) => invoke("open_editor", { url, draft: options?.draft }),
   takeDraft: () => invoke("take_draft"),
   openSettings: (section?: string) => invoke("open_settings", { section }),
   setWindowTheme: (theme: string) => invoke("set_window_theme", { theme }),
@@ -105,13 +108,15 @@ contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
   closeWindow: () => invoke("close_window"),
   pdf: {
     render: (request: unknown) => invoke("pdf_render", { request }),
+    page: (token: string, page: number) => invoke("pdf_page", { token, page }),
+    forget: (token: string) => invoke("pdf_forget", { token }),
     save: (token: string) => invoke("pdf_save", { token }),
+    print: (request: unknown) => invoke("pdf_print", { request }),
   },
   editor: {
     open: (path: string) => invoke("editor_open", { path }),
     save: (path: string, state: unknown, baseDigest: string) => invoke("editor_save", { path, state, baseDigest }),
     saveDelta: (path: string, delta: unknown, baseDigest: string) => invoke("editor_save_delta", { path, delta, baseDigest }),
-    compareVersion: (path: string, version: number, currentContent?: unknown[]) => invoke("editor_compare_version", { path, version, currentContent }),
     close: (path: string) => invoke("editor_close", { path }),
     review: (path: string, request: unknown) => invoke("editor_review", { path, request }),
     versions: (path: string, before?: string, limit?: number) => invoke("editor_versions", { path, before, limit }),
@@ -127,16 +132,23 @@ contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
     status: () => invoke("account_status"),
     signIn: () => invoke("account_sign_in"),
     signOut: () => invoke("account_sign_out"),
+    delete: () => invoke("account_delete"),
   },
   share: {
     status: (path: string) => invoke("share_status", { path }),
     publish: (path: string) => invoke("share_publish", { path }),
     unpublish: (path: string) => invoke("share_unpublish", { path }),
+    list: () => invoke("share_list"),
+    turnOff: (id: string) => invoke("share_turn_off", { id }),
   },
   library: {
     list: (trashed?: boolean) => invoke("library_list", { trashed }),
     preview: (path: string) => invoke("library_preview", { path }),
     templates: () => invoke("library_templates"),
+    picture: (path: string) => invoke("library_picture", { path }),
+    templatePicture: (template: string) => invoke("library_template_picture", { template }),
+    defaults: () => invoke("library_defaults"),
+    setDefaults: (publishing: unknown) => invoke("library_set_defaults", { publishing }),
     create: (title: string, template?: string) => invoke("library_create", { title, template }),
     open: (path: string) => invoke("library_open", { path }),
     rename: (path: string, title: string) => invoke("library_rename", { path, title }),
@@ -144,7 +156,12 @@ contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
     trash: (path: string) => invoke("library_trash", { path }),
     restore: (path: string) => invoke("library_restore", { path }),
     delete: (path: string) => invoke("library_delete", { path }),
-    import: (bytes: Uint8Array) => invoke("library_import", { bytes }),
+    search: (query: string) => invoke("library_search", { query }),
+    // A file from disk is read where it is, so a Markdown file's pictures come with it; pasted data has no path.
+    import: async (file: File) => {
+      const path = pathOf(file)
+      return path ? invoke("library_import_file", { file: path }) : invoke("library_import", { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) })
+    },
     export: (path: string) => invoke("library_export", { path }),
   },
   agents: {
@@ -165,7 +182,7 @@ contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
     pickFiles: (path: string) => invoke("agents_pick_files", { path }),
     pickFolder: () => invoke("agents_pick_folder"),
     /** Where a dropped file or folder is on disk ("" for pasted data). */
-    pathOf: (file: File) => { try { return webUtils.getPathForFile(file) } catch { return "" } },
+    pathOf,
   },
   mcp: {
     server: () => invoke("mcp_server"),

@@ -109,6 +109,16 @@ fn undo_groups_keeps_later_author_edits() {
     change("First", "Opening", "one");
     change("Second", "Conclusion", "one");
     change("Conclusion", "Author text", "two");
+    let originals = underleaf_engine::review::command(
+        &path,
+        &json!({"action":"review_originals","reviewId":"one"}),
+        false,
+    )
+    .unwrap();
+    let doc_now = rt.capture(target["path"].as_str().unwrap()).unwrap();
+    let second = doc_now.document.content[1]["id"].as_str().unwrap();
+    assert!(originals["blocks"][second]["before"].to_string().contains("Second"), "{originals}");
+    assert_eq!(originals["blocks"][second]["prev"], doc_now.document.content[0]["id"]);
     let result = underleaf_engine::review::command(
         &path,
         &json!({"action":"review_undo","reviewId":"one"}),

@@ -1,6 +1,6 @@
 /**
  * The Underleaf desktop app: Chromium windows around the app's own pages (`underleaf://localhost`).
- * The Open browser is a small fixed launcher window; each document opens in its own editor window;
+ * The home screen is a window of its own; each document opens in its own editor window;
  * Settings has a window of its own. Documents, history and agents live in the engine (engine.ts);
  * PDFs are Chromium printing the editor's pages (print.ts).
  */
@@ -15,6 +15,7 @@ import { exportRequestFile, prepareExport, runExport } from "./export"
 import { APP_ID, registerFileTypes } from "./file-types"
 import { buildMenu, confirmDialog, popupMenu, textContextMenu, type MenuState } from "./menu"
 import * as pdf from "./print"
+import * as pictures from "./pictures"
 import { BASE, documentUrl, forgetLocalMarker, handleScheme, registerScheme, serveHeadless } from "./protocol"
 import { noteOpened, updateJumpList } from "./recent"
 import { documentPath, readSession, writeSession } from "./session"
@@ -22,7 +23,10 @@ import { systemColors, watchSystemColors, stopWatchingSystemColors } from "./sys
 import * as updater from "./updater"
 import { onScreen, readJsonObject, rectangle, writeJsonObject } from "./json-file"
 
-const LAUNCHER_SIZE = { width: 880, height: 540 }
+const LAUNCHER_SIZE = { width: 960, height: 640 }
+const LAUNCHER_MIN = { width: 640, height: 420 }
+/** Where the home window's size and place are kept, beside the documents'. */
+const LAUNCHER_KEY = "home"
 const SETTINGS_SIZE = { width: 600, height: 640 }
 const EDITOR_SIZE = { width: 1280, height: 860 }
 // Narrow enough for half of a 13-inch screen, so a document can sit beside another app in Split View.
@@ -219,18 +223,38 @@ function openOutside(url: string): void {
 }
 
 function showLauncher(): void {
+  openLauncher("/")
+}
+
+function openLauncher(address: string): void {
   if (launcher && !launcher.isDestroyed()) {
     if (launcher.isMinimized()) launcher.restore()
     launcher.focus()
     return
   }
-  launcher = makeWindow({ ...LAUNCHER_SIZE, resizable: false, maximizable: false, minimizable: false, fullscreenable: false, center: true }, SMALL_TITLEBAR_HEIGHT)
-  launcher.on("closed", () => { launcher = null })
-  void launcher.loadURL(`${BASE}/`)
+  const opened = makeWindow({
+    ...LAUNCHER_SIZE,
+    minWidth: LAUNCHER_MIN.width,
+    minHeight: LAUNCHER_MIN.height,
+    fullscreenable: false,
+    ...(visibleBounds(LAUNCHER_KEY) ?? { center: true }),
+  }, SMALL_TITLEBAR_HEIGHT)
+  launcher = opened
+  opened.on("close", () => rememberBounds(LAUNCHER_KEY, opened))
+  opened.on("closed", () => { launcher = null })
+  void opened.loadURL(`${BASE}${address}`)
+}
+
+/** The tour starts in the document or home screen in front; from Settings, or with no window, it opens the home screen for it. */
+function takeTour(): void {
+  const front = BrowserWindow.getFocusedWindow()
+  if (front && front !== settings) return run("window.dispatchEvent(new Event('underleaf:take-tour'))")
+  if (launcher) void launcher.webContents.executeJavaScript("window.dispatchEvent(new Event('underleaf:take-tour'))").catch(() => {})
+  openLauncher("/#tour")
 }
 
 function showSettings(section?: string): void {
-  const known = section && ["general", "agents", "help", "about"].includes(section) ? section : undefined
+  const known = section && ["general", "documents", "account", "agents", "help", "about"].includes(section) ? section : undefined
   const address = `${BASE}/settings${known ? `?section=${known}` : ""}`
   if (settings && !settings.isDestroyed()) {
     if (known) void settings.loadURL(address)
@@ -298,6 +322,8 @@ function openEditor(url: string, tabOf?: BrowserWindow, draft?: unknown): void {
       if (editors.get(key) === opened) editors.delete(key)
       windowFiles.delete(opened.id)
       saveSession()
+      // The page writes its last edits as it goes; the home screen's picture is taken after them.
+      if (file && !quitting) setTimeout(() => { if (!quitting) pictures.documentPicture(file, () => !quitting).catch(() => undefined) }, 1000)
       if (BrowserWindow.getFocusedWindow() === null) activityFor(null)
     })
     opened.on("enter-full-screen", () => void opened.webContents.executeJavaScript("document.documentElement.classList.add('mac-fullscreen')").catch(() => {}))
@@ -421,7 +447,7 @@ async function newDocument(tabOf?: BrowserWindow): Promise<void> {
 
 async function importDocument(): Promise<void> {
   const owner = focusedWindow()
-  const options = { title: "Import a document", properties: ["openFile" as const], filters: [{ name: "Underleaf documents", extensions: ["uleaf", "underleaf"] }] }
+  const options = { title: "Import a document", properties: ["openFile" as const], filters: [{ name: "Underleaf, Markdown and Word documents", extensions: ["uleaf", "underleaf", "md", "markdown", "docx"] }] }
   const chosen = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options)
   if (!chosen.canceled && chosen.filePaths[0]) await openDocumentFile(chosen.filePaths[0])
 }
@@ -443,6 +469,7 @@ function rebuildMenu(): void {
       newDocument: () => void newDocument(),
       importDocument: () => void importDocument(),
       showLauncher,
+      takeTour,
       showSettings: () => showSettings(),
       openRecent: (file) => void engine.call<{ url: string }>("library_open", { path: file }).then(({ url }) => openEditor(url), (error) => errorBox("Underleaf could not open this document", error)),
       openLink: openOutside,
@@ -568,15 +595,15 @@ function setAppIcon(icon: AppIcon): AppIcon {
 // ---- the page's calls ---------------------------------------------------------
 
 const ENGINE_COMMANDS = new Set([
-  "editor_save", "editor_save_delta", "editor_compare_version", "editor_review", "editor_versions", "editor_version", "editor_checkpoint",
+  "editor_save", "editor_save_delta", "editor_review", "editor_versions", "editor_version", "editor_checkpoint",
   "editor_chats", "editor_save_chats", "markdown_parse_paste", "markdown_export",
-  "library_list", "library_preview", "library_templates", "library_create", "library_open", "library_rename", "library_duplicate",
-  "library_trash", "library_restore", "library_delete",
+  "library_list", "library_preview", "library_templates", "library_defaults", "library_set_defaults", "library_create", "library_open", "library_rename", "library_duplicate",
+  "library_trash", "library_restore", "library_search", "library_import_file",
   "agents_list", "agents_cancel", "agents_approve", "agents_setup_cancel", "inline_ai", "inline_ai_cancel", "mcp_server",
-  "account_status", "account_sign_out", "share_status", "share_publish", "share_unpublish",
+  "account_status", "account_sign_out", "account_delete", "share_status", "share_publish", "share_unpublish", "share_list", "share_turn_off",
 ])
 
-/** The Agent chat's attach button: files chosen in the system's Open panel, saved beside the document like pasted ones. */
+/** Chipi's attach button: files chosen in the system's Open panel, saved beside the document like pasted ones. */
 async function pickAttachments(window: BrowserWindow | null, documentPath: string): Promise<unknown[]> {
   const options = {
     title: "Attach files",
@@ -593,6 +620,11 @@ async function pickAttachments(window: BrowserWindow | null, documentPath: strin
     attached.push(await engine.call("agents_attach", { path: documentPath, name: path.basename(file), contentType: "", bytes: readFileSync(file).toString("base64") }))
   }
   return attached
+}
+
+/** Where a document of the library is on disk. */
+async function libraryFile(relative: string): Promise<string | null> {
+  return documentPath((await engine.call<{ url: string }>("library_open", { path: relative })).url)
 }
 
 async function answer(sender: WebContents, cmd: string, args: Record<string, unknown>): Promise<unknown> {
@@ -623,6 +655,20 @@ async function answer(sender: WebContents, cmd: string, args: Record<string, unk
     case "agents_attach":
     case "library_import":
       return engine.call(cmd, { ...args, bytes: Buffer.from(args.bytes as Uint8Array).toString("base64") })
+    case "library_picture": {
+      const file = await libraryFile(String(args.path))
+      return file ? pictures.documentPicture(file, () => !sender.isDestroyed()) : null
+    }
+    case "library_template_picture": {
+      const id = String(args.template)
+      return pictures.templatePicture(id, await engine.call("library_template", { template: id }), () => !sender.isDestroyed())
+    }
+    case "library_delete": {
+      const file = await libraryFile(String(args.path))
+      const deleted = await engine.call(cmd, args)
+      if (file) pictures.forgetPicture(file)
+      return deleted
+    }
     case "library_export": {
       const packed = await engine.call<{ name: string; bytes: string }>("library_export", args)
       const options = { defaultPath: path.join(app.getPath("documents"), packed.name), filters: [{ name: "Underleaf document", extensions: ["uleaf"] }] }
@@ -660,12 +706,23 @@ async function answer(sender: WebContents, cmd: string, args: Record<string, unk
       const chosen = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options)
       return chosen.canceled ? null : (chosen.filePaths[0] ?? null)
     }
-    case "pdf_render":
-      return pdf.render(args.request as pdf.PrintRequest)
+    case "pdf_render": {
+      const rendered = await pdf.render(args.request as pdf.PrintRequest)
+      // Pages kept for the Export dialog go with its window: a hidden one left behind would keep the app from quitting.
+      if (window?.isDestroyed()) pdf.forget(rendered.token)
+      else window?.once("closed", () => pdf.forget(rendered.token))
+      return rendered
+    }
+    case "pdf_print":
+      return pdf.print(args.request as pdf.PrintRequest)
+    case "pdf_page":
+      return pdf.page(String(args.token), Number(args.page))
+    case "pdf_forget":
+      return pdf.forget(String(args.token))
     case "pdf_save":
       return pdf.save(window, String(args.token))
     case "open_editor":
-      return openEditor(String(args.url), args.related && window ? window : undefined, window === launcher ? args.draft : undefined)
+      return openEditor(String(args.url), undefined, window === launcher ? args.draft : undefined)
     case "take_draft": {
       const draft = pendingDrafts.get(sender)
       pendingDrafts.delete(sender)

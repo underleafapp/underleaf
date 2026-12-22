@@ -15,7 +15,7 @@ import { DEFAULT_LOOK, TABS, TabPanel, command, lookFont, type Look, type Tab } 
 import "./hero-demo.css"
 
 // The landing hero, built with Stageshow. One story, told in the editor as it
-// is today: you ask the Agent panel (your own Claude) for a section, it
+// is today: you ask Chipi (your own Claude) for a section, it
 // reads the paper, writes the section onto the page, checks it, and says what
 // it did. The loop resets with a visible cause: restoring the earlier version
 // from history puts the paper back.
@@ -231,7 +231,7 @@ function Composer({ s, compact, live }: { s: S; compact: boolean; live: Live | n
 
 function AgentThread({ s, compact, live }: { s: S; compact: boolean; live: Live | null }) {
   const replyText = s.answer.split(" ").slice(0, s.reply).join(" ")
-  const tab = live?.tab ?? "Agent"
+  const tab = live?.tab ?? "Chipi"
   return (
     <div className="uh-agent">
       {!compact && (
@@ -241,7 +241,7 @@ function AgentThread({ s, compact, live }: { s: S; compact: boolean; live: Live 
           ))}
         </div>
       )}
-      {!compact && tab !== "Agent" && live ? (
+      {!compact && tab !== "Chipi" && live ? (
         <TabPanel look={live.look} onLook={live.onLook} />
       ) : (
         <>
@@ -340,7 +340,7 @@ function Track({ s, to }: { s: S; to: RefObject<S> }) {
 /** The demo after the first click: the visitor's tabs, page look and prompts. */
 function useLiveDemo() {
   const [live, setLive] = useState<S | null>(null)
-  const [tab, setTab] = useState<Tab>("Agent")
+  const [tab, setTab] = useState<Tab>("Chipi")
   const [draft, setDraft] = useState("")
   const [busy, setBusy] = useState(false)
   const [look, setLook] = useState(DEFAULT_LOOK)

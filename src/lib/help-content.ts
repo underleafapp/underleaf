@@ -83,11 +83,11 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         content: [
           { type: "ul", items: [
             "Open Underleaf. The first time, it asks your name, a light or dark look, and which AI agents to set up",
-            "Choose New Document, start from a template, or describe a draft in Recents. Attach source files with the paperclip and add a length or audience if you like",
+            "Press New at the top right for a blank document, a template, a draft written by Chipi (attach source files, and add a length or audience if you like) or a file to import. Double-click a document to open it",
             "Use + in the bottom toolbar to search or drag blocks onto the page, or click Ask Chipi to describe a change. Type / to insert a block: headings, tables, equations, charts, diagrams, code, citations and more",
             "Markdown works as you type or paste it: # for a heading, - for a list, $x^2$ for math",
-            "Select text and choose Ask AI to preview a rewrite or continue in Agent chat. To leave a private comment on a passage, choose More options and Comment (or press ⌘⌥M / Ctrl+Alt+M). Check Send to Chipi or start with @Chipi to ask your agent about that passage. Comments are excluded from exports and shared copies",
-            "The sidebar has Agent, Document, and History tabs, plus the info icon for word count, reading time and save status. Block appears when the selection has its own settings. Document holds the whole look: typeface, size, spacing, color, headings, paper, margins, columns, header and footer",
+            "Select text and choose Ask Chipi to improve, shorten or rewrite it. Chipi's changes are marked on the page, and the bar at the bottom steps through them to keep or undo each one. To leave a private comment on a passage, choose More options and Comment (or press ⌘⌥M / Ctrl+Alt+M). Check Send to Chipi or start with @Chipi to ask your agent about that passage. Comments are excluded from exports and shared copies",
+            "The sidebar has Chipi, Format and History tabs. Format shows the settings of the block you clicked and, under them, the whole document's: typeface, size, spacing, color, headings, paper, margins, header and footer. The word count is in the window's bottom corner",
             "Export prints the PDF. What you see on the page is exactly what prints",
           ] },
         ],
@@ -107,7 +107,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Try it in your browser",
         content: [
-          { type: "p", text: "underleaf.xyz/write is the same editor in a web browser, with one draft kept in your browser's storage. It has no AI agent and no PDF export: those are part of the desktop app." },
+          { type: "p", text: "underleaf.xyz/write is the same editor in a web browser, with one draft kept in your browser's storage. Two tabs with the draft open keep each other's changes. It has no AI agent and no PDF export: those are part of the desktop app." },
         ],
       },
     ],
@@ -118,16 +118,16 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Bring your own AI",
         content: [
-          { type: "p", text: "Underleaf has no AI service of its own. It runs an assistant you already have, under your own account: Claude, Codex, Antigravity or OpenCode. The welcome flow and Settings, AI agents install a missing assistant with its vendor's own installer and sign you in through its own browser sign-in." },
+          { type: "p", text: "Underleaf has no AI service of its own. It runs an assistant you already have, under your own account: Claude, Codex, Antigravity or OpenCode. The welcome flow and Settings, AI install a missing assistant with its vendor's own installer and sign you in through its own browser sign-in." },
           { type: "badges", items: ["Claude", "Codex", "Antigravity", "OpenCode"] },
         ],
       },
       {
-        heading: "The Agent tab",
+        heading: "The Chipi tab",
         content: [
-          { type: "p", text: "The sidebar's Agent tab is a chat with your assistant about the open document. Pick the assistant, its model and its thinking level in the composer. Ask for a section, a figure, a table, a whole first draft or a review, and watch its edits land on the page as it makes them. Select text first to have it change only that text." },
+          { type: "p", text: "The sidebar's Chipi tab is a chat with your assistant about the open document. Pick the assistant, its model and its thinking level in the composer. Ask for a section, a figure, a table, a whole first draft or a review, and watch its edits land on the page as it makes them. Select text first to have it change only that text." },
           { type: "ul", items: [
-            "Choose Keep edits or Undo turn. Undo turn rolls back only the blocks that still look as the turn left them, so your own edits since then stay",
+            "Review the changes in the bar at the bottom of the page: step through them, keep or undo each one, or all at once. Undo leaves alone what you have edited since",
             "Answers link to the blocks they talk about; click a link to jump to the block",
             "Attach files with the + menu, by pasting or by dropping them in: images, PDF, Word and text files up to 25 MB, saved in the document's <name>.assets/attachments folder",
             "Add a folder as a source and the agent can list, search and read the files in it when a request needs them",
@@ -143,13 +143,13 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Inline AI and find by meaning",
         content: [
-          { type: "p", text: "Select text or a block to rewrite it, fix grammar, summarize, make it more formal, or draft a table, chart, equation or Mermaid diagram. The Find bar's sparkle button finds passages by meaning instead of by exact words. Both use the assistant picked in the Agent tab." },
+          { type: "p", text: "Select text or a block to rewrite it, fix grammar, summarize, make it more formal, or draft a table, chart, equation or Mermaid diagram. The Find bar's sparkle button finds passages by meaning instead of by exact words. Both use the assistant picked in the Chipi tab." },
         ],
       },
       {
         heading: "Use Underleaf in other AI apps",
         content: [
-          { type: "p", text: "Settings, AI agents, Underleaf in other apps has a prompt to paste into any agent that can run commands or edit its own settings, such as Claude Code, Claude with Cowork, Codex or Cursor. The agent adds Underleaf's MCP server the way its own app does, then asks you to restart it. After that it can read and edit the documents in your Underleaf library, even while Underleaf is closed." },
+          { type: "p", text: "Settings, AI, Underleaf in other apps has a prompt to paste into any agent that can run commands or edit its own settings, such as Claude Code, Claude with Cowork, Codex or Cursor. The agent adds Underleaf's MCP server the way its own app does, then asks you to restart it. After that it can read and edit the documents in your Underleaf library, even while Underleaf is closed." },
           { type: "p", text: "For ChatGPT Work on desktop, choose ChatGPT Work to copy the command and each argument separately. After setup, start a new chat and ask “List my Underleaf documents.”" },
         ],
       },
@@ -171,13 +171,13 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
             "open: serve the full editor for the document at a local address (http://127.0.0.1:…, printed with a key) that any browser can open, including the browser built into Claude, ChatGPT or Codex. Edits there are saved to the file, and changes made to the file meanwhile (by an agent, git or the app) show at once. It keeps running until you press Ctrl+C; --browser also opens it in your default browser, --port picks the port. Agents connected over MCP get the same address from underleaf_document open",
             "tool: call any MCP tool once with a JSON input (or - to read it from stdin) and print the result",
           ] },
-          { type: "p", text: "A command exits with status 1 when the tool fails." },
+          { type: "p", text: "A command exits with status 1 when it fails; read, check and tool answer with JSON, errors included. check exits with status 2 when the document has errors." },
         ],
       },
       {
         heading: "Add the MCP server to an agent",
         content: [
-          { type: "p", text: "The quickest way is the setup prompt in the app's Settings, AI agents, or the one on underleaf.xyz: paste it into your agent and it registers the server itself. By hand, register a stdio server named underleaf whose command is underleaf with the arguments mcp serve --root and the folder that holds your documents. The app's own library is ~/Library/Application Support/Underleaf/Documents on macOS, %APPDATA%\\Underleaf\\Documents on Windows and ~/.local/share/Underleaf/Documents on Linux; any other folder works too." },
+          { type: "p", text: "The quickest way is the setup prompt in the app's Settings, AI, or the one on underleaf.xyz: paste it into your agent and it registers the server itself. By hand, register a stdio server named underleaf whose command is underleaf with the arguments mcp serve --root and the folder that holds your documents. The app's own library is ~/Library/Application Support/Underleaf/Documents on macOS, %APPDATA%\\Underleaf\\Documents on Windows and ~/.local/share/Underleaf/Documents on Linux; any other folder works too." },
           { type: "code", text: "# Claude Code\nclaude mcp add --scope user underleaf -- underleaf mcp serve --root ~/Documents\n# Codex\ncodex mcp add underleaf -- underleaf mcp serve --root ~/Documents" },
           { type: "p", text: "Apps configured with a JSON file (the Claude desktop app's claude_desktop_config.json, Cursor's ~/.cursor/mcp.json) take one entry under mcpServers:" },
           { type: "code", text: "{\n  \"mcpServers\": {\n    \"underleaf\": {\n      \"command\": \"underleaf\",\n      \"args\": [\"mcp\", \"serve\", \"--root\", \"/Users/you/Documents\"]\n    }\n  }\n}" },
@@ -219,21 +219,33 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Version history",
         content: [
-          { type: "p", text: "Every save is a version, whether it came from you or an agent, and a change made to the file outside Underleaf is recorded before the next write. Open the history from the button in the window's corner, pick a version to see it, and restore it. A restore is a new version itself, so it can be undone too." },
+          { type: "p", text: "Every save is a version, whether it came from you or an agent, and a change made to the file outside Underleaf is recorded before the next write. Open the sidebar's History tab and pick a version: it opens on the page with what changed marked. Restore brings it back, and Done returns to the document. A restore is a new version itself, so it can be undone too." },
         ],
       },
       {
         heading: "Exporting a document",
         content: [
           { type: "p", text: "Choose Word (.docx) in Export to download an editable file for Microsoft Word or Google Docs. You can also download Markdown, HTML or plain text." },
-          { type: "p", text: "Export prints the document as a PDF on your computer. The editor lays out the pages exactly as print does, so the PDF matches the screen: page breaks, headers and footers, numbering and all. Cmd+P and Cmd+Shift+E open the export too." },
+          { type: "p", text: "Export prints the document as a PDF on your computer. The editor lays out the pages exactly as print does, so the PDF matches the screen: page breaks, headers and footers, numbering and all. Cmd+Shift+E opens the export too. Cmd+P opens your computer's print dialog with the same pages." },
           { type: "p", text: "Agents make the same PDF without the editor: underleaf export paper.underleaf on the command line, or the MCP tool underleaf_document with the action export_pdf. Neither opens a window, and the app can stay open meanwhile." },
+        ],
+      },
+      {
+        heading: "Importing Word and Markdown",
+        content: [
+          { type: "p", text: "Choose Import on the home screen or in the File menu, or drop a file on the home screen. A Word document (.docx) keeps its headings, lists, tables, pictures, links, footnotes and equations; its fonts and colors give way to the document's own look. A Markdown file brings the pictures beside it. Import makes a copy, so the original file is not changed." },
+        ],
+      },
+      {
+        heading: "Finding a document",
+        content: [
+          { type: "p", text: "The home screen's search looks in titles and in the text of every document, and shows the words around a match. Recents has your latest documents and All Documents has every one." },
         ],
       },
       {
         heading: "Moving to another computer",
         content: [
-          { type: "p", text: "Export can also save a .uleaf file: the document with its images in one file. Open it in Underleaf on another computer, or import it from the home screen. Copying the .underleaf file together with its .assets folder works too." },
+          { type: "p", text: "Export can also save a .uleaf file: the document with its images in one file. Open it in Underleaf on another computer, or import it from the home screen, which also takes Word (.docx) and Markdown files. Copying the .underleaf file together with its .assets folder works too." },
         ],
       },
     ],
@@ -251,7 +263,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Academic writing",
         content: [
-          { type: "p", text: "Display and inline equations, theorems, lemmas, definitions and proofs, footnotes, a table of contents, cross-references to headings, figures, tables and equations, and citations backed by a BibTeX bibliography in your choice of style. A cover page and a title block with authors, affiliations, abstract and keywords. Headings can be numbered (1, 1.1, 1.1.1) or left plain from the Document tab." },
+          { type: "p", text: "Display and inline equations, theorems, lemmas, definitions and proofs, footnotes, a table of contents, cross-references to headings, figures, tables and equations, and citations backed by a BibTeX bibliography in your choice of style. A cover page and a title block with authors, affiliations, abstract and keywords. Headings can be numbered (1, 1.1, 1.1.1) or left plain from the Format tab." },
           { type: "badges", items: ["Equation", "Theorem", "Footnote", "Table of contents", "Cross-reference", "Citation", "Bibliography", "Cover page", "Title block"] },
         ],
       },
@@ -265,7 +277,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Page blocks",
         content: [
-          { type: "p", text: "Whole-page and record blocks for documents that are not essays: a resume, an invoice with totals worked out, key figures, a timeline, a memo header and signature lines. Click their text to edit it on the page; their layout and options are in the Block tab." },
+          { type: "p", text: "Whole-page and record blocks for documents that are not essays: a resume, an invoice with totals worked out, key figures, a timeline, a memo header and signature lines. Click their text to edit it on the page; their layout and options are in the Format tab." },
           { type: "badges", items: ["Resume", "Invoice", "Key figures", "Timeline", "Memo", "Signatures"] },
         ],
       },
@@ -293,7 +305,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
             { key: "Cmd+W", desc: "Close the window" },
             { key: "Cmd+,", desc: "Settings" },
             { key: "Cmd+F", desc: "Find in the document (Cmd+G next, Cmd+Shift+G previous, Cmd+Alt+F find and replace)" },
-            { key: "Cmd+P", desc: "Print or export as PDF" },
+            { key: "Cmd+P", desc: "Print" },
             { key: "Cmd+Shift+E", desc: "Export document" },
             { key: "Cmd+=", desc: "Zoom in (Cmd+- zooms out, Cmd+0 fits the page to the window)" },
             { key: "Cmd+Alt+P", desc: "Show or hide the sidebar" },
@@ -349,14 +361,14 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
           { type: "ul", items: [
             "Use headings in order (no jumping from level 1 to level 3) for a clean outline and table of contents",
             "Use the outline beside the page to jump around a long document",
-            "Change the look in the Document tab rather than by hand, so every page stays consistent",
+            "Change the look in the Format tab rather than by hand, so every page stays consistent",
           ] },
         ],
       },
       {
         heading: "My agent does not see Underleaf",
         content: [
-          { type: "p", text: "In the app, check Settings, AI agents: the assistant must be installed, signed in and switched on. For another app, paste the setup prompt from Underleaf in other apps there, then restart that app. If you added the server by hand, run underleaf check on a document from a terminal to make sure the command works, and give the app the full path to underleaf." },
+          { type: "p", text: "In the app, check Settings, AI: the assistant must be installed, signed in and switched on. For another app, paste the setup prompt from Underleaf in other apps there, then restart that app. If you added the server by hand, run underleaf check on a document from a terminal to make sure the command works, and give the app the full path to underleaf." },
         ],
       },
       {

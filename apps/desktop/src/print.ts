@@ -7,11 +7,13 @@
 import { randomUUID } from "node:crypto"
 import { writeFile } from "node:fs/promises"
 import path from "node:path"
-import { app, BrowserWindow, dialog } from "electron"
+import { app, BrowserWindow, dialog, type NativeImage } from "electron"
 import { documentUrl, servePrintFolder } from "./protocol"
 
 export interface PrintRequest {
   previewPage?: number
+  /** Keep the laid-out pages open for `page`, until `forget` or `save`: the Export dialog shows them one at a time. */
+  keepPages?: boolean
   title: string
   /** `{title, content, publishing, variables}`, as the editor has it now. */
   document: Record<string, unknown>
@@ -23,6 +25,10 @@ interface PrintJob {
   request: PrintRequest
   pdf?: Buffer
   timer?: NodeJS.Timeout
+  /** The laid-out pages, while they are kept. */
+  pages?: { window: BrowserWindow; layout: Layout; close: () => void }
+  /** Pictures are taken one after the other: a page is alone in the window while its picture is taken. */
+  picture?: Promise<unknown>
 }
 
 const jobs = new Map<string, PrintJob>()
@@ -61,11 +67,10 @@ const WAIT_FOR_PAGES = `new Promise((resolve, reject) => {
   tick()
 })`
 
-/** Lays the document out in a hidden window and prints it; the PDF waits under `token` for `save`. */
-export async function render(request: PrintRequest): Promise<Rendered> {
-  const token = randomUUID()
-  const job: PrintJob = { request }
-  jobs.set(token, job)
+interface Layout { pageCount: number; widthPx: number; heightPx: number; positions: unknown[]; problems?: Rendered["problems"] }
+
+/** Opens the document in a hidden window, waits for its pages to be laid out and hands both to `use`. */
+async function withPages<T>(token: string, request: PrintRequest, use: (window: BrowserWindow, layout: Layout) => Promise<T>, keep?: (window: BrowserWindow, layout: Layout, close: () => void) => void): Promise<T> {
   const window = new BrowserWindow({
     show: false,
     // Wider than any paper, so the sheet is never squeezed; sized to one sheet before the picture.
@@ -77,54 +82,125 @@ export async function render(request: PrintRequest): Promise<Rendered> {
   })
   printWindows.set(window.webContents.id, token)
   const stopServing = servePrintFolder(request.documentPath)
+  const id = window.webContents.id
+  let kept = false
+  const close = () => {
+    stopServing()
+    printWindows.delete(id)
+    if (!window.isDestroyed()) window.destroy()
+  }
   try {
     await window.loadURL(`${documentUrl(request.documentPath)}?print=${token}`)
-    const layout = (await withTimeout(
-      window.webContents.executeJavaScript(WAIT_FOR_PAGES, true),
-      PAGES_TIMEOUT_MS,
-      "The pages took too long to lay out.",
-    )) as { pageCount: number; widthPx: number; heightPx: number; positions: unknown[]; problems?: Rendered["problems"] }
+    const layout = (await withTimeout(window.webContents.executeJavaScript(WAIT_FOR_PAGES, true), PAGES_TIMEOUT_MS, "The pages took too long to lay out.")) as Layout
     // The window shows exactly one sheet, so its picture is the first page.
     window.setContentSize(Math.ceil(layout.widthPx), Math.ceil(layout.heightPx))
-    // The PDF's title is the page's: the document's own, not the app shell's.
+    // The PDF's title (and the print queue's) is the page's: the document's own, not the app shell's.
     await window.webContents.executeJavaScript(`document.title = ${JSON.stringify(request.title.trim() || "Untitled")}`, true)
     await new Promise((resolve) => setTimeout(resolve, 50))
-    const pdf = await window.webContents.printToPDF({
-      printBackground: true,
-      preferCSSPageSize: true,
-      margins: { top: 0, bottom: 0, left: 0, right: 0 },
-      pageSize: { width: layout.widthPx / 96, height: layout.heightPx / 96 },
-      generateDocumentOutline: true,
-      generateTaggedPDF: true,
-    })
-    if (process.env.UNDERLEAF_PRINT_DEBUG) {
-      window.setContentSize(Math.ceil(layout.widthPx), Math.ceil(layout.heightPx * layout.pageCount))
-      await new Promise((resolve) => setTimeout(resolve, 300))
-      await writeFile(process.env.UNDERLEAF_PRINT_DEBUG, (await window.webContents.capturePage()).toPNG())
-      window.setContentSize(Math.ceil(layout.widthPx), Math.ceil(layout.heightPx))
+    const result = await use(window, layout)
+    if (keep) {
+      kept = true
+      keep(window, layout, close)
     }
-    // Switch sheets only after printing. Do not scroll a document with fractional page heights.
-    if (request.previewPage !== undefined) {
-      const page = request.previewPage
-      if (!Number.isSafeInteger(page) || page < 1 || page > layout.pageCount) throw new Error(`Choose a page from 1 to ${layout.pageCount}.`)
-      await window.webContents.executeJavaScript(`new Promise(resolve => {
-        document.querySelectorAll('.ul-print-page').forEach((el,i) => { if (i !== ${page - 1}) el.style.display = 'none' })
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))
-      })`)
-    }
-    const image = await window.webContents.capturePage({ x: 0, y: 0, width: Math.floor(layout.widthPx), height: Math.floor(layout.heightPx) })
-    job.pdf = pdf
-    // A PDF nobody saves is dropped after a while.
-    job.timer = setTimeout(() => jobs.delete(token), 10 * 60 * 1000)
-    return { token, pageCount: layout.pageCount, byteLength: pdf.byteLength, preview: image.resize({ width: request.previewPage ? 900 : 240 }).toDataURL(),
-      layout: request.previewPage ? { widthPx: layout.widthPx, heightPx: layout.heightPx, positions: layout.positions } : undefined, problems: layout.problems ?? [] }
+    return result
+  } finally {
+    if (!kept) close()
+  }
+}
+
+/** How wide the pictures of pages are, in pixels: sharp in the Export dialog on a dense screen. */
+const PICTURE_WIDTH = 1000
+
+/** Shows one page alone in the print window and takes its picture. */
+async function capturePage(window: BrowserWindow, layout: Layout, page: number, width: number): Promise<NativeImage> {
+  if (!Number.isSafeInteger(page) || page < 1 || page > layout.pageCount) throw new Error(`Choose a page from 1 to ${layout.pageCount}.`)
+  // The other sheets are hidden rather than scrolled past: a page's height can be a fraction of a pixel.
+  await window.webContents.executeJavaScript(`new Promise(resolve => {
+    document.querySelectorAll('.ul-print-page').forEach((el,i) => { el.style.display = i === ${page - 1} ? '' : 'none' })
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))
+  })`)
+  const image = await window.webContents.capturePage({ x: 0, y: 0, width: Math.floor(layout.widthPx), height: Math.floor(layout.heightPx) })
+  return image.resize({ width })
+}
+
+const picturePage = async (window: BrowserWindow, layout: Layout, page: number, width: number) => (await capturePage(window, layout, page, width)).toDataURL()
+
+/** The first page alone as a JPEG, for the home screen's cards (pictures.ts). */
+export async function firstPage(request: PrintRequest, width: number): Promise<Buffer> {
+  const token = randomUUID()
+  jobs.set(token, { request })
+  try {
+    return await withPages(token, request, async (window, layout) => (await capturePage(window, layout, 1, width)).toJPEG(88))
+  } finally {
+    jobs.delete(token)
+  }
+}
+
+/** One page of a rendered PDF as a PNG data URL (`render` with `keepPages`). */
+export async function page(token: string, number: number): Promise<string> {
+  const job = jobs.get(token)
+  const pages = job?.pages
+  if (!job || !pages) throw "The pages are no longer open. Open Export again."
+  const picture = (job.picture ?? Promise.resolve()).catch(() => undefined).then(() => picturePage(pages.window, pages.layout, number, PICTURE_WIDTH))
+  job.picture = picture
+  return picture
+}
+
+/** Micrometres in a CSS pixel, for the print dialog's paper. */
+const MICRONS_PER_PIXEL = 25_400 / 96
+
+/** File > Print: the same pages as Export, in the system's print dialog; false when the person cancels. */
+export async function print(request: PrintRequest): Promise<boolean> {
+  const token = randomUUID()
+  jobs.set(token, { request })
+  try {
+    return await withPages(token, request, (window, layout) => new Promise<boolean>((resolve, reject) => {
+      const pageSize = { width: Math.round(layout.widthPx * MICRONS_PER_PIXEL), height: Math.round(layout.heightPx * MICRONS_PER_PIXEL) }
+      window.webContents.print({ silent: false, printBackground: true, margins: { marginType: "none" }, pageSize }, (printed, reason) => {
+        if (printed) resolve(true)
+        else if (/cancell?ed/i.test(reason)) resolve(false)
+        else reject(new Error(/printer/i.test(reason) ? "No printer was found. Add one in your system's settings, or export a PDF." : `The document could not be printed. ${reason}`.trim()))
+      })
+    }))
+  } catch (error) {
+    throw error instanceof Error ? error.message : String(error)
+  } finally {
+    jobs.delete(token)
+  }
+}
+
+/** Lays the document out in a hidden window and prints it; the PDF waits under `token` for `save`. */
+export async function render(request: PrintRequest): Promise<Rendered> {
+  const token = randomUUID()
+  const job: PrintJob = { request }
+  jobs.set(token, job)
+  try {
+    return await withPages(token, request, async (window, layout) => {
+      const pdf = await window.webContents.printToPDF({
+        printBackground: true,
+        preferCSSPageSize: true,
+        margins: { top: 0, bottom: 0, left: 0, right: 0 },
+        pageSize: { width: layout.widthPx / 96, height: layout.heightPx / 96 },
+        generateDocumentOutline: true,
+        generateTaggedPDF: true,
+      })
+      if (process.env.UNDERLEAF_PRINT_DEBUG) {
+        window.setContentSize(Math.ceil(layout.widthPx), Math.ceil(layout.heightPx * layout.pageCount))
+        await new Promise((resolve) => setTimeout(resolve, 300))
+        await writeFile(process.env.UNDERLEAF_PRINT_DEBUG, (await window.webContents.capturePage()).toPNG())
+        window.setContentSize(Math.ceil(layout.widthPx), Math.ceil(layout.heightPx))
+      }
+      // Sheets are switched only after printing.
+      const preview = await picturePage(window, layout, request.previewPage ?? 1, request.keepPages ? PICTURE_WIDTH : request.previewPage ? 900 : 240)
+      job.pdf = pdf
+      // A PDF nobody saves is dropped after a while.
+      job.timer = setTimeout(() => forget(token), 10 * 60 * 1000)
+      return { token, pageCount: layout.pageCount, byteLength: pdf.byteLength, preview,
+        layout: request.previewPage ? { widthPx: layout.widthPx, heightPx: layout.heightPx, positions: layout.positions } : undefined, problems: layout.problems ?? [] }
+    }, request.keepPages ? (window, layout, close) => { job.pages = { window, layout, close } } : undefined)
   } catch (error) {
     jobs.delete(token)
     throw error instanceof Error ? error.message : String(error)
-  } finally {
-    stopServing()
-    printWindows.delete(window.webContents.id)
-    window.destroy()
   }
 }
 
@@ -140,15 +216,14 @@ export async function save(owner: BrowserWindow | null, token: string): Promise<
   // Tests save without a Save panel.
   if (process.env.UNDERLEAF_SAVE_DIR) {
     await writeFile(path.join(process.env.UNDERLEAF_SAVE_DIR, fileName(job.request.title)), job.pdf)
-    jobs.delete(token)
+    forget(token)
     return true
   }
   const options = { defaultPath: path.join(app.getPath("documents"), fileName(job.request.title)), filters: [{ name: "PDF", extensions: ["pdf"] }] }
   const chosen = owner ? await dialog.showSaveDialog(owner, options) : await dialog.showSaveDialog(options)
   if (chosen.canceled || !chosen.filePath) return false
   await writeFile(chosen.filePath, job.pdf)
-  clearTimeout(job.timer)
-  jobs.delete(token)
+  forget(token)
   return true
 }
 
@@ -157,9 +232,11 @@ export function bytes(token: string): Buffer | undefined {
   return jobs.get(token)?.pdf
 }
 
-/** Drops a PDF that has been written elsewhere. */
+/** Drops a PDF, and its pages, once nobody needs them. */
 export function forget(token: string): void {
-  clearTimeout(jobs.get(token)?.timer)
+  const job = jobs.get(token)
+  clearTimeout(job?.timer)
+  job?.pages?.close()
   jobs.delete(token)
 }
 

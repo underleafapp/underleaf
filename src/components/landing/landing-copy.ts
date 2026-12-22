@@ -32,13 +32,13 @@ export const FAQ_ITEMS: ReadonlyArray<{ value: string; question: string; answer:
     value: "export",
     question: "What formats can I export?",
     answer:
-      "A PDF that matches the page, Word, Markdown, or the Underleaf file itself, images included, to open on another computer.",
+      "A PDF that matches the page, Word, Markdown, HTML and plain text. Or the Underleaf file itself, images included, to open on another computer.",
   },
   {
     value: "import",
     question: "Can I bring in what I’ve already written?",
     answer:
-      "Paste Markdown and it becomes the page. You can also drop in images, import a BibTeX library, or open an Underleaf file from another computer.",
+      "Yes. Import a Word or Markdown file and it becomes an Underleaf document, or paste Markdown straight onto the page. You can also drop in images, a BibTeX library, or an Underleaf file from another computer.",
   },
   {
     value: "platforms",
@@ -83,13 +83,13 @@ export const FEATURES = {
   history: { label: "History", title: "Every version, kept.", body: "Every change, yours or your agent’s, is saved. Go back to any version in one click." },
   look: { label: "Look", title: "Change the whole look at once.", body: "Pick a typeface, a color and a layout in the side panel, and every page follows." },
   pdf: { label: "PDF", title: "The page on screen is the PDF.", body: "The editor and the PDF come from the same layout, so what you see is exactly what prints." },
-  files: { label: "Files", title: "Bring it in, take it out.", body: "Paste Markdown, drop in images, import a BibTeX library or an Underleaf file. Take out a PDF, or the file itself with its images." },
+  files: { label: "Files", title: "Bring it in, take it out.", body: "Import Word and Markdown, drop in images, add a BibTeX library. Take out a PDF, Word, Markdown, HTML or plain text, or the file itself with its images." },
 } as const
 
 /** The desktop app section: where every document lives. */
 export const DESKTOP = {
   title: "And a home for every one of them.",
   body: "The Underleaf app for Mac, Windows and Linux keeps every document your agents write in one place, each with its history. Open one, and your agent writes beside you.",
-  library: { label: "Library", title: "All your docs live here.", body: "Every document your agents write lands in one library. Search it, pick up where you left off, or describe a new one and your agent drafts it." },
+  library: { label: "Library", title: "All your docs live here.", body: "Every document your agents write lands in one library. Search every word of it, pick up where you left off, or describe a new one and your agent drafts it." },
   agent: { label: "Side panel", title: "Your AI, right beside the page.", body: "Pick Claude, Codex, Antigravity or OpenCode the first time you open Underleaf. It installs the ones you choose and signs you in." },
 } as const

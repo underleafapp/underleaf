@@ -9,3 +9,6 @@ export interface AskAgentOptions {
 }
 
 export const AskAgentContext = createContext<((prompt?: string, options?: AskAgentOptions) => void) | undefined>(undefined);
+
+/** The open file's session, for quick edits that note themselves in its conversation. */
+export const AgentSessionContext = createContext<string | undefined>(undefined);

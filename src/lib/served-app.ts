@@ -247,7 +247,6 @@ export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = 
       review: (path, request) => call("editor_review", { path, request }),
       versions: (path, before, limit) => call("editor_versions", { path, before, limit }),
       version: (path, version) => call("editor_version", { path, version }),
-      compareVersion: (path, version, currentContent) => call("editor_compare_version", { path, version, currentContent }),
       checkpoint: (path, label) => call("editor_checkpoint", { path, label }),
       // The Agent panel is not offered here (the agent is the one that opened the page), so it has no chats.
       chats: () => Promise.resolve(null),

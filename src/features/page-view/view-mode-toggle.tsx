@@ -5,13 +5,14 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { usePageViewMode } from './view-mode-store';
 
 /** The desktop app's View menu switches the view through this (apps/desktop/src/menu.ts). */
-export function useViewModeMenuHook() {
+export function useViewModeMenuHook(enabled = true) {
   const setMode = usePageViewMode((state) => state.setMode);
   useEffect(() => {
+    if (!enabled) return;
     const target = window as { underleafViewMode?: { toggle(): void } };
     target.underleafViewMode = { toggle: () => setMode(usePageViewMode.getState().mode === 'continuous' ? 'pages' : 'continuous') };
     return () => { delete target.underleafViewMode; };
-  }, [setMode]);
+  }, [setMode, enabled]);
 }
 
 /**

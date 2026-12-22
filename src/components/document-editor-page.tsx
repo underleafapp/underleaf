@@ -5,8 +5,8 @@ import { useBlockAnchor } from '@/editor/use-block-anchor';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 
 import { toast } from 'sonner';
-import { AskAgentContext, type AskAgentOptions } from '@/features/local-agent/ask-agent-context';
-import { editorBridge, getDocumentBridge, setDocumentBridge } from '@/features/local-agent/document-bridge';
+import { AgentSessionContext, AskAgentContext, type AskAgentOptions } from '@/features/local-agent/ask-agent-context';
+import { ReviewMarks } from '@/features/review/review-marks';
 import { usableAgents, useEnabledAgents } from '@/features/local-agent/enabled-agents';
 import { listLocalAgents } from '@/features/local-agent/local-agent-client';
 import { Plate } from 'platejs/react';
@@ -50,18 +50,19 @@ import { useOptionalCommandMenu } from '@/components/command-menu-context';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { DocumentEditorCommands } from '@/features/document-workspace/document-editor-commands';
 import { useEditorPlatformCommands } from '@/features/document-workspace/use-editor-platform-commands';
-import { flushDesktopSave, useDesktopRoom } from '@/features/desktop-editor/use-desktop-room';
+import { flushDesktopSave, retryDesktopSave, useDesktopRoom } from '@/features/desktop-editor/use-desktop-room';
 import { OUTLINE_RAIL_RESERVE_PX, OutlineList, OutlineRail, useMediaQuery, useOutlineRailFits } from '@/features/document-outline/outline-rail';
-import { RelatedDocuments } from '@/features/document-outline/related-documents';
 import { OutlineHover } from '@/features/document-outline/outline-hover';
 import { useLocalAgentStore } from '@/features/local-agent/local-agent-store';
 import { TourCoach } from '@/features/onboarding/tour-coach';
+import type { OpenedVersion } from '@/features/history/history-tab';
+import { WordCount, wordCountReserve } from '@/features/page-settings/word-count';
 import { PAGE_SETTINGS_DOCK_QUERY, PageSettingsPanel, usePageSettingsOpen, usePanelTab } from '@/features/page-settings/page-settings-panel';
 // Share only matters once pressed; its popover and account code load on their own.
-const DocumentReview = lazy(() => import('@/features/desktop-editor/document-review').then((module) => ({ default: module.DocumentReview })));
+const DocumentComments = lazy(() => import('@/features/comments/document-comments').then((module) => ({ default: module.DocumentComments })));
 const ShareButton = lazy(() => import('@/features/share/share-button').then((module) => ({ default: module.ShareButton })));
 const ExportDialog = lazy(() => import('@/features/exports/export-dialog').then((module) => ({ default: module.ExportDialog })));
-const VersionHistoryDialog = lazy(() => import('@/components/version-history-dialog').then((module) => ({ default: module.VersionHistoryDialog })));
+const VersionView = lazy(() => import('@/features/history/version-view').then((module) => ({ default: module.VersionView })));
 
 /**
  * The Underleaf editing surface: a V2 UnderleafDocument hydrated into a Plate
@@ -166,8 +167,7 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
   }, [inBrowser]);
   const [pagePlacement, setPagePlacement] = useState<PagePlacement | undefined>(undefined);
   // History lives beside the file, so a browser draft has none.
-  const [previewVersionId, setPreviewVersionId] = useState<string | null>(null);
-  const [versionHistoryOpen, setVersionHistoryOpenState] = useState(false);
+  const [openedVersion, setOpenedVersion] = useState<OpenedVersion | null>(null);
   useBlockAnchor(document.id);
   // The page panel works like the outline: docked beside the page it is a
   // standing preference; in a narrow window it is a sheet, opened on request.
@@ -186,15 +186,14 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
       setPanelTab('history');
       setPagePanelOpen(true);
     } else {
-      setVersionHistoryOpenState(false);
-      setPreviewVersionId(null);
+      setOpenedVersion(null);
     }
   }, [inBrowser, pagePanelOpen, panelTab, setPagePanelOpen, setPanelTab]);
-  const openVersionPreview = useCallback((id: string) => {
-    if (inBrowser) return;
-    setPreviewVersionId(id);
-    setVersionHistoryOpenState(true);
-  }, [inBrowser]);
+  const openVersion = useCallback((version: OpenedVersion | null) => {
+    setOpenedVersion(version);
+    // In a narrow window the list lies over the page the version is shown on.
+    if (version) setPagePanelSheetOpen(false);
+  }, []);
   const isMutationLocked = useDocumentStore(isDocumentEditingLocked);
   const isReadOnly = isMutationLocked;
   const pagePanelDocked = pagePanelOpen && pagePanelFits && !isReadOnly;
@@ -222,17 +221,15 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
   // It and the page panel can both stay docked: the page moves over to clear them, while the room left holds a readable page.
   const outlineOpen = useOutlineRailFits(panelPx);
   // The file can hand requests to Claude or Codex on this computer; in a
-  // browser the Agent tab asks the person to download the app instead. A page
+  // browser the Chipi tab asks the person to download the app instead. A page
   // served by `underleaf open` was opened by an agent, which is where to ask.
   const agentSessionId = desktopApp()?.served ? undefined : liveSessionId;
-  const relatedPath = !isReadOnly && agentSessionId && isDesktopSession(agentSessionId) ? desktopSessionPath(agentSessionId) : undefined;
   // Share links are the app's (an account and the engine); a page served by `underleaf open` shares through MCP.
   const sharePath = liveSessionId && isDesktopSession(liveSessionId) && desktopApp()?.share && !desktopApp()?.served ? desktopSessionPath(liveSessionId) : undefined;
   const askAgent = useCallback((prompt?: string, options?: AskAgentOptions) => {
     if (options?.silent && prompt && agentSessionId) {
       void (async () => {
         const store = useLocalAgentStore.getState();
-        if (!getDocumentBridge()) setDocumentBridge(editorBridge(editor));
         await store.openSession(agentSessionId);
         const result = await listLocalAgents().catch(() => null);
         const agents = usableAgents(result?.agents, useEnabledAgents.getState().off);
@@ -258,7 +255,7 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
     setPanelTab('agent');
     setPagePanelOpen(true);
     useLocalAgentStore.getState().requestFocus(prompt);
-  }, [agentSessionId, editor, setPanelTab, setPagePanelOpen]);
+  }, [agentSessionId, setPanelTab, setPagePanelOpen]);
   const commandMenu = useOptionalCommandMenu();
   useEffect(() => {
     enableMetadataUndo(editor);
@@ -305,7 +302,9 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
           )}
         >
           <Plate editor={editor} readOnly={isReadOnly} onValueChange={onValueChange}>
+            <AgentSessionContext value={agentSessionId}>
             <AskAgentContext value={agentSessionId && !isReadOnly ? askAgent : undefined}>
+              {!isReadOnly && !inBrowser && <ReviewMarks />}
               <ServedSelection sessionId={liveSessionId} />
               <DocumentEditorCommands
                 editor={editor}
@@ -324,12 +323,21 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                   editable={!isReadOnly}
                   inBrowser={inBrowser}
                   titleCenterPx={pagePlacement?.centerPx}
+                  onRetrySave={inBrowser ? () => { void saveBrowserNow(); } : retryDesktopSave}
                   className={cn(SIDEBAR_EASE, 'border-b border-line bg-desk')}
                   style={sidebarSide === 'right' ? { marginRight: panelPx } : { marginLeft: panelPx }}
                 />
                 <div className="flex flex-1 min-h-0 overflow-clip">
                 {/* The canvas scrolls under the title bar. */}
                 <div className="relative flex-1 min-w-0" style={{ marginTop: -HEADER_PX }}>
+                  {openedVersion && (
+                    <Suspense fallback={null}>
+                      <VersionView key={openedVersion.id} version={openedVersion} editor={editor} onClose={() => setOpenedVersion(null)}
+                        outlinePx={outlineOpen ? OUTLINE_RAIL_RESERVE_PX : 0} panelPx={panelPx} panelSide={sidebarSide} instant={resizingPanel} />
+                    </Suspense>
+                  )}
+                  {/* Kept as it is, scroll and caret too, while a saved version is shown over it. */}
+                  <div data-editor-view="live" inert={openedVersion !== null} className={cn('absolute inset-0', openedVersion && 'invisible')}>
                   <DocumentEditorCanvas
                     editor={editor}
                     scrollContainerRef={scrollContainerRef}
@@ -345,7 +353,6 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                   {outlineOpen ? (
                     <OutlineRail side={outlineSide}>
                       <OutlineList scrollContainerRef={scrollContainerRef} />
-                      {relatedPath && <RelatedDocuments key={relatedPath} path={relatedPath} />}
                     </OutlineRail>
                   ) : (
                     // Too narrow for the rail: a column of marks at the edge that opens the outline on hover.
@@ -356,7 +363,11 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                     <FindBar />
                   </div>
                   {desktopApp()?.served && <ServedConnectionNotice />}
-                  <EditorDock placement={pagePlacement} className={SIDEBAR_EASE} style={sidebarSide === 'right' ? { right: panelPx } : { left: panelPx }} />
+                  {!isReadOnly && wordCountReserve(pagePlacement?.deskWidthPx ?? 0) > 0 && (
+                    <WordCount className={cn('absolute bottom-[1.375rem] z-30', !outlineOpen && 'bg-background/85 backdrop-blur-sm', SIDEBAR_EASE)} style={{ left: (sidebarSide === 'left' ? panelPx : 0) + 10 }} />
+                  )}
+                  <EditorDock placement={pagePlacement} leftReservePx={wordCountReserve(pagePlacement?.deskWidthPx ?? 0)} className={SIDEBAR_EASE} style={sidebarSide === 'right' ? { right: panelPx } : { left: panelPx }} />
+                  </div>
                 </div>
                 </div>
               </div>
@@ -368,7 +379,8 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                     agentSessionId={agentSessionId}
                     agentDownloadPrompt={inBrowser}
                     historyDocumentId={inBrowser ? undefined : document.id}
-                    onPreviewVersion={openVersionPreview}
+                    openedVersionId={openedVersion?.id}
+                    onOpenVersion={openVersion}
                     side={sidebarSide}
                     inert={!pagePanelDocked}
                     aria-hidden={!pagePanelDocked}
@@ -392,7 +404,7 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                   onTogglePageSettings={isReadOnly ? undefined : () => setPagePanelOpen((current) => !current)}
                   share={<>
                     {!isReadOnly && liveSessionId && isDesktopSession(liveSessionId) && <Suspense fallback={null}>
-                      <DocumentReview
+                      <DocumentComments
                         key={liveSessionId}
                         path={desktopSessionPath(liveSessionId)}
                         className={HEADER_ICON_BUTTON}
@@ -419,13 +431,15 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                     agentSessionId={agentSessionId}
                     agentDownloadPrompt={inBrowser}
                     historyDocumentId={inBrowser ? undefined : document.id}
-                    onPreviewVersion={openVersionPreview}
+                    openedVersionId={openedVersion?.id}
+                    onOpenVersion={openVersion}
                     inSheet
                     className="h-full"
                   />
                 </SheetContent>
               </Sheet>
             </AskAgentContext>
+            </AgentSessionContext>
           </Plate>
         </main>
 
@@ -436,20 +450,6 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
               open={exportOpen}
               onOpenChange={setExportOpen}
               editor={editor}
-            />
-          </Suspense>
-        )}
-        {versionHistoryOpen && (
-          <Suspense fallback={null}>
-            <VersionHistoryDialog
-              editor={editor}
-              documentId={document.id}
-              open={versionHistoryOpen}
-              initialSelectedId={previewVersionId}
-              onOpenChange={(open) => {
-                setVersionHistoryOpenState(open);
-                if (!open) setPreviewVersionId(null);
-              }}
             />
           </Suspense>
         )}

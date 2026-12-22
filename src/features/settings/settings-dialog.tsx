@@ -20,14 +20,18 @@ import { useThemeStore } from "@/lib/theme-store"
 import { setSidebarSide, useSidebarSide } from "@/features/page-settings/sidebar-side"
 import { cn } from "@/lib/utils"
 
+import { AccountSettings } from "./account-settings"
+import { NewDocumentSettings } from "./new-document-settings"
 import { useSettingsStore, type SettingsSection } from "./settings-store"
 import { readAnalyticsChoice, saveAnalyticsChoice, type AnalyticsChoice } from "./analytics-choice-client"
 import { SUPPORT_LINKS } from "./support-links"
 
 const SECTIONS = [
   { id: "general", label: "General" },
-  { id: "agents", label: "AI agents" },
-  { id: "help", label: "Help & support" },
+  { id: "documents", label: "Documents" },
+  { id: "account", label: "Account" },
+  { id: "agents", label: "AI" },
+  { id: "help", label: "Help" },
   { id: "about", label: "About" },
 ] as const
 
@@ -207,12 +211,19 @@ function AgentPreferences() {
   )
 }
 
+/** Accounts are for sharing, which the app does; the editor in a browser has no Account section, nor a library to make documents in. */
+function settingsSections() {
+  const app = desktopApp()
+  return SECTIONS.filter(({ id }) => id === "account" ? app?.account : id === "documents" ? app?.library?.defaults : true)
+}
+
 /** The desktop window and browser dialog share the inspector's navigation and groups. */
 function SettingsPanes({ section, onSection, title }: {
   section: SettingsSection
   onSection: (id: SettingsSection) => void
   title: ReactNode
 }) {
+  const sections = settingsSections()
   return (
     <Tabs value={section} onValueChange={(id) => onSection(id as SettingsSection)}
       className="min-h-0 flex-1 gap-0 bg-background">
@@ -221,16 +232,18 @@ function SettingsPanes({ section, onSection, title }: {
       </div>
       <div className="mx-3 mt-3 flex shrink-0">
         <TabsList aria-label="Settings sections" variant="sliding">
-          {SECTIONS.map(({ id, label }) => (
+          {sections.map(({ id, label }) => (
             <TabsTrigger key={id} value={id}>
               <span className="truncate">{label}</span>
             </TabsTrigger>
           ))}
         </TabsList>
       </div>
-      {SECTIONS.map(({ id }) => (
+      {sections.map(({ id }) => (
         <TabsContent key={id} value={id} className="min-h-0 select-text overflow-y-auto">
           {id === "general" && <General />}
+          {id === "documents" && <NewDocumentSettings />}
+          {id === "account" && <AccountSettings />}
           {id === "agents" && <div className="m-3"><AgentPreferences /></div>}
           {id === "help" && <LinkList title="Resources" links={SUPPORT_LINKS.help} />}
           {id === "about" && <About />}

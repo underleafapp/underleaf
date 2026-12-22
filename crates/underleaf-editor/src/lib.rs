@@ -5,7 +5,11 @@
 
 pub mod versions;
 pub mod library;
+pub mod new_documents;
+pub mod docx;
+pub mod import;
 pub mod merge;
+mod omml;
 pub mod telemetry;
 
 use serde_json::{json, Value};

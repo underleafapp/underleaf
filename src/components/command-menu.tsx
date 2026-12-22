@@ -21,10 +21,15 @@ import {
   CommandList,
 } from "@/components/ui/command"
 import { useTheme } from "@/lib/theme-provider"
-import { COMMAND_MENU_OPEN_EVENT, CommandMenuContext, type Command } from "./command-menu-context"
+import { FOUND_PREFIX, matchCommand } from "./command-match"
+import { COMMAND_MENU_OPEN_EVENT, CommandMenuContext, type Command, type CommandSearch } from "./command-menu-context"
 
 const RECENT_COMMANDS_KEY = "underleaf-command-menu-recent:v1"
 const MAX_RECENT_COMMANDS = 8
+
+/** Editing comes first and the website's pages last; a group not named here goes between. */
+const GROUP_ORDER = ["Editor", "Format", "Insert", "View"]
+const groupRank = (group: string) => { const at = GROUP_ORDER.indexOf(group); return at < 0 ? GROUP_ORDER.length : at }
 
 type CommandGroupDefinition = { group: string; commands: Command[] }
 
@@ -57,7 +62,13 @@ function rememberCommand(ids: string[], id: string): string[] {
 function CommandMenuProvider({ children, initialOpen = false }: { children: React.ReactNode; initialOpen?: boolean }) {
   const [open, setOpen] = React.useState(initialOpen)
   const [extraGroups, setExtraGroups] = React.useState<Map<string, Command[]>>(new Map())
+  const [searches, setSearches] = React.useState<Map<string, CommandSearch>>(new Map())
   const inputRef = React.useRef<HTMLInputElement>(null)
+
+  const registerSearch = React.useCallback((group: string, search: CommandSearch) => {
+    setSearches((prev) => new Map(prev).set(group, search))
+    return () => setSearches((prev) => { const next = new Map(prev); next.delete(group); return next })
+  }, [])
 
   const registerCommands = React.useCallback((group: string, commands: Command[]) => {
     setExtraGroups((prev) => {
@@ -99,25 +110,28 @@ function CommandMenuProvider({ children, initialOpen = false }: { children: Reac
   }, [open])
 
   return (
-    <CommandMenuContext value={{ open, setOpen, registerCommands }}>
+    <CommandMenuContext value={{ open, setOpen, registerCommands, registerSearch }}>
       {children}
-      <CommandMenu inputRef={inputRef} extraGroups={extraGroups} open={open} setOpen={setOpen} />
+      <CommandMenu inputRef={inputRef} extraGroups={extraGroups} searches={searches} open={open} setOpen={setOpen} />
     </CommandMenuContext>
   )
 }
 
 function CommandRow({
   command,
+  found,
   onSelect,
 }: {
   command: Command
+  /** A result of a search of its own, which the palette does not match again. */
+  found?: boolean
   onSelect: (command: Command) => void
 }) {
   const Icon = command.icon
   return (
     <CommandItem
-      value={command.label}
-      keywords={[...(command.keywords ?? []), command.description ?? ""]}
+      value={found ? `${FOUND_PREFIX}${command.id}` : command.label}
+      keywords={command.keywords ?? []}
       disabled={command.disabled}
       onSelect={() => onSelect(command)}
       className="group min-h-12 gap-3 px-3 py-2"
@@ -144,11 +158,13 @@ function CommandMenu({
   open,
   setOpen,
   extraGroups,
+  searches,
   inputRef,
 }: {
   open: boolean
   setOpen: (open: boolean) => void
   extraGroups: Map<string, Command[]>
+  searches: Map<string, CommandSearch>
   inputRef: React.RefObject<HTMLInputElement | null>
 }) {
   const { theme, setTheme, resolvedTheme } = useTheme()
@@ -175,15 +191,6 @@ function CommandMenu({
 
   const globalGroups = React.useMemo<CommandGroupDefinition[]>(() => [
     {
-      group: "Help & navigation",
-      commands: [
-        { id: "help", label: "Help", description: "Find guides and answers in the Help Center", icon: Question, keywords: ["support", "guide", "help center"], onSelect: () => openSitePage("/help") },
-        { id: "keyboard-shortcuts", label: "Keyboard Shortcuts", description: "See every editor shortcut", icon: Keyboard, keywords: ["keys", "hotkeys"], onSelect: () => openSitePage("/help/keyboard-shortcuts") },
-        { id: "privacy", label: "Privacy Policy", description: "Read how Underleaf handles your data", icon: ShieldCheck, keywords: ["legal"], onSelect: () => openSitePage("/privacy") },
-        { id: "terms", label: "Terms of Service", description: "Read the service terms", icon: Scales, keywords: ["legal"], onSelect: () => openSitePage("/terms") },
-      ],
-    },
-    {
       group: "Appearance",
       commands: [
         {
@@ -200,15 +207,24 @@ function CommandMenu({
         },
       ],
     },
+    {
+      group: "Help & navigation",
+      commands: [
+        { id: "help", label: "Help", description: "Find guides and answers in the Help Center", icon: Question, keywords: ["support", "guide", "help center"], onSelect: () => openSitePage("/help") },
+        { id: "keyboard-shortcuts", label: "Keyboard Shortcuts", description: "See every editor shortcut", icon: Keyboard, keywords: ["keys", "hotkeys"], onSelect: () => openSitePage("/help/keyboard-shortcuts") },
+        { id: "privacy", label: "Privacy Policy", description: "Read how Underleaf handles your data", icon: ShieldCheck, keywords: ["legal"], onSelect: () => openSitePage("/privacy") },
+        { id: "terms", label: "Terms of Service", description: "Read the service terms", icon: Scales, keywords: ["legal"], onSelect: () => openSitePage("/terms") },
+      ],
+    },
   ], [openSitePage, resolvedTheme, setTheme, theme, themeLabel])
 
   const extraCommandGroups = React.useMemo<CommandGroupDefinition[]>(
-    () => Array.from(extraGroups.entries()).map(([group, commands]) => ({ group, commands })),
+    () => Array.from(extraGroups.entries()).map(([group, commands]) => ({ group, commands })).sort((a, b) => groupRank(a.group) - groupRank(b.group)),
     [extraGroups],
   )
 
   const allCommands = React.useMemo(
-    () => [...globalGroups, ...extraCommandGroups].flatMap((group) => group.commands),
+    () => [...extraCommandGroups, ...globalGroups].flatMap((group) => group.commands),
     [extraCommandGroups, globalGroups],
   )
   const commandById = React.useMemo(() => new Map(allCommands.map((command) => [command.id, command])), [allCommands])
@@ -224,8 +240,14 @@ function CommandMenu({
     command.onSelect()
   }, [setOpen])
 
+  const searched = React.useDeferredValue(query)
+  const found = React.useMemo<CommandGroupDefinition[]>(
+    () => open && searched.trim().length > 1 ? Array.from(searches, ([group, search]) => ({ group, commands: search(searched.trim()) })).filter(({ commands }) => commands.length > 0) : [],
+    [open, searched, searches],
+  )
+
   const renderGroup = (group: CommandGroupDefinition) => {
-    const commands = query ? group.commands : group.commands.filter((command) => !suggestedIds.has(command.id))
+    const commands = query ? group.commands : group.commands.filter((command) => !command.searchOnly && !suggestedIds.has(command.id))
     if (commands.length === 0) return null
     return (
       <CommandGroup key={group.group} heading={group.group}>
@@ -239,9 +261,10 @@ function CommandMenu({
       open={open}
       onOpenChange={setOpen}
       className="max-w-2xl overflow-hidden"
+      filter={matchCommand}
     >
       <div className="border-b border-border/70 bg-muted/20 px-1">
-        <CommandInput ref={inputRef} onValueChange={setQuery} placeholder="Search actions and content…" />
+        <CommandInput ref={inputRef} value={query} onValueChange={setQuery} placeholder={searches.size > 0 ? "Search actions and this document…" : "Search actions…"} />
       </div>
       <CommandList className="max-h-[min(540px,calc(100vh-12rem))] p-3">
         <CommandEmpty className="py-12">No results found.</CommandEmpty>
@@ -250,8 +273,13 @@ function CommandMenu({
             {suggestedCommands.map((command) => <CommandRow key={command.id} command={command} onSelect={selectCommand} />)}
           </CommandGroup>
         )}
-        {globalGroups.map(renderGroup)}
         {extraCommandGroups.map(renderGroup)}
+        {globalGroups.map(renderGroup)}
+        {found.map(({ group, commands }) => (
+          <CommandGroup key={group} heading={group}>
+            {commands.map((command) => <CommandRow key={command.id} command={command} found onSelect={(chosen) => { setOpen(false); chosen.onSelect() }} />)}
+          </CommandGroup>
+        ))}
       </CommandList>
       <div className="flex items-center justify-between border-t border-border/70 bg-muted/20 px-4 py-2 text-2xs font-medium text-muted-foreground">
         <span className="flex items-center gap-1.5"><kbd className="rounded border border-border bg-background px-1">↑↓</kbd> Navigate</span>
@@ -263,4 +291,4 @@ function CommandMenu({
 }
 
 export { CommandMenuProvider }
-export { useCommandMenu, useOptionalCommandMenu, useRegisterCommands, type Command } from "./command-menu-context"
+export { useCommandMenu, useRegisterSearch, useOptionalCommandMenu, useRegisterCommands, type Command } from "./command-menu-context"

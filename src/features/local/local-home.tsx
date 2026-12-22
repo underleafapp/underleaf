@@ -7,7 +7,7 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import {
-  createLocalDocument, deleteLocalDocument, listLocalTemplates, exportLocalDocument, importLocalDocument, inDesktopApp, listLocalDocuments,
+  createLocalDocument, deleteLocalDocument, IMPORTABLE, isImportable, listLocalTemplates, exportLocalDocument, importLocalDocument, inDesktopApp, listLocalDocuments,
   duplicateLocalDocument, openLocalDocument, renameLocalDocument, restoreLocalDocument, trashLocalDocument, type LocalDocument, type LocalDocumentList, type LocalTemplate,
 } from "./local-home-client"
 import { DocumentCard, DocumentRow, type DocumentActions } from "./local-document-card"
@@ -18,14 +18,14 @@ import { localTelemetry } from "@/lib/product-mode"
 import { WelcomeFlow } from "@/features/onboarding/welcome-flow"
 import { useWelcomeStore } from "@/features/onboarding/welcome-store"
 import { HomeWelcome, TOUR_DOCUMENT_TITLE, beginTour } from "@/features/onboarding/home-welcome"
+import { errorText } from "@/lib/error-text"
 import { confirmAction } from "@/lib/native-ui"
 
-const message = (error: unknown) => error instanceof Error ? error.message : "Something went wrong."
-const IMPORTABLE = ".uleaf,.underleaf"
+const message = errorText
 
 /**
  * The app's home screen: every document in the library, newest first, plus
- * the trash. Documents come in and go out as `.uleaf` files.
+ * the trash. Underleaf, Markdown and Word files come in; documents go out as `.uleaf`.
  */
 export function LocalHome() {
   const navigate = useNavigate()
@@ -41,7 +41,7 @@ export function LocalHome() {
   const [renaming, setRenaming] = useState<string | null>(null)
   const picker = useRef<HTMLInputElement>(null)
   const app = inDesktopApp()
-  // The desktop app shows the home screen as the Open browser, a small fixed window of its own;
+  // The desktop app shows the home screen as the Open browser, a window of its own;
   // each document opens in an editor window.
   const launcher = typeof desktopApp()?.openEditor === "function"
   const welcomed = useWelcomeStore((state) => state.done)
@@ -109,8 +109,8 @@ export function LocalHome() {
   })
   const open = (document: LocalDocument) => run(document.path, async () => go((await openLocalDocument(document.path)).url))
   const importFiles = (files: FileList | File[]) => run("import", async () => {
-    const chosen = [...files].filter((candidate) => /\.(uleaf|underleaf)$/i.test(candidate.name))
-    if (chosen.length === 0) { toast.error("Choose a .uleaf file."); return }
+    const chosen = [...files].filter((candidate) => isImportable(candidate.name))
+    if (chosen.length === 0) { toast.error("Choose an Underleaf, Markdown or Word (.docx) file."); return }
     let last: string | undefined
     for (const candidate of chosen) last = (await importLocalDocument(candidate)).url
     if (chosen.length === 1 && last) go(last)
@@ -131,6 +131,24 @@ export function LocalHome() {
     await refresh()
     keepFocusAt(document.path)
   })
+
+  const emptyTrash = () => run("empty", async () => {
+    const files = list?.files ?? []
+    if (!await confirmAction({ title: files.length === 1 ? `Delete “${files[0]!.title}” for good?` : `Delete ${files.length} documents for good?`, message: "This can't be undone.", confirm: "Empty Trash", destructive: true })) return
+    try { for (const file of files) await deleteLocalDocument(file.path) }
+    finally { await refresh() }
+  })
+
+  // Help > Take the Tour, from this window's menu or, with `#tour`, from any other.
+  useEffect(() => {
+    const tour = () => { void startTour() }
+    window.addEventListener("underleaf:take-tour", tour)
+    if (window.location.hash === "#tour") {
+      window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search)
+      tour()
+    }
+    return () => window.removeEventListener("underleaf:take-tour", tour)
+  }, [])
 
   // Native app menu items (File > New Document, Import…) call these.
   useEffect(() => {
@@ -158,7 +176,7 @@ export function LocalHome() {
     onDragLeave: (event: React.DragEvent) => { if (event.currentTarget === event.target) setDragging(false) },
     onDrop: (event: React.DragEvent) => { event.preventDefault(); setDragging(false); if (event.dataTransfer.files.length) void importFiles(event.dataTransfer.files) },
   }
-  const picked = <input ref={picker} type="file" accept={IMPORTABLE} multiple hidden onChange={(event) => { if (event.target.files?.length) void importFiles(event.target.files); event.target.value = "" }} />
+  const picked = <input ref={picker} type="file" accept={IMPORTABLE.join(",")} multiple hidden onChange={(event) => { if (event.target.files?.length) void importFiles(event.target.files); event.target.value = "" }} />
 
   if (launcher && !welcomed) {
     return (
@@ -175,7 +193,7 @@ export function LocalHome() {
         version={localTelemetry()?.version}
         view={view} list={list} error={error} busy={busy} dragging={dragging} dropHandlers={dropHandlers} picker={picked}
         actionsFor={actionsFor} templates={templates} onUseTemplate={(template) => { void useTemplate(template) }}
-        onCreate={() => { void create() }} onImport={() => picker.current?.click()} onTour={() => { void startTour() }}
+        onCreate={() => { void create() }} onImport={() => picker.current?.click()} onEmptyTrash={() => { void emptyTrash() }}
         onChangeView={setView} onRetry={() => { void refresh() }}
       />
     )
@@ -226,7 +244,7 @@ export function LocalHome() {
           <div className={cn("surface-panel flex flex-col items-center px-6 py-14 text-center", dragging && "ring-2 ring-brand")}>
             {trashView ? <TrashIcon className="size-8 text-muted-foreground" /> : <FileTextIcon className="size-8 text-muted-foreground" />}
             <p className="mt-3 font-medium">{trashView ? "The trash is empty" : "No documents yet"}</p>
-            {!trashView ? <p className="mt-1 max-w-sm text-ui text-muted-foreground">Start a new document, import a .uleaf file, or ask Claude or Codex to write one for you.</p> : null}
+            {!trashView ? <p className="mt-1 max-w-sm text-ui text-muted-foreground">Start a new document, import a Markdown or Word file, or ask Claude or Codex to write one for you.</p> : null}
           </div>
         ) : (
           <ul

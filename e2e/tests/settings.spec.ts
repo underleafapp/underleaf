@@ -99,20 +99,6 @@ test("AI agents lists each assistant once, with its models folded under it", asy
   await claude.getByRole("switch", { name: "Use Claude" }).click()
 })
 
-test("a card's paper lifts on hover without showing its edge", async ({ page }) => {
-  await openScreen(page)
-  await page.getByRole("button", { name: "Templates" }).click()
-  const card = page.locator("li.group").filter({ has: page.locator("button[aria-pressed]") }).first()
-  await expect(card).toBeVisible()
-  const frame = card.locator("button > span").first()
-  const paper = frame.locator("> span").first()
-  await card.hover()
-  await page.waitForTimeout(350)
-  const [f, s] = [(await frame.boundingBox())!, (await paper.boundingBox())!]
-  expect(s.y).toBeLessThan(f.y + 20)
-  expect(s.y + s.height).toBeGreaterThan(f.y + f.height)
-})
-
 test("the Settings window is tall enough to show all of General without scrolling", async ({ electron, page }, testInfo) => {
   await page.evaluate(() => (window as unknown as { __UNDERLEAF_APP__: { openSettings: (section: string) => Promise<void> } }).__UNDERLEAF_APP__.openSettings("general"))
   const window = await electron.app.waitForEvent("window", { predicate: (candidate) => candidate.url().includes("/settings") })
@@ -127,10 +113,10 @@ test("the Settings window is tall enough to show all of General without scrollin
   expect(Math.max(0, ...overflow)).toBeLessThanOrEqual(1)
   await window.screenshot({ path: testInfo.outputPath("settings.png"), scale: "css", animations: "disabled" })
   const tabs = window.getByRole("tablist", { name: "Settings sections" })
-  for (const label of ["AI agents", "Help & support", "About", "General"]) {
-    await tabs.getByRole("tab", { name: label }).click()
-    await expect(window.getByRole("tabpanel", { name: label })).toBeVisible()
-    if (label === "AI agents") {
+  for (const label of ["Documents", "Account", "AI", "Help", "About", "General"]) {
+    await tabs.getByRole("tab", { name: label, exact: true }).click()
+    await expect(window.getByRole("tabpanel", { name: label, exact: true })).toBeVisible()
+    if (label === "AI") {
       await window.getByRole("button", { name: /Underleaf in other apps/ }).click()
       await expect(window.getByRole("button", { name: "Copy prompt" })).toBeInViewport()
       await expect(window.getByRole("button", { name: "Copy Argument 2" })).toBeInViewport()

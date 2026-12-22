@@ -49,7 +49,7 @@ fn rename_duplicate_and_pack_round_trip() {
     assert_eq!(copy, "Final copy.underleaf");
     let (bytes, name) = library.export(&copy).unwrap();
     assert!(name.ends_with(".uleaf"));
-    let imported = library.import(&bytes).unwrap();
+    let imported = library.import(&bytes, "paper.uleaf", None).unwrap();
     assert!(imported.ends_with(".underleaf"));
 }
 
@@ -82,8 +82,8 @@ fn a_catalog_cannot_shadow_a_starter_or_smuggle_bad_ids() {
     assert_eq!(ids, ["fine-one"]);
     let dir = tempfile::tempdir().unwrap();
     let library = Library::new(dir.path());
-    assert!(library.create_with("X", Some("../escape"), &catalog).is_err());
-    let path = library.create_with("", Some("fine-one"), &catalog).unwrap();
+    assert!(library.create_with("X", Some("../escape"), &catalog, Default::default()).is_err());
+    let path = library.create_with("", Some("fine-one"), &catalog, Default::default()).unwrap();
     assert_eq!(read(dir.path(), &path)["content"][0]["type"], "h1");
 }
 

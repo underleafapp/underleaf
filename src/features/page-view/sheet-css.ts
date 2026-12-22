@@ -159,9 +159,8 @@ li::marker, .ul-list-item::marker { color: var(--ul-muted); }
 /* Theorems: the label runs into the first line, as in print. */
 .slate-theorem { margin: 0.9em 0; position: relative; }
 .slate-theorem > [data-theorem-header] { float: left; margin: 0 0.35em 0 0; height: calc(var(--ul-leading) * 1em); }
-/* The title field and kind picker are controls over the block's top right, out of the line. */
-.slate-theorem > [data-theorem-header] > input { position: absolute; top: 0; right: 6rem; text-align: right; }
-.slate-theorem > [data-theorem-header] > [role="combobox"] { position: absolute; top: 0; right: 0; }
+/* The title field and kind picker are a small toolbar just above the block's top right, off the text. */
+.slate-theorem > [data-theorem-header] > [data-theorem-controls] { position: absolute; bottom: 100%; right: 0; }
 /* A proof ends with print's square on the last line. */
 .slate-theorem > [data-theorem-qed] { margin-top: calc(var(--ul-leading) * -1em - var(--ul-space)); }
 /* Side by side: the print layout, with a faint outline per column while the pointer is over the row. */
@@ -208,7 +207,13 @@ li::marker, .ul-list-item::marker { color: var(--ul-muted); }
 &.ul-continuous .slate-pagebreak { height: 1.5rem; }
 /* No pages, so no page numbers: a table of contents is a list of links without dotted leaders. */
 &.ul-continuous .ul-toc-leader::after { content: none; }
+/* A reader (read only, share links) has nothing to do with a break, so it leaves no gap either. */
+&.ul-continuous [data-slate-editor][contenteditable="false"] .slate-pagebreak { height: 0; }
 &.ul-continuous [data-slate-editor][contenteditable="false"] .slate-pagebreak [data-underleaf-ui] { display: none; }
+/* No page for a cover to fill: it is the document's opening, as tall as what it holds, with a rule under it before the text. */
+&.ul-continuous [data-entry-page="cover"] { min-height: 0 !important; padding: 2.5em 0 2em; margin-bottom: 1.5em; border-bottom: 1px solid var(--ul-rule); }
+&.ul-continuous [data-entry-page="cover"] > [data-cover-date] { margin-top: 0 !important; padding-top: 1em !important; }
+&.ul-continuous .ul-cover { min-height: 0; padding-bottom: 2.5em; border-bottom: 1px solid var(--ul-rule); }
 /* Page layout: space the paginator opens (see use-page-layout.ts). */
 [data-pv-split] { display: flow-root; }
 /* A table's header row drawn again at the top of each page the table runs on to (block-geometry.ts applyRowGaps). */
@@ -223,6 +228,8 @@ export interface SheetCssOptions {
   /** The first block keeps its top margin when a title block sits above it. */
   hasFrontMatter: boolean
   hasCover: boolean
+  /** The sheet of a saved version, shown over the document's own: neither takes the other's styles. */
+  version?: boolean
 }
 
 export function buildSheetCss(publishing: Partial<PublishingSettings> | undefined, options: SheetCssOptions): string {
@@ -240,7 +247,7 @@ export function buildSheetCss(publishing: Partial<PublishingSettings> | undefine
     : `[data-slate-editor] > :first-child, [data-slate-editor] > :first-child [data-slate-node="element"]:first-child, [data-slate-editor] > :first-child > .slate-blockWrapper > [data-slate-node="element"], [data-slate-editor] > :first-child figure:first-child { margin-top: 0; }`
   // Faces for the theme's fonts; fonts picked on single blocks come from the app's own catalog rules (src/fonts.css).
   return `${documentFontFaces(undefined, publishing).join("\n")}
-.ul-sheet {
+.ul-sheet${options.version ? ":where([data-version])" : ":where(:not([data-version]))"} {
   ${parts.variables}
   ${parts.rootDeclarations}
   --ul-content-h: ${sheetGeometry(publishing).contentHeightPx}px;
@@ -269,7 +276,7 @@ export function buildSheetFront(publishing: Partial<PublishingSettings> | undefi
   const cover = coverWithFrontMatter(normalizeCoverPageConfig(publishing?.coverPage), frontMatter)
   return {
     coverHtml: cover?.enabled === true ? renderCoverHtml(cover, resolveFontFamily(cover.fontFamily), { editable: options.editableCover, documentTitle: options.documentTitle }) : "",
-    frontHtml: renderFrontMatterHtml(frontMatter),
+    frontHtml: renderFrontMatterHtml(frontMatter, { afterCover: cover?.enabled === true }),
   }
 }
 

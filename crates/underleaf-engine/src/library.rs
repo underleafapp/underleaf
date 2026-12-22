@@ -4,10 +4,11 @@
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
-use underleaf_editor::library::Library;
+use underleaf_editor::library::{template_document, Library};
+use underleaf_editor::new_documents;
 
 use crate::editor::Sessions;
-use crate::locations::library_dir;
+use crate::locations::{config_dir, library_dir};
 
 fn library() -> Result<Library, String> {
     library_dir().map(Library::new).map_err(|e| e.to_string())
@@ -35,8 +36,23 @@ pub fn templates() -> Result<Value, String> {
 
 pub fn create(title: String, template: Option<String>) -> Result<Value, String> {
     let library = library()?;
-    let path = library.create_with(&title.chars().take(200).collect::<String>(), template.as_deref(), &crate::marketplace::known_catalog())?;
+    let path = library.create_with(&title.chars().take(200).collect::<String>(), template.as_deref(), &crate::marketplace::known_catalog(), new_documents::read(&config_dir()))?;
     Ok(json!({ "path": path, "url": editor_url(&library.absolute(&path)?) }))
+}
+
+/// A template as the document it makes, for the picture of its first page: `{ title, document }`.
+pub fn template(id: String) -> Result<Value, String> {
+    let document = template_document("", &id, &crate::marketplace::known_catalog())?;
+    Ok(json!({ "title": document.title, "document": document }))
+}
+
+/// The settings new blank documents start with: `{ publishing }`.
+pub fn defaults() -> Value {
+    json!({ "publishing": new_documents::read(&config_dir()) })
+}
+
+pub fn set_defaults(publishing: serde_json::Map<String, Value>) -> Result<Value, String> {
+    Ok(json!({ "publishing": new_documents::write(&config_dir(), publishing)? }))
 }
 
 pub fn open(path: String) -> Result<Value, String> {
@@ -46,7 +62,19 @@ pub fn open(path: String) -> Result<Value, String> {
 pub fn rename(sessions: &Sessions, path: String, title: String) -> Result<Value, String> {
     let root = library_dir().map_err(|e| e.to_string())?;
     let is_open = sessions.is_open(&root.join(&path));
-    library()?.rename(&path, &title.chars().take(200).collect::<String>(), !is_open)
+    let library = library()?;
+    // Read before the rename: afterwards nothing is at the old path to resolve.
+    let shared = library.absolute(&path).ok().map(|file| crate::share::file_key(&file));
+    let renamed = library.rename(&path, &title.chars().take(200).collect::<String>(), !is_open)?;
+    if let (Some(before), Some(after)) = (shared, renamed["path"].as_str().and_then(|p| library.absolute(p).ok())) {
+        crate::share::moved(&before, &after);
+    }
+    Ok(renamed)
+}
+
+/// Documents with some words in their title or text: `{ matches: [{ path, snippet? }] }`.
+pub fn search(query: String) -> Result<Value, String> {
+    Ok(library()?.search(&query.chars().take(200).collect::<String>()))
 }
 
 pub fn duplicate(path: String) -> Result<Value, String> {
@@ -67,10 +95,14 @@ pub fn delete(sessions: &Sessions, path: String) -> Result<Value, String> {
     library()?.delete(&path).map(|()| json!({ "deleted": true }))
 }
 
-/// Adds a copy of a `.uleaf` file to the library.
-pub fn import(bytes: Vec<u8>) -> Result<Value, String> {
+/// Adds a copy of a document (Underleaf, Markdown or Word, told by `name`) to the library.
+pub fn import(bytes: Vec<u8>, name: &str) -> Result<Value, String> {
+    import_from(bytes, name, None)
+}
+
+fn import_from(bytes: Vec<u8>, name: &str, folder: Option<&Path>) -> Result<Value, String> {
     let library = library()?;
-    let path = library.import(&bytes)?;
+    let path = library.import(&bytes, name, folder)?;
     Ok(json!({ "path": path, "url": editor_url(&library.absolute(&path)?) }))
 }
 
@@ -79,7 +111,8 @@ pub fn import_file(file: String) -> Result<Value, String> {
     let file = Path::new(&file);
     let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let data = std::fs::read(file).map_err(|_| format!("{name} could not be read."))?;
-    import(data)
+    // The pictures a Markdown file shows are beside it.
+    import_from(data, &name, file.parent())
 }
 
 /// A document packed as `.uleaf`: `{ name, bytes }` (base64), for the window to save where the person chooses.

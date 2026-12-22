@@ -131,14 +131,17 @@ function FindBarBody() {
       data-underleaf-ui
       data-keyboard-shortcuts="false"
       onKeyDown={onKeyDown}
-      className="surface-floating pointer-events-auto absolute right-4 top-14 z-30 flex w-[340px] max-w-[calc(100%-2rem)] flex-col gap-1.5 p-1.5 print:hidden"
+      className="surface-floating pointer-events-auto absolute right-4 top-14 z-30 flex w-[420px] max-w-[calc(100%-2rem)] flex-col gap-1.5 p-1.5 print:hidden"
     >
       <div className="flex items-center gap-1">
         <IconButton size="xs" type="button" aria-label={replacing ? "Hide replace" : "Show replace"} aria-expanded={replacing} onClick={() => store.getState().toggleReplacing()}>
           <CaretRightIcon className={cn("size-3.5 transition-transform", replacing && "rotate-90")} />
         </IconButton>
-        <Input ref={input} className="h-7 flex-1 px-2" placeholder={byMeaning ? "Describe what to find" : "Find"} aria-label="Find" value={query} onChange={(event) => { store.getState().setQuery(event.target.value); if (byMeaning) meaning.reset() }} />
-        <span className="w-[4.5rem] shrink-0 text-center text-2xs tabular-nums text-muted-foreground" aria-live="polite">{status}</span>
+        {/* The count sits in the field, so the words typed get the bar's whole width until there is one. */}
+        <div className="relative min-w-0 flex-1">
+          <Input ref={input} className={cn("h-7 w-full px-2", status && "pr-[4.75rem]")} placeholder={byMeaning ? "Describe what to find" : "Find"} aria-label="Find" value={query} onChange={(event) => { store.getState().setQuery(event.target.value); if (byMeaning) meaning.reset() }} />
+          <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-2xs tabular-nums text-muted-foreground" aria-live="polite">{status}</span>
+        </div>
         <IconButton size="xs" type="button" aria-label="Find by meaning" aria-pressed={byMeaning} tooltip="Find by meaning" onClick={() => { store.getState().setMode(byMeaning ? "text" : "meaning"); meaning.reset(); editor.api.redecorate() }}><SparkleIcon /></IconButton>
         <IconButton size="xs" type="button" aria-label="Match case" className="text-xs" aria-pressed={caseSensitive} tooltip="Match case" onClick={() => store.getState().toggleCase()}>Aa</IconButton>
         <IconButton size="xs" type="button" aria-label="Previous match" tooltip="Previous match (Shift+Enter)" disabled={total === 0} onClick={() => go(-1)}><ArrowUpIcon /></IconButton>

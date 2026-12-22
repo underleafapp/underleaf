@@ -8,6 +8,7 @@ export interface MenuActions {
   newDocument(): void
   importDocument(): void
   showLauncher(): void
+  takeTour(): void
   showSettings(): void
   openRecent(path: string): void
   openLink(url: string): void
@@ -67,7 +68,7 @@ export function buildMenu(state: MenuState, a: MenuActions): Menu {
     mac ? { role: "close" } : item("Close Window", () => BrowserWindow.getFocusedWindow()?.close(), "CmdOrCtrl+W"),
     editor("Save", "editor.save", "CmdOrCtrl+S"),
     editor("Export…", "editor.export-pdf", "CmdOrCtrl+Shift+E"),
-    editor("Print…", "editor.export-pdf", "CmdOrCtrl+P"),
+    editor("Print…", "editor.print", "CmdOrCtrl+P"),
     editor("Version History…", "editor.version-history", "CmdOrCtrl+Alt+Y"),
     ...(share.length ? [{ type: "separator" } as const, ...share] : []),
     ...(mac ? [] : [{ type: "separator" } as const, item("Settings…", a.showSettings, "CmdOrCtrl+,"), update, { type: "separator" } as const, { role: "quit" } as const]),
@@ -149,10 +150,10 @@ export function buildMenu(state: MenuState, a: MenuActions): Menu {
     {
       role: "help",
       submenu: [
-        item("Take the Tour", () => a.run("window.dispatchEvent(new Event('underleaf:take-tour'))")),
+        item("Take the Tour", a.takeTour),
         { type: "separator" },
         link("Underleaf Help", "/help"),
-        link("Release Notes", "/blog"),
+        link("Release Notes", "https://github.com/underleafapp/underleaf/releases"),
         link("Privacy Policy", "/privacy"),
         link("Terms of Service", "/terms"),
         { type: "separator" },
