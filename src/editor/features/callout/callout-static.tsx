@@ -3,7 +3,7 @@ import type { SlateElementProps } from 'platejs/static';
 import { BaseCalloutPlugin } from '@platejs/callout';
 import { SlateElement } from 'platejs/static';
 
-import { resolveCalloutEmoji, resolveCalloutIcon, resolveCalloutId } from '@/lib/callout-icons';
+import { resolveCalloutIcon, resolveCalloutId } from '@/lib/callout-icons';
 import { CALLOUT_VARIANTS, calloutVariantOf } from '@/lib/callout-colors';
 import { cn } from '@/lib/utils';
 
@@ -50,58 +50,3 @@ export function CalloutElementStatic({
 /** Static Plate plugin factory for HTML, PDF, and other read-only surfaces. */
 export const createStaticCalloutKit = () =>
   createCalloutKit(BaseCalloutPlugin, CalloutElementStatic);
-
-/**
- * DOCX-compatible callout component using table layout for side-by-side icon
- * and content.
- */
-export function CalloutElementDocx({ children, ...props }: SlateElementProps) {
-  const palette = CALLOUT_VARIANTS[calloutVariantOf(props.element, resolveCalloutId(props.element.icon))];
-  const backgroundColor =
-    (props.element.backgroundColor as string) || palette.fill;
-  const icon = resolveCalloutEmoji(props.element.icon);
-
-  return (
-    <SlateElement {...props}>
-      <table
-        style={{
-          width: '100%',
-          borderCollapse: 'collapse',
-          border: 'none',
-          borderLeft: `3px solid ${palette.accent}`,
-          backgroundColor,
-          borderRadius: '4px',
-          marginTop: '4pt',
-          marginBottom: '4pt',
-        }}
-      >
-        <tbody>
-          <tr>
-            <td
-              style={{
-                width: '30px',
-                verticalAlign: 'top',
-                padding: '8px 4px 8px 8px',
-                border: 'none',
-                fontSize: '18px',
-                fontFamily:
-                  '"Apple Color Emoji", "Segoe UI Emoji", NotoColorEmoji, "Noto Color Emoji", "Segoe UI Symbol", "Android Emoji", EmojiSymbols',
-              }}
-            >
-              <span data-plate-prevent-deserialization>{icon}</span>
-            </td>
-            <td
-              style={{
-                verticalAlign: 'top',
-                padding: '8px 8px 8px 4px',
-                border: 'none',
-              }}
-            >
-              {children}
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </SlateElement>
-  );
-}

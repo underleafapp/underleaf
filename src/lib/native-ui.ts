@@ -1,7 +1,7 @@
 /**
  * Menus and confirmations drawn by the operating system. In the desktop app a
  * right-click or a menu button opens a real system menu (the app's
- * `native_menu`, `apps/tauri/src-tauri/src/popup.rs`) and a question such as
+ * `native_menu`, `apps/desktop/src/menu.ts`) and a question such as
  * "Delete for good?" is a system alert. Outside the app, or in an older app,
  * callers keep their page menus and `window.confirm`.
  */

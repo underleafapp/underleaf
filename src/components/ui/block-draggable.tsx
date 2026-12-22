@@ -109,7 +109,7 @@ function Draggable(props: PlateElementProps) {
           ? 'group/container'
           : 'group'
       )}
-      // What the page's CSS needs to know about the block, without a `:has()` (sheet-css.ts, typst-paint.ts).
+      // What the page's CSS needs to know about the block, without a `:has()` (sheet-css.ts).
       data-ul-footnote={element.type === editor.getType(KEYS.footnoteDefinition) ? '' : undefined}
       data-ul-list={element.listStyleType ? '' : undefined}
       data-ul-paragraph={element.type === editor.getType(KEYS.p) && !element.listStyleType ? '' : undefined}

@@ -25,10 +25,6 @@ function shortId(length = 12) {
   return id
 }
 
-export function genDraftId() {
-  return shortId(12)
-}
-
 export function getUserId() {
   const key = "underleaf_user_id"
   if (typeof window === "undefined") return "server"

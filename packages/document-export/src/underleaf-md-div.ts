@@ -76,17 +76,6 @@ export function parseDivAttributes(text: string): DivAttributes | null {
   return { kind, ...(id === undefined ? {} : { id }), ...values } as DivAttributes
 }
 
-/** The attribute braces for a div, keys in a fixed order so the codec always writes the same spelling. */
-export function formatDivAttributes(attributes: DivAttributes): string {
-  const parts = [`.${attributes.kind}`]
-  if (attributes.id !== undefined) parts.push(`#${attributes.id}`)
-  const values = attributes as Record<string, unknown>
-  for (const key of ["variant", "icon", "width", "title"]) {
-    if (typeof values[key] === "string") parts.push(`${key}=${JSON.stringify(values[key])}`)
-  }
-  return `{${parts.join(" ")}}`
-}
-
 /**
  * Index of the line that closes the div whose body starts at `from`, or -1.
  * Code fences are skipped and nested openers must be closed first.

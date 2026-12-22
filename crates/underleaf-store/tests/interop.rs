@@ -1,4 +1,4 @@
-//! History written by the TypeScript store (`gen-history-fixture.ts`) reads here, and Rust appends to it.
+//! History written by the TypeScript store reads here, and Rust appends to it.
 
 use std::fs;
 use std::path::Path;

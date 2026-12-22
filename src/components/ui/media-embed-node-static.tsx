@@ -29,16 +29,3 @@ export function MediaEmbedElementStatic(props: SlateElementProps) {
     </SlateElement>
   )
 }
-
-/** DOCX conversion drops iframe/figure descendants, so use plain paragraphs. */
-export function MediaEmbedElementDocx(props: SlateElementProps) {
-  const { caption, url } = embedNodeAdapter(props.element as MediaNodeSource)
-
-  return (
-    <SlateElement {...props}>
-      {url && <p>{url}</p>}
-      {caption && <p>{caption}</p>}
-      {props.children}
-    </SlateElement>
-  )
-}

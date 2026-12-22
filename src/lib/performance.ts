@@ -114,21 +114,6 @@ export function clearPerformanceMarks(...names: string[]): void {
   }
 }
 
-export function observeLongTasks(onLongTask: (durationMs: number) => void): () => void {
-  if (typeof PerformanceObserver === "undefined") return () => {}
-  try {
-    const observer = new PerformanceObserver((list) => {
-      for (const entry of list.getEntries()) {
-        onLongTask(entry.duration)
-      }
-    })
-    observer.observe({ type: "longtask", buffered: true })
-    return () => observer.disconnect()
-  } catch {
-    return () => {}
-  }
-}
-
 /** Observe application measures without coupling hot code paths to telemetry. */
 export function observePerformanceMeasures(onMeasure: (name: string, durationMs: number) => void): () => void {
   if (typeof PerformanceObserver === "undefined") return () => {}

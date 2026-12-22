@@ -102,7 +102,7 @@ export function useEditorPlatformCommands({ editor, saveNow, setExportOpen, setV
     return () => registrations.forEach((dispose) => dispose());
   }, [commandBus, editor, saveNow, setExportOpen, setVersionHistoryOpen, setPageSettingsOpen]);
 
-  // The desktop app's menus (File > Save, Format > Bold, ...) call these; see apps/tauri/src-tauri/src/menu.rs.
+  // The desktop app's menus (File > Save, Format > Bold, ...) call these; see apps/desktop/src/menu.ts.
   useEffect(() => {
     const target = window as { underleafEditor?: { run(id: string): boolean; mark(key: string): boolean } };
     target.underleafEditor = {

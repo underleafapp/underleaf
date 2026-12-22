@@ -55,7 +55,7 @@ No linter config exists; TS strict mode catches most issues.
 - **Icons**: Hugeicons through `@underleaf/document-export/product-icons` and the shared UI icon adapters. No other icon set.
 - **Client state**: Plate owns content/undo semantics; document metadata and save state live in the document store.
 - **Version history**: `.<name>.history/` beside each file (`crates/underleaf-store`), written on every MCP commit and by the editor's file room; a change made outside Underleaf is recorded before the next write. Named checkpoints are listed alongside. Restore and `document undo` are ordinary `replaceDocumentState` writes with an envelope `reason`, so a rollback is itself a version.
-- **Analytics**: opt-out and anonymous. `crates/underleaf-editor/src/telemetry.rs` keeps the choice and a random install id in the config directory; `DO_NOT_TRACK`, `UNDERLEAF_TELEMETRY` and `CI` override it. When allowed, the app puts `{installId, version}` in `__UNDERLEAF_LOCAL__.telemetry` (`apps/desktop/src/protocol.ts`) and the page reports page views and feature events under that id (`src/components/analytics-provider.tsx`). Settings > General switches it (`analytics_choice` / `set_analytics_choice` in main, the engine's `telemetry_set`); off stops every open window at once. Events stay anonymous: `src/lib/analytics-privacy.ts` (PostHog `before_send`) strips document paths, query, hash, titles, full referrers and element text, and `analytics.ts` turns off everything PostHog would capture or load on its own. Keep the privacy page (`src/features/legal/privacy-content.tsx`) in step with what is sent. There is no crash reporting (`initSentry` is never called).
+- **Analytics**: opt-out and anonymous. `crates/underleaf-editor/src/telemetry.rs` keeps the choice and a random install id in the config directory; `DO_NOT_TRACK`, `UNDERLEAF_TELEMETRY` and `CI` override it. When allowed, the app puts `{installId, version}` in `__UNDERLEAF_LOCAL__.telemetry` (`apps/desktop/src/protocol.ts`) and the page reports page views and feature events under that id (`src/components/analytics-provider.tsx`). Settings > General switches it (`analytics_choice` / `set_analytics_choice` in main, the engine's `telemetry_set`); off stops every open window at once. Events stay anonymous: `src/lib/analytics-privacy.ts` (PostHog `before_send`) strips document paths, query, hash, titles, full referrers and element text, and `analytics.ts` turns off everything PostHog would capture or load on its own. Keep the privacy page (`src/features/legal/privacy-content.tsx`) in step with what is sent. There is no crash reporting.
 - **External component registries**: `components.json` (shadcn/ui).
 
 ## Maintainability guardrails
@@ -69,7 +69,7 @@ No linter config exists; TS strict mode catches most issues.
 - `@/` → `./src/`. `cn()` from `@/lib/utils` for class merging.
 - No barrel exports — import directly.
 - The landing demos use the vendored [Stageshow React kit](https://github.com/benjitaylor/skills/tree/299140f/stageshow) (v1.1.1). Import individual kit parts so the bundle includes only the styles they use. The MIT license is in `src/vendor/stageshow/LICENSE`.
-- `crypto.randomUUID()` for IDs (`nanoid` also available for short IDs via `genDraftId()`).
+- `crypto.randomUUID()` for IDs.
 - Zod v4 for validation.
 - Preserve the V2 persistence boundary: validate untrusted document payloads, maintain unique Plate node IDs, and do not reintroduce legacy block or Markdown *storage* bridges. Documents are always stored as V2 Plate JSON. Underleaf Markdown (agent reads/writes via compact reads and `insertMarkdown`/`replaceWithMarkdown`, web paste) is an I/O codec at the edges only: it must never be persisted as the document, and its parser stays the single shared implementation in `crates/underleaf-markdown` (WebAssembly in the browser editor).
 - Standard UI icons use `className="size-4"`.
@@ -80,7 +80,7 @@ No linter config exists; TS strict mode catches most issues.
 
 ## Setup
 
-1. `cp .env.example .env` (Vite client vars: PostHog, Sentry, APP_ENV).
+1. `cp .env.example .env` (Vite client vars: PostHog, APP_ENV).
 
 ## Testing
 

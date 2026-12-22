@@ -1,4 +1,4 @@
-//! Replays `goldens.json`, recorded from the TypeScript engine by `gen-goldens.ts`.
+//! Replays `goldens.json`, recorded from the TypeScript engine.
 
 use serde_json::{Map, Value};
 use underleaf_document::{DocumentState, apply_all, canonical_json, digest};

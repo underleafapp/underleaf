@@ -52,16 +52,12 @@ export default defineConfig({
   server: {
     strictPort: true,
   },
-  // Scan only the app's entry. Without this Vite crawls every .html in the repo,
-  // including promo/stage (its own package, deps not installed here) and old worktrees.
+  // Scan only the app's entry, not every .html under the folder (build output, worktrees).
   optimizeDeps: {
     entries: ["index.html"],
   },
-  envPrefix: ["VITE_", "TAURI_"],
   build: {
-    target: process.env.TAURI_ENV_PLATFORM === "windows" ? "chrome105" : "es2020",
-    minify: !process.env.TAURI_ENV_DEBUG,
-    sourcemap: !!process.env.TAURI_ENV_DEBUG,
+    target: "es2020",
     manifest: true,
     rolldownOptions: {
       treeshake: {
@@ -69,25 +65,6 @@ export default defineConfig({
         // imports in Plate barrels must not eagerly load the renderer; used
         // render APIs still retain that initialization in the lazy chunk.
         moduleSideEffects: (id) => !/[\\/]node_modules[\\/]katex[\\/]dist[\\/]katex\.mjs$/.test(id),
-      },
-      output: {
-        /* manualChunks intentionally omitted: Rollup feature boundaries are
-         * the lazy boundaries. */
-        /*
-          // Keep the heavyweight extraction/rendering libraries in their own
-          // lazily-loaded chunks so they can never be hoisted into the entry
-          // bundle by Rollup's shared-module logic. React itself must be
-          // pinned to its own chunk too: otherwise Rollup co-locates it into
-          // the "pdf" chunk (its heavy importer), which would force the entry
-          // to statically import the pdf chunk just to get React.
-          if (/node_modules[\\/](react|react\/jsx-runtime|scheduler|clsx|tailwind-merge|js-tokens|loose-envify|object-assign|prop-types)[\\/]/.test(id)) return "react"
-          if (/node_modules[\\/](react-pdf|pdfjs-dist)[\\/]/.test(id)) return "pdf"
-          if (/node_modules[\\/]posthog-js[\\/]/.test(id)) return "analytics"
-          if (/node_modules[\\/]@sentry[\\/]/.test(id)) return "sentry"
-          if (/node_modules[\\/]cmdk[\\/]/.test(id)) return "command"
-          if (/node_modules[\\/](pele|drawesome)[\\/]/.test(id)) return "media"
-          if (/node_modules[\\/](?:@platejs\/(?:docx|docx-io|markdown)|mammoth|turndown|marked|docx)[\\/]/.test(id)) return "export"
-        }, */
       },
     },
   },

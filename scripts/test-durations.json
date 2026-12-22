@@ -140,7 +140,6 @@
     "src/lib/platform.test.ts": 25,
     "src/lib/preference-storage.test.ts": 6,
     "src/lib/report-error.test.ts": 180,
-    "src/lib/sentry.test.ts": 52,
     "src/lib/stale-bundle-guard.test.ts": 9,
     "src/lib/theme-provider.test.tsx": 107,
     "src/lib/theme-shortcut.test.tsx": 87,

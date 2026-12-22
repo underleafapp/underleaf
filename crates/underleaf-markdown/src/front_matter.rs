@@ -532,9 +532,6 @@ pub fn split_front_matter(markdown: &str) -> Split {
     Split::Ok { front_matter: front, rest, ignored, number_sections, cover, max_pages }
 }
 
-#[allow(dead_code)]
-fn unused(_: Map<String, Value>) {}
-
 // --- Writing front matter back as YAML (`frontMatterYaml`) ------------------------------------
 
 static PLAIN_SCALAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"^[^\s"'\[\]{}#&*!|>%@`?:,-][^\n]*$"#).unwrap());

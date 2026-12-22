@@ -14,8 +14,3 @@ export function getApiUrl(path: string): string {
     : DEFAULT_API_BASE
   return `${origin}${normalizedPath}`
 }
-
-/** Persisted uploads use portable API paths; resolve them against the API origin. */
-export function resolveUploadUrl(url: string): string {
-  return url.startsWith('/api/uploads/') ? getApiUrl(url) : url;
-}

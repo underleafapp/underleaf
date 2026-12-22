@@ -10,7 +10,6 @@
   "packageManager": "bun@1.4.4",
   "scripts": {
     "dev": "vite",
-    "dev:frontend": "vite",
     "build": "bun scripts/build-wasm.ts && NODE_OPTIONS=--max-old-space-size=4096 vite build && bun scripts/build-site.tsx",
     "build:wasm": "bun scripts/build-wasm.ts",
     "build:budget": "bun run build && node scripts/check-bundle-budget.mjs",
@@ -68,7 +67,6 @@
     "@platejs/table": "53.0.9",
     "@platejs/toc": "53.0.0",
     "@platejs/toggle": "53.0.0",
-    "@sentry/react": "^10.68.0",
     "@shadcn/react": "^0.2.1",
     "@sindresorhus/slugify": "^3.0.0",
     "@tailwindcss/typography": "^0.5.20",

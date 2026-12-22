@@ -1,4 +1,4 @@
-//! Replays `mdast.json`, recorded from the TypeScript deserializer by `gen-mdast.ts`.
+//! Replays `mdast.json`, recorded from the TypeScript deserializer.
 
 use serde_json::Value;
 use underleaf_markdown::mdast::deserialize;

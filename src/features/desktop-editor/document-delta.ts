@@ -11,7 +11,7 @@ export interface DeltaSnapshotInput {
 
 /**
  * Tracks object-identity (`===`) per top-level block so keystrokes and autosaves
- * send only modified blocks across the Tauri IPC boundary rather than serializing
+ * send only modified blocks to the app rather than serializing
  * the entire document tree.
  */
 export class DeltaTracker {

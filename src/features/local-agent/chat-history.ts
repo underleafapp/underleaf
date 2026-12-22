@@ -52,7 +52,6 @@ export interface ChatFile {
 
 export const MAX_SOURCES = 20;
 
-export const MAX_SAVED_CHATS = 50;
 export const MAX_SAVED_TURNS = 200;
 const TITLE_MAX = 48;
 

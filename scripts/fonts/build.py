@@ -73,9 +73,9 @@ def normalize_names(font: TTFont, family: str, instance_name: str) -> None:
     """Force one canonical family name across every face of a family.
 
     Google-fonts instances sometimes embed the weight in nameID 1 (e.g.
-    "Source Sans 3 ExtraLight" instead of "Source Sans 3"). Typst groups
+    "Source Sans 3 ExtraLight" instead of "Source Sans 3"). The page groups
     faces by family name, so all four faces must share the same family or
-    `font: "Source Sans 3"` will match nothing.
+    `font-family: "Source Sans 3"` will match nothing.
     """
     subfamily = SUBFAMILY_NAMES[instance_name]
     subfamily_nospace = subfamily.replace(" ", "")

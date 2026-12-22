@@ -1,20 +1,11 @@
+import { logger } from "@/lib/client-logger"
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest"
 
-const sentry = vi.hoisted(() => ({
-  captureSentryException: vi.fn<(error: Error, context?: Record<string, unknown>) => void>(),
-}))
-vi.mock("@/lib/sentry", () => sentry)
+/** What was reported, from the development console's error log. */
+const logged = vi.spyOn(logger, "error")
 
-/** What reached Sentry, once the deferred import has settled. */
-async function sent() {
-  await vi.dynamicImportSettled()
-  return sentry.captureSentryException.mock.calls.map(([error, context]) => ({
-    message: error.message,
-    name: error.name === "Error" ? undefined : error.name,
-    stack: error.stack,
-    cause: context?.cause,
-    componentStack: context?.componentStack,
-  }))
+function reported() {
+  return logged.mock.calls.map(([message, context]) => ({ message, ...context }) as Record<string, unknown> & { message: string })
 }
 
 function makeRejectionEvent(reason: unknown) {
@@ -24,7 +15,7 @@ function makeRejectionEvent(reason: unknown) {
 }
 
 beforeEach(() => {
-  sentry.captureSentryException.mockClear()
+  logged.mockClear()
 })
 
 afterEach(() => {
@@ -110,7 +101,7 @@ describe("formatCause", () => {
 })
 
 describe("error transport", () => {
-  it("sends the error to Sentry with its component stack", async () => {
+  it("logs the error with its component stack", async () => {
     const { reportError } = await import("@/lib/report-error")
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {})
 
@@ -118,7 +109,7 @@ describe("error transport", () => {
     err.name = "ReportedError"
     reportError(err, "at <Component>")
 
-    const reports = await sent()
+    const reports = reported()
     expect(reports).toHaveLength(1)
     expect(reports[0]).toMatchObject({ message: "reported", name: "ReportedError", componentStack: "at <Component>" })
     consoleSpy.mockRestore()
@@ -133,7 +124,7 @@ describe("error transport", () => {
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {})
 
     reportError(new Error("local only"))
-    await sent()
+    reported()
 
     expect(fetchMock).not.toHaveBeenCalled()
     expect(beacon).not.toHaveBeenCalled()
@@ -147,7 +138,7 @@ describe("error transport", () => {
 
     reportError(new Error(""))
 
-    expect((await sent())[0].message).toBe("Error")
+    expect(reported()[0].message).toBe("Error")
     consoleSpy.mockRestore()
   })
 })
@@ -158,7 +149,7 @@ describe("benign error filtering", () => {
   })
 
   afterEach(() => {
-    vi.restoreAllMocks()
+    vi.mocked(console.error).mockRestore()
   })
 
   it("isBenignBrowserError flags ResizeObserver loop messages", async () => {
@@ -196,13 +187,13 @@ describe("benign error filtering", () => {
   it("skips reporting ResizeObserver loop errors", async () => {
     const { reportError } = await import("@/lib/report-error")
     reportError(new Error("ResizeObserver loop completed with undelivered notifications."))
-    expect(await sent()).toHaveLength(0)
+    expect(reported()).toHaveLength(0)
   })
 
   it("still reports an app error that embeds a benign message", async () => {
     const { reportError } = await import("@/lib/report-error")
     reportError(new Error("Compile crashed: ResizeObserver loop limit exceeded while rendering"))
-    const reports = await sent()
+    const reports = reported()
     expect(reports).toHaveLength(1)
     const payload = reports[0]
     expect(payload.message).toContain("ResizeObserver loop limit exceeded")
@@ -215,7 +206,7 @@ describe("benign error filtering", () => {
 
     reportError(err)
 
-    expect(await sent()).toHaveLength(0)
+    expect(reported()).toHaveLength(0)
   })
 
   it("reports an app error whose stack mentions an extension frame further down", async () => {
@@ -229,7 +220,7 @@ describe("benign error filtering", () => {
 
     reportError(err)
 
-    expect(await sent()).toHaveLength(1)
+    expect(reported()).toHaveLength(1)
   })
 })
 
@@ -243,7 +234,7 @@ describe("installGlobalErrorHandlers", () => {
   })
 
   afterEach(() => {
-    vi.restoreAllMocks()
+    vi.mocked(console.error).mockRestore()
   })
 
   it("reports window error events with an error object", async () => {
@@ -253,7 +244,7 @@ describe("installGlobalErrorHandlers", () => {
     Object.defineProperty(event, "error", { value: err })
     window.dispatchEvent(event)
 
-    const reports = await sent()
+    const reports = reported()
     expect(reports).toHaveLength(1)
     const payload = reports[0]
     expect(payload.message).toBe("window boom")
@@ -264,7 +255,7 @@ describe("installGlobalErrorHandlers", () => {
   it("reports window error events without an error object", async () => {
     window.dispatchEvent(new ErrorEvent("error", { message: "plain message" }))
 
-    const payload = (await sent())[0]
+    const payload = reported()[0]
     expect(payload.message).toBe("plain message")
     expect(payload.name).toBeUndefined()
     expect(payload.cause).toBeUndefined()
@@ -273,7 +264,7 @@ describe("installGlobalErrorHandlers", () => {
   it("falls back to 'Script error' when the error event has no message", async () => {
     window.dispatchEvent(new ErrorEvent("error", { message: "" }))
 
-    const payload = (await sent())[0]
+    const payload = reported()[0]
     expect(payload.message).toBe("Script error")
   })
 
@@ -281,7 +272,7 @@ describe("installGlobalErrorHandlers", () => {
     const reason = new TypeError("promise boom")
     window.dispatchEvent(makeRejectionEvent(reason))
 
-    const payload = (await sent())[0]
+    const payload = reported()[0]
     expect(payload.message).toBe("promise boom")
     expect(payload.name).toBe("TypeError")
     expect(payload.stack).toBe(reason.stack)
@@ -290,7 +281,7 @@ describe("installGlobalErrorHandlers", () => {
   it("falls back to a generic message when the rejection has no reason", async () => {
     window.dispatchEvent(makeRejectionEvent(undefined))
 
-    const payload = (await sent())[0]
+    const payload = reported()[0]
     expect(payload.message).toBe("Unhandled rejection")
     expect(payload.cause).toBeUndefined()
   })
@@ -298,7 +289,7 @@ describe("installGlobalErrorHandlers", () => {
   it("reports string rejections via toString", async () => {
     window.dispatchEvent(makeRejectionEvent("string reason"))
 
-    const payload = (await sent())[0]
+    const payload = reported()[0]
     expect(payload.message).toBe("string reason")
   })
 
@@ -311,7 +302,7 @@ describe("installGlobalErrorHandlers", () => {
       }),
     )
 
-    const payload = (await sent())[0]
+    const payload = reported()[0]
     expect(payload.message).toBe("wrapped")
     expect(payload.name).toBe("WrapperError")
     expect(payload.cause).toBe("TypeError: inner")

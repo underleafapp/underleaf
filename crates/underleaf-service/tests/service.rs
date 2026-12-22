@@ -1,4 +1,4 @@
-//! Replays what the TypeScript operation service answered (`gen-service.ts`) against the Rust one.
+//! Replays what the TypeScript operation service answered against the Rust one.
 use serde_json::{json, Value};
 use underleaf_service::apply::OperationService;
 use underleaf_service::contracts::{Actor, Source};

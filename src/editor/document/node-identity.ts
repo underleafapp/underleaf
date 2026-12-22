@@ -1,4 +1,3 @@
-import type { DocumentContent } from "./schema"
 import { collectNodeIds, isNodeRecord, nodeId, uniqueNodeId } from "./node-utils"
 
 export type DocumentNodeIdFactory = () => string
@@ -84,11 +83,4 @@ export function ensureDocumentNodeIds(
   }
 
   return result
-}
-
-export function ensureDocumentContentIds(
-  value: unknown,
-  options: EnsureDocumentNodeIdsOptions = {},
-): DocumentContent {
-  return ensureDocumentNodeIds(value, options) as DocumentContent
 }

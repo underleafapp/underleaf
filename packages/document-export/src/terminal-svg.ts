@@ -2,10 +2,7 @@
  * A terminal screenshot drawn from text: a window with a title bar, prompt and command
  * lines told apart from output, and the colors the program asked for (ANSI escapes).
  *
- * One drawing serves the editor and the PDF. `crates/underleaf-render/src/terminal.rs` is a
- * line-for-line port that must produce the same bytes (`crates/underleaf-render/tests/gen-terminals.ts`
- * records the cases it is checked against). Every coordinate is a whole number so both sides
- * print them the same way.
+ * One drawing serves the editor and the PDF. Every coordinate is a whole number.
  */
 
 export type TerminalTheme = "dark" | "light"

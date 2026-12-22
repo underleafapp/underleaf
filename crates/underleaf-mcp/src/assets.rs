@@ -1,5 +1,4 @@
-//! Static reference data served to agents, generated from the TypeScript sources once
-//! (`tests/gen-assets.ts`) and checked in: the advertised tools, the guides, the operation
+//! Static reference data served to agents, edited by hand: the advertised tools, the guides, the operation
 //! catalogue, node schemas, fonts and built-in format specs.
 
 use std::sync::LazyLock;

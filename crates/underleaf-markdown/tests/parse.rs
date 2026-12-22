@@ -1,4 +1,4 @@
-//! Replays `parse.json`, recorded from the TypeScript parser by `gen-parse.ts`.
+//! Replays `parse.json`, recorded from the TypeScript parser.
 
 use std::cell::Cell;
 use std::rc::Rc;

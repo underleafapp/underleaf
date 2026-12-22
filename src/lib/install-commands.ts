@@ -21,9 +21,6 @@ export const DOWNLOADS = [
 /** Clears the quarantine flag a browser puts on a downloaded app, so macOS opens it (the app is ad-hoc signed, not notarized). */
 export const MAC_QUARANTINE_COMMAND = "xattr -dr com.apple.quarantine /Applications/Underleaf.app"
 
-/** Where the landing page explains installing. */
-export const INSTALL_PAGE_HREF = "/#install"
-
 /** A prompt to paste into your agent: it installs Underleaf, then connects itself (`agent-setup-prompt.ts`). */
 export const AGENT_INSTALL_PROMPT =
   `Install Underleaf for me. On macOS or Linux run \`${INSTALL_COMMANDS[0].command}\`; on Windows run \`${INSTALL_COMMANDS[1].command}\`. ` +

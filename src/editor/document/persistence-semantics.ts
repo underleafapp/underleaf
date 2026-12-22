@@ -1,5 +1,4 @@
 import deepEqual from "fast-deep-equal"
-import { canonicalJson } from "@underleaf/document-core/digest"
 import { computeAgentDocumentDigest } from "@underleaf/contracts/agent/document-digest"
 
 import type { PublishingSettings, UnderleafDocument, VariableDefinition } from "./schema"
@@ -87,15 +86,10 @@ export function arePersistedDocumentFieldsEqual(
     && deepEqual(left.variables, right.variables)
 }
 
-const canonicalStringify = canonicalJson
-
 /** Stable, lightweight digest for dirty detection and optimistic snapshots. */
 export function computePersistedDocumentDigest(source: PersistedDocumentInput): string {
   return computeAgentDocumentDigest(source)
 }
-
-/** Exposed for fixtures that need to prove key-order-independent projection. */
-export { canonicalStringify }
 
 /** Compatibility helper for callers that already have full V2 documents. */
 export function samePersistedDocument(a: UnderleafDocument, b: UnderleafDocument): boolean {
