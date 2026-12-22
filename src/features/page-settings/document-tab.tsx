@@ -5,12 +5,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Segmented } from '@/components/ui/segmented';
 import { UseAsDefault } from '@/features/settings/new-document-settings';
 import { useDocumentStore } from '@/editor/document/store';
-import { AccentPicker, FontSelect, useDocumentLook } from './look-controls';
+import { AccentPicker, FONT_SIZES, FontSelect, useDocumentLook } from './look-controls';
 import { HeaderFooterSection, PageSection } from './page-section';
 import { FIELD, PanelField, PanelRow, PanelSection, Stepper } from '@/components/ui/inspector';
 import { patch, SwitchRow, type SetPublishing } from './page-settings-controls';
 
-export const FONT_SIZES = [9, 10, 10.5, 11, 12, 13, 14] as const;
 const LINE_SPACINGS = [
   { value: '0.5', label: 'Tight' },
   { value: '0.65', label: 'Normal' },

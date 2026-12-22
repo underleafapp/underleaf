@@ -12,7 +12,7 @@ import { isEnabled, modelKey, useEnabledAgents } from './enabled-agents';
 /**
  * Settings > AI: one group per assistant, as a macOS settings pane draws them. Its row says
  * where it stands and offers the one thing it needs (Install, Sign in), with a switch for whether the
- * Agent panel offers it; under it, the models the picker shows, folded away until opened.
+ * Chipi tab offers it; under it, the models the picker shows, folded away until opened.
  */
 export function AgentSettings() {
   const setup = useAgentSetup();
@@ -50,7 +50,7 @@ function AgentGroup({ id, agent, loading, work, error, enabled, onEnabled, onSta
   const step = nextStep(agent);
   const name = LOCAL_AGENT_NAMES[id];
   const models = (agent?.models ?? []).filter((model) => model.id !== LOCAL_AGENT_DEFAULT_MODEL);
-  const status = error ?? (enabled || step !== 'ready' ? statusLine(step, work, loading, agent?.signedIn) : 'Off. The Agent panel does not offer it.');
+  const status = error ?? (enabled || step !== 'ready' ? statusLine(step, work, loading, agent?.signedIn) : 'Off. Chipi does not offer it.');
   return (
     <section role="listitem" aria-label={name} className="surface-group px-3">
       <div className="flex items-center gap-3 py-2.5">

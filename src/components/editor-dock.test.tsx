@@ -78,7 +78,7 @@ describe('EditorDock', () => {
       </TooltipProvider>,
     );
     await user.click(screen.getByRole('button', { name: /Ask Chipi/ }));
-    await user.type(screen.getByRole('textbox', { name: 'Describe a change' }), 'Tighten this paragraph{Enter}');
+    await user.type(screen.getByRole('textbox', { name: 'Ask Chipi for a change' }), 'Tighten this paragraph{Enter}');
     expect(askAgent).toHaveBeenCalledWith('Tighten this paragraph', expect.objectContaining({ silent: true }));
   });
 });

@@ -12,7 +12,7 @@ type NodeRecord = Record<string, unknown>;
 
 /**
  * Record block ("entry"), edited where it prints: click the text and type.
- * Its layout, caption, switches and optional parts are in the Block tab of
+ * Its layout, caption, switches and optional parts are in the Format tab of
  * the side panel: nothing floats over the page.
  */
 
@@ -23,7 +23,7 @@ export function EntryElement(props: PlateElementProps) {
   const kind = entryKindOf(element);
   const id = typeof element.id === 'string' ? element.id : '';
   const problemNumber = useEditorSelector((current) => (kind === 'problem' ? problemNumberOf(current.children, id) : undefined), [id, kind]);
-  // Optional parts show once they have text (switched on in the Block tab).
+  // Optional parts show once they have text (switched on in the Format tab).
   const revealed = React.useMemo<ReadonlySet<string>>(() => new Set(), []);
 
   const at = () => editor.api.findPath(props.element);

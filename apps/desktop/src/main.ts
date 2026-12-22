@@ -603,7 +603,7 @@ const ENGINE_COMMANDS = new Set([
   "account_status", "account_sign_out", "account_delete", "share_status", "share_publish", "share_unpublish", "share_list", "share_turn_off",
 ])
 
-/** The Agent chat's attach button: files chosen in the system's Open panel, saved beside the document like pasted ones. */
+/** Chipi's attach button: files chosen in the system's Open panel, saved beside the document like pasted ones. */
 async function pickAttachments(window: BrowserWindow | null, documentPath: string): Promise<unknown[]> {
   const options = {
     title: "Attach files",

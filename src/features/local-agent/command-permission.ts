@@ -56,7 +56,7 @@ export function answerCommand(id: string, allow: boolean): void {
 
 let listening = false;
 
-/** Starts listening for commands the assistant wants to run; once, for the life of the window, so a question is kept while the Agent tab is closed. */
+/** Starts listening for commands the assistant wants to run; once, for the life of the window, so a question is kept while the Chipi tab is closed. */
 export function listenForCommandRequests(): void {
   const agents = desktopApp()?.agents;
   if (listening || !agents?.onApproval) return;

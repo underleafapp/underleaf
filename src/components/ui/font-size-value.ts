@@ -1,4 +1,4 @@
-/** Sizes are shown and typed in points, as in the Document tab and in print. A CSS pixel is three quarters of one. */
+/** Sizes are shown and typed in points, as in the Format tab and in print. A CSS pixel is three quarters of one. */
 export const MIN_POINTS = 1
 export const MAX_POINTS = 96
 

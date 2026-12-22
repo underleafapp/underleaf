@@ -22,7 +22,7 @@ function scrollToPageStart(selector: string) {
   );
 }
 
-/** Blocks with settings of their own: inserting one from the panel selects it, so the Block tab shows them. */
+/** Blocks with settings of their own: inserting one from the panel selects it, so the Format tab shows them. */
 const SETTINGS_BLOCKS = new Set(['barchart', 'plot', 'mermaid', 'drawing', 'terminal']);
 
 function selectInsertedBlock(editor: PlateEditor, value: string) {

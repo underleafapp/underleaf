@@ -221,7 +221,7 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
   // It and the page panel can both stay docked: the page moves over to clear them, while the room left holds a readable page.
   const outlineOpen = useOutlineRailFits(panelPx);
   // The file can hand requests to Claude or Codex on this computer; in a
-  // browser the Agent tab asks the person to download the app instead. A page
+  // browser the Chipi tab asks the person to download the app instead. A page
   // served by `underleaf open` was opened by an agent, which is where to ask.
   const agentSessionId = desktopApp()?.served ? undefined : liveSessionId;
   // Share links are the app's (an account and the engine); a page served by `underleaf open` shares through MCP.

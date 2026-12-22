@@ -7,7 +7,7 @@ import { openDownloadDialog } from './download-dialog';
 import { trackEvent } from '@/lib/analytics';
 
 /**
- * The Agent tab in the browser editor: the agent works on the person's own
+ * The Chipi tab in the browser editor: the agent works on the person's own
  * computer, so this points them to the app, or hands them a prompt their
  * agent can install it from.
  */

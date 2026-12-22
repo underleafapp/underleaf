@@ -63,7 +63,7 @@ describe('quests', () => {
   it('walks the panel quests from the panel button to the tab to the panel', () => {
     const style = quest('style');
     expect(style.target(base)).toBe('[aria-label="Sidebar"]');
-    expect(style.target({ ...base, panelOpen: true, panelTab: 'info' })).toBe('[data-tour="panel-tab-document"]');
+    expect(style.target({ ...base, panelOpen: true, panelTab: 'info' })).toBe('[data-tour="panel-tab-format"]');
     expect(style.target({ ...base, panelOpen: true })).toBe('[aria-label="Document panel"]');
   });
 

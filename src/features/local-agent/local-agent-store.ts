@@ -1,8 +1,9 @@
 import { threadInstructions } from './comment-request';
 import { create } from 'zustand';
-import { LOCAL_AGENT_DEFAULT_MODEL, LOCAL_AGENT_EFFORT_ID, LOCAL_AGENT_IDS, LOCAL_AGENT_MODEL_ID, type LocalAgentEvent, type LocalAgentId, type LocalAgentRunRequest } from '@underleaf/contracts/agent/local-agent';
+import { LOCAL_AGENT_DEFAULT_MODEL, LOCAL_AGENT_EFFORT_ID, LOCAL_AGENT_MODEL_ID, type LocalAgentEvent, type LocalAgentId, type LocalAgentRunRequest } from '@underleaf/contracts/agent/local-agent';
 
 import { chatFilePath, chatTitle, MAX_SOURCES, newestFirst, parseChatExtras, parseChatFile, parseSources, replayContext, toChatFile, type ChatFileExtras, type SavedChat } from './chat-history';
+import { EFFORTS_KEY, MODELS_KEY, remember, rememberAgent, storedAgent, storedPicks, type AgentModels } from './agent-picks';
 import { modelKey, useEnabledAgents } from './enabled-agents';
 import { desktopApp, type AgentAttachment } from '@/lib/desktop-app';
 import { runLocalAgent } from './local-agent-client';
@@ -10,12 +11,6 @@ import { getDocumentBridge, settledDocument } from './document-bridge';
 import { keepable, OutsideRecorder, type BlockChange, type BlockNode, type OrderChange, type SettingsChange, type TurnReview } from './turn-changes';
 import { decideTurn, endQuickEdit, type QuickEditResult } from './turn-decisions';
 import { onOutsideChange } from '@/features/desktop-editor/apply-outside';
-
-const AGENT_KEY = 'underleaf:local-agent';
-const MODELS_KEY = 'underleaf:local-agent-models';
-const EFFORTS_KEY = 'underleaf:local-agent-efforts';
-
-type AgentModels = Record<LocalAgentId, string>;
 
 export interface AgentStep {
   id: string;
@@ -161,32 +156,6 @@ interface LocalAgentState {
   reset(): void;
   focusPrompt?: string;
   requestFocus(prompt?: string): void;
-}
-
-function storedAgent(): LocalAgentId {
-  try {
-    const stored = window.localStorage.getItem(AGENT_KEY);
-    return LOCAL_AGENT_IDS.find((id) => id === stored) ?? 'claude';
-  } catch {
-    return 'claude';
-  }
-}
-
-/** The picks remembered per agent. The server passes on only what the agent lists, so a stale one falls back to its default. */
-function storedPicks(key: string, shape: RegExp): AgentModels {
-  const picks = Object.fromEntries(LOCAL_AGENT_IDS.map((id) => [id, LOCAL_AGENT_DEFAULT_MODEL])) as AgentModels;
-  try {
-    const stored = JSON.parse(window.localStorage.getItem(key) ?? '{}') as Record<string, unknown>;
-    for (const id of LOCAL_AGENT_IDS) {
-      const value = stored[id];
-      if (typeof value === 'string' && shape.test(value)) picks[id] = value;
-    }
-  } catch { /* defaults */ }
-  return picks;
-}
-
-function remember(key: string, picks: AgentModels) {
-  try { window.localStorage.setItem(key, JSON.stringify(picks)); } catch { /* remembered for this visit only */ }
 }
 
 let queued = 0;
@@ -388,7 +357,7 @@ export const useLocalAgentStore = create<LocalAgentState>((set, get) => ({
   },
   setAgent(agent) {
     if (get().running || agent === get().agent) return;
-    try { window.localStorage.setItem(AGENT_KEY, agent); } catch { /* remembered for this visit only */ }
+    rememberAgent(agent);
     // Each agent has its own conversation; switching starts a new one.
     set({ agent, resume: undefined, turns: [], queue: [], queuePaused: false, ...freshChat(), chats: archived(get()) });
   },
