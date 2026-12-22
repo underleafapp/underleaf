@@ -5,13 +5,13 @@ import { Reveal, useLoop } from "@/components/landing/motion"
 import { cn } from "@/lib/utils"
 
 const TEMPLATES: ReadonlyArray<{ variant: TemplateVariant; name: string; detail: string }> = [
-  { variant: "article", name: "Article", detail: "One column, 11pt, normal margins" },
-  { variant: "conference", name: "Conference paper", detail: "Two columns, numbered sections, spanning front matter" },
-  { variant: "thesis", name: "Thesis", detail: "Wide margins, numbered headings, chapters on new pages" },
+  { variant: "paper", name: "Paper with math", detail: "Abstract, numbered sections, equations and citations" },
+  { variant: "report", name: "Report", detail: "Summary, findings and next steps, with numbered sections" },
+  { variant: "letter", name: "Letter", detail: "A clean one-page letter" },
 ]
 
 /**
- * One page that re-lays itself as each template is picked. It steps through
+ * One page that changes as each template is picked. It steps through
  * the templates on its own until someone points at one.
  */
 export function TemplatesShowcase() {
@@ -23,7 +23,7 @@ export function TemplatesShowcase() {
   return (
     <section id="templates" className="w-full scroll-mt-28" aria-labelledby="templates-heading">
       <SectionTitle id="templates-heading" title="Start from a template.">
-        Switch layouts any time. Your writing follows.
+        The structure is there. Write over it.
       </SectionTitle>
 
       <div ref={ref} className="mt-10 grid items-center gap-10 rounded-[24px] bg-white p-6 shadow-[0_0_0_1px_rgb(15_15_25/0.06),0_1px_2px_rgb(15_15_25/0.04)] md:mt-14 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:gap-16 md:p-12">
@@ -48,7 +48,7 @@ export function TemplatesShowcase() {
               <span className={cn("mt-1 block text-sm text-muted-foreground transition-opacity duration-300", current === index ? "opacity-100" : "opacity-60")}>{template.detail}</span>
             </button>
           ))}
-          <p className="mt-5 text-sm text-muted-foreground">More in the app, from lab reports to project proposals. Or start from a blank page.</p>
+          <p className="mt-5 text-sm text-muted-foreground">More in the app, from résumés to lab reports. Or start from a blank page.</p>
         </div>
 
         <Reveal className="order-1 mx-auto w-full max-w-[400px] rounded-[18px] md:order-2">

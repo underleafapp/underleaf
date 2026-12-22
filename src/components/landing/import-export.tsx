@@ -1,5 +1,8 @@
 import {
+  BracketsCurlyIcon,
   FileCodeIcon,
+  FileTextIcon,
+  TextTIcon,
   BooksIcon,
   FilePdfIcon,
   LeafIcon,
@@ -12,6 +15,7 @@ import { cn } from "@/lib/utils"
 
 const INPUTS = [
   { icon: FileCodeIcon, label: "Markdown" },
+  { icon: FileTextIcon, label: "Word" },
   { icon: UploadSimpleIcon, label: "Images" },
   { icon: BooksIcon, label: "BibTeX" },
   { icon: LeafIcon, label: "Underleaf file" },
@@ -19,19 +23,24 @@ const INPUTS = [
 
 const OUTPUTS = [
   { icon: FilePdfIcon, label: "PDF" },
+  { icon: FileTextIcon, label: "Word" },
+  { icon: FileCodeIcon, label: "Markdown" },
+  { icon: BracketsCurlyIcon, label: "HTML" },
+  { icon: TextTIcon, label: "Plain text" },
   { icon: LeafIcon, label: "Underleaf file" },
 ]
 
-const ROW = 44
-const HEIGHT = ROW * 4
+const ROW = 40
+const ROWS = Math.max(INPUTS.length, OUTPUTS.length)
+const HEIGHT = ROW * ROWS
 
-/** Curves from each row into the page in the middle (or out of it). Rows sit at the bottom of the 176px column. */
+/** Curves from each row into the page in the middle (or out of it). Rows sit at the bottom of the column. */
 function Wires({ side, count }: { side: "in" | "out"; count: number }) {
   const middle = HEIGHT / 2
   return (
-    <svg viewBox={`0 0 96 ${HEIGHT}`} className="hidden h-[176px] w-24 md:block" fill="none" aria-hidden>
+    <svg viewBox={`0 0 96 ${HEIGHT}`} style={{ height: HEIGHT }} className="hidden w-24 md:block" fill="none" aria-hidden>
       {Array.from({ length: count }, (_, index) => {
-        const y = ROW / 2 + (4 - count + index) * ROW
+        const y = ROW / 2 + (ROWS - count + index) * ROW
         const d = side === "in" ? `M0 ${y} C48 ${y} 48 ${middle} 96 ${middle}` : `M0 ${middle} C48 ${middle} 48 ${y} 96 ${y}`
         return (
           <g key={index}>
@@ -48,7 +57,7 @@ function Formats({ items, align }: { items: ReadonlyArray<{ icon: ElementType; l
   return (
     <div className={cn("flex flex-col", align === "right" ? "md:items-end" : "md:items-start")}>
       {items.map((item) => (
-        <div key={item.label} className={cn("flex h-11 items-center gap-2.5 text-sm text-foreground/85", align === "right" && "md:flex-row-reverse")}>
+        <div key={item.label} className={cn("flex h-10 items-center gap-2.5 text-sm text-foreground/85", align === "right" && "md:flex-row-reverse")}>
           <item.icon className="size-4 text-foreground/50" />
           {item.label}
         </div>
@@ -67,7 +76,7 @@ export function ImportExport() {
           <Formats items={INPUTS} align="right" />
         </div>
         <Wires side="in" count={INPUTS.length} />
-        <div className="hidden h-[176px] items-center md:flex">
+        <div className="hidden items-center md:flex" style={{ height: HEIGHT }}>
           <img src="/underleaf-app-icon.svg?v=2" alt="Underleaf" className="size-16 drop-shadow-[0_8px_16px_rgb(0_0_0/0.10)]" />
         </div>
         <Wires side="out" count={OUTPUTS.length} />

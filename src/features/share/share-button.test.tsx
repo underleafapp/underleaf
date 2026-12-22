@@ -57,4 +57,15 @@ describe("Share", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Sign in with Google/ }))
     expect(await screen.findByRole("alert")).toHaveTextContent("Sign-in was cancelled.")
   })
+
+  it("offers another try when the account can't be checked", async () => {
+    const app = installApp()
+    app.account.status.mockRejectedValueOnce("underleaf.xyz could not be reached.")
+    render(<ShareButton documentPath="/docs/plan.underleaf" saveNow={async () => {}} />)
+    fireEvent.click(screen.getByRole("button", { name: "Share" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent("underleaf.xyz could not be reached.")
+    expect(screen.queryByText(/Checking your account/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+    expect(await screen.findByRole("button", { name: /Sign in with Google/ })).toBeInTheDocument()
+  })
 })

@@ -8,6 +8,7 @@ vi.mock('platejs/react', () => ({
   PlateElement: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   useEditorRef: () => ({ api: { findPath: mocks.findPath }, tf: { setNodes: mocks.setNodes } }),
   useReadOnly: () => mocks.readOnly,
+  useSelected: () => false,
   withHOC: (_provider: unknown, Component: unknown) => Component,
 }))
 vi.mock('./figure-caption', () => ({

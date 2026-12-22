@@ -49,7 +49,7 @@ fn rename_duplicate_and_pack_round_trip() {
     assert_eq!(copy, "Final copy.underleaf");
     let (bytes, name) = library.export(&copy).unwrap();
     assert!(name.ends_with(".uleaf"));
-    let imported = library.import(&bytes).unwrap();
+    let imported = library.import(&bytes, "paper.uleaf", None).unwrap();
     assert!(imported.ends_with(".underleaf"));
 }
 

@@ -59,7 +59,7 @@ export const blogPosts: BlogPost[] = [
 
 You write on the page as it will print. Headings, equations, figures and footnotes look the way they will in the PDF while you type. There's nothing to compile and nothing to preview. When you're done, you're done.
 
-Pick a template for an article, a conference paper or a thesis, and switch whenever you like. Your writing follows.`,
+Start from a template for a paper, a report or a letter, or from a blank page.`,
       },
       {
         type: "md",

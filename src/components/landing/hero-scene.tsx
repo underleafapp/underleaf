@@ -7,10 +7,10 @@ export function HeroScene() {
   return (
     <div className="relative z-10 mx-auto w-full max-w-[1000px]">
       <div className="pointer-events-none absolute top-10 -left-[200px] hidden w-[280px] lg:block xl:-left-[230px]">
-        <div className="-rotate-[7deg]"><TemplatePage variant="conference" /></div>
+        <div className="-rotate-[7deg]"><TemplatePage variant="paper" /></div>
       </div>
       <div className="pointer-events-none absolute top-24 -right-[200px] hidden w-[280px] lg:block xl:-right-[230px]">
-        <div className="rotate-[6deg]"><TemplatePage variant="thesis" /></div>
+        <div className="rotate-[6deg]"><TemplatePage variant="report" /></div>
       </div>
       <div className="relative" role="region" aria-label="Underleaf editor demo: watch your agent add a section, or click to try the tabs, the page and the agent yourself">
         <div aria-hidden className="pointer-events-none absolute -top-7 left-[12%] hidden h-14 w-20 overflow-hidden md:block">

@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { useSelected } from 'platejs/react';
 import { Button } from './button';
 import { cn } from '@/lib/utils';
 import { Popover, PopoverContent, PopoverTrigger } from './popover';
@@ -38,6 +39,7 @@ export interface BlockEditorPopoverProps {
 }
 
 export function BlockEditorPopover({ open, onOpenChange, label, icon, anchor, className, children }: BlockEditorPopoverProps) {
+  const selected = useSelected();
   return (
     <Popover
       open={open}
@@ -59,7 +61,9 @@ export function BlockEditorPopover({ open, onOpenChange, label, icon, anchor, cl
           render={<Button type="button" variant="ghost" size="icon-sm" />}
           className={cn(
             'absolute right-1 top-1 z-10 bg-background/85 text-muted-foreground shadow-xs backdrop-blur-sm hover:text-foreground',
-            open ? 'bg-fill-selected text-foreground' : 'opacity-0 focus-visible:opacity-100 group-hover/block-edit:opacity-100 max-md:opacity-100 pointer-coarse:opacity-100',
+            open ? 'bg-fill-selected text-foreground' : 'opacity-0 focus-visible:opacity-100 group-hover/block-edit:opacity-100',
+            // Without a pointer to hover, a tap on the block shows it; the drawing is uncovered until then.
+            selected && 'opacity-100',
           )}
         >
           {icon}

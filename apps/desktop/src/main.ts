@@ -421,7 +421,7 @@ async function newDocument(tabOf?: BrowserWindow): Promise<void> {
 
 async function importDocument(): Promise<void> {
   const owner = focusedWindow()
-  const options = { title: "Import a document", properties: ["openFile" as const], filters: [{ name: "Underleaf documents", extensions: ["uleaf", "underleaf"] }] }
+  const options = { title: "Import a document", properties: ["openFile" as const], filters: [{ name: "Underleaf, Markdown and Word documents", extensions: ["uleaf", "underleaf", "md", "markdown", "docx"] }] }
   const chosen = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options)
   if (!chosen.canceled && chosen.filePaths[0]) await openDocumentFile(chosen.filePaths[0])
 }
@@ -571,9 +571,9 @@ const ENGINE_COMMANDS = new Set([
   "editor_save", "editor_save_delta", "editor_compare_version", "editor_review", "editor_versions", "editor_version", "editor_checkpoint",
   "editor_chats", "editor_save_chats", "markdown_parse_paste", "markdown_export",
   "library_list", "library_preview", "library_templates", "library_create", "library_open", "library_rename", "library_duplicate",
-  "library_trash", "library_restore", "library_delete",
+  "library_trash", "library_restore", "library_delete", "library_search", "library_import_file",
   "agents_list", "agents_cancel", "agents_approve", "agents_setup_cancel", "inline_ai", "inline_ai_cancel", "mcp_server",
-  "account_status", "account_sign_out", "share_status", "share_publish", "share_unpublish",
+  "account_status", "account_sign_out", "account_delete", "share_status", "share_publish", "share_unpublish", "share_list", "share_turn_off",
 ])
 
 /** The Agent chat's attach button: files chosen in the system's Open panel, saved beside the document like pasted ones. */
@@ -662,6 +662,8 @@ async function answer(sender: WebContents, cmd: string, args: Record<string, unk
     }
     case "pdf_render":
       return pdf.render(args.request as pdf.PrintRequest)
+    case "pdf_print":
+      return pdf.print(args.request as pdf.PrintRequest)
     case "pdf_save":
       return pdf.save(window, String(args.token))
     case "open_editor":

@@ -2,18 +2,18 @@ import { Spinner } from "@/components/ui/spinner"
 import { EmptyState, PanelHeader, SidebarItem } from "@/components/ui/panel"
 import { SearchField } from "@/components/ui/search-field"
 import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from "react"
-import { ClockIcon, FileTextIcon, SquaresFourIcon, LeafIcon, MagnifyingGlassIcon, PlusIcon, TrashIcon, TrayArrowDownIcon, type Icon } from "@underleaf/document-export/product-icons"
+import { ClockIcon, FilesIcon, FileTextIcon, SquaresFourIcon, LeafIcon, MagnifyingGlassIcon, PlusIcon, TrashIcon, TrayArrowDownIcon, type Icon } from "@underleaf/document-export/product-icons"
 
 import { Button } from "@/components/ui/button"
 import { UpdateCorner } from "@/features/app-update/update-corner"
 import { appIconImage, useAppIcon } from "@/lib/app-icon"
 import { cn } from "@/lib/utils"
-import { groupTemplates, type LocalDocument, type LocalDocumentList, type LocalTemplate } from "./local-home-client"
+import { groupTemplates, searchLocalDocuments, type LocalDocument, type LocalDocumentList, type LocalTemplate } from "./local-home-client"
 import { DraftComposer } from "./draft-composer"
 import { TemplateCard } from "./template-card"
 import { DocumentCard, type DocumentActions } from "./local-document-card"
 
-export type LauncherView = "recents" | "templates" | "trash"
+export type LauncherView = "recents" | "all" | "templates" | "trash"
 
 /** An action as a welcome window lists it: a tinted glyph, a title and a line under it. */
 function LauncherAction({ icon: Glyph, title, hint, busy, disabled, onClick }: { icon: Icon; title: string; hint: string; busy: boolean; disabled: boolean; onClick(): void }) {
@@ -32,6 +32,8 @@ function LauncherAction({ icon: Glyph, title, hint, busy, disabled, onClick }: {
 
 /** How many documents Recents shows. */
 const RECENT_COUNT = 12
+const SEARCH_DELAY_MS = 150
+const NOTHING: ReadonlyMap<string, string | undefined> = new Map()
 
 interface LauncherProps {
   view: LauncherView
@@ -68,7 +70,7 @@ function SideRow({ icon: Glyph, label, selected, onClick }: { icon: Icon; label:
 
 /**
  * The desktop app's home screen as a document browser, in the manner of the one
- * Pages and Keynote show on launch: a translucent side (Recents, Templates,
+ * Pages and Keynote show on launch: a translucent side (Recents, All Documents, Templates,
  * Trash), a search field, the documents as cards, and a bar with New Document.
  * Click selects, double click or Return opens. The window has no resize and no
  * title; the traffic lights float over the side (`setWindowMode` in `desktop-app.ts`).
@@ -84,13 +86,26 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
     document.documentElement.classList.add("launcher-window")
     return () => document.documentElement.classList.remove("launcher-window")
   }, [])
+  const [inText, setInText] = useState<ReadonlyMap<string, string | undefined>>(NOTHING)
+  const [reading, setReading] = useState(false)
+  // Titles match as you type; the documents' text a moment later, when the app has read it.
+  useEffect(() => {
+    const words = query.trim()
+    if (!words || trashView || templatesView) { setInText(NOTHING); setReading(false); return }
+    let current = true
+    setReading(true)
+    const timer = window.setTimeout(() => {
+      searchLocalDocuments(words).then((found) => { if (current) setInText(found) }, () => undefined).finally(() => { if (current) setReading(false) })
+    }, SEARCH_DELAY_MS)
+    return () => { current = false; window.clearTimeout(timer) }
+  }, [query, trashView, templatesView, list])
   const files = useMemo(() => {
     const all = list?.files ?? []
     const needle = query.trim().toLowerCase()
-    // Recents is the latest few; a search looks through every document.
-    if (needle) return all.filter((file) => file.title.toLowerCase().includes(needle))
+    // Recents is the latest few; a search looks through every document, in its title and in its text.
+    if (needle) return all.filter((file) => file.title.toLowerCase().includes(needle) || (!trashView && inText.has(file.path)))
     return view === "recents" ? all.slice(0, RECENT_COUNT) : all
-  }, [list, view, query])
+  }, [list, view, query, trashView, inText])
   const shownTemplates = useMemo(() => {
     const needle = query.trim().toLowerCase()
     return (templates ?? []).filter((template) => !needle || `${template.name} ${template.description} ${template.category ?? ""}`.toLowerCase().includes(needle))
@@ -105,12 +120,13 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
     if (trashView) actions.onRestore(); else actions.onOpen()
   }
   const show = (next: LauncherView) => { setChoice(null); onChangeView(next) }
-  const empty = !templatesView && list !== null && files.length === 0
+  const empty = !templatesView && list !== null && files.length === 0 && !reading
   const searching = query.trim() !== ""
-  const title = trashView ? "Trash" : templatesView ? "Templates" : "Recents"
+  const title = trashView ? "Trash" : templatesView ? "Templates" : view === "all" ? "All Documents" : "Recents"
   const [appIcon] = useAppIcon()
   const sideRows: { id: LauncherView; icon: Icon; label: string }[] = [
     { id: "recents", icon: ClockIcon, label: "Recents" },
+    { id: "all", icon: FilesIcon, label: "All Documents" },
     { id: "templates", icon: SquaresFourIcon, label: "Templates" },
     { id: "trash", icon: TrashIcon, label: "Trash" },
   ]
@@ -134,7 +150,7 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
           {sideRows.map((row) => <SideRow key={row.id} icon={row.icon} label={row.label} selected={view === row.id} onClick={() => show(row.id)} />)}
         </nav>
         <div className="mt-auto flex flex-col gap-0.5">
-          <LauncherAction icon={TrayArrowDownIcon} title="Import a document…" hint="Open a .uleaf file" busy={busy === "import"} disabled={!idle} onClick={onImport} />
+          <LauncherAction icon={TrayArrowDownIcon} title="Import a document…" hint="Markdown, Word or .uleaf" busy={busy === "import"} disabled={!idle} onClick={onImport} />
           <LauncherAction icon={LeafIcon} title="Take the tour" hint="Learn Underleaf with Chipi" busy={busy === "tour"} disabled={!idle} onClick={onTour} />
         </div>
       </aside>
@@ -181,7 +197,7 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
             <EmptyState icon={trashView ? <TrashIcon className="size-7 text-muted-foreground" /> : searching ? <MagnifyingGlassIcon className="size-7 text-muted-foreground" /> : <FileTextIcon className="size-7 text-muted-foreground" />} title={trashView && !searching ? "The trash is empty" : searching ? "No documents match" : "No documents yet"}>
               {!trashView && !searching ? (
                 <>
-                  <p className="mt-1 text-ui text-muted-foreground">Make your first one, or drop a .uleaf file here.</p>
+                  <p className="mt-1 text-ui text-muted-foreground">Make your first one, or drop a Markdown or Word file here.</p>
                   <Button variant="brand" size="sm" className="mt-4" disabled={!idle} onClick={onCreate}><PlusIcon className="size-4" />New Document</Button>
                 </>
               ) : null}
@@ -189,13 +205,16 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
           ) : (
             <ul aria-label={title} className="grid grid-cols-3 gap-x-4 gap-y-5 p-1">
               {files.map((file) => (
-                <DocumentCard key={file.path} document={file} actions={actionsFor(file)} compact chooser={{ selected: file.path === choice, onSelect: () => setChoice(file.path) }} />
+                <DocumentCard key={file.path} document={file} actions={actionsFor(file)} compact snippet={searching ? inText.get(file.path) : undefined} chooser={{ selected: file.path === choice, onSelect: () => setChoice(file.path) }} />
               ))}
             </ul>
           )}
+          {view === "recents" && !searching && (list?.files.length ?? 0) > RECENT_COUNT ? (
+            <div className="flex justify-center pt-4"><Button size="sm" variant="ghost" onClick={() => show("all")}>Show all {list?.files.length} documents</Button></div>
+          ) : null}
         </div>
         <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-line px-4 py-3">
-          <div className={view === "recents" ? "min-w-0 flex-1" : "hidden"}><DraftComposer disabled={!idle} onBusy={setDrafting} /></div>
+          <div className={view === "recents" || view === "all" ? "min-w-0 flex-1" : "hidden"}><DraftComposer disabled={!idle} onBusy={setDrafting} /></div>
           <Button variant={trashView ? "brand" : "outline"} size="sm" className="min-w-16" disabled={!idle || !(templatesView ? chosenTemplate : chosen)} onClick={act}>
             {chosen && busy === chosen.path ? <Spinner size="sm" aria-hidden /> : null}{trashView ? "Restore" : templatesView ? "Use Template" : "Open"}
           </Button>
