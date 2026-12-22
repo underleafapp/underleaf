@@ -15,7 +15,7 @@
 Underleaf is a document editor for macOS, Windows and Linux. You write in it like any other editor, and your AI agent can work in the same document through MCP. Documents are files on your computer, with their history beside them.
 
 - **Real pages.** Numbered headings, equations, theorems, citations, cross-references, tables, charts, Mermaid diagrams, code and terminal output. The PDF matches the page you see.
-- **Your own agent.** Run Claude, Codex, Antigravity or OpenCode in the side panel under your own account, or connect any agent that speaks MCP. You can undo each turn on its own.
+- **Your own agent.** Run Claude, Codex, Antigravity or OpenCode in the side panel under your own account, or connect any agent that speaks MCP. Its changes are marked on the page for you to keep or undo.
 - **Local files.** Writing needs no account. When a file changes outside the editor, the changes are merged block by block.
 - **Share links.** Publish a read-only copy that anyone can open in a browser. This is the only part that asks you to sign in.
 - **Exports.** PDF, Word, Markdown, HTML and plain text, or a portable `.uleaf` file with its images.
@@ -46,7 +46,7 @@ Add this to your agent as a stdio MCP server, with full paths:
 ~/.underleaf/bin/underleaf mcp serve --root <documents folder>
 ```
 
-Settings > AI agents in the app has a prompt with the right paths for your computer that you can paste into any agent.
+Settings > AI in the app has a prompt with the right paths for your computer that you can paste into any agent.
 
 The same program works from a terminal:
 
