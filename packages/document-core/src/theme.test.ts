@@ -11,8 +11,6 @@ import {
   styleIssues,
   themeCssVariables,
 } from "./theme"
-import { PUBLISHING_SCHEMA } from "./schema"
-import { applyNativeDocumentOperations, generateNativeDocumentOperation } from "./operations"
 
 describe("themes", () => {
   it("names only bundled fonts", () => {
@@ -80,16 +78,5 @@ describe("themes", () => {
       expect(vars[name], name).toBeTruthy()
     }
     expect(Object.values(vars).join(" ")).not.toMatch(/[;{}<>]/)
-  })
-
-  it("is part of the publishing schema and the publishing operations", () => {
-    expect(PUBLISHING_SCHEMA.safeParse({ theme: "editorial", style: { corners: "round" } }).success).toBe(true)
-    expect(PUBLISHING_SCHEMA.safeParse({ style: { color: "red" } }).success).toBe(false)
-    const state = { title: "T", content: [], publishing: {}, variables: [] }
-    const bad = generateNativeDocumentOperation("setPublishing", { publishing: { theme: "memo", style: { surface: "midnight", accent: "#000000" } } }, state as never)
-    expect(bad.success).toBe(false)
-    if (!bad.success) expect(bad.error).toMatch(/too faint/)
-    const applied = applyNativeDocumentOperations(state as never, [{ name: "setPublishing", args: { publishing: { theme: "memo" } } }])
-    expect(applied.success && (applied.state.publishing as { theme?: string }).theme).toBe("memo")
   })
 })

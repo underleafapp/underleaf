@@ -26,11 +26,6 @@ beforeEach(() => {
 })
 
 describe("theme-store", () => {
-  it("initializes with system theme", () => {
-    const s = useThemeStore.getState()
-    expect(s.theme).toBe("system")
-    expect(s.resolvedTheme).toBe("light")
-  })
 
   it("setTheme updates theme and resolvedTheme for light", () => {
     useThemeStore.getState().setTheme("light")

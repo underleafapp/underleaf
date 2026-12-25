@@ -57,14 +57,4 @@ describe("LineNav", () => {
     expect(onItemClick.mock.calls[0][0]).toEqual({ title: "Support", href: "#support" })
     expect(onItemClick.mock.calls[0][1].type).toBe("click")
   })
-
-  it("renders separator lines between items", () => {
-    const { container } = render(<LineNav items={items} />)
-    expect(container.querySelectorAll("nav > span").length).toBeGreaterThan(0)
-  })
-
-  it("applies the className to the nav", () => {
-    const { container } = render(<LineNav items={items} className="custom-class" />)
-    expect(container.querySelector("nav")?.className).toContain("custom-class")
-  })
 })

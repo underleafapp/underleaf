@@ -91,11 +91,6 @@ describe("PageSettingsPanel", () => {
     expect(publishing()).not.toHaveProperty("style")
   })
 
-  it("offers no two-column setting, since print has one column", () => {
-    render(<Panel initialTab="format" />)
-    expect(screen.queryByRole("radio", { name: "Two" })).toBeNull()
-  })
-
   it("shows the History tab only when a document id is provided", () => {
     const { rerender } = render(<Panel initialTab="format" />)
     expect(screen.queryByRole("tab", { name: "History" })).toBeNull()

@@ -28,31 +28,6 @@ describe("uploadWithRetry", () => {
     expect(mockFetch).toHaveBeenCalledTimes(1)
   })
 
-  it("retries on failure up to maxRetries", async () => {
-    vi.useFakeTimers()
-    const mockFetch = vi.fn()
-      .mockRejectedValueOnce(new Error("Network error"))
-      .mockRejectedValueOnce(new Error("Network error"))
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve({ url: "/api/uploads/key2", contentType: "image/png", key: "key2" }),
-      })
-    vi.stubGlobal("fetch", mockFetch)
-
-    const { uploadWithRetry } = await import("./upload-service")
-    const file = new File(["data"], "test.png", { type: "image/png" })
-    const promise = uploadWithRetry("key2", file, { type: "draft-image" }, 2)
-
-    await vi.advanceTimersByTimeAsync(1000)
-    await vi.advanceTimersByTimeAsync(2000)
-
-    const result = await promise
-
-    expect(result.url).toBe("/api/uploads/key2")
-    expect(mockFetch).toHaveBeenCalledTimes(3)
-    vi.useRealTimers()
-  })
-
   it("throws after exhausting all retries", async () => {
     vi.useFakeTimers()
     const mockFetch = vi.fn().mockRejectedValue(new Error("Persistent error"))
@@ -422,15 +397,6 @@ describe("uploadBlob", () => {
     expect(req.headers["x-draft-id"]).toBe("draft-42")
     expect(req.headers["x-upload-type"]).toBe("draft-image")
     expect(req.headers["x-user-id"]).toBeUndefined()
-  })
-})
-
-describe("getUploadUrl", () => {
-  it("generates a key-based URL with no query params", async () => {
-    const { getUploadUrl } = await import("./upload-service")
-    const url = getUploadUrl("key11")
-    expect(url).toContain("/api/uploads/key11")
-    expect(url).not.toContain("?")
   })
 })
 

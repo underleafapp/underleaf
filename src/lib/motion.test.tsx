@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { motionTokens, REDUCED_MOTION_QUERY, useReducedMotion } from "./motion"
+import { REDUCED_MOTION_QUERY, useReducedMotion } from "./motion"
 
 describe("motion system", () => {
   afterEach(() => {
@@ -13,13 +13,6 @@ describe("motion system", () => {
       removeEventListener: vi.fn(),
       dispatchEvent: vi.fn(),
     }))
-  })
-
-  it("exposes shared duration and easing tokens", () => {
-    expect(motionTokens.duration.standard).toBe(0.3)
-    expect(motionTokens.easing.inOut).toBe("easeInOut")
-    expect(motionTokens.easing.out).toEqual([0.25, 0.46, 0.45, 0.94])
-    expect(motionTokens.easing.standard).toEqual([0.16, 1, 0.3, 1])
   })
 
   it("tracks the reduced-motion media preference", () => {

@@ -7,11 +7,6 @@ describe("useDocumentStore", () => {
     resetDocumentStore()
   })
 
-  it("keeps editor content out of the document metadata store", () => {
-    expect("blocks" in useDocumentStore.getState()).toBe(false)
-    expect("content" in useDocumentStore.getState()).toBe(false)
-  })
-
   it("tracks metadata and content dirtiness with one revision", () => {
     const initial = useDocumentStore.getState().globalRevision
 

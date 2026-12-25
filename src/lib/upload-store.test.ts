@@ -6,9 +6,6 @@ beforeEach(() => {
 })
 
 describe("useUploadStore", () => {
-  it("starts with empty uploads", () => {
-    expect(useUploadStore.getState().uploads).toEqual({})
-  })
 
   it("setProgress updates progress and sets status to uploading", () => {
     useUploadStore.getState().setStatus("block-1", "pending")

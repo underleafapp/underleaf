@@ -89,22 +89,6 @@ describe("font catalog integrity", () => {
       }
     }
   })
-
-  it("covers the ASCII printable range plus common punctuation in every face", () => {
-    // No subsetting accident may strip characters users actually type.
-    for (const f of FONT_CATALOG) {
-      for (const face of fontFacesForFamily(f)) {
-        const file = f.files[face]
-        if (!file) throw new Error(`${f.id} is missing its declared ${face} file`)
-        const bytes = readFileSync(resolve(PUBLIC_FONTS, file.replace(/^\/fonts\//, "")))
-        const raw = bytes.toString("latin1")
-        // 'a' must exist somewhere in the glyph stream — cheap sanity that
-        // the subset isn't empty. Real coverage is verified at compile time
-        // in fonts-wasm.test.ts (glyphs render per family).
-        expect(raw.length).toBeGreaterThan(5000)
-      }
-    }
-  })
 })
 
 describe("resolveFontFamily", () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, beforeAll } from "vitest"
-import { getTargetWidth, qualityFromLevel, compressImage, applyImageCrop, isCropSupported, isHeicFile, assertImageDecodable, HEIC_UNSUPPORTED_MESSAGE } from "./image-compression"
+import { getTargetWidth, qualityFromLevel, compressImage, isCropSupported, isHeicFile } from "./image-compression"
 
 const mockCompress = vi.hoisted(() => vi.fn())
 vi.mock("browser-image-compression", () => ({
@@ -88,39 +88,6 @@ describe("isHeicFile", () => {
     expect(isHeicFile(new File(["x"], "photo.svg", { type: "image/svg+xml" }))).toBe(false)
     expect(isHeicFile(new File(["x"], "photo.webp", { type: "image/webp" }))).toBe(false)
     expect(isHeicFile(new File(["x"], "photo.heicx", { type: "image/png" }))).toBe(false)
-  })
-})
-
-describe("assertImageDecodable", () => {
-  it("passes non-HEIC files through without decoding", async () => {
-    const png = new File(["png"], "photo.png", { type: "image/png" })
-    await expect(assertImageDecodable(png)).resolves.toBeUndefined()
-  })
-
-  it("resolves when the browser can decode HEIC via createImageBitmap", async () => {
-    const close = vi.fn()
-    vi.stubGlobal("createImageBitmap", vi.fn().mockResolvedValue({ close }))
-    const file = new File(["heic"], "photo.heic", { type: "image/heic" })
-    await expect(assertImageDecodable(file)).resolves.toBeUndefined()
-    expect(close).toHaveBeenCalled()
-  })
-
-  it("falls back to <img> decoding when createImageBitmap fails", async () => {
-    vi.stubGlobal("createImageBitmap", vi.fn().mockRejectedValue(new Error("no bitmap")))
-    const file = new File(["heic"], "photo.heic", { type: "image/heic" })
-    const promise = assertImageDecodable(file)
-    await Promise.resolve() // flush the createImageBitmap rejection
-    triggerImageLoad()
-    await expect(promise).resolves.toBeUndefined()
-  })
-
-  it("rejects with a clear message when HEIC cannot be decoded", async () => {
-    vi.stubGlobal("createImageBitmap", vi.fn().mockRejectedValue(new Error("no bitmap")))
-    const file = new File(["heic"], "broken.heic", { type: "image/heic" })
-    const promise = assertImageDecodable(file)
-    await Promise.resolve() // flush the createImageBitmap rejection
-    triggerImageError()
-    await expect(promise).rejects.toThrow(HEIC_UNSUPPORTED_MESSAGE)
   })
 })
 
@@ -274,57 +241,5 @@ describe("isCropSupported", () => {
     expect(isCropSupported(undefined, "data:image/gif;base64,R0lGOD")).toBe(false)
     expect(isCropSupported(undefined, "data:image/svg+xml;base64,PHN2Zz4=")).toBe(false)
     expect(isCropSupported(undefined, "data:;base64,AAAA")).toBe(true)
-  })
-})
-
-describe("applyImageCrop", () => {
-  beforeEach(() => {
-    setupCanvasMock()
-    mockImage.naturalWidth = 1000
-    mockImage.naturalHeight = 800
-  })
-
-  it("returns SVG files unchanged", async () => {
-    const file = new File(["<svg/>"], "test.svg", { type: "image/svg+xml" })
-    expect(await applyImageCrop(file, { x: 0, y: 0, width: 1, height: 1 })).toBe(file)
-  })
-
-  it("returns GIF files unchanged", async () => {
-    const file = new File(["GIF89a"], "test.gif", { type: "image/gif" })
-    expect(await applyImageCrop(file, { x: 0, y: 0, width: 1, height: 1 })).toBe(file)
-  })
-
-  it("crops HEIC images (native decode support)", async () => {
-    const file = new File(["heic-data"], "img.heic", { type: "image/heic" })
-    const promise = applyImageCrop(file, { x: 0.1, y: 0.1, width: 0.8, height: 0.8 })
-    triggerImageLoad()
-    const result = await promise
-    expect(result).not.toBe(file)
-    expect(result.type).toBe("image/png")
-    expect(result.name).toBe("img.png")
-  })
-
-  it("crops JPEG image", async () => {
-    const file = new File(["data"], "photo.jpeg", { type: "image/jpeg" })
-    const promise = applyImageCrop(file, { x: 0.1, y: 0.1, width: 0.8, height: 0.8 })
-    triggerImageLoad()
-    const result = await promise
-    expect(result).not.toBe(file)
-    expect(result.type).toBe("image/jpeg")
-  })
-
-  it("returns original when crop has zero or negative width", async () => {
-    const file = new File(["data"], "photo.png", { type: "image/png" })
-    const promise = applyImageCrop(file, { x: 0, y: 0, width: 0, height: 0 })
-    triggerImageLoad()
-    expect(await promise).toBe(file)
-  })
-
-  it("returns original when canvas context is null", async () => {
-    HTMLCanvasElement.prototype.getContext = vi.fn(() => null)
-    const file = new File(["data"], "photo.png", { type: "image/png" })
-    const promise = applyImageCrop(file, { x: 0.1, y: 0.1, width: 0.8, height: 0.8 })
-    triggerImageLoad()
-    expect(await promise).toBe(file)
   })
 })

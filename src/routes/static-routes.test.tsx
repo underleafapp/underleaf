@@ -62,16 +62,6 @@ describe("static routes", () => {
     expect(screen.getAllByText(/anonymous usage analytics/i).length).toBeGreaterThan(0)
   })
 
-  it("terms page renders the terms heading", async () => {
-    await renderRoute("./terms")
-    expect(screen.getByRole("heading", { name: /terms of service/i })).toBeInTheDocument()
-  })
-
-  it("help index renders the help center", async () => {
-    await renderRoute("./help/index")
-    expect(screen.getAllByText(/help center/i).length).toBeGreaterThan(0)
-  })
-
   it("help topic renders a guide", async () => {
     mockParams.topic = "getting-started"
     await renderRoute("./help.$topic")

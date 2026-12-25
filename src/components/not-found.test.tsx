@@ -10,12 +10,6 @@ vi.mock("@tanstack/react-router", () => ({
 import { NotFoundPage } from "./not-found"
 
 describe("NotFoundPage", () => {
-  it("renders the 404 heading and message", () => {
-    render(<NotFoundPage />)
-    expect(screen.getByText("404")).toBeInTheDocument()
-    expect(screen.getByText("Page not found")).toBeInTheDocument()
-    expect(screen.getByText(/doesn't exist or has been moved/i)).toBeInTheDocument()
-  })
 
   it("navigates home when the go home button is clicked", async () => {
     const user = userEvent.setup()

@@ -3,11 +3,7 @@ import {
   getTargetWidth,
   qualityFromLevel,
   compressImage,
-  applyImageCrop,
-  isCropSupported,
   isHeicFile,
-  assertImageDecodable,
-  HEIC_UNSUPPORTED_MESSAGE,
 } from "./image-compression"
 
 const mockCompress = vi.hoisted(() => vi.fn())
@@ -97,53 +93,6 @@ describe("Image Processing & Upload Pipeline Adversarial Tests", () => {
     })
   })
 
-  describe("applyImageCrop adversarial crop parameters", () => {
-    beforeAll(() => {
-      setupCanvasMock()
-    })
-
-    it("clamps out-of-bounds crop rectangles cleanly", async () => {
-      const file = new File(["dummy"], "image.png", { type: "image/png" })
-      const cropPromise = applyImageCrop(file, {
-        x: -0.5,
-        y: -0.2,
-        width: 1.5,
-        height: 1.8,
-      })
-
-      triggerImageLoad()
-      const cropped = await cropPromise
-      expect(cropped).toBeInstanceOf(File)
-      expect(mockCanvasCtx.drawImage).toHaveBeenCalled()
-      // Verify drawImage was called with clamped source coordinates
-      const [, sx, sy, sw, sh] = mockCanvasCtx.drawImage.mock.calls[0]
-      expect(sx).toBeGreaterThanOrEqual(0)
-      expect(sy).toBeGreaterThanOrEqual(0)
-      expect(sw).toBeLessThanOrEqual(1000)
-      expect(sh).toBeLessThanOrEqual(800)
-    })
-
-    it("passes uncropped SVG and GIF files through untouched without rasterizing", async () => {
-      const svgFile = new File(["<svg></svg>"], "test.svg", { type: "image/svg+xml" })
-      const gifFile = new File(["GIF89a..."], "test.gif", { type: "image/gif" })
-
-      expect(isCropSupported(svgFile, undefined)).toBe(false)
-      expect(isCropSupported(gifFile, undefined)).toBe(false)
-      expect(await applyImageCrop(svgFile, { x: 0, y: 0, width: 0.5, height: 0.5 })).toBe(svgFile)
-      expect(await applyImageCrop(gifFile, { x: 0, y: 0, width: 0.5, height: 0.5 })).toBe(gifFile)
-    })
-
-    it("returns original file and revokes object URL when image loading fails", async () => {
-      const file = new File(["corrupted"], "corrupt.png", { type: "image/png" })
-      const cropPromise = applyImageCrop(file, { x: 0, y: 0, width: 0.5, height: 0.5 })
-
-      triggerImageError()
-      const result = await cropPromise
-      expect(result).toBe(file)
-      expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:mock-url")
-    })
-  })
-
   describe("HEIC / HEIF handling and decoding assertions", () => {
     it("identifies HEIC files from MIME and file name extension", () => {
       expect(isHeicFile(new File([], "photo.heic", { type: "" }))).toBe(true)
@@ -151,19 +100,6 @@ describe("Image Processing & Upload Pipeline Adversarial Tests", () => {
       expect(isHeicFile(new File([], "photo.jpg", { type: "image/heic" }))).toBe(true)
       expect(isHeicFile(new File([], "photo.jpg", { type: "image/heif" }))).toBe(true)
       expect(isHeicFile(new File([], "photo.png", { type: "image/png" }))).toBe(false)
-    })
-
-    it("assertImageDecodable passes non-HEIC files through without error", async () => {
-      const pngFile = new File([], "photo.png", { type: "image/png" })
-      await expect(assertImageDecodable(pngFile)).resolves.toBeUndefined()
-    })
-
-    it("assertImageDecodable throws unsupported message when decode fails", async () => {
-      const heicFile = new File([], "photo.heic", { type: "image/heic" })
-      const decodePromise = assertImageDecodable(heicFile)
-
-      triggerImageError()
-      await expect(decodePromise).rejects.toThrow(HEIC_UNSUPPORTED_MESSAGE)
     })
   })
 

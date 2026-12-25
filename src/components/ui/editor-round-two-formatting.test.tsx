@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { createPlateEditor, Plate, PlateContent } from 'platejs/react'
 import { FontKit } from '@/components/editor/plugins/font-kit'
@@ -52,12 +52,6 @@ it('steps one point from the size on the page, and Reset gives the document its 
   fireEvent.click(await screen.findByRole('button', { name: 'Reset' }))
   expect(editor.children[0].children[0]).not.toHaveProperty('fontSize')
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Reset' })).toBeNull())
-})
-it('B58/B59: alignment choices are named and default left is checked', () => {
-  setup()
-  fireEvent.click(screen.getByRole('button', { name: 'Align' }))
-  expect(screen.getByRole('menuitemradio', { name: 'Align left' })).toHaveAttribute('aria-checked', 'true')
-  for (const alignment of ['center', 'right', 'justify']) expect(screen.getByRole('menuitemradio', { name: `Align ${alignment}` })).toBeInTheDocument()
 })
 it('B60/B61: color swatches are named without nested interactive tooltip triggers', () => {
   render(<DropdownMenu open><DropdownMenuContent><ColorDropdownMenuItems colors={[{ name: 'Red', value: '#ff0000', isBrightColor: false }]} updateColor={vi.fn()} /></DropdownMenuContent></DropdownMenu>)

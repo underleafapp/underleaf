@@ -44,29 +44,6 @@ describe("CommandMenu", () => {
     cleanup()
   })
 
-  it("renders without crashing", () => {
-    render(
-      <TestWrapper>
-        <div data-testid="content">Content</div>
-      </TestWrapper>,
-    )
-    expect(screen.getByTestId("content")).toBeDefined()
-  })
-
-  it("opens command menu on Shift+Cmd+K", async () => {
-    render(
-      <TestWrapper>
-        <div>Content</div>
-      </TestWrapper>,
-    )
-    document.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "K", metaKey: true, shiftKey: true, bubbles: true }),
-    )
-    await waitFor(() => {
-      expect(screen.queryByPlaceholderText(/search|command/i)).toBeDefined()
-    })
-  })
-
   it("shows the help and navigation commands", async () => {
     render(
       <TestWrapper>

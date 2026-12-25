@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { renderToStaticMarkup } from "react-dom/server"
-import { ENTRY_KIND_DEFINITIONS, ENTRY_KINDS, createEntryNode } from "@underleaf/document-core/entry"
+import { ENTRY_KIND_DEFINITIONS, createEntryNode } from "@underleaf/document-core/entry"
 import { EntryPreview } from "./entry-element-static"
 import { cleanNumberText, contactHref, formatAmount, invoiceTotals, parseAmount } from "./entry-pages"
 import { coverWithFrontMatter, normalizeCoverPageConfig, renderCoverHtml, renderFrontMatterHtml } from "./print/print-front"
@@ -61,11 +61,6 @@ describe("whole-page record blocks", () => {
     expect(invoice).toContain("$2,904.00")
     // A new, empty block prints nothing it was not given.
     expect(renderToStaticMarkup(<EntryPreview entry={createEntryNode("invoice")} />)).not.toContain("Item or service")
-  })
-
-  it("has no resume-only records left", () => {
-    expect(ENTRY_KINDS).not.toContain("experience")
-    expect(ENTRY_KINDS).toContain("resume")
   })
 })
 

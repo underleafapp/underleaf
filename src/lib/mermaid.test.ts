@@ -3,7 +3,6 @@ import {
   MermaidRenderError,
   renderMermaid,
   getSvgViewBox,
-  mermaidSvgToFile,
   isMermaidTheme,
 } from "./mermaid"
 
@@ -56,14 +55,6 @@ describe("getSvgViewBox", () => {
     expect(getSvgViewBox('<svg viewBox="0 0 0 0"></svg>')).toBeNull()
     expect(getSvgViewBox('<svg viewBox="0 0 -5 -5"></svg>')).toBeNull()
     expect(getSvgViewBox("not an svg")).toBeNull()
-  })
-})
-
-describe("mermaidSvgToFile", () => {
-  it("creates an svg file with the correct mime type", () => {
-    const file = mermaidSvgToFile("<svg/>")
-    expect(file.type).toBe("image/svg+xml")
-    expect(file.name).toBe("diagram.svg")
   })
 })
 

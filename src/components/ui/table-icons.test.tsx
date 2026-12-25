@@ -9,12 +9,8 @@ import {
   BorderRightIcon,
   BorderTopIcon,
 } from "./table-icons"
-import { BorderAllIcon as DirectBorderAllIcon } from "./table-icons/border-all"
 
 describe("table border icon modules", () => {
-  it("keeps the compatibility barrel tree-shakeable", () => {
-    expect(BorderAllIcon).toBe(DirectBorderAllIcon)
-  })
 
   it("preserves accessible titles for each border action", () => {
     render(

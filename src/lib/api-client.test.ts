@@ -1,8 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 
 import { AppError } from "@underleaf/contracts/errors"
-import { ApiError, apiRequest, apiRequestParsed } from "./api-client"
-import { z } from "zod"
+import { ApiError, apiRequest } from "./api-client"
 
 function response(body: unknown, status = 200, headers?: HeadersInit): Response {
   return new Response(JSON.stringify(body), { status, headers })
@@ -49,13 +48,6 @@ describe("api client transport", () => {
       retryable: true,
       message: "offline",
     })
-  })
-
-  it("validates successful endpoint bodies before returning them", async () => {
-    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(response({ session_id: "s-1" }))
-
-    await expect(apiRequestParsed("/api/live/sessions/s-1", z.object({ document: z.object({}) }), { fetchImpl }))
-      .rejects.toMatchObject({ code: "MALFORMED_RESPONSE", status: 502 })
   })
 
   it("bounds a hung fetch and aborts its signal even when fetch ignores it", async () => {

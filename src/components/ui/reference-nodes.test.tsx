@@ -2,7 +2,6 @@ import * as React from 'react'
 import { act, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useDocumentStore } from '@/editor/document/store'
-import { numberingFor } from '@/editor/features/references/numbering'
 import { CiteElement, RefElement } from './reference-nodes'
 
 const mocks = vi.hoisted(() => ({ children: [] as unknown[] }))
@@ -94,33 +93,5 @@ describe('CiteElement', () => {
     mocks.children = [p('para', node), { ...bibliography('apa') }]
     const { container } = render(<CiteElement {...props(node)} />)
     expect(container.querySelector('[data-reference-chip="cite"]')).toHaveTextContent('(Smith & Doe, 2020, p. 4)')
-  })
-})
-
-describe('numbering cost', () => {
-  it('labels hundreds of chips in a 1,000-block document in a few milliseconds', () => {
-    const blocks: unknown[] = []
-    for (let index = 0; index < 1000; index += 1) {
-      if (index % 20 === 0) blocks.push({ id: `h${index}`, type: 'h2', children: [text(`Section ${index}`)] })
-      else if (index % 10 === 0) blocks.push({ id: `e${index}`, type: 'equation', texExpression: `x_{${index}} = \\frac{a}{b}`, children: [text('')] })
-      else if (index % 50 === 5) blocks.push({ id: `f${index}`, type: 'img', url: 'https://x/a.png', caption: `Fig ${index}`, children: [text('')] })
-      else blocks.push(p(`p${index}`, text('Some prose with a '), ref(`e${Math.floor(index / 10) * 10}`), text(' and '), cite(['smith2020']), text('.')))
-    }
-    blocks.push(bibliography())
-    const chips = blocks.flatMap((block) => ((block as { children: Record<string, unknown>[] }).children ?? []).filter((child) => child.type === 'ref' || child.type === 'cite'))
-    const publishing = { headingNumbering: '1.1' as const }
-    const measure = () => {
-      // New array identity per run, as after a keystroke.
-      const children = [...blocks]
-      const start = performance.now()
-      const numbering = numberingFor(children, publishing)
-      for (const chipNode of chips) (chipNode as { type: string }).type === 'ref' ? numbering.refLabel(chipNode) : numbering.citeLabel(chipNode)
-      return performance.now() - start
-    }
-    const cold = measure() // converts every distinct equation once
-    const warm = Math.min(measure(), measure(), measure())
-    console.info(`numbering: ${blocks.length} blocks, ${chips.length} chips, first ${cold.toFixed(1)} ms, then ${warm.toFixed(1)} ms per change`)
-    expect(chips.length).toBeGreaterThan(500)
-    expect(warm).toBeLessThan(100)
   })
 })

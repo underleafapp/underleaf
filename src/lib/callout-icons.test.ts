@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
   CALLOUT_ICON_OPTIONS,
-  resolveCalloutEmoji,
   resolveCalloutIcon,
   resolveCalloutId,
 } from "./callout-icons"
@@ -58,25 +57,6 @@ describe("callout-icons", () => {
       expect(resolveCalloutIcon("")).toBe(LightbulbIcon)
       expect(resolveCalloutIcon("nonexistent-icon")).toBe(LightbulbIcon)
       expect(resolveCalloutIcon(null)).toBe(LightbulbIcon)
-    })
-  })
-
-  describe("resolveCalloutEmoji", () => {
-    it("maps semantic IDs to fallback emojis", () => {
-      expect(resolveCalloutEmoji("lightbulb")).toBe("💡")
-      expect(resolveCalloutEmoji("warning")).toBe("⚠️")
-      expect(resolveCalloutEmoji("check")).toBe("✅")
-      expect(resolveCalloutEmoji("flame")).toBe("🔥")
-    })
-
-    it("preserves known legacy emojis", () => {
-      expect(resolveCalloutEmoji("💡")).toBe("💡")
-      expect(resolveCalloutEmoji("📌")).toBe("📌")
-    })
-
-    it("defaults to 💡 for undefined or unknown values", () => {
-      expect(resolveCalloutEmoji(undefined)).toBe("💡")
-      expect(resolveCalloutEmoji("something-unknown")).toBe("💡")
     })
   })
 

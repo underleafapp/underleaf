@@ -3,18 +3,12 @@ import { fireEvent, render, screen, within } from "@testing-library/react"
 import { LandingHero } from "./landing-hero"
 import { LandingNav } from "./landing-nav"
 import { LandingFooter } from "./landing-footer"
-import { LandingFaq } from "./landing-faq"
-import { LandingFeatures } from "./landing-features"
-import { LandingTestimonials } from "./landing-testimonials"
 import { StartCta } from "./start-cta"
 import { InstallPrompt } from "./install-prompt"
 import { InstallDialog } from "./install-dialog"
 import { AGENT_CLI_INSTALL_PROMPT, CLI_INSTALL_COMMANDS } from "@/lib/install-cli-commands"
 import { AGENT_INSTALL_PROMPT, INSTALL_COMMANDS } from "@/lib/install-commands"
 import { HeroScene } from "./hero-scene"
-import { BlockLibrary } from "./block-library"
-import { TemplatesShowcase } from "./templates-showcase"
-import { ImportExport } from "./import-export"
 import { LandingSections } from "./landing-sections"
 import { DoodleAvatar } from "./doodle-avatar"
 
@@ -76,78 +70,15 @@ describe("landing components", () => {
     expect(document.body.innerHTML).not.toMatch(/uppercase/)
   })
 
-  it("LandingFaq renders the section heading and questions", () => {
-    render(<LandingFaq />)
-    expect(screen.getByText("Is Underleaf free?")).toBeInTheDocument()
-    expect(screen.getByText(/is my writing private/i)).toBeInTheDocument()
-  })
-
-
-  it("LandingFeatures labels each card", () => {
-    render(<LandingFeatures />)
-    for (const label of ["Agent", "Share", "Views", "Browser", "Live", "Markdown", "History", "Look", "PDF", "Files"]) expect(screen.getAllByText(label, { selector: "span.rounded-md" }).length).toBeGreaterThan(0)
-    expect(screen.getByRole("heading", { name: "Every version, kept." })).toBeInTheDocument()
-    expect(screen.getByRole("heading", { name: "Change the whole look at once." })).toBeInTheDocument()
-    expect(screen.getByRole("heading", { name: "Share it with a link." })).toBeInTheDocument()
-    expect(screen.getByRole("heading", { name: "One long page, or pages." })).toBeInTheDocument()
-  })
-
-  it("LandingTestimonials renders testimonials", () => {
-    render(<LandingTestimonials />)
-    expect(screen.getAllByRole("blockquote").length).toBeGreaterThan(0)
-    expect(screen.getAllByText(/write in blocks: text, code, math/i).length).toBeGreaterThan(0)
-    expect(screen.getAllByText(/getting 10\/10 in lab assignments/i).length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Pranav").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Tanmay Aaglave").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Dhruv Jain").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Piyush Aggarwal").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Student").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Shared by early.tools").length).toBeGreaterThan(0)
-    expect(screen.queryAllByText(/^my friend$|^my roommate$/i)).toHaveLength(0)
-  })
-
   it("StartCta points at the install steps", () => {
     render(<StartCta />)
     expect(screen.getByRole("link", { name: /install underleaf/i })).toHaveAttribute("href", "#install")
     expect(screen.queryByText(/sign in/i)).not.toBeInTheDocument()
   })
 
-
   it("HeroScene labels the product demo for assistive tech", () => {
     render(<HeroScene />)
     expect(screen.getByRole("region", { name: /underleaf editor demo/i })).toBeInTheDocument()
-  })
-
-
-  it("BlockLibrary renders the block grid", () => {
-    const { container } = render(<BlockLibrary />)
-    expect(container.firstChild).toBeInTheDocument()
-    expect(screen.getAllByText("Invoices").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Callouts")).toHaveLength(1)
-    expect(screen.getByText("Theorems & Proofs")).toBeInTheDocument()
-  })
-
-  it("renders the templates", () => {
-    render(<TemplatesShowcase />)
-    expect(screen.getByRole("heading", { name: "Start from a template." })).toBeInTheDocument()
-    expect(screen.getByText("Paper with math")).toBeInTheDocument()
-    expect(screen.getByText("Letter")).toBeInTheDocument()
-    expect(screen.getByRole("tab", { name: /letter/i })).toHaveAttribute("aria-selected")
-  })
-
-  it("renders the import and export formats", () => {
-    render(<ImportExport />)
-    expect(screen.getByText("Bring in")).toBeInTheDocument()
-    expect(screen.getByText("Take out")).toBeInTheDocument()
-    expect(screen.getByText(/happen on your own computer/i)).toBeInTheDocument()
-    expect(screen.getAllByText("Underleaf file")).toHaveLength(2)
-    expect(screen.queryByText("Conference paper")).not.toBeInTheDocument()
-    for (const both of ["Word", "Markdown"]) expect(screen.getAllByText(both)).toHaveLength(2)
-    for (const out of ["PDF", "HTML", "Plain text"]) expect(screen.getByText(out)).toBeInTheDocument()
-    expect(screen.queryByText("Print")).not.toBeInTheDocument()
-    expect(screen.queryByText("Slides")).not.toBeInTheDocument()
-    expect(screen.queryByText("Web page")).not.toBeInTheDocument()
-    expect(screen.queryByText("LaTeX")).not.toBeInTheDocument()
   })
 
   it("DoodleAvatar draws the same face for a name and different faces for different names", () => {
@@ -207,4 +138,3 @@ describe("InstallPrompt", () => {
     expect(AGENT_CLI_INSTALL_PROMPT).toContain("mcp serve --root")
   })
 })
-

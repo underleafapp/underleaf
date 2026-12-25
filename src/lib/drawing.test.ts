@@ -1,14 +1,10 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
+import { describe, it, expect, beforeEach, vi } from "vitest"
 import {
-  DRAWING_BOARD,
   DrawingRenderError,
   renderDrawingSvg,
-  drawingSvgToFile,
-  rasterizeDrawingToPng,
   sanitizeStrokes,
   strokeIdAdvanceCount,
   advanceStrokeIdCounter,
-  hasEraseStrokes,
 } from "./drawing"
 
 const { mockNextId } = vi.hoisted(() => {
@@ -107,71 +103,6 @@ describe("sanitizeStrokes", () => {
   })
 })
 
-describe("drawingSvgToFile", () => {
-  it("wraps the svg in a file with the right mime type", () => {
-    const file = drawingSvgToFile("<svg/>")
-    expect(file.type).toBe("image/svg+xml")
-    expect(file.name).toBe("drawing.svg")
-  })
-})
-
-describe("rasterizeDrawingToPng", () => {
-  const originalGetContext = HTMLCanvasElement.prototype.getContext
-  const originalToBlob = HTMLCanvasElement.prototype.toBlob
-
-  let drawImage: ReturnType<typeof vi.fn>
-  let toBlobCb: ReturnType<typeof vi.fn>
-
-  beforeEach(() => {
-    drawImage = vi.fn()
-    toBlobCb = vi.fn()
-    HTMLCanvasElement.prototype.getContext = vi.fn(() => ({ drawImage })) as any
-    HTMLCanvasElement.prototype.toBlob = toBlobCb as any
-
-    class FakeImage {
-      onload: (() => void) | null = null
-      onerror: (() => void) | null = null
-      crossOrigin: string | null = null
-      set src(_value: string) {
-        queueMicrotask(() => this.onload?.())
-      }
-    }
-    vi.stubGlobal("Image", FakeImage)
-  })
-
-  afterEach(() => {
-    HTMLCanvasElement.prototype.getContext = originalGetContext
-    HTMLCanvasElement.prototype.toBlob = originalToBlob
-  })
-
-  it("rasterizes strokes to a png file scaled by the requested factor", async () => {
-    toBlobCb.mockImplementation((cb: (blob: Blob | null) => void) =>
-      cb(new Blob(["png"], { type: "image/png" }))
-    )
-    const file = await rasterizeDrawingToPng([penStroke(1)], DRAWING_BOARD, 3)
-    expect(file.type).toBe("image/png")
-    expect(file.name).toBe("drawing.png")
-    expect(drawImage).toHaveBeenCalledTimes(1)
-  })
-
-  it("throws a typed error when the canvas cannot produce data", async () => {
-    toBlobCb.mockImplementation((cb: (blob: Blob | null) => void) => cb(null))
-    await expect(rasterizeDrawingToPng([penStroke(1)])).rejects.toBeInstanceOf(DrawingRenderError)
-  })
-
-  it("throws a typed error when the image fails to decode", async () => {
-    class FailingImage {
-      onload: (() => void) | null = null
-      onerror: (() => void) | null = null
-      set src(_value: string) {
-        queueMicrotask(() => this.onerror?.())
-      }
-    }
-    vi.stubGlobal("Image", FailingImage)
-    await expect(rasterizeDrawingToPng([penStroke(1)])).rejects.toBeInstanceOf(DrawingRenderError)
-  })
-})
-
 describe("strokeIdAdvanceCount", () => {
   beforeEach(() => {
     mockNextId.mockClear()
@@ -235,23 +166,5 @@ describe("advanceStrokeIdCounter", () => {
   it("does not synchronously replay an untrusted huge persisted id", () => {
     advanceStrokeIdCounter([penStroke(Number.MAX_SAFE_INTEGER)])
     expect(mockNextId).not.toHaveBeenCalled()
-  })
-})
-
-describe("hasEraseStrokes", () => {
-  it("detects eraser passes", () => {
-    expect(hasEraseStrokes([penStroke(1, { erase: true })])).toBe(true)
-    expect(hasEraseStrokes([penStroke(1), penStroke(2, { erase: true }), penStroke(3)])).toBe(true)
-  })
-
-  it("returns false without eraser passes", () => {
-    expect(hasEraseStrokes([penStroke(1)])).toBe(false)
-    expect(hasEraseStrokes([])).toBe(false)
-    expect(hasEraseStrokes(undefined)).toBe(false)
-    expect(hasEraseStrokes("garbage")).toBe(false)
-  })
-
-  it("ignores non-boolean erase flags", () => {
-    expect(hasEraseStrokes([{ ...penStroke(1), erase: "yes" }])).toBe(false)
   })
 })

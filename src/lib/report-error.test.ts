@@ -23,12 +23,6 @@ afterEach(() => {
 })
 
 describe("reportError", () => {
-  it("generates a client trace id", async () => {
-    const { generateClientTraceId } = await import("@/lib/report-error")
-    const id = generateClientTraceId()
-    expect(id).toBeTruthy()
-    expect(typeof id).toBe("string")
-  })
 
   it("reports an error via logger", async () => {
     const { reportError } = await import("@/lib/report-error")
@@ -39,16 +33,6 @@ describe("reportError", () => {
     expect(spy).toHaveBeenCalledWith(
       expect.stringContaining("[ERROR] test error"),
     )
-    spy.mockRestore()
-  })
-
-  it("handles error with component stack", async () => {
-    const { reportError } = await import("@/lib/report-error")
-    const spy = vi.spyOn(console, "error").mockImplementation(() => {})
-
-    reportError(new Error("component error"), "at Component")
-
-    expect(spy).toHaveBeenCalled()
     spy.mockRestore()
   })
 

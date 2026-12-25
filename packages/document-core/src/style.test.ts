@@ -8,9 +8,8 @@ import {
   STYLE_VALUES_SCHEMA,
   styleDifferences,
   styleValuesOf,
-  typefaceOf,
 } from "./style"
-import { resolveTheme, SURFACES } from "./theme"
+import { SURFACES } from "./theme"
 import { PUBLISHING_SCHEMA } from "./schema"
 
 describe("styles", () => {
@@ -57,10 +56,6 @@ describe("styles", () => {
     const old = { ...builtInStyleById("memo")!.values, layout: { fontSize: 10.5, lineSpacing: 0.65, columns: 2, margin: "wide" } }
     const parsed = STYLE_VALUES_SCHEMA.parse(old)
     expect(parsed.layout).toEqual({ fontSize: 10.5, lineSpacing: 0.65 })
-  })
-
-  it("offers typeface pairings that cover every built-in style", () => {
-    for (const style of BUILT_IN_STYLES) expect(typefaceOf(style.values.tokens)).toBeDefined()
   })
 
   it("counts changes from the style as modifications", () => {

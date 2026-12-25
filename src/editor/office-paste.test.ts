@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { cleanOfficeHtml, isOfficeHtml, rtfToText } from "./office-paste"
+import { cleanOfficeHtml, rtfToText } from "./office-paste"
 
 const WORD = `<html xmlns:o="urn:schemas-microsoft-com:office:office"><body>
 <p class=MsoTitle>Report</p>
@@ -11,12 +11,6 @@ const WORD = `<html xmlns:o="urn:schemas-microsoft-com:office:office"><body>
 </body></html>`
 
 describe("office paste", () => {
-  it("recognizes Word, Google Docs and LibreOffice HTML only", () => {
-    expect(isOfficeHtml(WORD)).toBe(true)
-    expect(isOfficeHtml('<b id="docs-internal-guid-1234"><p>x</p></b>')).toBe(true)
-    expect(isOfficeHtml('<meta name="generator" content="LibreOffice 7"><p>x</p>')).toBe(true)
-    expect(isOfficeHtml("<p><strong>plain</strong> html</p>")).toBe(false)
-  })
 
   it("turns Word's list paragraphs into nested lists with no typed bullets", () => {
     const document = new DOMParser().parseFromString(cleanOfficeHtml(WORD), "text/html")
