@@ -2,6 +2,11 @@ name: Web
 
 on:
   workflow_dispatch:
+    inputs:
+      deploy:
+        description: 'Deploy the site after the checks pass (only from main)'
+        type: boolean
+        default: true
   pull_request:
     branches:
       - main
@@ -86,7 +91,7 @@ jobs:
           path: dist
 
   deploy:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && inputs.deploy != false
     needs: [checks, test, build]
     runs-on: ubuntu-latest
     permissions:
