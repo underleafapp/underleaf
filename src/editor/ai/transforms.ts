@@ -1,10 +1,9 @@
 import type { PlateEditor } from 'platejs/react';
-import { getApiCredentials, getApiUrl } from '@/lib/api-url';
 import { requireApp } from '@/features/browser-editor/app-required';
 import { desktopInlineAi } from '@/features/inline-ai/desktop-inline-ai';
 import type { Value } from 'platejs';
 import { captureEditorTarget } from '../selection-target';
-import { collectNodeIds, freshenFragmentIds, isNodeRecord } from '../document/node-utils';
+import { collectNodeIds, freshenFragmentIds } from '../document/node-utils';
 
 export type AiAction = 'rewrite' | 'grammar' | 'summarize' | 'formal' | 'custom';
 
@@ -21,28 +20,7 @@ export async function requestInlineAi(
   const local = desktopInlineAi({ text, action: options.action, prompt: options.customPrompt, context: options.context || 'text' });
   if (local) return (await local).result;
   requireApp('ai_toolbar');
-  const res = await fetch(getApiUrl('/api/inline-ai'), {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    credentials: getApiCredentials(),
-    body: JSON.stringify({
-      text,
-      action: options.action,
-      prompt: options.customPrompt,
-      context: options.context || 'text',
-    }),
-  });
-
-  if (!res.ok) {
-    const data = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new Error(data.error || `AI request failed (${res.status})`);
-  }
-
-  const data: unknown = await res.json();
-  if (!isNodeRecord(data) || typeof data.result !== 'string') throw new Error('AI response contained an invalid result');
-  return data.result;
+  throw new Error('AI request failed');
 }
 
 /**

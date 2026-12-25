@@ -48,10 +48,3 @@ export function detectCodeLanguage(code: string): string | undefined {
   if (best?.language === "c" && (scores.get("cpp") ?? 0) > 0) return "cpp"
   return best?.language
 }
-
-/** The language to highlight a block with: its own, or a guess when it is unset or "auto". */
-export function effectiveCodeLanguage(lang: unknown, code: string): string | undefined {
-  const own = typeof lang === "string" ? lang.trim().toLowerCase() : ""
-  if (own && own !== "auto") return own
-  return detectCodeLanguage(code)
-}

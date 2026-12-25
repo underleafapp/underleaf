@@ -108,22 +108,3 @@ export const DEFAULT_CHART_PALETTE: readonly string[] = ["#4f5bd5", "#14a38b", "
 export function chartColor(dataset: ChartDataset, index: number, palette: readonly string[] = DEFAULT_CHART_PALETTE): string {
   return normalizeColor(dataset.color) ?? palette[index % palette.length]!
 }
-
-/** Normalize only user-authored text fields for inline-AI diff comparison. */
-export function normalizeChartFields(data: Record<string, unknown>): Record<string, unknown> {
-  const title = typeof data.title === "string" ? data.title.trim() : data.title
-  const labels = Array.isArray(data.labels)
-    ? data.labels.map((label) => (typeof label === "string" ? label.trim() : label))
-    : data.labels
-  const datasets = Array.isArray(data.datasets)
-    ? data.datasets.map((dataset) => {
-        if (typeof dataset !== "object" || dataset === null || Array.isArray(dataset)) return dataset
-        const record = dataset as Record<string, unknown>
-        return {
-          ...record,
-          label: typeof record.label === "string" ? record.label.trim() : record.label,
-        }
-      })
-    : data.datasets
-  return { title, labels, datasets }
-}

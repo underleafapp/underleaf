@@ -1,5 +1,3 @@
-'use client'
-
 import { createPlatePlugin } from 'platejs/react'
 
 import { PlotElement } from '@/components/ui/plot-node'

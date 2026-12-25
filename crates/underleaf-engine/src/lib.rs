@@ -12,6 +12,7 @@ mod agents;
 mod approvals;
 mod editor;
 mod library;
+pub use library::{editor_url, encode_component};
 pub mod locations;
 mod marketplace;
 mod mcp;
@@ -94,7 +95,6 @@ pub fn dispatch(id: &Value, cmd: &str, args: &Value) -> Result<Value, String> {
             Ok(json!({ "enabled": status.enabled, "locked": status.locked, "installId": status.install_id }))
         }
         "editor_open" => editor::open(&e.sessions, arg(args, "path")?),
-        "editor_save" => editor::save(&e.sessions, arg(args, "path")?, arg(args, "state")?, arg(args, "baseDigest")?),
         "editor_save_delta" => editor::save_delta(&e.sessions, arg(args, "path")?, arg(args, "delta")?, arg(args, "baseDigest")?),
         "editor_close" => {
             e.sessions.close_path(std::path::Path::new(&arg::<String>(args, "path")?));
@@ -109,7 +109,7 @@ pub fn dispatch(id: &Value, cmd: &str, args: &Value) -> Result<Value, String> {
         "editor_save_chats" => to(editor::save_chats(arg(args, "path")?, arg(args, "chats")?)),
         "agents_attach" => editor::attach(arg(args, "path")?, arg::<Option<String>>(args, "name")?.unwrap_or_default(), arg::<Option<String>>(args, "contentType")?.unwrap_or_default(), bytes(args)?),
         "editor_upload" => editor::upload(arg(args, "path")?, arg::<Option<String>>(args, "key")?.unwrap_or_default(), arg::<Option<String>>(args, "contentType")?.unwrap_or_default(), bytes(args)?),
-        "markdown_parse_paste" => editor::parse_paste(arg(args, "request")?),
+        "markdown_parse_paste" => Ok(underleaf_markdown::paste::parse_paste(&arg(args, "request")?)),
         "markdown_export" => Ok(underleaf_markdown::export::export_markdown(args.get("request").unwrap_or(&Value::Null))),
         "library_list" => library::list(&e.sessions, arg(args, "trashed")?),
         "library_search" => library::search(arg(args, "query")?),
@@ -125,7 +125,7 @@ pub fn dispatch(id: &Value, cmd: &str, args: &Value) -> Result<Value, String> {
         "library_trash" => library::trash(arg(args, "path")?),
         "library_restore" => library::restore(arg(args, "path")?),
         "library_delete" => library::delete(&e.sessions, arg(args, "path")?),
-        "library_import" => library::import(bytes(args)?, &arg::<Option<String>>(args, "name")?.unwrap_or_default()),
+        "library_import" => library::import(bytes(args)?, &arg::<Option<String>>(args, "name")?.unwrap_or_default(), None),
         "library_import_file" => library::import_file(arg(args, "file")?),
         "library_export" => library::export(&e.sessions, arg(args, "path")?),
         "library_recent" => Ok(library::recent(arg::<Option<usize>>(args, "limit")?.unwrap_or(10))),

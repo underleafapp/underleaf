@@ -1,5 +1,3 @@
-'use client'
-
 import * as React from 'react'
 import { PlateElement, useEditorRef, useReadOnly, withHOC } from 'platejs/react'
 import { ResizableProvider } from '@platejs/resizable'

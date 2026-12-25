@@ -1,6 +1,7 @@
-//! Underleaf Markdown to V2 content (`underleaf-md-parse.ts`): the one parser shared
+//! Underleaf Markdown to V2 content: the one parser shared
 //! by web paste and the agent `insertMarkdown` / `replaceWithMarkdown` operations.
 
+use crate::shared::{SUPPLEMENT_WORDS, code_block_of, is_sentinel, plain_text};
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
@@ -31,8 +32,6 @@ pub struct ParseContext {
     pub known_bare_citations_only: bool,
     /// Regenerate `{#id}`s already used in the destination instead of reporting them.
     pub regenerate_conflicts: bool,
-    /// Markdown from a chat tool: read `\(...\)` and `\[...\]` as math and drop HTML comments.
-    pub chat_export: bool,
     /// IDs other parts of the same write declare: `@id` resolves to them as a cross-reference.
     pub known_ids: Vec<String>,
 }
@@ -71,11 +70,8 @@ static ORDERED_TASK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^ {0,3}
 static TOKEN_PATTERN: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!("{CITE_OPEN}(\\d+){CITE_CLOSE}|[ \\t]*{ID_OPEN}([^{ID_CLOSE}]*){ID_CLOSE}")).unwrap());
 static ONLY_ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"^\s*{ID_OPEN}([^{ID_CLOSE}]*){ID_CLOSE}\s*$")).unwrap());
 static ONLY_FENCE: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"^\s*{FENCE_OPEN}(\d+){FENCE_CLOSE}\s*$")).unwrap());
-static UUID_V4: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$").unwrap());
 static CITATION_KEY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[!$&'()*+\-./0-9:;<=>?@A-Z\[\]^_`a-z|]{1,128}$").unwrap());
-static SUPPLEMENT_BEFORE_REF: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(^|[\s(])(?:figures?|figs?\.|tables?|tabs?\.|sections?|secs?\.|§|equations?|eqs?\.|eqns?\.|theorems?|thms?\.|lemmas?|definitions?|defs?\.|corollar(?:y|ies)|propositions?|props?\.|remarks?|examples?|appendix|appendices|algorithms?|alg\.)[ \t\u{a0}~]+$").unwrap()
-});
+static SUPPLEMENT_BEFORE_REF: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"(?i)(^|[\s(]){SUPPLEMENT_WORDS}[ \t\u{{a0}}~]+$")).unwrap());
 static META_ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?:^|\s)\{#([^\s{}\\]{1,256})\}\s*$").unwrap());
 static TABLE_CAPTION_AFTER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:Table:|:\s)").unwrap());
 
@@ -85,10 +81,6 @@ const KNOWN_TYPES: &[&str] = &[
     "p", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "code_block", "code_line", "table", "tr", "td", "th", "img", "hr", "equation", "inline_equation", "a", "callout", "theorem", "column_group", "column", "toc", "pagebreak", "barchart",
     "plot", "drawing", "mermaid", "terminal", "entry", "bibliography", "cite", "ref", "footnoteDefinition", "footnoteReference", "date", "mention", "li", "lic", "file", "audio", "video", "media_embed", "toggle", "code_syntax", "footnote", "footnoteInput",
 ];
-
-fn has_sentinel(text: &str) -> bool {
-    text.chars().any(|c| ('\u{e000}'..='\u{e00f}').contains(&c))
-}
 
 fn text_leaf(text: &str, like: Option<&Json>) -> Value {
     let mut map = Json::new();
@@ -118,7 +110,7 @@ enum Resolved {
 }
 
 fn cite_valid(keys: &[String], locator: Option<&str>) -> bool {
-    (1..=20).contains(&keys.len()) && keys.iter().all(|k| CITATION_KEY.is_match(k)) && locator.is_none_or(|l| (1..=80).contains(&utf16_len(js_trim(l))) || false)
+    (1..=20).contains(&keys.len()) && keys.iter().all(|k| CITATION_KEY.is_match(k)) && locator.is_none_or(|l| (1..=80).contains(&utf16_len(js_trim(l))))
 }
 
 fn ref_node(target: &str, form: Option<&str>) -> Json {
@@ -185,28 +177,6 @@ fn citation_node(token: &CitationToken, resolver: &mut Resolver) -> Resolved {
     }
 }
 
-fn marks_key(leaf: &Json) -> Vec<(String, String)> {
-    let mut marks: Vec<(String, String)> = leaf.iter().filter(|(k, _)| *k != "text").map(|(k, v)| (k.clone(), v.to_string())).collect();
-    marks.sort();
-    marks
-}
-
-/// Merges adjacent text leaves with identical marks.
-fn merge_leaves(children: Vec<Value>) -> Vec<Value> {
-    let mut result: Vec<Value> = vec![];
-    for child in children {
-        if let (Some(Value::Object(last)), Value::Object(new)) = (result.last_mut(), &child) {
-            if last.get("text").is_some_and(Value::is_string) && new.get("text").is_some_and(Value::is_string) && marks_key(last) == marks_key(new) {
-                let joined = format!("{}{}", last["text"].as_str().unwrap(), new["text"].as_str().unwrap());
-                last.insert("text".into(), Value::String(joined));
-                continue;
-            }
-        }
-        result.push(child);
-    }
-    result
-}
-
 /// A full ref already prints its kind ("Figure 2"), so the LaTeX habit "Figure @fig-x"
 /// would print "Figure Figure 2". Drops that word before the ref.
 fn drop_supplement_word(result: &mut [Value]) {
@@ -223,7 +193,10 @@ fn drop_supplement_word(result: &mut [Value]) {
 }
 
 fn resolve_children(children: Vec<Value>, resolver: &mut Resolver) -> Vec<Value> {
-    let merged = merge_leaves(children);
+    let mut merged = vec![];
+    for child in children {
+        mdast::push_leaf(&mut merged, child);
+    }
     let mut result: Vec<Value> = vec![];
     for child in merged {
         let Value::Object(map) = &child else {
@@ -231,7 +204,7 @@ fn resolve_children(children: Vec<Value>, resolver: &mut Resolver) -> Vec<Value>
             continue;
         };
         if let Some(text) = map.get("text").and_then(Value::as_str) {
-            if map.get("code") == Some(&Value::Bool(true)) || !has_sentinel(text) {
+            if map.get("code") == Some(&Value::Bool(true)) || !text.chars().any(is_sentinel) {
                 result.push(child.clone());
                 continue;
             }
@@ -270,7 +243,7 @@ fn resolve_children(children: Vec<Value>, resolver: &mut Resolver) -> Vec<Value>
         if let (Some(kind), Some(Value::Array(kids))) = (kind, map.get("children")) {
             if !OPAQUE_TYPES.contains(&kind) {
                 let mut next = map.clone();
-                if let Some(caption) = map.get("caption").map(plain_text).filter(|c| has_sentinel(c)) {
+                if let Some(caption) = map.get("caption").map(plain_text).filter(|c| c.chars().any(is_sentinel)) {
                     next.insert("caption".into(), json!([{ "text": caption_source(&caption, resolver.tokens) }]));
                 }
                 next.insert("children".into(), Value::Array(resolve_children(kids.clone(), resolver)));
@@ -349,44 +322,6 @@ fn has_rich_inline(value: &Value) -> bool {
 fn caption_diagnostic(source: &str, rich: bool) -> Option<Diagnostic> {
     let marked = rich || source.contains('$') || source.contains('@') || source.contains("](") || source.contains("**") || source.contains('`');
     marked.then(|| Diagnostic::new("markdown-caption-plain", "warning", format!("Captions are plain text, so the math, citations, references, links and formatting in \"{}\" are kept as written rather than typeset.", source.chars().take(80).collect::<String>())))
-}
-
-fn strip_generated_ids(value: Value) -> Value {
-    match value {
-        Value::Array(items) => Value::Array(items.into_iter().map(strip_generated_ids).collect()),
-        Value::Object(mut map) => {
-            let keep = map.get("id").and_then(Value::as_str).is_some_and(|id| !UUID_V4.is_match(id));
-            if !keep {
-                map.shift_remove("id");
-            }
-            if let Some(Value::Array(kids)) = map.shift_remove("children") {
-                let kids: Vec<Value> = kids.into_iter().map(strip_generated_ids).collect();
-                map.insert("children".into(), Value::Array(kids));
-            }
-            Value::Object(map)
-        }
-        other => other,
-    }
-}
-
-fn plain_text(value: &Value) -> String {
-    match value {
-        Value::Array(items) => items.iter().map(plain_text).collect(),
-        Value::Object(m) => match m.get("text").and_then(Value::as_str) {
-            Some(t) => t.to_string(),
-            None => m.get("children").map(plain_text).unwrap_or_default(),
-        },
-        _ => String::new(),
-    }
-}
-
-fn code_block_of(body: &str, lang: &str) -> Json {
-    let lines: Vec<Value> = body.split('\n').map(|l| json!({ "type": "code_line", "children": [{ "text": l }] })).collect();
-    let mut node = Json::new();
-    node.insert("type".into(), "code_block".into());
-    node.insert("lang".into(), lang.into());
-    node.insert("children".into(), Value::Array(lines));
-    node
 }
 
 fn collect_ids(value: &Value, into: &mut HashSet<String>) {
@@ -499,11 +434,11 @@ fn div_error(message: &str) -> Diagnostic {
 
 fn div_entry(fence: &CapturedFence, resolver: &mut Resolver, context: &ParseContext, imports: &mut Vec<String>, parent: Option<&str>) -> Entry {
     let DivAttributes { kind, id, values } = parse_div_attributes(&fence.info).unwrap();
-    let inner = preprocess_markdown(&fence.body, false);
+    let inner = preprocess_markdown(&fence.body);
     let mut known = resolver.known_ids.clone();
     known.extend(inner.declared_ids.iter().cloned());
     let mut inner_resolver = Resolver { ids: vec![], known_ids: known, citation_keys: resolver.citation_keys.clone(), known_only: resolver.known_only, tokens: &inner.citations, diagnostics: vec![] };
-    let raw: Vec<Value> = if js_trim(&inner.source).is_empty() { vec![] } else { mdast::deserialize(&inner.source).into_iter().map(strip_generated_ids).collect() };
+    let raw: Vec<Value> = if js_trim(&inner.source).is_empty() { vec![] } else { mdast::deserialize(&inner.source) };
     let entries = merge_table_captions(classify(raw, &inner, &mut inner_resolver, context, imports, Some(&kind)));
     resolver.diagnostics.extend(inner_resolver.diagnostics);
     let mut diagnostics: Vec<Diagnostic> = vec![];
@@ -687,7 +622,7 @@ fn classify(raw: Vec<Value>, pre: &Preprocessed, resolver: &mut Resolver, contex
         }
         let mut diagnostics = vec![];
         if let Some(caption) = node.get("caption").map(plain_text) {
-            let caption = if has_sentinel(&caption) { caption_source(&caption, resolver.tokens) } else { caption };
+            let caption = if caption.chars().any(is_sentinel) { caption_source(&caption, resolver.tokens) } else { caption };
             diagnostics.extend(caption_diagnostic(&caption, false));
             node.insert("caption".into(), json!([{ "text": caption }]));
         }
@@ -855,7 +790,7 @@ pub fn parse_underleaf_markdown(markdown: &str, context: &ParseContext) -> Parse
     if ORDERED_TASK.is_match(&body) {
         diagnostics.push(Diagnostic::new("markdown-ordered-task-list", "warning", "A checklist has checkboxes rather than numbers, so a numbered task list became a checklist."));
     }
-    let pre = preprocess_markdown(&body, context.chat_export);
+    let pre = preprocess_markdown(&body);
     let mut imports: Vec<String> = vec![];
     if js_trim(&pre.source).is_empty() {
         result.diagnostics = diagnostics;
@@ -871,7 +806,7 @@ pub fn parse_underleaf_markdown(markdown: &str, context: &ParseContext) -> Parse
     known_ids.extend(context.known_ids.iter().cloned());
     let mut resolver = Resolver { ids: vec![], known_ids, citation_keys: keys, known_only: context.known_bare_citations_only, tokens: &pre.citations, diagnostics: vec![] };
 
-    let raw: Vec<Value> = mdast::deserialize(&pre.source).into_iter().map(strip_generated_ids).collect();
+    let raw = mdast::deserialize(&pre.source);
     let mut entries = merge_table_captions(classify(raw, &pre, &mut resolver, context, &mut imports, None));
     diagnostics.extend(std::mem::take(&mut resolver.diagnostics));
 

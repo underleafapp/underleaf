@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 const mocks = vi.hoisted(() => ({ upload: vi.fn() }))
-vi.mock("@/lib/upload-service", async original => ({ ...await original(), uploadWithRetry: mocks.upload }))
+vi.mock("@/lib/upload-service", async original => ({ ...await original(), uploadBlob: mocks.upload }))
 import { useUploadFile } from "./use-upload-file"
 import { resetDocumentStore, useDocumentStore } from "@/editor/document/store"
 

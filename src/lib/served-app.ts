@@ -221,7 +221,6 @@ export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = 
     },
     editor: {
       open: (path) => { opened.add(path); return call("editor_open", { path }) },
-      save: (path, state, baseDigest) => call("editor_save", { path, state, baseDigest }),
       saveDelta: (path, delta, baseDigest) => {
         if (!delta.reset) recentUserChanges = delta.updated.flatMap(({ node }) => {
           const id = (node as { id?: unknown })?.id

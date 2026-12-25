@@ -1,7 +1,4 @@
-'use client';
-
 import * as React from 'react';
-
 
 import {
   BarChart3,
@@ -26,7 +23,7 @@ import {
   PilcrowIcon,
   QuoteIcon,
   RadicalIcon,
-  Scissors,
+  ScissorsIcon,
   SigmaIcon,
   SuperscriptIcon,
   TableIcon,
@@ -36,15 +33,12 @@ import { KEYS } from 'platejs';
 import { THEOREM_KINDS, THEOREM_NAMES } from '@underleaf/document-core/theorem';
 import { type PlateEditor } from 'platejs/react';
 
-
 import {
   insertBlock,
   insertInlineElement,
 } from '@/components/editor/transforms';
 import { ENTRY_KIND_DEFINITIONS } from '@underleaf/document-core/entry';
 import { ENTRY_COMPONENT_ORDER, ENTRY_INSERT_ICONS, ENTRY_PAGE_ORDER } from '@/components/ui/entry-insert-items';
-
-
 
 type Group = {
   group: string;
@@ -55,8 +49,16 @@ type Item = {
   icon: React.ReactNode;
   value: string;
   onSelect: (editor: PlateEditor, value: string) => void;
+  /** False for items that open something of their own to type into (the palette leaves the focus there). */
   focusEditor?: boolean;
-  label?: string;
+  label: string;
+};
+
+const insert = (editor: PlateEditor, value: string) => {
+  insertBlock(editor, value);
+};
+const insertInline = (editor: PlateEditor, value: string) => {
+  insertInlineElement(editor, value);
 };
 
 export const insertGroups: Group[] = [
@@ -108,12 +110,7 @@ export const insertGroups: Group[] = [
         label: 'Callout',
         value: KEYS.callout,
       },
-    ].map((item) => ({
-      ...item,
-      onSelect: (editor, value) => {
-        insertBlock(editor, value);
-      },
-    })),
+    ].map((item) => ({ ...item, onSelect: insert })),
   },
   {
     group: 'Lists',
@@ -128,12 +125,7 @@ export const insertGroups: Group[] = [
         label: 'Numbered list',
         value: KEYS.ol,
       },
-    ].map((item) => ({
-      ...item,
-      onSelect: (editor, value) => {
-        insertBlock(editor, value);
-      },
-    })),
+    ].map((item) => ({ ...item, onSelect: insert })),
   },
   {
     group: 'Media',
@@ -143,12 +135,7 @@ export const insertGroups: Group[] = [
         label: 'Image',
         value: KEYS.img,
       },
-    ].map((item) => ({
-      ...item,
-      onSelect: (editor, value) => {
-        insertBlock(editor, value);
-      },
-    })),
+    ].map((item) => ({ ...item, onSelect: insert })),
   },
   {
     group: 'Advanced blocks',
@@ -196,16 +183,11 @@ export const insertGroups: Group[] = [
         value: 'drawing',
       },
       {
-        icon: <Scissors />,
+        icon: <ScissorsIcon />,
         label: 'New page',
         value: 'pagebreak',
       },
-    ].map((item) => ({
-      ...item,
-      onSelect: (editor, value) => {
-        insertBlock(editor, value);
-      },
-    })),
+    ].map((item) => ({ ...item, onSelect: insert })),
   },
   {
     group: 'Academic',
@@ -220,12 +202,7 @@ export const insertGroups: Group[] = [
         label: THEOREM_NAMES[kind],
         value: `theorem:${kind}`,
       })),
-    ].map((item) => ({
-      ...item,
-      onSelect: (editor: PlateEditor, value: string) => {
-        insertBlock(editor, value);
-      },
-    })),
+    ].map((item) => ({ ...item, onSelect: insert })),
   },
   ...([['Components', ENTRY_COMPONENT_ORDER], ['Pages', ENTRY_PAGE_ORDER]] as const).map(([group, kinds]) => ({
     group,
@@ -233,9 +210,7 @@ export const insertGroups: Group[] = [
       icon: ENTRY_INSERT_ICONS[kind],
       label: ENTRY_KIND_DEFINITIONS[kind].name,
       value: `entry:${kind}`,
-      onSelect: (editor: PlateEditor, value: string) => {
-        insertBlock(editor, value);
-      },
+      onSelect: insert,
     })),
   })),
   {
@@ -247,13 +222,11 @@ export const insertGroups: Group[] = [
         value: KEYS.link,
       },
       {
-        focusEditor: true,
         icon: <CalendarIcon />,
         label: 'Date',
         value: KEYS.date,
       },
       {
-        focusEditor: true,
         icon: <SuperscriptIcon />,
         label: 'Footnote',
         value: 'action_footnote',
@@ -276,11 +249,6 @@ export const insertGroups: Group[] = [
         label: 'Inline equation',
         value: KEYS.inlineEquation,
       },
-    ].map((item) => ({
-      ...item,
-      onSelect: (editor, value) => {
-        insertInlineElement(editor, value);
-      },
-    })),
+    ].map((item) => ({ ...item, onSelect: insertInline })),
   },
 ];

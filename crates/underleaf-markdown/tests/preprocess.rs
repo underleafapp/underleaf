@@ -28,7 +28,7 @@ fn preprocessor_matches_the_typescript_codec() {
     let mut failures = vec![];
     for case in &cases {
         let source = case["source"].as_str().unwrap();
-        let p = preprocess_markdown(source, case["chat"].as_bool().unwrap());
+        let p = preprocess_markdown(source);
         let mut ids: Vec<_> = p.declared_ids.iter().cloned().collect();
         ids.sort();
         let got = json!({

@@ -12,7 +12,7 @@ use underleaf_store::history::iso;
 use underleaf_store::library::{import_document, write_unique};
 use underleaf_store::uleaf::{write_imported_document, Imported, MAX_IMAGE_BYTES};
 
-use crate::docx::{is_docx, picture_extension, plain_text, read_docx};
+use crate::docx::{is_docx, picture_extension, read_docx};
 use crate::library::sane_markdown;
 
 /// What a person can choose to import, by file extension.
@@ -55,7 +55,7 @@ fn from_markdown(bytes: &[u8], stem: &str, folder: Option<&Path>) -> Result<Impo
     }
     let front_title = parsed.front_matter.as_ref().and_then(|f| f.get("title")).and_then(Value::as_str).map(str::to_string);
     let title = front_title
-        .or_else(|| parsed.content.first().filter(|n| n["type"] == "h1").map(plain_text))
+        .or_else(|| parsed.content.first().filter(|n| n["type"] == "h1").map(underleaf_document::node_text))
         .map(|t| t.trim().to_string())
         .filter(|t| !t.is_empty())
         .unwrap_or_else(|| stem.to_string());
@@ -113,19 +113,7 @@ fn picture_beside(folder: &Path, url: &str) -> Option<PathBuf> {
         let file = folder.join(relative).canonicalize().ok()?;
         (file.starts_with(folder) && file.is_file()).then_some(file)
     };
-    plain(url).or_else(|| plain(&percent_decode(url)))
-}
-
-fn percent_decode(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        let hex = (bytes[index] == b'%').then(|| bytes.get(index + 1..index + 3)).flatten().and_then(|h| std::str::from_utf8(h).ok()).and_then(|h| u8::from_str_radix(h, 16).ok());
-        out.push(hex.unwrap_or(bytes[index]));
-        index += if hex.is_some() { 3 } else { 1 };
-    }
-    String::from_utf8_lossy(&out).into_owned()
+    plain(url).or_else(|| plain(&underleaf_document::percent_decode(url)))
 }
 
 fn from_word(bytes: &[u8], stem: &str) -> Result<Imported, String> {

@@ -1,5 +1,3 @@
-'use client'
-
 import { createPlatePlugin } from 'platejs/react'
 
 import { TerminalElement } from '@/components/ui/terminal-node'

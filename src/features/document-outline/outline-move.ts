@@ -2,7 +2,7 @@
 
 import { nodeId, nodeType } from "@/editor/document/node-utils"
 
-const HEADING_LEVELS: Readonly<Record<string, number>> = { h1: 0, h2: 1, h3: 2, h4: 3, h5: 3, h6: 3, heading: 0 }
+export const HEADING_LEVELS: Readonly<Record<string, number>> = { h1: 0, h2: 1, h3: 2, h4: 3, h5: 3, h6: 3, heading: 0 }
 
 export interface OutlineMove {
   /** First top-level index that moves. */

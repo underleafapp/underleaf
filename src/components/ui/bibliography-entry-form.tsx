@@ -1,5 +1,3 @@
-'use client';
-
 import * as React from 'react';
 import type { BibliographyEntry } from '@underleaf/document-core/references';
 import { BIBLIOGRAPHY_ENTRY_TYPES } from '@underleaf/document-core/references';
@@ -17,7 +15,7 @@ import {
 } from '@/editor/features/references/bibliography-fields';
 import { cn } from '@/lib/utils';
 
-export const selectClass = 'h-8 rounded-lg bg-secondary/60 px-2 text-sm outline-none hover:bg-secondary/80 focus:bg-secondary focus-visible:ring-2 focus-visible:ring-ring/40 dark:bg-secondary/50';
+const selectClass = 'h-8 rounded-lg bg-secondary/60 px-2 text-sm outline-none hover:bg-secondary/80 focus:bg-secondary focus-visible:ring-2 focus-visible:ring-ring/40 dark:bg-secondary/50';
 
 function FieldRow({ spec, draft, error, onChange, onBlur }: {
   spec: FieldSpec;

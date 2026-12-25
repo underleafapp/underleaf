@@ -38,8 +38,8 @@ function sampleStats() {
         rawBytes: 80,
         gzipBytes: 40,
       }),
-      asset("assets/new.js", ["/workspace/src/routes/new.tsx"], {
-        name: "new",
+      asset("assets/document-editor-page.js", ["/workspace/src/routes/document-editor-page.tsx"], {
+        name: "document-editor-page",
         imports: ["assets/editor.js", "assets/print.js", "assets/base-ui.js"],
         rawBytes: 200,
         gzipBytes: 100,
@@ -102,7 +102,7 @@ test("builds deterministic category closures and duplicate-library usage", () =>
   assert.deepEqual(Object.keys(report.duplicateLibraries["icons"]), ["lucide-react"])
   assert.deepEqual(Object.keys(report.duplicateLibraries["ui-primitives"]), ["@base-ui/react"])
   assert.deepEqual(report.chunks.unique.chunks.map((chunk) => chunk.fileName), [
-    "assets/new.js",
+    "assets/document-editor-page.js",
     "assets/print.js",
     "assets/editor.js",
     "assets/home.js",

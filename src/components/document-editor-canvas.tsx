@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject, type ClipboardEvent, type MouseEvent, type CSSProperties } from 'react';
 import { useDrop } from 'react-dnd';
 import { resolveTheme } from '@underleaf/document-core/theme';
-import { HEADER_PX } from '@/components/progressive-fade';
+import { HEADER_PX } from '@/components/header-height';
 
 import { Editor, EditorContainer } from '@/components/ui/editor';
 import { UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE } from '@/components/editor/plugins/block-selection-kit';
@@ -13,7 +13,8 @@ import { scrollEditorSelectionIntoView, useCaretInView } from '@/components/edit
 import { DESK_DROP_TYPES, dropOutsideBlocks, hoverOutsideBlocks } from '@/components/editor/plugins/dnd-kit';
 import { PageSheets } from '@/features/page-view/page-sheets';
 import { ViewPublishingContext, darkViewPublishing, useAppDark } from '@/features/page-view/view-publishing';
-import { buildSheetCss, buildSheetFront, coverBleedColor, sheetGeometry } from '@/features/page-view/sheet-css';
+import { buildSheetCss, buildSheetFront, sheetGeometry } from '@/features/page-view/sheet-css';
+import { coverFullBleedColor } from '@underleaf/document-export/print/print-css';
 import { useRunningSections } from '@/features/page-view/running-sections';
 import { useCoverPages } from '@/features/page-view/cover-pages';
 import { useStructureSelector } from '@/editor/document/structure';
@@ -170,8 +171,8 @@ export function DocumentEditorCanvas({
   const front = useMemo(() => buildSheetFront(publishing, { editableCover: coverEditable, documentTitle }), [publishing, coverEditable, documentTitle]);
   const hasCover = front.coverHtml !== '';
   const sheetCss = useMemo(
-    () => buildSheetCss(publishing, { title, hasCover, hasFrontMatter: front.frontHtml !== '', version: Boolean(version) }),
-    [publishing, title, hasCover, front.frontHtml, version],
+    () => buildSheetCss(publishing, { hasCover, hasFrontMatter: front.frontHtml !== '', version: Boolean(version) }),
+    [publishing, hasCover, front.frontHtml, version],
   );
   const paperTheme = useMemo(() => resolveTheme(publishing), [publishing]);
   const darkPaper = paperTheme.dark;
@@ -315,7 +316,7 @@ export function DocumentEditorCanvas({
   const sections = useRunningSections(editor, continuous ? 0 : pageCount);
   const coverPages = useCoverPages(editor);
   const coverBlock = useStructureSelector((children) => children.some(isCoverBlock), []);
-  const coverBleed = coverBleedColor(publishing, hasCover);
+  const coverBleed = coverFullBleedColor(publishing ?? {}, hasCover);
 
   // The paper below the last line is not part of the editable; a click there goes to the end of the document.
   const focusEnd = (event: MouseEvent<HTMLDivElement>) => {
@@ -383,7 +384,6 @@ export function DocumentEditorCanvas({
               <TitleBlockSheet editable={coverEditable} afterCover={hasCover} onMoveIntoCover={coverBlock ? () => moveTitleBlockIntoCover(editor) : undefined} staticHtml={front.frontHtml} style={{ padding: `${continuous ? CONTINUOUS_TOP_PX : marginPx}px ${marginPx}px 0` }} />
             )}
             <EditorContainer
-              variant="page"
               className={cn('editor-surface', isMutationLocked && 'opacity-60 pointer-events-none')}
               onPasteCapture={(event) => {
                 if (isMutationLocked || readOnly) { event.preventDefault(); event.stopPropagation(); return; }
@@ -393,7 +393,6 @@ export function DocumentEditorCanvas({
               <Editor
                 aria-label="Document editor"
                 aria-description="Tab indents. Press Escape and then Tab to leave the text, or F6 to move to the toolbar and panels, and F6 again to come back."
-                variant="page"
                 disabled={isMutationLocked}
                 readOnly={isMutationLocked || readOnly}
                 scrollSelectionIntoView={(_, range) => scrollEditorSelectionIntoView(scrollContainerRef.current, editor, range)}

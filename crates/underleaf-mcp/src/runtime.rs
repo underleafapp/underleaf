@@ -1,5 +1,5 @@
 //! The agent runtime over local files: every tool action, validated and run against the Rust
-//! services, answering in the shapes `packages/mcp-server` established.
+//! services.
 
 use std::path::{Path, PathBuf};
 
@@ -250,6 +250,11 @@ impl Runtime {
     }
 
     // --- shared document operations ---------------------------------------------------------
+
+    /// Applies a write envelope and returns the service's result.
+    pub fn apply(&self, envelope: &Value) -> Value {
+        self.service().apply(envelope, &self.actor())
+    }
 
     pub fn capture(&self, path: &str) -> Result<underleaf_service::repository::Snapshot, AgentError> {
         self.repository.read(path)?.ok_or_else(|| AgentError::new("TARGET_NOT_FOUND", "The selected document does not exist."))

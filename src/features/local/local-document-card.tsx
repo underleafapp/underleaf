@@ -1,6 +1,6 @@
 import { Spinner } from "@/components/ui/spinner"
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react"
-import { ArrowCounterClockwiseIcon, CopyIcon, DotsThreeIcon, DownloadSimpleIcon, FileTextIcon, PencilSimpleIcon, TrashIcon } from "@underleaf/document-export/product-icons"
+import { ArrowCounterClockwiseIcon, CopyIcon, DotsThreeIcon, DownloadSimpleIcon, PencilSimpleIcon, TrashIcon } from "@underleaf/document-export/product-icons"
 
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -44,9 +44,9 @@ export function PreviewBlock({ block }: { block: LocalPreviewBlock }) {
 function Preview({ path, modifiedAt }: { path: string; modifiedAt: string }) {
   const [blocks, setBlocks] = useState<LocalPreviewBlock[]>([])
   useEffect(() => {
-    const controller = new AbortController()
-    loadLocalPreview(path, controller.signal).then(setBlocks, () => undefined)
-    return () => controller.abort()
+    let current = true
+    loadLocalPreview(path).then((next) => { if (current) setBlocks(next) }, () => undefined)
+    return () => { current = false }
   }, [path, modifiedAt])
   return <span className="block space-y-1">{blocks.map((block, index) => <PreviewBlock key={index} block={block} />)}</span>
 }
@@ -187,29 +187,6 @@ export function DocumentCard({ document, actions, snippet, chooser }: { document
         </div>
         <DocumentMenu document={document} actions={actions} className="-mt-0.5 max-md:opacity-100" />
       </div>
-    </li>
-  )
-}
-
-/** A list row. The hover covers the whole row, menu button included. */
-export function DocumentRow({ document, actions }: { document: LocalDocument; actions: DocumentActions }) {
-  return (
-    <li data-document-path={document.path} className="group flex items-center pr-1 hover:bg-fill-hover has-[[aria-expanded=true]]:bg-fill-hover" onContextMenu={onDocumentContextMenu(actions)}>
-      {actions.renaming ? (
-        <div className="menu-row min-h-12 flex-1 rounded-none px-3">
-          <FileTextIcon className="size-4 shrink-0 text-muted-foreground" />
-          <TitleField document={document} actions={actions} className="py-1" />
-        </div>
-      ) : null}
-      <OpenArea actions={actions} className={cn("menu-row min-h-12 flex-1 rounded-none px-3 hover:bg-transparent", actions.renaming && "hidden")}>
-        {actions.loading ? <Spinner size="sm" aria-hidden /> : <FileTextIcon className="size-4 shrink-0 text-muted-foreground" />}
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-medium">{document.title}</span>
-          {actions.showPath && document.path.includes("/") ? <span className="block truncate text-xs text-muted-foreground">{document.path}</span> : null}
-        </span>
-        <span className="shrink-0 whitespace-nowrap pl-3 text-right text-xs text-muted-foreground">{formatRelativeTime(document.modifiedAt)}</span>
-      </OpenArea>
-      <DocumentMenu document={document} actions={actions} />
     </li>
   )
 }

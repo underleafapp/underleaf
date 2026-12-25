@@ -21,13 +21,12 @@ interface ShareRow {
 
 const objectKey = (id: string) => `shares/${id}.json`
 
-export function shareUrl(request: Request, env: Env, id: string): string {
-  const base = env.PUBLIC_URL?.replace(/\/+$/, "") || new URL(request.url).origin
-  return `${base}/s/${id}`
+export function shareUrl(request: Request, id: string): string {
+  return `${new URL(request.url).origin}/s/${id}`
 }
 
-function describe(request: Request, env: Env, row: ShareRow) {
-  return { id: row.id, url: shareUrl(request, env, row.id), title: row.title, bytes: row.bytes, createdAt: new Date(row.created_at).toISOString(), updatedAt: new Date(row.updated_at).toISOString() }
+function describe(request: Request, row: ShareRow) {
+  return { id: row.id, url: shareUrl(request, row.id), title: row.title, bytes: row.bytes, createdAt: new Date(row.created_at).toISOString(), updatedAt: new Date(row.updated_at).toISOString() }
 }
 
 /** The body of a publish: `{ document }` with an Underleaf V2 document; the title comes from it unless given. */
@@ -72,7 +71,7 @@ export async function createShare(request: Request, env: Env, now = Date.now()):
   await env.SHARES.put(objectKey(id), payload, { httpMetadata: { contentType: "application/json" } })
   const row: ShareRow = { id, owner_id: signed.user.id, title, bytes, created_at: now, updated_at: now }
   await env.DB.prepare("INSERT INTO shares (id, owner_id, title, bytes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)").bind(id, row.owner_id, title, bytes, now, now).run()
-  return json({ share: describe(request, env, row) }, 201)
+  return json({ share: describe(request, row) }, 201)
 }
 
 /** PUT /api/shares/:id: the owner publishes a newer copy behind the same link. */
@@ -83,7 +82,7 @@ export async function updateShare(request: Request, env: Env, id: string, now = 
   const { title, payload, bytes } = await readPublish(request)
   await env.SHARES.put(objectKey(id), payload, { httpMetadata: { contentType: "application/json" } })
   await env.DB.prepare("UPDATE shares SET title = ?, bytes = ?, updated_at = ? WHERE id = ?").bind(title, bytes, now, id).run()
-  return json({ share: describe(request, env, { ...row, title, bytes, updated_at: now }) })
+  return json({ share: describe(request, { ...row, title, bytes, updated_at: now }) })
 }
 
 /** DELETE /api/shares/:id: the link stops working at once and the copy is deleted. */
@@ -100,7 +99,7 @@ export async function listShares(request: Request, env: Env): Promise<Response> 
   const signed = await requireUser(request, env)
   const { results } = await env.DB.prepare("SELECT id, owner_id, title, bytes, created_at, updated_at FROM shares WHERE owner_id = ? AND deleted_at IS NULL ORDER BY updated_at DESC LIMIT 1000")
     .bind(signed.user.id).all<ShareRow>()
-  return json({ shares: results.map((row) => describe(request, env, row)) })
+  return json({ shares: results.map((row) => describe(request, row)) })
 }
 
 /** The public part of a share, for the page and its link preview; null when the link is off or never existed. */
@@ -118,7 +117,7 @@ export async function readShare(request: Request, env: Env, id: string): Promise
   if (!meta || !object) throw new ApiError(404, "not_found", "This link was turned off or never existed.")
   const stored = JSON.parse(await object.text()) as { document: unknown }
   const signed = await authenticate(request, env).catch(() => null)
-  return json({ share: { ...meta, url: shareUrl(request, env, id), document: stored.document, isOwner: signed !== null && (await isOwner(env, id, signed.user.id)) } }, 200, {
+  return json({ share: { ...meta, url: shareUrl(request, id), document: stored.document, isOwner: signed !== null && (await isOwner(env, id, signed.user.id)) } }, 200, {
     // Always asked again, so a link turned off stops at once; X-Robots-Tag keeps shared documents out of search.
     "Cache-Control": "no-cache",
     "X-Robots-Tag": "noindex",

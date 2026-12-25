@@ -1,5 +1,3 @@
-'use client';
-
 import { useStructureSelector } from '@/editor/document/structure';
 import type { PlateElementProps } from 'platejs/react';
 import { PlateElement } from 'platejs/react';
@@ -15,9 +13,6 @@ type NodeRecord = Record<string, unknown>;
 const chipClass = 'rounded-xs transition-colors hover:bg-(--ul-fill)';
 
 type Block = { id?: unknown; children?: unknown };
-
-/** Store key when the element renders without an editor (isolated tests). */
-const NO_EDITOR = {};
 
 /** Id of the top-level block that holds the node with `target` as its id. */
 function topLevelBlockOf(children: readonly Block[], target: string): string | undefined {
@@ -46,7 +41,7 @@ export function RefElement(props: PlateElementProps) {
   // A page reference shows the page its target starts on in the page view, as print fills it in.
   const pageForm = element.form === 'page' && !broken;
   const targetBlock = useStructureSelector((children) => (pageForm && target ? topLevelBlockOf(children as Block[], target) : undefined), [pageForm, target]);
-  const pageLabel = useStore(blockPagesStore(props.editor ?? NO_EDITOR), (state) => (targetBlock ? blockPageLabel(state, targetBlock) : undefined));
+  const pageLabel = useStore(blockPagesStore(props.editor), (state) => (targetBlock ? blockPageLabel(state, targetBlock) : undefined));
   const shown = pageForm ? (pageLabel ?? label) : label;
   return (
     <PlateElement {...props} as="span" className="inline-block" attributes={{ ...props.attributes, contentEditable: false }}>

@@ -1,13 +1,9 @@
-'use client';
-
 import * as React from 'react';
 
 import { cn } from '@/lib/utils';
 
 import { CaptionTextarea } from './caption';
 import { useCaptionLabel } from './caption-label';
-
-export { useCaptionLabel } from './caption-label';
 
 /**
  * The caption of a chart, graph, diagram or drawing (a plain string on the

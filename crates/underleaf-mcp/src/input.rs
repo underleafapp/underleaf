@@ -2,6 +2,7 @@
 //! Every action declares its fields; unknown keys, wrong types and out-of-range values are
 //! refused with every problem listed before any handler runs.
 
+use underleaf_document::js::utf16_len;
 use serde_json::{Map, Value};
 
 #[derive(Clone, Copy)]
@@ -20,12 +21,9 @@ pub enum Ty {
     Scope,
     /// The revision an earlier read or write returned: an object, or its digest as a string.
     Revision,
-    Any,
     Uuid,
     /// Exactly `true`.
     True,
-    /// A format spec: a built-in id or an object.
-    StrOrObj { max: usize },
 }
 
 #[derive(Clone)]
@@ -71,12 +69,8 @@ fn expected(ty: &Ty) -> &'static str {
         Ty::Obj | Ty::Target | Ty::Scope => "object",
         Ty::Arr { .. } => "array",
         Ty::Enum(_) => "string",
-        Ty::Revision | Ty::Any | Ty::StrOrObj { .. } => "unknown",
+        Ty::Revision => "unknown",
     }
-}
-
-fn utf16(s: &str) -> usize {
-    s.encode_utf16().count()
 }
 
 /// Validates one value, returning the (possibly normalised) value or the problems found.
@@ -113,7 +107,6 @@ fn check(ty: &Ty, value: Option<&Value>, path: &str, issues: &mut Vec<String>) -
     };
     let Some(v) = value else { return wrong(issues) };
     match ty {
-        Ty::Any => Some(v.clone()),
         Ty::Bool => v.is_boolean().then(|| v.clone()).or_else(|| wrong(issues)),
         Ty::True => (v == &Value::Bool(true)).then(|| v.clone()).or_else(|| {
             issues.push(format!("{path}: Invalid input: expected true"));
@@ -123,11 +116,11 @@ fn check(ty: &Ty, value: Option<&Value>, path: &str, issues: &mut Vec<String>) -
         Ty::Str { min, max } => {
             let Some(s) = v.as_str() else { return wrong(issues) };
             let trimmed = s.trim();
-            if utf16(trimmed) < *min {
+            if utf16_len(trimmed) < *min {
                 issues.push(format!("{path}: Too small: expected string to have >={min} characters"));
                 return None;
             }
-            if utf16(trimmed) > *max {
+            if utf16_len(trimmed) > *max {
                 issues.push(format!("{path}: Too big: expected string to have <={max} characters"));
                 return None;
             }
@@ -178,15 +171,6 @@ fn check(ty: &Ty, value: Option<&Value>, path: &str, issues: &mut Vec<String>) -
             }
             None => wrong(issues),
         },
-        Ty::StrOrObj { max } => match v {
-            Value::String(s) if (1..=*max).contains(&utf16(s.trim())) => Some(Value::String(s.trim().to_string())),
-            Value::String(_) => {
-                issues.push(format!("{path}: Invalid input: expected a spec id or object"));
-                None
-            }
-            Value::Object(_) => Some(v.clone()),
-            _ => wrong(issues),
-        },
         Ty::Target => {
             let Some(map) = v.as_object() else { return wrong(issues) };
             let mut ok = true;
@@ -200,7 +184,7 @@ fn check(ty: &Ty, value: Option<&Value>, path: &str, issues: &mut Vec<String>) -
             }
             let mut text = None;
             match map.get("path").and_then(Value::as_str).map(str::trim) {
-                Some(p) if !p.is_empty() && utf16(p) <= 4096 && !p.contains('\0') => text = Some(p.to_string()),
+                Some(p) if !p.is_empty() && utf16_len(p) <= 4096 && !p.contains('\0') => text = Some(p.to_string()),
                 Some(p) if p.contains('\0') => {
                     issues.push(format!("{path}.path: Path must not contain a null byte"));
                     ok = false;
@@ -231,7 +215,7 @@ fn check(ty: &Ty, value: Option<&Value>, path: &str, issues: &mut Vec<String>) -
                 issues.push(format!("{path}.kind: Invalid input: expected \"local\""));
                 ok = false;
             }
-            let root = map.get("rootPath").and_then(Value::as_str).map(str::trim).filter(|p| !p.is_empty() && utf16(p) <= 4096);
+            let root = map.get("rootPath").and_then(Value::as_str).map(str::trim).filter(|p| !p.is_empty() && utf16_len(p) <= 4096);
             if root.is_none() {
                 issues.push(format!("{path}.rootPath: Invalid input: expected a folder path"));
                 ok = false;

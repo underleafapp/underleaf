@@ -14,8 +14,8 @@ it('lists each changed block once, in page order, from the chat and from other a
     { id: 'x', kind: 'removed', before: p('x', 'gone'), prev: 'a', index: 1 },
   ], settings: { before: {}, after: { title: 'T' } } })];
   const groups: Group[] = [
-    { reviewId: 'new', label: '', changes: [{ id: 'b' }] },
-    { reviewId: 'old', label: '', changes: [{ id: 'a' }, { id: 'a' }], settings: true, truncated: true },
+    { reviewId: 'new', changes: [{ id: 'b' }] },
+    { reviewId: 'old', changes: [{ id: 'a' }, { id: 'a' }], settings: true, truncated: true },
   ];
   const items = reviewItems(now, turns, groups, { old: { a: { before: p('a', 'A') } }, new: { b: { before: p('b', 'B2') } } });
   expect(items.map((item) => item.id)).toEqual(['a', 'x', 'b', 'c', '@settings', 'rest:old']);
@@ -35,7 +35,7 @@ it('leaves out what is decided, or back as it was', () => {
 
 it('takes the chat and other agents in the order they wrote', () => {
   const chat = (endedAt: number) => turn({ endedAt, changes: [{ id: 'a', kind: 'changed', before: p('a', endedAt > 5 ? 'B' : 'A'), after: p('a', endedAt > 5 ? 'C' : 'B'), index: 0 }] });
-  const other: Group = { reviewId: 'g', label: '', at: 5, changes: [{ id: 'a' }] };
+  const other: Group = { reviewId: 'g', at: 5, changes: [{ id: 'a' }] };
   const names = (turns: AgentTurn[]) => newestFirst(turns, [other]).map((source) => 'turn' in source ? 'chat' : 'other');
   expect(names([chat(1)])).toEqual(['other', 'chat']);
   expect(names([chat(9)])).toEqual(['chat', 'other']);

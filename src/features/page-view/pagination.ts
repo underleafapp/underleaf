@@ -80,7 +80,7 @@ const ORPHANS = 2
 const WIDOWS = 2
 
 /** The PDF is these same pages printed by Chromium, so this layout is the PDF's. */
-export function paginate(blocks: readonly MeasuredBlock[], metrics: PageMetrics, readLines?: LineReader, startOffset = 0): PageLayout {
+export function paginate(blocks: readonly MeasuredBlock[], metrics: PageMetrics, readLines?: LineReader): PageLayout {
   const { contentHeight, jump } = metrics
   const period = contentHeight + jump
   const placements = new Map<string, BlockPlacement>()
@@ -91,10 +91,9 @@ export function paginate(blocks: readonly MeasuredBlock[], metrics: PageMetrics,
   const pageLimit = (page: number) => page * period + contentHeight
 
   /** Bottom of the previous block. */
-  let cursor = startOffset
+  let cursor = 0
   /** The next block must open a new page (after a page break). */
   let forced = false
-  let lastBottom = startOffset
 
   /** The room a block needs on the page it starts on before it may stay there. */
   const minimumNeed = (block: MeasuredBlock): number => {
@@ -141,19 +140,16 @@ export function paginate(blocks: readonly MeasuredBlock[], metrics: PageMetrics,
       let need = block.height
       // A heading stays with what follows it.
       const next = blocks[index + 1]
-      if (block.kind === "heading") {
-        if (next && next.kind !== "break") {
-          // Headings one after another (a chapter, then its first section) go on together with the first lines after them.
-          need = block.height
-          let after = index + 1
-          while (blocks[after]?.kind === "heading" && blocks[after + 1] && blocks[after + 1]!.kind !== "break") {
-            need += blocks[after]!.gapBefore + blocks[after]!.height
-            after += 1
-          }
-          const following = blocks[after]
-          if (following && following.kind !== "break") need += following.gapBefore + minimumNeed(following)
-          need = Math.max(block.height, Math.min(need, contentHeight))
+      if (block.kind === "heading" && next && next.kind !== "break") {
+        // Headings one after another (a chapter, then its first section) go on together with the first lines after them.
+        let after = index + 1
+        while (blocks[after]?.kind === "heading" && blocks[after + 1] && blocks[after + 1]!.kind !== "break") {
+          need += blocks[after]!.gapBefore + blocks[after]!.height
+          after += 1
         }
+        const following = blocks[after]
+        if (following && following.kind !== "break") need += following.gapBefore + minimumNeed(following)
+        need = Math.max(block.height, Math.min(need, contentHeight))
       }
       const fits = top + need <= pageLimit(page) + EPSILON
       const atPageTop = top <= pageTop(page) + (block.topMargin ?? 0) + EPSILON
@@ -172,21 +168,18 @@ export function paginate(blocks: readonly MeasuredBlock[], metrics: PageMetrics,
           splits.push(...planned)
           extra = planned.reduce((sum, split) => sum + split.size, 0)
         }
-      } else if (!fits && !atPageTop && need <= contentHeight + EPSILON) {
-        moveToNextPage()
-      } else if (!fits && !atPageTop && block.kind !== "heading") {
-        // Taller than a page: start it on a fresh page and let it run on.
+      } else if (!fits && !atPageTop && (need <= contentHeight + EPSILON || block.kind !== "heading")) {
+        // What is taller than a page starts on a fresh one and runs on.
         moveToNextPage()
       }
     }
 
     placements.set(block.id, { before, splits, fill, page, top })
     cursor = top + block.height + extra + fill
-    lastBottom = cursor
   }
 
   // A page break at the very end opens no page of its own: print leaves no blank sheet after it.
-  const pageCount = pageOf(Math.max(0, lastBottom - EPSILON * 2)) + 1
+  const pageCount = pageOf(Math.max(0, cursor - EPSILON * 2)) + 1
   return { placements, pageCount }
 }
 

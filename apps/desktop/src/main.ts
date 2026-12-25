@@ -211,7 +211,6 @@ function makeWindow(options: BrowserWindowConstructorOptions, overlayHeight = TI
   contents.on("did-finish-load", () => {
     void refreshRecent()
     contents.send("underleaf:emit", "update-status", updateStatus)
-    if (menuState.updateReady) contents.send("underleaf:emit", "update-ready", menuState.updateReady)
   })
   window.once("ready-to-show", () => window.show())
   if (!mac && appIcon === "dark") applyAppIcon([window])
@@ -505,7 +504,6 @@ function setUpdateStatus(next: Partial<updater.UpdateStatus>): void {
   }
   for (const window of BrowserWindow.getAllWindows()) {
     window.webContents.send("underleaf:emit", "update-status", updateStatus)
-    if (menuState.updateReady) window.webContents.send("underleaf:emit", "update-ready", menuState.updateReady)
   }
 }
 
@@ -595,7 +593,7 @@ function setAppIcon(icon: AppIcon): AppIcon {
 // ---- the page's calls ---------------------------------------------------------
 
 const ENGINE_COMMANDS = new Set([
-  "editor_save", "editor_save_delta", "editor_review", "editor_versions", "editor_version", "editor_checkpoint",
+  "editor_save_delta", "editor_review", "editor_versions", "editor_version", "editor_checkpoint",
   "editor_chats", "editor_save_chats", "markdown_parse_paste", "markdown_export",
   "library_list", "library_preview", "library_templates", "library_defaults", "library_set_defaults", "library_create", "library_open", "library_rename", "library_duplicate",
   "library_trash", "library_restore", "library_search", "library_import_file",
@@ -633,14 +631,14 @@ async function answer(sender: WebContents, cmd: string, args: Record<string, unk
   if (printing) {
     // The print window shows the document the editor sent, and never writes the file.
     if (cmd === "editor_open") return { document: printing.document, fileDigest: "" }
-    if (cmd === "editor_save" || cmd === "editor_save_delta") return { fileDigest: "", merged: null, keptEditorBlocks: [], written: false }
+    if (cmd === "editor_save_delta") return { fileDigest: "", merged: null, keptEditorBlocks: [], written: false }
     if (cmd === "editor_close" || cmd === "editor_chats") return null
   }
   switch (cmd) {
     case "editor_open": {
       const opened = await engine.call("editor_open", args)
       const file = String(args.path ?? "")
-      if (window && file && path.isAbsolute(file) && !pdf.printJobFor(sender.id)) {
+      if (window && file && path.isAbsolute(file)) {
         windowFiles.set(window.id, file)
         if (window.isFocused()) windowFocused(window)
       }

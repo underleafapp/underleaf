@@ -120,11 +120,7 @@ export function resolveBlockData<T extends Record<string, unknown>>(
   data: T,
   context: VariableContext,
 ): T {
-  const result: Record<string, unknown> = {}
-  for (const [key, value] of Object.entries(data)) {
-    result[key] = resolveValue(value, context)
-  }
-  return result as T
+  return resolveValue(data, context) as T
 }
 
 function resolveValue(value: unknown, context: VariableContext): unknown {

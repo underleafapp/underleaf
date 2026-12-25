@@ -1,6 +1,5 @@
 //! Normalizations for Markdown written by chat tools (`underleaf-md-chat.ts`):
-//! `\( … \)` becomes inline math and `\[ … \]` display math, and (for chat
-//! exports) HTML comments are dropped. Code and math already delimited are left alone.
+//! `\( … \)` becomes inline math and `\[ … \]` display math. Code and math already delimited are left alone.
 
 use std::sync::LazyLock;
 
@@ -8,7 +7,6 @@ use regex::Regex;
 
 use crate::syntax::mask_code;
 
-static HTML_COMMENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)<!--.*?-->").unwrap());
 static DISPLAY_MATH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)\\\[(.{1,5000}?)\\\]").unwrap());
 static INLINE_MATH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\\(([^\n]{1,2000}?)\\\)").unwrap());
 
@@ -102,10 +100,4 @@ pub fn normalize_tex_math_delimiters(markdown: &str) -> String {
     }
     let display = replace_in_prose(markdown, &DISPLAY_MATH, &display_math);
     replace_in_prose(&display, &INLINE_MATH, &inline_math)
-}
-
-/// Rewrites chat-tool Markdown conventions into the dialect the parser reads.
-pub fn normalize_chat_markdown(markdown: &str) -> String {
-    let without_comments = if markdown.contains("<!--") { replace_in_prose(markdown, &HTML_COMMENT, &|_, _| Some(String::new())) } else { markdown.to_string() };
-    normalize_tex_math_delimiters(&without_comments)
 }

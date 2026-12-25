@@ -5,14 +5,13 @@ export const BASELINE_VERSION = 1
 export const BUNDLE_CATEGORIES = ["route", "editor", "print", "vendor"]
 export const DEFAULT_BUDGETS = {
   shellGzipBytes: 250 * 1024,
-  // The unified Hugeicons icon surface adds a small, reviewed static-editor
-  // cost while removing the second icon runtime. Keep the limit tight enough
-  // to catch future regressions rather than relying on the old mixed stack.
-  editorGzipBytes: 1000 * 1024,
+  // The shared-link page (/s/<id>) loads with the editor's chunk so the editor is not split into more
+  // pieces. CI measures about 1.4 KiB over a local build.
+  editorGzipBytes: 1026 * 1024,
   globalCssGzipBytes: 75 * 1024,
 }
 
-const PACKAGE_FAMILIES = [
+export const PACKAGE_FAMILIES = [
   {
     name: "ui-primitives",
     // Keep the report focused on direct libraries. Internal Radix packages
@@ -22,7 +21,7 @@ const PACKAGE_FAMILIES = [
       packageName === "@ariakit/react" ||
       packageName === "@base-ui/react" ||
       packageName === "@shadcn/react" ||
-      packageName.startsWith("@radix-ui/react-"),
+      packageName.startsWith("@radix-ui/"),
   },
   {
     name: "icons",
@@ -81,10 +80,6 @@ function moduleIds(asset) {
   return (asset.modules ?? []).map((module) => String(module.id).replaceAll("\\", "/"))
 }
 
-function hasModule(asset, pattern) {
-  return moduleIds(asset).some((id) => pattern.test(id))
-}
-
 export function packageNameFromModule(id) {
   return [...String(id).replaceAll("\\", "/").matchAll(/node_modules\/(?:((?:@[^/]+\/)?[^/]+))/g)].at(-1)?.[1] ?? null
 }
@@ -93,12 +88,12 @@ export function classifyAsset(asset) {
   const ids = moduleIds(asset)
   return {
     route: ids.some((id) => /\/src\/routes\//.test(id)),
-    editor: ids.some((id) => /\/src\/(?:editor|components\/(?:document-editor|editor)|hooks\/use-document)/.test(id)),
+    editor: ids.some((id) => /\/src\/(?:editor|components\/(?:document-editor|editor))/.test(id)),
     print: ids.some(
       (id) =>
         /\/src\/editor\/export\/print\//.test(id) ||
         /\/packages\/document-export\/src\/print\//.test(id) ||
-        /\/node_modules\/(?:katex|pagedjs)\//.test(id),
+        /\/node_modules\/katex\//.test(id),
     ),
     vendor: ids.some((id) => /\/node_modules\//.test(id)),
   }
@@ -196,14 +191,12 @@ function closure(stats, entry) {
 
 export function buildReport({ stats, packageJson = {}, globalCssBytes = 0, budgets = DEFAULT_BUDGETS }) {
   const entries = stats.assets.filter((asset) => asset.isEntry)
-  const shellEntries = entries.filter((asset) => !/editor|compose|new|preview/i.test(`${asset.name} ${asset.fileName}`))
+  const shellEntries = entries.filter((asset) => !/editor|compose|preview/i.test(`${asset.name} ${asset.fileName}`))
   // TanStack route chunks are dynamic entries rather than Rollup `isEntry`
   // chunks. Start at the actual editor route and omit interaction-only feature
   // chunks from the initial editor gate; those are intentionally loaded by the
   // toolbar/sidebar action that needs them.
-  const editorRoots = stats.assets.filter(
-    (asset) => asset.name === "document-editor-page" || asset.name === "new" || hasModule(asset, /\/src\/routes\/new\.tsx/),
-  )
+  const editorRoots = stats.assets.filter((asset) => asset.name === "document-editor-page")
   const editorFeatureNames = /^(markdown|export-dialog|pdf|print|print-view|pdf-viewer|document-conflict-dialog|document-import|docx|ocr|drawing)$/i
   const shellFiles = new Map(shellEntries.flatMap((entry) => closure(stats, entry)).map((asset) => [asset.fileName, asset]))
   const editorFiles = new Map(

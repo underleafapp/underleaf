@@ -1,5 +1,3 @@
-'use client';
-
 import * as React from 'react';
 
 import type { TElement } from 'platejs';
@@ -27,7 +25,7 @@ import {
 import { ToolbarButton, ToolbarMenuGroup } from './toolbar';
 
 /** The kinds of text a paragraph can be switched between. Lists have their own buttons; code, callouts and columns are inserted. */
-export const TEXT_STYLES = [
+const TEXT_STYLES = [
   { value: KEYS.p, label: 'Text', icon: <PilcrowIcon /> },
   { value: 'h1', label: 'Heading 1', icon: <Heading1Icon /> },
   { value: 'h2', label: 'Heading 2', icon: <Heading2Icon /> },
@@ -43,7 +41,7 @@ const OTHER_LABELS: Record<string, string> = {
 
 const TEXT_BLOCKS = new Set<string>([KEYS.p, 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', KEYS.blockquote]);
 
-export interface TextContext {
+interface TextContext {
   /** The caret or selection is in text that takes marks and lists (also inside tables and callouts). */
   inText: boolean;
   /** That text is a top-level paragraph, heading or quote, so its kind can be switched. */

@@ -21,6 +21,13 @@ export interface TocEntry {
   href: string
 }
 
+export function headingSlug(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+}
+
 export function extractHeadings(blocks: BlogContentBlock[]): TocEntry[] {
   const headings: TocEntry[] = []
   for (const block of blocks) {
@@ -30,11 +37,7 @@ export function extractHeadings(blocks: BlogContentBlock[]): TocEntry[] {
       while ((match = regex.exec(block.content)) !== null) {
         const level = match[1].length
         const title = match[2].trim()
-        const href = title
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, "-")
-          .replace(/^-|-$/g, "")
-        headings.push({ level, title, href })
+        headings.push({ level, title, href: headingSlug(title) })
       }
     }
   }

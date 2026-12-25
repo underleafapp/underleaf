@@ -5,12 +5,11 @@ import {
   SURFACES,
   THEME_FONT_LABELS,
   THEME_PRESETS,
-  applyStylePatch,
   contrastRatio,
   resolveTheme,
-  styleIssues,
   themeCssVariables,
 } from "./theme"
+import { PUBLISHING_SCHEMA } from "./schema"
 
 describe("themes", () => {
   it("names only bundled fonts", () => {
@@ -47,29 +46,9 @@ describe("themes", () => {
     expect(theme.accent).toBe("#1d4ed8")
   })
 
-  it("rejects unknown tokens, raw CSS and unreadable accents with fixable messages", () => {
-    expect(styleIssues("glitter", undefined)[0].message).toMatch(/Use one of: classic/)
-    expect(styleIssues(undefined, { css: "body{color:red}" })[0].message).toMatch(/no raw CSS/)
-    expect(styleIssues(undefined, { corners: "pill" })[0].message).toMatch(/square, soft, round/)
-    expect(styleIssues(undefined, { bodyFont: "playfair-display" })[0].message).toMatch(/headingFont only/)
-    expect(styleIssues(undefined, { surface: "midnight", accent: "#1e3a8a" })[0].message).toMatch(/too faint.*lighter/)
-    expect(styleIssues(undefined, { accent: "#ffff00" })[0].message).toMatch(/darker/)
-    expect(styleIssues(undefined, { surface: "midnight", accent: "#7dd3fc", corners: "square" })).toEqual([])
-  })
-
   it("falls back to a readable accent when a surface switch would hide it", () => {
     const theme = resolveTheme({ style: { accent: "#1e3a8a", surface: "charcoal" } })
     expect(contrastRatio(theme.accent, theme.bg)).toBeGreaterThanOrEqual(MIN_ACCENT_CONTRAST)
-  })
-
-  it("switching theme drops earlier overrides; style merges token by token", () => {
-    const start = { fontSize: 11, style: { corners: "round" } }
-    expect(applyStylePatch(start, { theme: "memo" })).toEqual({ fontSize: 11, theme: "memo" })
-    const merged = applyStylePatch({ theme: "memo", style: { corners: "square" } }, { style: { spacing: "airy" } })
-    expect(merged.style).toEqual({ corners: "square", spacing: "airy" })
-    const removed = applyStylePatch(merged, { style: { corners: null, spacing: "normal" } })
-    expect(removed.style).toBeUndefined() // spacing normal is memo's own value
-    expect(applyStylePatch({ theme: "memo" }, { theme: "classic" })).toEqual({})
   })
 
   it("exposes CSS variables for print, editor and charts", () => {
@@ -78,5 +57,10 @@ describe("themes", () => {
       expect(vars[name], name).toBeTruthy()
     }
     expect(Object.values(vars).join(" ")).not.toMatch(/[;{}<>]/)
+  })
+
+  it("is part of the publishing schema", () => {
+    expect(PUBLISHING_SCHEMA.safeParse({ theme: "editorial", style: { corners: "round" } }).success).toBe(true)
+    expect(PUBLISHING_SCHEMA.safeParse({ style: { color: "red" } }).success).toBe(false)
   })
 })

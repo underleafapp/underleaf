@@ -1,45 +1,28 @@
 
 import type { TFileElement } from 'platejs';
-import type { TSuggestionData } from 'platejs';
 import type { SlateElementProps } from 'platejs/static';
 
 import { SlateElement } from 'platejs/static';
 
-import { cn } from '@/lib/utils';
-import { createMediaNodeAdapter } from './media-node-shell';
+import { mediaCaptionText, safeMediaUrl } from '@/lib/media-policy';
 import { UploadFileIcon } from './semantic-icons';
-
-const fileNodeAdapter = createMediaNodeAdapter<TFileElement>();
 
 export function FileElementStatic(props: SlateElementProps<TFileElement>) {
   const { name } = props.element;
-  const { caption, url } = fileNodeAdapter(props.element);
-  const suggestionData = (
-    props.element as TFileElement & {
-      suggestion?: TSuggestionData;
-    }
-  ).suggestion;
-  const isRemoveSuggestion = suggestionData?.type === 'remove';
+  const caption = mediaCaptionText(props.element.caption);
+  const url = safeMediaUrl(props.element.url);
 
   return (
     <SlateElement className="my-px rounded-sm" {...props}>
       <a
-        className={cn(
-          'group relative m-0 flex cursor-pointer items-center rounded px-0.5 py-[3px] hover:bg-muted',
-          isRemoveSuggestion && 'bg-red-100 text-red-700 hover:bg-red-200/80'
-        )}
+        className="group relative m-0 flex cursor-pointer items-center rounded px-0.5 py-[3px] hover:bg-muted"
         contentEditable={false}
         download={name}
         href={url}
         rel="noopener noreferrer"
         target="_blank"
       >
-        <div
-          className={cn(
-            'flex items-center gap-1 p-1',
-            isRemoveSuggestion && 'line-through decoration-current'
-          )}
-        >
+        <div className="flex items-center gap-1 p-1">
           <UploadFileIcon className="size-5" />
           <div>{name || 'Download file'}</div>
         </div>

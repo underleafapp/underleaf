@@ -1,10 +1,10 @@
 //! Parsing of the fenced visual blocks (`underleaf-md-visual.ts`, reading half).
 //!
-//! Mermaid, chart, plot and entry fences are read here, with the same leniency
-//! as the TypeScript codec (other libraries' field names are read as the
-//! block's own and reported). Drawings are not ported yet; their fences are
-//! kept as a code block with an error saying so.
+//! Mermaid, terminal, chart, plot, drawing and entry fences are read here, with the
+//! same leniency as the TypeScript codec (other libraries' field names are read as
+//! the block's own and reported).
 
+use crate::shared::{code_block_of, is_empty_text};
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -23,15 +23,6 @@ pub struct VisualFence {
     pub node: Json,
     pub id: Option<String>,
     pub diagnostics: Vec<Diagnostic>,
-}
-
-fn code_fallback(fence: &CapturedFence, language: &str) -> Json {
-    let lines: Vec<Value> = fence.body.split('\n').map(|l| json!({ "type": "code_line", "children": [{ "text": l }] })).collect();
-    let mut node = Json::new();
-    node.insert("type".into(), "code_block".into());
-    node.insert("lang".into(), language.into());
-    node.insert("children".into(), Value::Array(lines));
-    node
 }
 
 fn parse_attributes(info: &str) -> Json {
@@ -104,13 +95,8 @@ fn field_hint(key: &str) -> Option<&'static str> {
         "yLabel" => "yAxisLabel",
         "legend" => "showLegend",
         "grid" => "showGrid",
-        "shape" | "elements" => "shapes",
         _ => return None,
     })
-}
-
-fn is_empty_void_children(children: Option<&Value>) -> bool {
-    matches!(children, Some(Value::Array(a)) if a.len() == 1 && a[0].as_object().is_some_and(|o| o.len() == 1 && o.get("text") == Some(&Value::String(String::new()))))
 }
 
 fn is_structural(map: &Json) -> bool {
@@ -208,7 +194,7 @@ fn lenient_chart(body: &Json) -> (Json, Option<String>) {
     if let Some(Value::Array(sets)) = fields.get_mut("datasets") {
         *sets = std::mem::take(sets).into_iter().map(series_fields).collect();
     }
-    if is_empty_void_children(fields.get("children")) {
+    if is_empty_text(fields.get("children")) {
         fields.shift_remove("children");
     }
     let id = take_writable_id(&mut fields);
@@ -311,35 +297,26 @@ fn normalize_plot_aliases(fields: &mut Json) {
         }
     }
     if let Some(Value::Array(functions)) = fields.get_mut("functions") {
-        let first: Vec<Value> = std::mem::take(functions)
+        *functions = std::mem::take(functions)
             .into_iter()
             .map(|f| {
-                let Value::Object(mut o) = f else { return f };
-                if o.get("expression").is_some_and(Value::is_string) {
-                    return Value::Object(o);
+                if f.is_string() {
+                    return json!({ "expression": f });
                 }
-                let expression = ["fn", "expr", "f"].iter().find_map(|k| o.get(*k).filter(|v| v.is_string()).cloned());
-                match expression {
-                    Some(e) => {
+                let Value::Object(mut o) = f else { return f };
+                if !o.get("expression").is_some_and(Value::is_string) {
+                    if let Some(e) = ["fn", "expr", "f"].iter().find_map(|k| o.get(*k).filter(|v| v.is_string()).cloned()) {
                         for k in ["fn", "expr", "f"] {
                             o.shift_remove(k);
                         }
                         o.insert("expression".into(), e);
-                        Value::Object(o)
                     }
-                    None => Value::Object(o),
                 }
-            })
-            .collect();
-        *functions = first
-            .into_iter()
-            .map(|f| match f {
-                Value::Object(mut o) if o.get("name").is_some_and(Value::is_string) && !o.contains_key("label") => {
+                if o.get("name").is_some_and(Value::is_string) && !o.contains_key("label") {
                     let name = o.shift_remove("name").unwrap();
                     o.insert("label".into(), name);
-                    Value::Object(o)
                 }
-                other => other,
+                Value::Object(o)
             })
             .collect();
     }
@@ -359,7 +336,7 @@ pub fn parse_visual_fence(kind: &str, fence: &CapturedFence) -> VisualFence {
     // and the agent can fix the fence in place.
     let kept_id = id.clone();
     let reject = |message: String, language: &str| VisualFence {
-        node: code_fallback(fence, language),
+        node: code_block_of(&fence.body, language),
         id: kept_id.clone(),
         diagnostics: vec![Diagnostic::new("markdown-fence-invalid", "error", message)],
     };
@@ -394,9 +371,6 @@ pub fn parse_visual_fence(kind: &str, fence: &CapturedFence) -> VisualFence {
         }
         node.insert("children".into(), json!([{ "text": "" }]));
         return VisualFence { node, id, diagnostics: notes };
-    }
-    if !matches!(kind, "chart" | "plot" | "entry" | "drawing") {
-        return reject(format!("The {kind} fence is not supported by this engine yet; it was kept as a code block."), "json");
     }
 
     let body: Value = match serde_json::from_str(&fence.body) {
@@ -448,7 +422,7 @@ pub fn parse_visual_fence(kind: &str, fence: &CapturedFence) -> VisualFence {
             if fields.get("type").and_then(Value::as_str) == Some("plot") {
                 fields.shift_remove("type");
             }
-            if is_empty_void_children(fields.get("children")) {
+            if is_empty_text(fields.get("children")) {
                 fields.shift_remove("children");
             }
             if let Some(found) = take_writable_id(&mut fields) {
@@ -457,14 +431,11 @@ pub fn parse_visual_fence(kind: &str, fence: &CapturedFence) -> VisualFence {
             if is_structural(&fields) {
                 return reject("The plot fence holds plot fields only (no id, type or children); put the ID in the fence info as {#id}.".into(), "json");
             }
-            for alias in ["series", "curves", "functions_"] {
+            for alias in ["series", "curves"] {
                 if !fields.contains_key("functions") && fields.get(alias).is_some_and(Value::is_array) {
                     let v = fields.shift_remove(alias).unwrap();
                     fields.insert("functions".into(), v);
                 }
-            }
-            if let Some(Value::Array(functions)) = fields.get_mut("functions") {
-                *functions = std::mem::take(functions).into_iter().map(|f| if f.is_string() { json!({ "expression": f }) } else { f }).collect();
             }
             normalize_plot_aliases(&mut fields);
             note_aliases("plot", &body, &fields, &mut notes);
@@ -487,7 +458,7 @@ pub fn parse_visual_fence(kind: &str, fence: &CapturedFence) -> VisualFence {
             if fields.get("type").and_then(Value::as_str) == Some("entry") {
                 fields.shift_remove("type");
             }
-            if is_empty_void_children(fields.get("children")) {
+            if is_empty_text(fields.get("children")) {
                 fields.shift_remove("children");
             }
             if let Some(found) = take_writable_id(&mut fields) {

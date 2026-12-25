@@ -122,7 +122,6 @@ export function LegalPageLayout({
                 <LineNav
                   items={items}
                   activeHref={activeId ? `#${activeId}` : undefined}
-                  scrollActiveIntoView={false}
                   onItemClick={navigateTo}
                 />
               </div>

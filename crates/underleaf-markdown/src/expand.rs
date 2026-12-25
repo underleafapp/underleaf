@@ -1,8 +1,9 @@
 //! Expands `insertMarkdown`, `replaceWithMarkdown`, `replaceText` and
-//! `updatePublishing` into native operations (`markdown-operations.ts`), using
+//! `updatePublishing` into native operations, using
 //! the same parser as paste. Generated IDs derive from the operation id, so a
 //! retried operation produces byte-identical nodes.
 
+use crate::shared::plain_text;
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -137,7 +138,7 @@ fn strict_keys(map: &Map<String, Value>, allowed: &[&str]) -> Result<(), String>
     }
 }
 
-/// The first Zod message for a Markdown operation's arguments.
+/// The first problem for a Markdown operation's arguments.
 pub fn validate_arguments(name: &str, args: &Map<String, Value>) -> Result<(), String> {
     match name {
         "insertMarkdown" => {
@@ -238,21 +239,6 @@ fn is_markdown_operation(name: &str) -> bool {
 fn apply_ops(state: &DocumentState, ops: &[OpRequest]) -> Result<DocumentState, String> {
     let pairs: Vec<(String, Map<String, Value>)> = ops.iter().map(|o| (o.name.clone(), o.args.clone())).collect();
     underleaf_document::apply_all(state, &pairs).map_err(|e| e.error)
-}
-
-fn plain_text(node: &Value) -> String {
-    match node {
-        Value::Object(m) => {
-            if let Some(Value::String(t)) = m.get("text") {
-                t.clone()
-            } else if let Some(Value::Array(c)) = m.get("children") {
-                c.iter().map(plain_text).collect()
-            } else {
-                String::new()
-            }
-        }
-        _ => String::new(),
-    }
 }
 
 fn bibliography_keys(content: &[Value]) -> Vec<String> {
@@ -674,7 +660,7 @@ pub fn expand_markdown_operations(state: &DocumentState, operations: &[OpRequest
         if !is_markdown_operation(&op.name) || validate_arguments(&op.name, &op.args).is_err() {
             continue;
         }
-        batch_ids.extend(crate::preprocess::preprocess_markdown(text, false).declared_ids.iter().cloned());
+        batch_ids.extend(crate::preprocess::preprocess_markdown(text).declared_ids.iter().cloned());
     }
     for (index, operation) in operations.iter().enumerate() {
         if !is_markdown_operation(&operation.name) {

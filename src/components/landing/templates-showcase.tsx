@@ -37,7 +37,7 @@ export function TemplatesShowcase() {
               onMouseEnter={() => setPicked(index)}
               onFocus={() => setPicked(index)}
               onClick={() => setPicked(index)}
-              className="group block w-full border-t border-[rgb(15_15_25/0.1)] py-5 text-left last:border-b dark:border-white/10"
+              className="group block w-full border-t border-[rgb(15_15_25/0.1)] py-5 text-left last:border-b"
             >
               <span className="flex items-baseline justify-between gap-4">
                 <span className={cn("font-display text-2xl md:text-3xl transition-colors duration-300", current === index ? "text-foreground" : "text-foreground/35 group-hover:text-foreground/60")}>

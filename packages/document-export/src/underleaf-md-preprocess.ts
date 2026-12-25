@@ -1,5 +1,5 @@
 import { markdownOpaqueRanges } from "./markdown-syntax"
-import { normalizeChatMarkdown, normalizeTexMathDelimiters } from "./underleaf-md-chat"
+import { normalizeTexMathDelimiters } from "./underleaf-md-chat"
 import { DIV_OPENER, findDivClose, parseDivAttributes } from "./underleaf-md-div"
 import {
   BRACED_KEY,
@@ -12,27 +12,13 @@ import {
   imageAttributes,
   MAX_ID_LENGTH,
   SENTINEL_PATTERN,
-  isRecord,
 } from "./underleaf-md-shared"
-
-export interface CapturedFence {
-  kind: "underleaf" | "bibtex" | "div" | "chart" | "plot" | "drawing" | "mermaid" | "terminal" | "entry"
-  /** Text after the language word on the opening fence line. */
-  info: string
-  body: string
-}
-
-export type CitationToken =
-  | { kind: "group"; keys: string[]; locator?: string; prose: boolean }
-  | { kind: "bare"; key: string; number: boolean; page?: boolean }
 
 export interface Preprocessed {
   /** Standard Markdown with sentinels in place of Underleaf-only syntax. */
   source: string
-  fences: CapturedFence[]
-  citations: CitationToken[]
-  /** Every `{#id}` and fence ID the Markdown declares. */
-  declaredIds: Set<string>
+  /** How many fences and divs were captured. */
+  fences: number
 }
 
 const ID = `[^\\s{}\\\\]{1,${MAX_ID_LENGTH}}`
@@ -43,22 +29,9 @@ const MATH_ONE_LINE = new RegExp(`^ {0,3}\\$\\$([^$]+)\\$\\$[ \\t]*(?:\\{#(${ID}
 const PAGE_BREAK_LINE = /^ {0,3}(?:\{pagebreak\}|\\newpage|\\pagebreak)[ \t]*$/
 const SOLE_IMAGE = /^ {0,3}!\[.*\]\(.*\)$/
 const FENCE_OPENER = /^( {0,3})(`{3,}|~{3,})[ \t]*(.*)$/
-const CAPTURED_LANGUAGE = /^(underleaf|bibtex|chart|plot|drawing|mermaid|terminal|entry)(?=\s|$|\{)\s*(.*)$/i
-const FENCE_INFO_ID = new RegExp(`\\{#(${ID})\\}`)
-/** Pandoc writes attributes inside the braces: `{#fig-a caption="X" width="60%"}`. */
-export const PANDOC_INFO_ATTRIBUTES = new RegExp(`\\{#(${ID})[ \\t]+([^{}]*)\\}`)
+const CAPTURED_LANGUAGE = /^(underleaf|bibtex|chart|plot|drawing|mermaid|terminal|entry)(?=\s|$|\{)/i
 /** `\\quad {#eq-id}` or `{#eq-id}` written inside one-line display math, before the closing `$$`. */
 const MATH_INNER_ID = new RegExp(`(?:\\\\(?:quad|qquad)[ \\t]*)?\\{#(${ID})\\}[ \\t]*$`)
-
-/** A chart or drawing fence may name itself with an "id" field in its JSON (see underleaf-md-visual). */
-function jsonBodyId(kind: string, body: string): string | undefined {
-  if (kind === "mermaid" || kind === "terminal" || !/"id"\s*:/.test(body)) return undefined
-  try {
-    const value: unknown = JSON.parse(body)
-    const id = value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>).id : undefined
-    return typeof id === "string" && PLAIN_ID.test(id) ? id : undefined
-  } catch { return undefined }
-}
 
 const PLAIN_ID = new RegExp(`^[^\\s{}\\\\]{1,${MAX_ID_LENGTH}}$`)
 
@@ -120,13 +93,14 @@ function idLine(id: string): string[] {
 /** A closing fence, optionally followed by the block's `{#id}` (agents put it there by habit). */
 const FENCE_CLOSER = /^ {0,3}(`{3,}|~{3,})[ \t]*(?:\{#([^\s{}\\]{1,256})\}[ \t]*)?$/
 
-function scanLines(source: string, fences: CapturedFence[], declared: Set<string>): string {
+function scanLines(source: string): Preprocessed {
   const lines = source.split("\n")
   const out: string[] = []
   let fence: { char: string; length: number } | null = null
   let math = false
   let mathId: string | undefined
-  const declare = (id: string) => { declared.add(id); return id }
+  let fences = 0
+  const capture = () => { out.push("", `${FENCE_OPEN}${fences}${FENCE_CLOSE}`, ""); fences += 1 }
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index]!
     if (fence) {
@@ -134,7 +108,7 @@ function scanLines(source: string, fences: CapturedFence[], declared: Set<string
       if (close && close[1]![0] === fence.char && close[1]!.length >= fence.length) {
         fence = null
         // "``` {#lst-a}": an ID on the closing line names the block, as it does after any other block.
-        if (close[2]) { out.push(close[1]!, ...idLine(declare(close[2]))); continue }
+        if (close[2]) { out.push(close[1]!, ...idLine(close[2])); continue }
       }
       out.push(line)
       continue
@@ -145,7 +119,6 @@ function scanLines(source: string, fences: CapturedFence[], declared: Set<string
         math = false
         out.push("$$")
         const id = close[1] ?? mathId
-        if (close[1]) declare(close[1])
         if (id) out.push(...idLine(id))
         continue
       }
@@ -156,8 +129,7 @@ function scanLines(source: string, fences: CapturedFence[], declared: Set<string
     if (div && parseDivAttributes(div[2]!)) {
       const close = findDivClose(lines, index + 1)
       if (close >= 0) {
-        fences.push({ kind: "div", info: div[2]!.trim(), body: lines.slice(index + 1, close).join("\n") })
-        out.push("", `${FENCE_OPEN}${fences.length - 1}${FENCE_CLOSE}`, "")
+        capture()
         index = close
         continue
       }
@@ -166,24 +138,14 @@ function scanLines(source: string, fences: CapturedFence[], declared: Set<string
     if (open && !(open[2]![0] === "`" && open[3]!.includes("`"))) {
       const marker = open[2]!
       const info = open[3]!.trim()
-      const captured = open[1] === "" ? CAPTURED_LANGUAGE.exec(info) : null
-      let end = index + 1
-      let closingId: string | undefined
-      while (end < lines.length) {
-        const close = FENCE_CLOSER.exec(lines[end]!)
-        if (close && close[1]![0] === marker[0] && close[1]!.length >= marker.length) { closingId = close[2]; break }
-        end += 1
-      }
-      if (captured) {
-        const kind = captured[1]!.toLowerCase() as CapturedFence["kind"]
-        // Visual fences name their block in the info string; declare it so `@id` refs in the same Markdown resolve.
-        const visual = kind === "chart" || kind === "plot" || kind === "drawing" || kind === "mermaid" || kind === "terminal" || kind === "entry"
-        const written = closingId && !FENCE_INFO_ID.test(captured[2]!) ? `{#${closingId}} ${captured[2]!}` : captured[2]!
-        const info = visual ? written.replace(PANDOC_INFO_ATTRIBUTES, (_all, id: string, rest: string) => `{#${id}} ${rest.trim()}`) : written
-        const infoId = visual ? FENCE_INFO_ID.exec(info)?.[1] ?? jsonBodyId(kind, lines.slice(index + 1, end).join("\n")) : undefined
-        if (infoId) declare(infoId)
-        fences.push({ kind, info: info.trim(), body: lines.slice(index + 1, end).join("\n") })
-        out.push("", `${FENCE_OPEN}${fences.length - 1}${FENCE_CLOSE}`, "")
+      if (open[1] === "" && CAPTURED_LANGUAGE.test(info)) {
+        let end = index + 1
+        while (end < lines.length) {
+          const close = FENCE_CLOSER.exec(lines[end]!)
+          if (close && close[1]![0] === marker[0] && close[1]!.length >= marker.length) break
+          end += 1
+        }
+        capture()
         index = Math.min(end, lines.length - 1)
         continue
       }
@@ -197,34 +159,33 @@ function scanLines(source: string, fences: CapturedFence[], declared: Set<string
       const body = inner ? oneLine[1]!.slice(0, inner.index) : oneLine[1]!
       out.push("$$", body.trim(), "$$")
       const id = oneLine[2] ?? inner?.[1]
-      if (id) out.push(...idLine(declare(id)))
+      if (id) out.push(...idLine(id))
       continue
     }
     const mathOpen = MATH_FENCE.exec(line)
     if (mathOpen) {
       math = true
-      mathId = mathOpen[1] ? declare(mathOpen[1]) : undefined
+      mathId = mathOpen[1]
       out.push("$$")
       continue
     }
     if (PAGE_BREAK_LINE.test(line)) {
-      fences.push({ kind: "underleaf", info: "", body: JSON.stringify({ type: "pagebreak", children: [{ text: "" }] }) })
-      out.push("", `${FENCE_OPEN}${fences.length - 1}${FENCE_CLOSE}`, "")
+      capture()
       continue
     }
     const standalone = STANDALONE_ID.exec(line)
     if (standalone) {
-      out.push(...idLine(declare(standalone[1]!)))
+      out.push(...idLine(standalone[1]!))
       continue
     }
     const image = imageAttributes(line)
     if (image) {
-      out.push(image.image, ...(image.id === undefined ? [] : idLine(declare(image.id))))
+      out.push(image.image, ...(image.id === undefined ? [] : idLine(image.id)))
       continue
     }
     const trailing = trailingId(line)
     if (trailing) {
-      const id = declare(trailing.id)
+      const id = trailing.id
       const rest = trailing.rest
       if (!rest.trim()) out.push(...idLine(id))
       else if (SOLE_IMAGE.test(rest)) out.push(rest, ...idLine(id))
@@ -233,7 +194,7 @@ function scanLines(source: string, fences: CapturedFence[], declared: Set<string
     }
     out.push(protectCurrency(line))
   }
-  return out.join("\n")
+  return { source: out.join("\n"), fences }
 }
 
 const PLAIN_KEY_AT = /[A-Za-z0-9_](?:[A-Za-z0-9_:.-]*[A-Za-z0-9_])?/y
@@ -256,35 +217,29 @@ function readKey(text: string, start: number, unicode: boolean): { key: string; 
   return match[0].length <= 256 ? { key: match[0], end: start + match[0].length } : null
 }
 
-function readGroup(text: string, start: number): { token: CitationToken; end: number } | null {
+/** The end of a `[@a; @b, p. 4]` group starting at `start`, or null when it is not one. */
+function readGroup(text: string, start: number): number | null {
   let position = start + 1
-  const keys: string[] = []
-  let locator: string | undefined
   for (;;) {
     while (text[position] === " ") position += 1
     if (text[position] === "-") position += 1
     if (text[position] !== "@") return null
     const key = readKey(text, position + 1, true)
     if (!key) return null
-    keys.push(key.key)
     position = key.end
     while (text[position] === " ") position += 1
     if (text[position] === ",") {
       let stop = position + 1
       while (stop < text.length && !"];[\n".includes(text[stop]!)) stop += 1
-      const found = text.slice(position + 1, stop).trim()
-      if (!found) return null
-      locator = found
+      if (!text.slice(position + 1, stop).trim()) return null
       position = stop
     }
     if (text[position] === ";") { position += 1; continue }
     if (text[position] === "]") { position += 1; break }
     return null
   }
-  const prose = text.startsWith("{.prose}", position)
-  if (prose) position += "{.prose}".length
-  else if (text[position] === "(" || text[position] === "[") return null
-  return { token: { kind: "group", keys, ...(locator === undefined ? {} : { locator }), prose }, end: position }
+  if (text.startsWith("{.prose}", position)) return position + "{.prose}".length
+  return text[position] === "(" || text[position] === "[" ? null : position
 }
 
 function boundary(text: string, index: number): boolean {
@@ -293,12 +248,11 @@ function boundary(text: string, index: number): boolean {
   return !(previous === "(" && text[index - 2] === "]")
 }
 
-function scanCitations(text: string, tokens: CitationToken[]): string {
+function scanCitations(text: string, next: () => number): string {
   let out = ""
   let index = 0
-  const emit = (token: CitationToken, end: number) => {
-    tokens.push(token)
-    out += `${CITE_OPEN}${tokens.length - 1}${CITE_CLOSE}`
+  const emit = (end: number) => {
+    out += `${CITE_OPEN}${next()}${CITE_CLOSE}`
     index = end
   }
   while (index < text.length) {
@@ -306,7 +260,7 @@ function scanCitations(text: string, tokens: CitationToken[]): string {
     const previous = text[index - 1] ?? ""
     if (char === "[" && text[index + 1] === "@" && !/[\\!\]]/.test(previous)) {
       const group = readGroup(text, index)
-      if (group) { emit(group.token, group.end); continue }
+      if (group !== null) { emit(group); continue }
     }
     if ((char === "@" || (char === "-" && text[index + 1] === "@")) && boundary(text, index)) {
       const number = char === "-"
@@ -314,7 +268,7 @@ function scanCitations(text: string, tokens: CitationToken[]): string {
       if (key) {
         // `@id{.page}`: the page a cross-reference target starts on.
         const page = !number && text.startsWith("{.page}", key.end)
-        emit({ kind: "bare", key: key.key, number, ...(page ? { page } : {}) }, page ? key.end + "{.page}".length : key.end)
+        emit(page ? key.end + "{.page}".length : key.end)
         continue
       }
     }
@@ -328,36 +282,17 @@ function scanCitations(text: string, tokens: CitationToken[]): string {
  * Turn Underleaf-only syntax (`{#id}`, citations, captured fences) into
  * sentinels so the standard Markdown parser sees ordinary Markdown.
  */
-export function preprocessMarkdown(markdown: string, options: { chatExport?: boolean } = {}): Preprocessed {
+export function preprocessMarkdown(markdown: string): Preprocessed {
   const unified = markdown.replace(/\r\n?/g, "\n").replace(SENTINEL_PATTERN, "")
-  const normalized = options.chatExport ? normalizeChatMarkdown(unified) : normalizeTexMathDelimiters(unified)
-  const fences: CapturedFence[] = []
-  const declaredIds = new Set<string>()
-  const scanned = scanLines(normalized, fences, declaredIds)
-  const citations: CitationToken[] = []
+  const { source, fences } = scanLines(normalizeTexMathDelimiters(unified))
+  let citations = 0
+  const next = () => citations++
   let result = ""
   let cursor = 0
-  for (const { start, end } of markdownOpaqueRanges(scanned)) {
-    result += scanCitations(scanned.slice(cursor, start), citations) + scanned.slice(start, end)
+  for (const { start, end } of markdownOpaqueRanges(source)) {
+    result += scanCitations(source.slice(cursor, start), next) + source.slice(start, end)
     cursor = end
   }
-  result += scanCitations(scanned.slice(cursor), citations)
-  for (const fence of fences) {
-    if (fence.kind === "div") {
-      const id = parseDivAttributes(fence.info)?.id
-      if (id) declaredIds.add(id)
-      for (const nested of preprocessMarkdown(fence.body).declaredIds) declaredIds.add(nested)
-      continue
-    }
-    if (fence.kind === "bibtex") {
-      const id = /\{#([^\s{}\\]{1,256})\}/.exec(fence.info)?.[1]
-      if (id) declaredIds.add(id)
-      continue
-    }
-    try {
-      const parsed: unknown = JSON.parse(fence.body)
-      for (const node of Array.isArray(parsed) ? parsed : [parsed]) if (isRecord(node) && typeof node.id === "string") declaredIds.add(node.id)
-    } catch { /* reported when the fence is expanded */ }
-  }
-  return { source: result, fences, citations, declaredIds }
+  result += scanCitations(source.slice(cursor), next)
+  return { source: result, fences }
 }

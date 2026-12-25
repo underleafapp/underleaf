@@ -36,7 +36,8 @@ function document(refs: unknown[]) {
 }
 
 const chip = (kind: string) => document.querySelector(`[data-reference-chip="${kind}"]`) as HTMLElement
-const props = (element: unknown) => ({ element, attributes: {}, children: null }) as never
+const editor = {}
+const props = (element: unknown) => ({ editor, element, attributes: {}, children: null }) as never
 
 beforeEach(() => {
   useDocumentStore.setState({ publishing: {} })

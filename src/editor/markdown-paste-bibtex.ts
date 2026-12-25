@@ -1,7 +1,7 @@
 import type { PlateEditor } from "platejs/react"
 import type { Value } from "platejs"
-import { applyImportBibtex, generateImportBibtex } from "@underleaf/document-core/bibliography-operations"
-import type { NativeDocumentState } from "@underleaf/document-core/operations"
+import { mergeBibliographyEntries, parseBibtex } from "@underleaf/document-core/bibtex"
+import { BIBLIOGRAPHY_NODE_DATA_SCHEMA } from "@underleaf/document-core/references"
 
 type Block = { id?: unknown; type?: unknown; entries?: unknown }
 
@@ -22,12 +22,11 @@ export function hasBibliography(content: Value): boolean {
  */
 export function mergeBibtexIntoEditor(editor: PlateEditor, texts: readonly string[]): void {
   for (const bibtex of texts) {
-    const state = { content: editor.children, title: "", publishing: {}, variables: [] } as unknown as NativeDocumentState
-    const generated = generateImportBibtex({ bibtex }, state)
-    if (!generated.success || generated.operation.create) continue
-    const next = applyImportBibtex(state, generated.operation)
-    const merged = (next?.content as Block[] | undefined)?.find((node) => node.id === generated.operation.bibliographyId)
-    const index = (editor.children as Block[]).findIndex((node) => node.id === generated.operation.bibliographyId)
-    if (merged && index >= 0) editor.tf.setNodes({ entries: merged.entries } as never, { at: [index] })
+    const index = (editor.children as Block[]).findIndex((node) => node.type === "bibliography")
+    if (index < 0) return
+    const current = BIBLIOGRAPHY_NODE_DATA_SCHEMA.safeParse(editor.children[index])
+    const imported = parseBibtex(bibtex).entries
+    if (!current.success || imported.length === 0) continue
+    editor.tf.setNodes({ entries: mergeBibliographyEntries(current.data.entries, imported).entries } as never, { at: [index] })
   }
 }

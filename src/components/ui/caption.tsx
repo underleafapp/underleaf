@@ -1,5 +1,3 @@
-'use client';
-
 import * as React from 'react';
 import { flushSync } from 'react-dom';
 
@@ -18,7 +16,7 @@ import { PathApi, isHotkey } from 'platejs';
 import { useEditorRef, useElement, usePluginOption, useReadOnly } from 'platejs/react';
 
 import { Button } from '@/components/ui/button';
-import { mediaCaptionText } from '@/components/ui/media-caption-text';
+import { mediaCaptionText } from '@/lib/media-policy';
 import { cn } from '@/lib/utils';
 import { useCaptionLabel } from './caption-label';
 
@@ -41,20 +39,17 @@ const captionVariants = cva('max-w-full', {
 
 export interface CaptionProps
   extends Omit<React.ComponentProps<'figcaption'>, 'align'>,
-    VariantProps<typeof captionVariants> {
-  readOnly?: boolean;
-}
+    VariantProps<typeof captionVariants> {}
 
 export function Caption({
   align,
   className,
   hidden: hiddenProp,
   children,
-  readOnly: _readOnlyProp,
   ...props
 }: CaptionProps) {
   const element = useElement();
-  const elementId = typeof element.id === 'string' ? element.id : String(element.id ?? '');
+  const elementId = String(element.id ?? '');
   const isVisible = usePluginOption(CaptionPlugin, 'isVisible', elementId);
   const captionText = mediaCaptionText(element.caption);
   // A referenced figure prints "Figure 1" even with no caption text, so its caption shows here too.
@@ -113,14 +108,12 @@ export function CaptionTextarea({
   const readOnly = readOnlyProp ?? isReadOnlyContext;
 
   const [isComposing, setIsComposing] = React.useState(false);
-  const [captionValue, setCaptionValue] = React.useState(() =>
-    value ?? mediaCaptionText(element.caption)
-  );
+  const externalText = value ?? mediaCaptionText(element.caption);
+  const [captionValue, setCaptionValue] = React.useState(externalText);
   const textareaRef = React.useRef<HTMLTextAreaElement | null>(null);
   const [labelWidth, setLabelWidth] = React.useState(0);
 
   // Sync external changes (e.g. undo, redo, agent updates)
-  const externalText = value ?? mediaCaptionText(element.caption);
   React.useEffect(() => {
     if (!isComposing) {
       setCaptionValue(externalText);

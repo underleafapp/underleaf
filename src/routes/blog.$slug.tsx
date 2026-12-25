@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { MobileSections } from "@/components/mobile-sections"
 import { Badge } from "@/components/ui/badge"
 import { LineNav, type LineNavItem } from "@/components/line-nav"
-import { getBlogPost, extractHeadings } from "@/lib/blog-content"
+import { getBlogPost, extractHeadings, headingSlug } from "@/lib/blog-content"
 
 
 const BLOG_PROSE = `prose prose-neutral dark:prose-invert max-w-none
@@ -109,7 +109,6 @@ function BlogPostPage() {
               <LineNav
                 items={lineNavItems}
                 activeHref={activeId ? `#${activeId}` : undefined}
-                scrollActiveIntoView={false}
                 onItemClick={(item) => {
                   const id = item.href.replace("#", "")
                   const el = document.getElementById(id)
@@ -206,11 +205,7 @@ function BlogPostPage() {
 }
 
 function idFromChildren(children: React.ReactNode): string {
-  const text = extractText(children)
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
+  return headingSlug(extractText(children))
 }
 
 function extractText(node: React.ReactNode): string {

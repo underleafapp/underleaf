@@ -1,4 +1,4 @@
-//! Where code and math sit in a Markdown source (`markdown-syntax.ts`), so repairs
+//! Where code and math sit in a Markdown source, so repairs
 //! leave them alone.
 
 use comrak::nodes::NodeValue;

@@ -38,12 +38,6 @@ pub struct SourcesConfig {
     pub placed: std::sync::Mutex<std::collections::HashMap<String, PathBuf>>,
 }
 
-impl Clone for SourcesConfig {
-    fn clone(&self) -> Self {
-        SourcesConfig { folders: self.folders.clone(), document: self.document.clone(), placed: std::sync::Mutex::new(self.placed.lock().map(|p| p.clone()).unwrap_or_default()) }
-    }
-}
-
 impl SourcesConfig {
     pub fn is_empty(&self) -> bool {
         self.folders.is_empty()
@@ -231,7 +225,11 @@ fn glob_regex(glob: &str) -> Result<regex::Regex, String> {
 }
 
 fn relative(root: &Path, file: &Path) -> String {
-    file.strip_prefix(root).unwrap_or(file).components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/")
+    slashed(file.strip_prefix(root).unwrap_or(file))
+}
+
+fn slashed(path: &Path) -> String {
+    path.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/")
 }
 
 /// The folders a `list` or `search` looks in: the one named (inside a source folder), or every source folder.
@@ -446,20 +444,20 @@ fn placed_url(config: &SourcesConfig, file: &Path) -> Option<String> {
     let folder = std::fs::canonicalize(document.parent()?).ok()?;
     let stem = document.file_name()?.to_string_lossy().trim_end_matches(".underleaf").trim_end_matches(".uleaf").to_string();
     let relative = match file.strip_prefix(&folder) {
-        Ok(inside) => inside.to_path_buf(),
+        Ok(inside) => slashed(inside),
         Err(_) => {
             let bytes = std::fs::read(file).ok()?;
             let digest = underleaf_document::canonical::digest_bytes(&bytes);
             let name = format!("{}-{}", &digest[..8.min(digest.len())], safe_name(&file.file_name()?.to_string_lossy()));
             let target = PathBuf::from(format!("{stem}.assets")).join("sources").join(name);
-            let relative = target.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/");
+            let relative = slashed(&target);
             if let Ok(mut placed) = config.placed.lock() {
-                placed.insert(relative, file.to_path_buf());
+                placed.insert(relative.clone(), file.to_path_buf());
             }
-            target
+            relative
         }
     };
-    Some(relative.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/"))
+    Some(relative)
 }
 
 fn mime_of(extension: &str) -> Option<&'static str> {

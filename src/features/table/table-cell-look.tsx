@@ -1,5 +1,3 @@
-'use client';
-
 import { getSelectedCellsBorders, setCellBackground } from '@platejs/table';
 import { TablePlugin, getOnSelectTableBorderFactory } from '@platejs/table/react';
 import { useEditorRef, useEditorSelector, type PlateEditor } from 'platejs/react';
@@ -13,17 +11,16 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { ColorDropdownMenuItems, DEFAULT_COLORS } from '@/components/ui/font-color-toolbar-button';
+import { ColorDropdownMenuItems } from '@/components/ui/font-color-toolbar-button';
+import { DEFAULT_COLORS } from '@/components/ui/font-color-data';
 import { ChevronDown } from '@/components/ui/icons';
 import { FIELD } from '@/components/ui/inspector';
-import {
-  BorderAllIcon,
-  BorderBottomIcon,
-  BorderLeftIcon,
-  BorderNoneIcon,
-  BorderRightIcon,
-  BorderTopIcon,
-} from '@/components/ui/table-icons';
+import { BorderAllIcon } from '@/components/ui/table-icons/border-all';
+import { BorderBottomIcon } from '@/components/ui/table-icons/border-bottom';
+import { BorderLeftIcon } from '@/components/ui/table-icons/border-left';
+import { BorderNoneIcon } from '@/components/ui/table-icons/border-none';
+import { BorderRightIcon } from '@/components/ui/table-icons/border-right';
+import { BorderTopIcon } from '@/components/ui/table-icons/border-top';
 import { cn } from '@/lib/utils';
 
 const TRIGGER = cn(FIELD, 'justify-between bg-fill-hover font-normal text-foreground');

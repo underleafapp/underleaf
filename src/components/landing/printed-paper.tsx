@@ -10,7 +10,7 @@ function Annotated({ note, side, children }: { note: string; side: "left" | "rig
       <p
         className={cn(
           "mb-1.5 text-[10px] font-semibold text-[#d96a2b]",
-          "lg:absolute lg:top-1 lg:mb-0 lg:w-40 lg:normal-case lg:tracking-normal lg:text-[13px] lg:font-medium lg:text-foreground/70",
+          "lg:absolute lg:top-1 lg:mb-0 lg:w-40 lg:text-[13px] lg:font-medium lg:text-foreground/70",
           side === "left" ? "lg:right-[calc(100%+4.5rem)] lg:text-right" : "lg:left-[calc(100%+4.5rem)]",
         )}
       >
@@ -36,7 +36,7 @@ function Lines({ widths }: { widths: number[] }) {
 /** One printed paper showing the blocks a document is made of. */
 export function PrintedPaper() {
   return (
-    <Reveal className="relative mx-auto w-full max-w-[600px] rounded-[4px] bg-white px-7 py-10 text-neutral-900 shadow-page ring-1 ring-black/5 sm:px-14 sm:py-14 dark:bg-[oklch(0.96_0_0)]">
+    <Reveal className="relative mx-auto w-full max-w-[600px] rounded-[4px] bg-white px-7 py-10 text-neutral-900 shadow-page ring-1 ring-black/5 sm:px-14 sm:py-14">
       <div className="space-y-9 text-[13.5px] leading-relaxed">
         <Annotated note="Title block" side="left">
           <div className="text-center">
@@ -95,7 +95,7 @@ export function PrintedPaper() {
 export function OtherPages() {
   return (
     <div className="mx-auto mt-12 grid max-w-[600px] grid-cols-2 gap-5 sm:gap-8">
-      <Reveal><div className="-rotate-[1.5deg] aspect-[1/1.12] rounded-[4px] bg-white p-5 text-[10px] leading-snug text-neutral-700 shadow-page ring-1 ring-black/5 sm:p-7 sm:text-[11px] dark:bg-[oklch(0.96_0_0)]">
+      <Reveal><div className="-rotate-[1.5deg] aspect-[1/1.12] rounded-[4px] bg-white p-5 text-[10px] leading-snug text-neutral-700 shadow-page ring-1 ring-black/5 sm:p-7 sm:text-[11px]">
         <p className="font-title text-[15px] text-neutral-900 sm:text-lg">Maya Okafor</p>
         <p className="text-neutral-500">maya@example.com · Lagos</p>
         <p className="mt-3 border-b border-neutral-200 pb-0.5 text-[9px] font-semibold text-neutral-900">Experience</p>
@@ -105,7 +105,7 @@ export function OtherPages() {
         <p className="mt-1.5 font-medium text-neutral-900">BSc Statistics, University of Lagos</p>
         <div className="mt-3"><Lines widths={[100, 80]} /></div>
       </div></Reveal>
-      <Reveal><div className="rotate-[1.5deg] aspect-[1/1.12] rounded-[4px] bg-white p-5 text-[10px] text-neutral-700 shadow-page ring-1 ring-black/5 sm:p-7 sm:text-[11px] dark:bg-[oklch(0.96_0_0)]">
+      <Reveal><div className="rotate-[1.5deg] aspect-[1/1.12] rounded-[4px] bg-white p-5 text-[10px] text-neutral-700 shadow-page ring-1 ring-black/5 sm:p-7 sm:text-[11px]">
         <div className="flex items-baseline justify-between">
           <p className="font-title text-[15px] text-neutral-900 sm:text-lg">Invoice</p>
           <p className="text-neutral-500">#0042</p>

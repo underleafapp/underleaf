@@ -5,7 +5,6 @@ import { reportError } from "@/lib/report-error"
 
 interface ErrorBoundaryProps {
   children: ReactNode
-  onReset?: () => void
 }
 
 interface ErrorBoundaryState {
@@ -67,10 +66,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => {
-                  this.handleRetry()
-                  this.props.onReset?.()
-                }}
+                onClick={this.handleRetry}
               >
                 <ArrowsClockwiseIcon data-icon="inline-start" />
                 Try again

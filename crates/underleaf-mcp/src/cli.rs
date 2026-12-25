@@ -47,7 +47,7 @@ impl Args {
                     }
                     None => flags.push(("--root".into(), None)),
                 },
-                "--against" | "--out" | "--format" | "--port" => flags.push((arg.clone(), it.next())),
+                "--out" | "--format" | "--port" => flags.push((arg.clone(), it.next())),
                 a if a.starts_with("--") => flags.push((arg.clone(), None)),
                 _ => words.push(arg),
             }
@@ -160,7 +160,7 @@ fn inside(path: &std::path::Path, root: &std::path::Path) -> bool {
 }
 
 /// The options the commands read; anything else is a typo the person should hear about.
-const KNOWN_FLAGS: [&str; 11] = ["--against", "--out", "--format", "--port", "--compact", "--browser", "--version", "--help", "--root", "--off", "--continuous"];
+const KNOWN_FLAGS: [&str; 10] = ["--out", "--format", "--port", "--compact", "--browser", "--version", "--help", "--root", "--off", "--continuous"];
 
 fn command_line() -> ExitCode {
     let args = Args::parse();
@@ -172,7 +172,7 @@ fn command_line() -> ExitCode {
         eprintln!("Unknown option {unknown}.\n\n{USAGE}");
         return ExitCode::FAILURE;
     }
-    if let Some((name, None)) = args.flags.iter().find(|(name, value)| matches!(name.as_str(), "--root" | "--out" | "--port" | "--against" | "--format") && value.is_none()) {
+    if let Some((name, None)) = args.flags.iter().find(|(name, value)| matches!(name.as_str(), "--root" | "--out" | "--port" | "--format") && value.is_none()) {
         eprintln!("{name} needs a value.\n\n{USAGE}");
         return ExitCode::FAILURE;
     }
@@ -180,17 +180,7 @@ fn command_line() -> ExitCode {
     let target = |file: &str| json!({ "kind": "local", "path": file });
     match words.as_slice() {
         ["mcp", "serve"] | ["mcp"] => {
-            let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("the async runtime starts");
-            let result = runtime.block_on(crate::serve_stdio(args.root));
-            runtime.shutdown_background();
-            crate::editor_server::hand_to_linger();
-            match result {
-                Ok(()) => ExitCode::SUCCESS,
-                Err(error) => {
-                    eprintln!("Underleaf MCP server stopped: {error}");
-                    ExitCode::FAILURE
-                }
-            }
+            serve(args.root, None, Default::default())
         }
         ["tool", _, _, extra, ..] => {
             eprintln!("underleaf tool takes a tool name and one JSON input; {extra} is one argument too many (quote the JSON).\n\n{USAGE}");
@@ -297,7 +287,7 @@ fn command_line() -> ExitCode {
             // `--continuous`: one long page with no page breaks, like a web page (the editor's view setting, for this tab).
             if args.flag("--continuous").is_some() {
                 for (_, url) in opened.iter_mut() {
-                    url.push_str(if url.contains('?') { "&view=continuous" } else { "?view=continuous" });
+                    url.push_str("&view=continuous");
                 }
             }
             for (_, url) in &opened {
@@ -375,11 +365,11 @@ fn command_line() -> ExitCode {
             ExitCode::SUCCESS
         }
         ["version"] => {
-            println!("underleaf {}", version());
+            println!("underleaf {}", crate::VERSION);
             ExitCode::SUCCESS
         }
         [] if args.flag("--version").is_some() => {
-            println!("underleaf {}", version());
+            println!("underleaf {}", crate::VERSION);
             ExitCode::SUCCESS
         }
         _ => {
@@ -405,10 +395,6 @@ fn command_line() -> ExitCode {
 /// The commands the command line answers; anything else, as `underleaf-mcp`, is the MCP server's flags.
 const COMMANDS: [&str; 12] = ["mcp", "tool", "read", "check", "export", "open", "version", "help", "login", "logout", "whoami", "share"];
 
-fn version() -> &'static str {
-    option_env!("UNDERLEAF_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"))
-}
-
 /// Whether this program was started under the server's name (`underleaf-mcp`, `underleaf-mcp.exe`).
 fn called_as_server() -> bool {
     std::env::args_os().next().map(std::path::PathBuf::from).and_then(|p| p.file_stem().map(|s| s.to_string_lossy().to_lowercase())).is_some_and(|s| s == "underleaf-mcp")
@@ -429,7 +415,7 @@ pub fn main() -> ExitCode {
         },
         // `underleaf export` asks this of the engine beside an installed app: one that answers can print headless.
         Some("--version") if called_as_server() => {
-            println!("underleaf-mcp {}", version());
+            println!("underleaf-mcp {}", crate::VERSION);
             ExitCode::SUCCESS
         }
         Some(word) if COMMANDS.contains(&word) => command_line(),
@@ -468,8 +454,13 @@ fn mcp_server() -> ExitCode {
             other => eprintln!("underleaf-mcp: ignoring unknown option {other}"),
         }
     }
+    serve(root, mode.map(|mode| crate::run_command::CommandConfig { mode, approval, session, key }), sources)
+}
+
+/// Serves MCP on stdin and stdout until the client goes away.
+fn serve(root: std::path::PathBuf, commands: Option<crate::run_command::CommandConfig>, sources: crate::sources::SourcesConfig) -> ExitCode {
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("the async runtime starts");
-    let result = runtime.block_on(crate::serve_stdio_full(root, mode.map(|mode| crate::run_command::CommandConfig { mode, approval, session, key }), sources));
+    let result = runtime.block_on(crate::serve_stdio_full(root, commands, sources));
     // The stdin reader may still be blocked: let it go rather than wait for it.
     runtime.shutdown_background();
     // The client went away (or stopped this server): a page open on its editor keeps its address and saves.

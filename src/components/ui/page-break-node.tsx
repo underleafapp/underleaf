@@ -1,5 +1,3 @@
-'use client';
-
 import * as React from 'react';
 import { PlateElement, useEditorRef, useSelected } from 'platejs/react';
 import type { Path } from 'platejs';

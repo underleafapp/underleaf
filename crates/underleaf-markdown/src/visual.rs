@@ -1,8 +1,9 @@
-//! Readable fences for the visual blocks agents edit most (`underleaf-md-visual.ts`,
-//! serializing half): ```chart, ```plot and ```drawing hold the block's fields as
+//! Readable fences for the visual blocks agents edit most
+//! (serializing half): ```chart, ```plot and ```drawing hold the block's fields as
 //! JSON (a drawing as its shapes, never its stroke points), ```mermaid holds the
 //! diagram source and ```entry a record block's fields with "kind" first.
 
+use crate::shared::is_empty_text;
 use serde_json::Value;
 
 use crate::shared::{Json, WRITABLE_ID, stringify};
@@ -31,10 +32,6 @@ fn fields_of(node: &Json, omit: &[&str]) -> Json {
     node.iter().filter(|(k, _)| !STRUCTURAL.contains(&k.as_str()) && !omit.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect()
 }
 
-fn is_empty_void_children(node: &Json) -> bool {
-    node.get("children").and_then(Value::as_array).is_some_and(|c| c.len() == 1 && c[0].as_object().is_some_and(|l| l.len() == 1 && l.get("text") == Some(&Value::String(String::new()))))
-}
-
 fn fence(language: &str, id: &str, body: &str, attributes: &str) -> String {
     let marker = if body.contains("```") { "~~~~" } else { "```" };
     format!("{marker}{language} {{#{id}}}{attributes}\n{body}\n{marker}")
@@ -46,7 +43,7 @@ fn is_shape_stroke(stroke: &Value) -> bool {
 
 /// The fence spelling of a chart, drawing, entry or mermaid node, or `None` when it has none.
 pub fn visual_block_markdown(node: &Json, id: &str) -> Option<String> {
-    if !WRITABLE_ID.is_match(id) || !is_empty_void_children(node) {
+    if !WRITABLE_ID.is_match(id) || !is_empty_text(node.get("children")) {
         return None;
     }
     match node.get("type")?.as_str()? {

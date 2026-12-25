@@ -21,7 +21,7 @@ it.each(['chat first', 'other first'])('undoes changes to one block back to the 
   setDocumentBridge({ read: () => page, apply: (ops) => { page = runUndoOps(page, ops); } });
   const turn: AgentTurn = { id: 't', agent: 'claude', prompt: '', items: [], status: 'done', review: 'pending', endedAt: chatFirst ? 1 : 9,
     changes: [{ id: 'a', kind: 'changed', before: p(chatFirst ? 'A' : 'B'), after: p(chatFirst ? 'B' : 'C'), index: 0 }] };
-  const groups: Group[] = [{ reviewId: 'g', label: '', at: 5, changes: [{ id: 'a' }] }];
+  const groups: Group[] = [{ reviewId: 'g', at: 5, changes: [{ id: 'a' }] }];
   const [from, to] = chatFirst ? ['C', 'B'] : ['B', 'A'];
   const originals = { g: { a: { before: p(to) } } };
   useLocalAgentStore.setState({ turns: [turn] });

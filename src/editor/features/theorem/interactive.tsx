@@ -1,5 +1,3 @@
-'use client'
-
 import { defineInputRule, KEYS } from 'platejs'
 import { createPlatePlugin } from 'platejs/react'
 

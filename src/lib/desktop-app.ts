@@ -38,7 +38,6 @@ export interface BlockPatch {
 
 export interface DocumentDeltaRequest {
   reset?: boolean
-  documentPath?: string
   order?: string[]
   updated: BlockPatch[]
   title?: string
@@ -124,8 +123,7 @@ export interface DesktopApp {
   /** The open document: the app reads, saves and watches the file (the app). */
   editor?: {
     open(path: string): Promise<{ document: EditorDocument; fileDigest: string }>
-    save(path: string, state: { content: unknown; title: string; publishing: unknown; variables: unknown }, baseDigest: string): Promise<EditorSaveResult>
-    saveDelta?(path: string, delta: DocumentDeltaRequest, baseDigest: string): Promise<EditorSaveResult>
+    saveDelta(path: string, delta: DocumentDeltaRequest, baseDigest: string): Promise<EditorSaveResult>
     close(path: string): Promise<void>
     /** Publishes the highlight to the MCP server that opened this page. Available in the served editor. */
     setContext?(path: string, visibleBlocks: string[] | null): Promise<void>
@@ -234,8 +232,6 @@ export interface DesktopApp {
     /** A yes or no question in a system alert; true for the confirming button. */
     confirm(request: { title: string; message: string; confirm?: string; destructive?: boolean }): Promise<boolean>
   }
-  /** Older shells sized their one window with this; windows now have their own sizes and it does nothing. */
-  setWindowMode?(mode: "launcher" | "editor"): Promise<void>
   /** Opens a document (its absolute address) in its own editor window, or brings that window forward, and closes the Open browser (the app). */
   openEditor?(url: string, options?: { draft?: LaunchDraft }): Promise<void>
   takeDraft?(): Promise<LaunchDraft | null>
@@ -244,7 +240,6 @@ export interface DesktopApp {
   /** Sets the windows' theme ("light", "dark" or "system"). */
   setWindowTheme?(theme: "light" | "dark" | "system"): Promise<void>
   restartToUpdate?(): Promise<void>
-  onUpdateReady?(listener: (version: string) => void): () => void
   /** Updates (apps/desktop/src/updater.ts): where they stand, a check now, and changes as they happen. */
   updates?: {
     status(): Promise<AppUpdateStatus>

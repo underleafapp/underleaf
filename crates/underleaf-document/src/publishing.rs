@@ -90,20 +90,6 @@ pub struct FrontMatterIssue {
     pub message: String,
 }
 
-fn js_slice(text: &str, max: usize) -> String {
-    // JS slices by UTF-16 units; for the ASCII-dominated messages here that is the same as characters.
-    let mut out = String::new();
-    let mut units = 0;
-    for c in text.chars() {
-        units += c.len_utf16();
-        if units > max {
-            break;
-        }
-        out.push(c);
-    }
-    out
-}
-
 /// Static problems in `publishing.frontMatter`, reported by checks and renders.
 pub fn front_matter_issues(value: Option<&Value>) -> Vec<FrontMatterIssue> {
     let Some(value) = value.filter(|v| !v.is_null()) else { return vec![] };
@@ -112,7 +98,7 @@ pub fn front_matter_issues(value: Option<&Value>) -> Vec<FrontMatterIssue> {
         return vec![FrontMatterIssue {
             code: "front-matter-invalid",
             severity: "error",
-            message: js_slice(&format!("publishing.frontMatter is invalid ({location}: {}); it is not rendered.", issue.message), 400),
+            message: crate::bibtex::head(&format!("publishing.frontMatter is invalid ({location}: {}); it is not rendered.", issue.message), 400),
         }];
     }
     let mut issues = Vec::new();

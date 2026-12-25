@@ -67,24 +67,26 @@ pub fn catalog() -> Value {
     let fresh = cached.as_ref().is_some_and(|(_, at)| at.elapsed().is_ok_and(|age| age < REFRESH_AFTER));
     match cached {
         Some((catalog, _)) => {
-            if !fresh && !REFRESHING.swap(true, std::sync::atomic::Ordering::SeqCst) {
-                std::thread::spawn(|| {
-                    let _ = refresh();
-                    REFRESHING.store(false, std::sync::atomic::Ordering::SeqCst);
-                });
+            if !fresh {
+                refresh_behind();
             }
             catalog
         }
         None => {
             // Nothing kept yet: the bundled catalog now, and the website's for the next visit.
-            if !REFRESHING.swap(true, std::sync::atomic::Ordering::SeqCst) {
-                std::thread::spawn(|| {
-                    let _ = refresh();
-                    REFRESHING.store(false, std::sync::atomic::Ordering::SeqCst);
-                });
-            }
+            refresh_behind();
             MARKETPLACE_SEED.clone()
         }
+    }
+}
+
+/// Fetches a new copy on its own thread, unless one is on its way already.
+fn refresh_behind() {
+    if !REFRESHING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        std::thread::spawn(|| {
+            let _ = refresh();
+            REFRESHING.store(false, std::sync::atomic::Ordering::SeqCst);
+        });
     }
 }
 

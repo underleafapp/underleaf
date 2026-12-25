@@ -1,5 +1,5 @@
 //! Portable native files with a durable, target-scoped intent journal
-//! (`packages/runtime-node/src/documents/local-repository.ts`). The document
+//! The document
 //! file, its journal and the operation identities share one lock.
 
 use std::fs;
@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value, json};
 use time::OffsetDateTime;
 use underleaf_document::UnderleafDocument;
-use underleaf_document::canonical::{digest, document_revision};
+use underleaf_document::canonical::document_revision;
 use underleaf_store::StoreError;
 use underleaf_store::history::{Author, AuthorKind, Previous, RecordInput, iso, read_object, record_version};
 use underleaf_store::io::{DEFAULT_FILE_LIMIT, FileLock, WriteOptions, file_digest, publish_under_lock, read_bounded, write_atomic};
@@ -117,7 +117,6 @@ pub(crate) fn write_replacing(file: &Path, value: &Value) -> Result<(), StoreErr
     Ok(())
 }
 
-/// The JSON of a document file, with a message that names what is wrong with it.
 /// Files kept beside a document are named after it (`.<name>.history`, `.<name>.operations`…) and a file name has
 /// at most 255 bytes: a document whose name leaves no room for them can be read but not changed.
 pub const MAX_NAME_BYTES: usize = 200;
@@ -130,6 +129,7 @@ pub fn long_name_problem(file: &Path) -> Result<(), AgentError> {
     Ok(())
 }
 
+/// The JSON of a document file, with a message that names what is wrong with it.
 pub fn parse_document_json(bytes: &[u8]) -> Result<Value, AgentError> {
     let invalid = |message: String| AgentError::new("DOCUMENT_INVALID", message);
     let text = std::str::from_utf8(bytes).map_err(|e| invalid(format!("The file is not UTF-8 text (byte {} is not).", e.valid_up_to())))?;
@@ -251,18 +251,13 @@ impl LocalRepository {
         }
     }
 
-    /// Binds one operation ID to one mutation family and request for a local target.
-    fn bind_identity(&self, file: &Path, operation_id: &str, request_hash: &str) -> Result<bool, AgentError> {
-        bind_identity(file, operation_id, "document", request_hash)
-    }
-
     /// History is best effort: the write already committed, so a failure here never fails it, but the answer
     /// says so (see `commit_mutation`). Whether the version was recorded.
     fn record_version(&self, file: &Path, request: &CommitRequest, bytes: &[u8], previous: &[u8]) -> bool {
         let author = match request.actor.source {
             Source::Website => Author { kind: AuthorKind::Person, name: None },
             Source::Mcp => Author { kind: AuthorKind::Agent, name: Some("Agent (MCP)".into()) },
-            _ => Author { kind: AuthorKind::Agent, name: Some("Agent (CLI)".into()) },
+            Source::Cli => Author { kind: AuthorKind::Agent, name: Some("Agent (CLI)".into()) },
         };
         record_version(
             file,
@@ -288,7 +283,7 @@ impl LocalRepository {
         if previous.as_ref().is_some_and(|p| p["receipt"]["requestHash"].as_str() != Some(request.request_hash)) {
             return Ok(CommitOutcome::OperationIdReused);
         }
-        if !self.bind_identity(&file, request.operation_id, request.request_hash)? {
+        if !bind_identity(&file, request.operation_id, "document", request.request_hash)? {
             return Ok(CommitOutcome::OperationIdReused);
         }
         if let Some(previous) = &previous {
@@ -369,11 +364,6 @@ impl LocalRepository {
             }
         }
     }
-}
-
-/// The request hash that binds an operation ID to a request.
-pub fn request_hash(envelope: &Value) -> String {
-    digest(envelope)
 }
 
 /// Binds one operation ID to one mutation family and request for a target file.

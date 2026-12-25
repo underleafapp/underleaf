@@ -1,6 +1,6 @@
 //! A write made against revision B while the file has moved on to C (the person
 //! kept typing in the editor) is applied only when that is provably what the
-//! writer meant, never by guessing (`rebase.ts`):
+//! writer meant, never by guessing:
 //!
 //! 1. The batch runs on B, the document the writer saw: that result is what they asked for.
 //! 2. What the writer changed (B to B') and what everyone else changed (B to C) must not touch
@@ -16,7 +16,7 @@ use underleaf_document::DocumentState;
 use underleaf_document::canonical::canonical_json;
 use underleaf_document::operations::apply_all;
 
-use crate::apply::{Expander, MARKDOWN_OPERATIONS, run_expander};
+use crate::apply::native_batch;
 use crate::contracts::OperationRequest;
 
 pub enum Rebased {
@@ -83,33 +83,23 @@ fn footprint(from: &DocumentState, to: &DocumentState) -> Footprint {
     Footprint { blocks: differing(&block_map(from), &block_map(to)), settings: differing(&settings(from), &settings(to)) }
 }
 
-fn stage(state: &DocumentState, operations: &[OperationRequest], operation_id: &str, expand: Option<&Expander>) -> Result<DocumentState, String> {
-    let wants_expansion = operations.iter().any(|o| MARKDOWN_OPERATIONS.contains(&o.name.as_str()));
-    let raw: Vec<(String, serde_json::Map<String, Value>)>;
-    let final_operations: Vec<(String, serde_json::Map<String, Value>)> = if let (Some(expand), true) = (expand, wants_expansion) {
-        match run_expander(expand, state, operations, operation_id) {
-            Ok(expanded) => expanded.operations.into_iter().map(|o| (o.name, o.args)).collect(),
-            Err(failure) => return Err(failure.error),
-        }
-    } else {
-        raw = operations.iter().map(|o| (o.name.clone(), o.args.clone())).collect();
-        raw
-    };
-    apply_all(state, &final_operations).map_err(|e| e.error)
+fn stage(state: &DocumentState, operations: &[OperationRequest], operation_id: &str) -> Result<DocumentState, String> {
+    let batch = native_batch(state, operations, operation_id).map_err(|failure| failure.error)?;
+    apply_all(state, &batch.operations).map_err(|e| e.error)
 }
 
 fn order(state: &DocumentState, keep: &HashSet<&String>) -> Vec<String> {
     state.content.iter().filter_map(id_of).map(String::from).filter(|id| keep.contains(id)).collect()
 }
 
-pub fn rebase_batch(base: &DocumentState, current: &DocumentState, operations: &[OperationRequest], operation_id: &str, expand: Option<&Expander>) -> Rebased {
+pub fn rebase_batch(base: &DocumentState, current: &DocumentState, operations: &[OperationRequest], operation_id: &str) -> Rebased {
     let conflict = |message: &str, blocks: Vec<String>, settings: Vec<String>| Rebased::Conflict { message: message.to_string(), blocks, settings };
-    let intended = match stage(base, operations, operation_id, expand) {
+    let intended = match stage(base, operations, operation_id) {
         Ok(state) => state,
         Err(error) => {
             // It fits the current document but not the revision it names: written after a later read (or the
             // writer's own last write) with an old revision. Say which blocks changed since that revision.
-            if stage(current, operations, operation_id, expand).is_ok() {
+            if stage(current, operations, operation_id).is_ok() {
                 let theirs = footprint(base, current);
                 return conflict(
                     &format!("The batch fails on the revision it names ({error}) but fits the current document, so it was probably written after a later read; send it with the current revision."),
@@ -128,7 +118,7 @@ pub fn rebase_batch(base: &DocumentState, current: &DocumentState, operations: &
         return conflict("Someone else changed the same blocks or settings since your revision.", blocks, keys);
     }
 
-    let replayed = match stage(current, operations, operation_id, expand) {
+    let replayed = match stage(current, operations, operation_id) {
         Ok(state) => state,
         Err(error) => return conflict(&format!("The batch no longer applies to the current document: {error}"), vec![], vec![]),
     };

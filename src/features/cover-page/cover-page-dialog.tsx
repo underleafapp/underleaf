@@ -1,8 +1,5 @@
-'use client';
-
 import * as React from 'react';
 import { ImageIcon, PlusIcon, TrashIcon } from '@underleaf/document-export/product-icons';
-import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -11,19 +8,13 @@ import { Label } from '@/components/ui/label';
 import { Segmented } from '@/components/ui/segmented';
 import { useDocumentStore } from '@/editor/document/store';
 import { cn } from '@/lib/utils';
-import { readCoverPage, type CoverPageForm } from './cover-page-form';
-import { coverLogoFromFile, pickCoverLogoFile } from './cover-logo';
+import { COVER_LAYOUTS, readCoverPage, type CoverPageForm } from './cover-page-form';
+import { chooseCoverLogo } from './cover-logo';
 
 interface CoverPageDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
-
-const LAYOUTS = [
-  { value: 'centered', label: 'Centered' },
-  { value: 'minimal', label: 'Minimal' },
-  { value: 'academic', label: 'Academic' },
-] as const;
 
 const FIELDS = [
   { key: 'subject', label: 'Subject' },
@@ -67,13 +58,8 @@ export function CoverPageDialog({ open, onOpenChange }: CoverPageDialogProps) {
   };
 
   const chooseLogo = async () => {
-    const file = await pickCoverLogoFile();
-    if (!file) return;
-    try {
-      change({ logo: await coverLogoFromFile(file) });
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'That image could not be used as a logo.');
-    }
+    const logo = await chooseCoverLogo();
+    if (logo) change({ logo });
   };
 
   const updateLine = (index: number, field: 'label' | 'value', value: string) =>
@@ -94,7 +80,7 @@ export function CoverPageDialog({ open, onOpenChange }: CoverPageDialogProps) {
 
         <div className="grid gap-3">
           <Field label="Layout">
-            <Segmented label="Cover layout" value={cover.variant} options={LAYOUTS} onChange={(variant) => change({ variant })} />
+            <Segmented label="Cover layout" value={cover.variant} options={COVER_LAYOUTS} onChange={(variant) => change({ variant })} />
           </Field>
           <Field label="Logo">
             <div className="flex items-center gap-2">

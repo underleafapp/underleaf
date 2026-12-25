@@ -1,5 +1,3 @@
-'use client';
-
 import * as React from 'react';
 
 import { deleteColumn, deleteRow, deleteTable, getCellIndices, getCellTypes, getColSpan, getRowSpan } from '@platejs/table';

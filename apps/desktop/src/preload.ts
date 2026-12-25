@@ -31,7 +31,7 @@ const stream = (cmd: string, args: Record<string, unknown>, onEvent: Listener): 
   return settled.then(() => answer).finally(() => { streams.delete(id); ended.delete(id) })
 }
 
-/** Events every window hears (`editor-changed`, `agents-approval`, `update-ready`, `update-status`, `app-icon`). */
+/** Events every window hears (`editor-changed`, `agents-approval`, `update-status`, `app-icon`). */
 const listeners = new Map<string, Set<Listener>>()
 ipcRenderer.on("underleaf:emit", (_event, name: string, payload: unknown) => {
   if (name === "system-colors") systemColors = payload as SystemColors
@@ -79,7 +79,6 @@ contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
   showAppMenu: (x?: number, y?: number) => invoke("show_app_menu", { x, y }),
   /** Set in the hidden window that prints a document (src/lib/print-mode.ts). */
   print: print ? true : undefined,
-  setWindowMode: () => Promise.resolve(),
   openEditor: (url: string, options?: { draft?: unknown }) => invoke("open_editor", { url, draft: options?.draft }),
   takeDraft: () => invoke("take_draft"),
   openSettings: (section?: string) => invoke("open_settings", { section }),
@@ -115,7 +114,6 @@ contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
   },
   editor: {
     open: (path: string) => invoke("editor_open", { path }),
-    save: (path: string, state: unknown, baseDigest: string) => invoke("editor_save", { path, state, baseDigest }),
     saveDelta: (path: string, delta: unknown, baseDigest: string) => invoke("editor_save_delta", { path, delta, baseDigest }),
     close: (path: string) => invoke("editor_close", { path }),
     review: (path: string, request: unknown) => invoke("editor_review", { path, request }),
@@ -195,7 +193,6 @@ contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
     parsePaste: (request: unknown) => invoke("markdown_parse_paste", { request }),
     serialize: (request: unknown) => invoke("markdown_export", { request }),
   },
-  onUpdateReady: (listener: (version: string) => void) => listen("update-ready", listener as Listener),
 })
 
 // Empty space marked data-app-drag moves the window like a title bar; controls inside it opt out.

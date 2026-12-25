@@ -1,4 +1,3 @@
-import { memo, useEffect, useRef } from "react"
 import { motion } from "motion/react"
 
 import { cn } from "@/lib/utils"
@@ -18,7 +17,6 @@ export type LineNavProps = {
   className?: string
   items: LineNavItem[]
   activeHref?: string
-  scrollActiveIntoView?: boolean
   onItemClick?: (item: LineNavItem, event: React.MouseEvent<HTMLAnchorElement>) => void
 }
 
@@ -26,17 +24,8 @@ export function LineNav({
   className,
   items,
   activeHref,
-  scrollActiveIntoView = true,
   onItemClick,
 }: LineNavProps) {
-  const activeItemRef = useRef<HTMLAnchorElement | null>(null)
-
-  useEffect(() => {
-    if (scrollActiveIntoView) {
-      activeItemRef.current?.scrollIntoView({ block: "center" })
-    }
-  }, [scrollActiveIntoView])
-
   return (
     <nav
       className={cn("flex flex-col gap-2 py-5.25", className)}
@@ -52,7 +41,6 @@ export function LineNav({
         return (
           <LineNavItem
             key={item.href}
-            ref={isActive ? activeItemRef : undefined}
             title={item.title}
             href={item.href}
             active={isActive}
@@ -67,15 +55,13 @@ export function LineNav({
   )
 }
 
-const LineNavItem = memo(function LineNavItem({
-  ref,
+function LineNavItem({
   title,
   href,
   active = false,
   isLast = false,
   onClick,
 }: {
-  ref?: React.Ref<HTMLAnchorElement>
   title: string
   href: string
   active?: boolean
@@ -85,7 +71,6 @@ const LineNavItem = memo(function LineNavItem({
   return (
     <>
       <motion.a
-        ref={ref}
         aria-current={active ? "page" : undefined}
         className="group relative flex h-px items-center gap-3 after:absolute after:top-1/2 after:left-0 after:size-full after:-translate-y-1/2 after:p-3.5"
         href={href}
@@ -112,4 +97,4 @@ const LineNavItem = memo(function LineNavItem({
       )}
     </>
   )
-})
+}

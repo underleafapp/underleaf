@@ -1,11 +1,8 @@
 import * as React from 'react'
-import { chartThemeOf } from '@underleaf/document-export/chart-svg'
+import { chartHasData, chartThemeOf, renderChartSvg } from '@underleaf/document-export/chart-svg'
 import { resolveTheme } from '@underleaf/document-core/theme'
 import { useViewPublishing } from '@/features/page-view/view-publishing'
 import { normalizeChartData, type ChartDataset } from '@/lib/chart-model'
-import { chartHasData, renderChartSvg } from '@underleaf/document-export/chart-svg'
-
-export type { ChartDataset }
 
 /** Keep the editable table and both renderer surfaces on the same data. */
 export function readChartData(element: Record<string, unknown>): { labels: string[]; datasets: ChartDataset[] } {
@@ -30,7 +27,6 @@ export function ChartPreview({ element }: { element: Record<string, unknown> }) 
       role="img"
       aria-label={description}
       className="mx-auto w-full [&>svg]:h-auto [&>svg]:w-full"
-      style={{ width: '100%' }}
       // The SVG is generated locally and every text value is XML-escaped.
       dangerouslySetInnerHTML={{ __html: svg.replace(/ role="img"/, ' aria-hidden="true"') }}
     />

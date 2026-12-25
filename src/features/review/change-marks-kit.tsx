@@ -1,5 +1,3 @@
-'use client';
-
 import type { DecoratedRange } from 'platejs';
 import { createPlatePlugin, PlateLeaf, type PlateEditor, type PlateLeafProps } from 'platejs/react';
 

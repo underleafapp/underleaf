@@ -1,7 +1,7 @@
 import { useEffect, type RefObject } from 'react';
 import type { PlateEditor } from 'platejs/react';
 
-import { HEADER_PX } from '@/components/progressive-fade';
+import { HEADER_PX } from '@/components/header-height';
 
 /** Room kept under the caret at the bottom of the canvas: the floating toolbar, and about two lines above it. */
 export const CARET_BOTTOM_ROOM_PX = 104;

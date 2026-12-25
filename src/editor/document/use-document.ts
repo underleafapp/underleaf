@@ -4,10 +4,6 @@ import type { Value } from "platejs"
 import { useDocumentStore } from "./store"
 import { useLiveSessionLoader } from "@/features/live/use-live-session-loader"
 import { useBrowserDocumentLoader } from "@/features/browser-editor/use-browser-document"
-import {
-  useDocumentPersistence,
-  type UseDocumentAutosaveResult,
-} from "./use-document-persistence"
 
 export interface UseDocumentResult {
   isLoaded: boolean
@@ -42,10 +38,3 @@ export function useDocument(source: DocumentSource): UseDocumentResult {
     id: useDocumentStore((state) => state.id),
   }
 }
-
-/** Track edits on the open editor; the file's room saves them. */
-export function useDocumentAutosave(): UseDocumentAutosaveResult {
-  return useDocumentPersistence()
-}
-
-export type { UseDocumentAutosaveResult }

@@ -1,7 +1,7 @@
 //! An Agent Client Protocol client (https://agentclientprotocol.com) on the `agent-client-protocol`
 //! crate, for agents that run as `<command> acp`; Antigravity's CLI (`agy acp`) and OpenCode (`opencode acp`) speak it. One run is
 //! one process: initialize, open or resume a session, send the prompt, report what the agent does as
-//! editor events, and exit (`agent-host/acp.ts`).
+//! editor events, and exit.
 //!
 //! The client offers the agent no files or terminal of its own: the agent edits only through the
 //! Underleaf MCP server it is given. It still asks permission for some steps, which are answered here
@@ -30,6 +30,7 @@ use crate::process::{Cancel, Environment};
 const AUTH_REQUIRED: i32 = -32000;
 const ERROR_TEXT_MAX: usize = 500;
 
+#[derive(Clone)]
 pub struct AcpOptions {
     /// The program (before `acp`).
     pub command: PathBuf,
@@ -109,11 +110,6 @@ pub fn config_selects(options: &[SessionConfigOption]) -> Vec<ConfigSelect> {
         found.push(ConfigSelect { id, kind, current: select.current_value.0.to_string(), values });
     }
     found
-}
-
-struct AcpPick {
-    model: Option<String>,
-    effort: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -378,31 +374,23 @@ async fn run_async(options: AcpOptions, emit: Emit) -> AcpResult {
         )
         .connect_with(agent, {
             let reporter = reporter.clone();
-            let cancel = options.cancel.clone();
-            let cwd = options.cwd.clone();
-            let mcp = options.mcp.clone();
-            let resume = options.resume.clone();
-            let prompt = options.prompt.clone();
-            let name = name.clone();
-            let pick = AcpPick { model: options.model.clone(), effort: options.effort.clone() };
-            move |connection: ConnectionTo<Agent>| async move { conversation(connection, reporter, cancel, cwd, mcp, resume, prompt, name, pick).await }
+            let options = &options;
+            move |connection: ConnectionTo<Agent>| async move { conversation(connection, reporter, options).await }
         })
         .await;
     reporter.flush();
     let text = reporter.answer();
     match outcome {
         Ok(result) => AcpResult { text, ..result },
-        Err(error) if options.cancel.is_cancelled() => {
-            let _ = error;
+        Err(_) if options.cancel.is_cancelled() => {
             AcpResult { cancelled: true, text, ..Default::default() }
         }
         Err(error) => failure(&name, &error, text),
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-async fn conversation(connection: ConnectionTo<Agent>, reporter: Arc<Reporter>, cancel: Cancel, cwd: PathBuf, mcp: Option<McpCommand>, resume: Option<String>, prompt: Option<String>, name: String, pick: AcpPick) -> Result<AcpResult, agent_client_protocol::Error> {
-    let AcpPick { model, effort } = pick;
+async fn conversation(connection: ConnectionTo<Agent>, reporter: Arc<Reporter>, options: &AcpOptions) -> Result<AcpResult, agent_client_protocol::Error> {
+    let AcpOptions { cancel, cwd, mcp, resume, prompt, name, model, effort, .. } = options.clone();
     let servers: Vec<McpServer> = mcp.map(|m| vec![McpServer::Stdio(McpServerStdio::new("underleaf", m.command).args(m.args))]).unwrap_or_default();
     let initialized = connection.send_request(InitializeRequest::new(ProtocolVersion::V1)).block_task().await?;
     let mut session: Option<SessionId> = None;
@@ -479,9 +467,8 @@ async fn send_prompt(connection: &ConnectionTo<Agent>, session: &SessionId, canc
                 // A well-behaved agent ends the turn; one that does not is stopped.
                 let grace = async_io::Timer::after(Duration::from_secs(2));
                 futures::pin_mut!(grace);
-                return match select(&mut request, grace).await {
-                    Either::Left(_) | Either::Right(_) => Ok(None),
-                };
+                let _ = select(&mut request, grace).await;
+                return Ok(None);
             }
             Either::Right(_) => {}
         }

@@ -1,6 +1,6 @@
 //! The editor's agent host: list the agents found on this computer, run one turn of a conversation on
-//! a file, answer one prompt with no tools (inline AI), and install or sign in to an agent
-//! (`agent-host/host.ts`). Each request is one process; a follow-up resumes the agent's own
+//! a file, answer one prompt with no tools (inline AI), and install or sign in to an agent.
+//! Each request is one process; a follow-up resumes the agent's own
 //! conversation by id.
 
 use std::collections::HashMap;
@@ -60,10 +60,6 @@ pub struct Host {
 struct Probe {
     signed_in: Option<bool>,
     selects: Vec<ConfigSelect>,
-}
-
-fn process_name(agent: Agent) -> &'static str {
-    agent.name()
 }
 
 impl Host {
@@ -133,7 +129,7 @@ impl Host {
         let cancel = Cancel::new();
         if agent.uses_acp() {
             let result = acp::run(
-                AcpOptions { command: executable, args: vec![], cwd: scratch.path().into(), env, name: process_name(agent).into(), mcp: None, resume: None, prompt: None, deny_all: true, model: None, effort: None, cancel: cancel.clone() },
+                AcpOptions { command: executable, args: vec![], cwd: scratch.path().into(), env, name: agent.name().into(), mcp: None, resume: None, prompt: None, deny_all: true, model: None, effort: None, cancel: cancel.clone() },
                 |_| {},
             );
             // OpenCode answers without a sign-in (it ships free models), so it is never "signed out".
@@ -213,7 +209,7 @@ impl Host {
             Ok(exit) if exit.cancelled => send(AgentEvent::cancelled()),
             Ok(exit) if exit.code == Some(0) && understood == 0 => send(AgentEvent::failed(format!("{name} finished, but nothing it printed could be read as a reply. Check that {name} is up to date."))),
             Ok(exit) if exit.code == Some(0) => send(AgentEvent::done_ok()),
-            Ok(exit) => send(AgentEvent::failed(last_stderr_line(&exit.stderr).unwrap_or_else(|| exit.describe(&name)))),
+            Ok(exit) => send(AgentEvent::failed(last_line(&exit.stderr).unwrap_or_else(|| exit.describe(&name)))),
         }
     }
 

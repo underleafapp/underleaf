@@ -1,8 +1,7 @@
 //! The native content and metadata operations (`operations.ts`): `insertNodes`,
 //! `replaceNode`, `replaceElement`, `removeNodes`, `removeElements`, `moveNodes`, `setTitle`, `setPublishing`,
-//! `setVariables` and `replaceDocumentState`. The rest (nested elements, tables,
-//! links, BibTeX, Markdown) arrive with the modules that need them and are
-//! reported as unsupported until then.
+//! `setVariables` and `replaceDocumentState`. Text, link, element-property and
+//! table operations are in `extended.rs`, BibTeX import in `import_bibtex.rs`.
 
 use std::collections::HashSet;
 
@@ -88,12 +87,8 @@ fn normalize_node(mut node: Value) -> Value {
     node
 }
 
-/// Parses one operation against the current state, like `generateNativeDocumentOperation`.
-pub fn generate(name: &str, args: &Map<String, Value>, state: &DocumentState) -> Result<Operation, String> {
-    generate_with_diagnostics(name, args, state).map(|(operation, _)| operation)
-}
-
-/// Like `generate`, with the observations an operation reports (only `importBibtex` has any).
+/// Parses one operation against the current state, like `generateNativeDocumentOperation`,
+/// with the observations it reports (only `importBibtex` has any).
 pub fn generate_with_diagnostics(name: &str, args: &Map<String, Value>, state: &DocumentState) -> Result<(Operation, Vec<OperationDiagnostic>), String> {
     if name == "importBibtex" {
         return generate_import_bibtex(args, state).map(|(operation, diagnostics)| (Operation::ImportBibtex(operation), diagnostics));
@@ -212,7 +207,7 @@ fn generate_native(name: &str, args: &Map<String, Value>, state: &DocumentState)
                 return err("setPublishing replaces every publishing setting and takes {publishing: {...}}; to change only some settings, use updatePublishing with those fields, e.g. {headingNumbering: \"1\"}");
             };
             let Some(requested) = publishing.as_object() else {
-                return err(format!("Invalid input: expected object, received {}", crate::schema::received_name(Some(publishing))));
+                return err(format!("Invalid input: expected object, received {}", crate::schema::received(Some(publishing))));
             };
             // Theme and style get their own messages: they list what is allowed instead of a schema path.
             let issues = crate::theme::style_issues(requested.get("theme"), requested.get("style"));

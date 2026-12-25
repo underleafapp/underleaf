@@ -42,12 +42,6 @@ function getClipboardData(clipboard: DataTransfer, type: string): string {
   }
 }
 
-/**
- * Browser clipboard APIs commonly add `text/html` even when the copied value
- * is just source text wrapped in divs/spans. Do not let those presentation-only
- * wrappers prevent the Markdown path; reserve native paste for markup that
- * actually represents formatting Plate can retain.
- */
 function normalizeClipboardCodeText(value: string): string {
   // Whitespace is left out of the comparison: an HTML document's textContent has no line breaks between its
   // blocks, so HTML of more than one block never matched its own plain text and lost every link and heading.
@@ -65,6 +59,12 @@ function hasUnfaithfulCodeHtml(html: string, plainText: string): boolean {
   }
 }
 
+/**
+ * Browser clipboard APIs commonly add `text/html` even when the copied value
+ * is just source text wrapped in divs/spans. Do not let those presentation-only
+ * wrappers prevent the Markdown path; reserve native paste for markup that
+ * actually represents formatting Plate can retain.
+ */
 function hasPreservableRichHtml(html: string, plainText = ""): boolean {
   const value = html.trim()
   if (!value) return false
@@ -260,14 +260,15 @@ function hasImageNode(value: unknown): boolean {
   return false
 }
 
+// Word, Google Docs and LibreOffice HTML (the cleaner itself loads on first such paste).
+const OFFICE_HTML = /urn:schemas-microsoft-com:office|\bmso-|docs-internal-guid|content="LibreOffice|class="?Mso/i
+
 /**
  * Intercept only unambiguously structured Markdown. Presentation-only HTML
  * wrappers still use the Markdown path; semantically rich clipboard data and
  * native Plate fragments keep their default behaviour, while source nodes
  * always receive literal text.
  */
-// Word, Google Docs and LibreOffice HTML (the cleaner itself loads on first such paste).
-const OFFICE_HTML = /urn:schemas-microsoft-com:office|\bmso-|docs-internal-guid|content="LibreOffice|class="?Mso/i
 
 export async function handleMarkdownPaste(
   event: ClipboardEvent<HTMLDivElement>,
@@ -394,7 +395,6 @@ export async function handleMarkdownPaste(
   if (!text || (hasPreservableRichHtml(html, text) && !hasExplicitMarkdown)) return false
 
   let markdown = normalizeBreakTags(explicitMarkdown) || text
-  // Single-line inline Markdown previously belonged to Plate's native parser.
   // Preserve the literal paragraph-per-line fallback for ambiguous multiline prose.
   const claimPlainText = options.claimPlainText === true && !html && !/[\r\n]/.test(markdown)
   if (claimPlainText && !isClearlyStructuredMarkdown(markdown) && !/[*_~`\[\]$]/.test(markdown)) {
@@ -406,7 +406,7 @@ export async function handleMarkdownPaste(
   // Underleaf-only syntax ({#id}, @{key}, ```bibtex) is rewritten into plain
   // Markdown first, so the safety heuristics judge what the parser will see.
   let prepared = preprocessMarkdown(markdown)
-  const isStructuredMarkdown = !!explicitMarkdown || claimPlainText || prepared.fences.length > 0 || isClearlyStructuredMarkdown(prepared.source)
+  const isStructuredMarkdown = !!explicitMarkdown || claimPlainText || prepared.fences > 0 || isClearlyStructuredMarkdown(prepared.source)
   let hasUnsafeSyntax = hasUnsafeMarkdownPasteSyntax(prepared.source)
   if (hasUnsafeSyntax && isStructuredMarkdown) {
     // A stray tag in otherwise clear Markdown: keep the structure, show the tag as text.

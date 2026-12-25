@@ -1,8 +1,6 @@
-'use client';
+import type { IconProps } from "@/components/ui/icons";
 
-import type { LucideProps } from "@/components/ui/icons";
-
-export function BorderTopIcon(props: LucideProps) {
+export function BorderTopIcon(props: IconProps) {
   return (
     <svg
       fill="none"

@@ -40,7 +40,7 @@ fn text<'a>(input: &'a Input, key: &str) -> Option<&'a str> {
     input.get(key).and_then(Value::as_str)
 }
 
-fn path_of(input: &Input) -> String {
+pub(crate) fn path_of(input: &Input) -> String {
     input.get("target").and_then(|t| t.get("path")).and_then(Value::as_str).unwrap_or_default().to_string()
 }
 
@@ -48,7 +48,6 @@ pub(crate) fn operation_id(input: &Input) -> String {
     text(input, "operationId").map(String::from).unwrap_or_else(|| Uuid::new_v4().to_string())
 }
 
-/// The error a failed service result becomes when a tool must return a value.
 fn page(input: &Input) -> Input {
     let mut page = Input::new();
     for key in ["target", "expectedRevision", "offset", "limit", "maxBytes", "format"] {
@@ -176,8 +175,9 @@ pub fn all() -> Vec<ActionDef> {
         }),
         def(DOCUMENT, "share", vec![req("target", TARGET), req("enabled", Ty::Bool)], |rt, input| {
             if input["enabled"] == false {
-                underleaf_engine::share::unpublish(&rt.resolve(&path_of(&input))?).map_err(share_error)?;
-                return Ok(json!({"target":input["target"],"shared":false}));
+                let mut off = underleaf_engine::share::unpublish(&rt.resolve(&path_of(&input))?).map_err(share_error)?;
+                off["target"] = input["target"].clone();
+                return Ok(off);
             }
             let resolved = rt.resolve(&path_of(&input))?;
             let shared = underleaf_engine::share::publish(&resolved).map_err(share_error)?;
@@ -326,7 +326,7 @@ fn apply(rt: &Runtime, input: &Input, operations: Value) -> Result<Value, AgentE
     if let Some(reason) = text(input, "reason").map(str::trim).filter(|r| !r.is_empty()) {
         envelope["reason"] = reason.into();
     }
-    let mut result = rt.with_edit_report(&path, || crate::preview::apply(rt, &envelope));
+    let mut result = rt.with_edit_report(&path, || rt.apply(&envelope));
     // The desktop Agent tab already owns review for its scoped process.
     if rt.only.is_none() && result["ok"] == true && result.get("edited").is_some() {
         let op = envelope["operationId"].as_str().unwrap_or_default();
@@ -416,7 +416,7 @@ fn create_document(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
         "operationId": format!("{id}:content"),
         "operations": [operation],
     });
-    let result = crate::preview::apply(rt, &envelope);
+    let result = rt.apply(&envelope);
     if result["ok"] != true {
         // The content was refused: take the blank document away again, so a corrected retry
         // with the same fileName doesn't meet a conflict with an empty file.
@@ -481,7 +481,7 @@ fn open_editor(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
     // `view: continuous` shows one long page with no page breaks, like a web page (pages are what prints).
     let mut url = opened.url;
     if let Some(view) = text(&input, "view") {
-        url.push_str(if url.contains('?') { "&view=" } else { "?view=" });
+        url.push_str("&view=");
         url.push_str(view);
     }
     Ok(json!({

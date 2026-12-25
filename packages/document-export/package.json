@@ -5,7 +5,6 @@
   "exports": {
     "./fonts": "./src/fonts.ts",
     "./node-utils": "./src/node-utils.ts",
-    "./markdown-rules": "./src/markdown-rules.ts",
     "./markdown-paste-heuristics": "./src/markdown-paste-heuristics.ts",
     "./underleaf-md-preprocess": "./src/underleaf-md-preprocess.ts",
     "./html": "./src/html.ts",
@@ -22,8 +21,6 @@
     "./terminal-svg": "./src/terminal-svg.ts",
     "./mermaid-svg": "./src/mermaid-svg.ts",
     "./drawing": "./src/drawing.ts",
-    "./image-settings": "./src/image-settings.ts",
-    "./document-ir": "./src/document-ir.ts",
     "./reference-elements-static": "./src/reference-elements-static.tsx",
     "./theorem-element-static": "./src/theorem-element-static.tsx",
     "./entry-element-static": "./src/entry-element-static.tsx",

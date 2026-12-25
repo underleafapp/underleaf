@@ -9,12 +9,6 @@ fn strings(value: &Value) -> Vec<String> {
     value.as_array().map(|items| items.iter().filter_map(Value::as_str).map(String::from).collect()).unwrap_or_default()
 }
 
-/// `{ markdown, existingIds?, citationKeys?, hasBibliography? }` to `{ nodes, bibtexImports }`, or null when
-/// the text is not Markdown the editor should take (the caller then inserts it as plain text).
-pub fn parse_paste(request: &Value) -> Value {
-    parse_paste_with(request, None)
-}
-
 /// Quotes nested deeper than this are flattened to it on paste: thousands of `>` overflowed the parser's stack.
 const MAX_QUOTE_DEPTH: usize = 64;
 
@@ -30,8 +24,9 @@ fn cap_quote_depth(markdown: &str) -> std::borrow::Cow<'_, str> {
     })
 }
 
-/// [`parse_paste`] with the IDs new nodes get (the browser's own random source).
-pub fn parse_paste_with(request: &Value, id_factory: Option<Box<dyn Fn() -> String>>) -> Value {
+/// `{ markdown, existingIds?, citationKeys?, hasBibliography? }` to `{ nodes, bibtexImports }`, or null when
+/// the text is not Markdown the editor should take (the caller then inserts it as plain text).
+pub fn parse_paste(request: &Value) -> Value {
     let markdown = cap_quote_depth(request["markdown"].as_str().unwrap_or_default());
     let result = parse_underleaf_markdown(
         &markdown,
@@ -39,10 +34,9 @@ pub fn parse_paste_with(request: &Value, id_factory: Option<Box<dyn Fn() -> Stri
             existing_ids: strings(&request["existingIds"]),
             citation_keys: strings(&request["citationKeys"]),
             has_bibliography: request["hasBibliography"].as_bool().unwrap_or(false),
-            id_factory,
+            id_factory: None,
             known_bare_citations_only: true,
             regenerate_conflicts: true,
-            chat_export: false,
             known_ids: vec![],
         },
     );

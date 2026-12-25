@@ -42,22 +42,6 @@ export function HelpBlock({ block }: { block: ContentBlock }): ReactNode {
           ))}
         </dl>
       )
-    case "shortcut-table":
-      return (
-        <table className="my-5 w-full text-[15px]">
-          <tbody className="divide-y divide-border/50 border-y border-border/50">
-            {block.shortcuts.map((shortcut, index) => (
-              <tr key={index}>
-                <td className="w-44 py-2.5 pr-4 align-top"><Kbd>{modDisplay(shortcut.keys)}</Kbd></td>
-                <td className="py-2.5 pr-4 text-foreground/85">{shortcut.action}</td>
-                <td className="hidden py-2.5 text-right text-sm text-muted-foreground sm:table-cell">{shortcut.context}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )
-    case "separator":
-      return <hr />
     case "callout":
       return (
         <aside className="my-6 border-l-2 border-foreground/15 pl-4 text-[15px] leading-relaxed text-foreground/80">

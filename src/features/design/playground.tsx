@@ -133,7 +133,7 @@ function Preview({ section, title }: { section: Section; title: string }) {
   switch (section) {
     case 'Inspector': return <div className="mx-auto max-w-[380px]">
       <Tabs defaultValue="document">
-        <TabsList variant="sliding" className="mx-3 flex-none self-stretch w-auto">
+        <TabsList className="mx-3 flex-none self-stretch w-auto">
           <TabsTrigger value="agent">Agent</TabsTrigger><TabsTrigger value="document">Document</TabsTrigger>
         </TabsList>
         <TabsContent value="document"><DocumentTab /></TabsContent>
@@ -175,7 +175,6 @@ export default function Playground() {
     root.classList.add('desktop-app');
     root.classList.toggle('dark', dark);
     root.classList.toggle('os-win', platform === 'win');
-    root.classList.toggle('mac', platform === 'mac');
     if (accent === 'orange') delete root.dataset.accent;
     else root.dataset.accent = accent;
   }, [accent, dark, platform]);

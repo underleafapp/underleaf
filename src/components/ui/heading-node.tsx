@@ -1,5 +1,3 @@
-'use client';
-
 
 import { useStructureSelector } from '@/editor/document/structure';
 import type { PlateElementProps } from 'platejs/react';

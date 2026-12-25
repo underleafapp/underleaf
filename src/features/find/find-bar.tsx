@@ -1,7 +1,7 @@
 import { Input } from '@/components/ui/input';
 import { IconButton } from '@/components/ui/icon-button';
 import { Button } from '@/components/ui/button';
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useRef } from "react"
 import { NodeApi, type TElement } from "platejs"
 import { useEditorRef, useEditorSelector } from "platejs/react"
 import { toast } from "sonner"
@@ -89,10 +89,14 @@ function FindBarBody() {
     return true
   }
 
-  const replaceCurrent = () => {
-    if (locked || !select(index)) return
+  const replaceAt = (position: number) => {
+    if (!select(position)) return
     if (replacement) editor.tf.insertText(replacement)
     else editor.tf.deleteFragment()
+  }
+
+  const replaceCurrent = () => {
+    if (!locked) replaceAt(index)
   }
 
   const replaceAll = () => {
@@ -101,11 +105,7 @@ function FindBarBody() {
     if (left > 0) toast.info(`${left} ${left === 1 ? "match is" : "matches are"} in captions or equations and ${left === 1 ? "was" : "were"} not replaced. Change ${left === 1 ? "it" : "them"} there.`, { id: "underleaf-find-left" })
     // Last match first, so earlier offsets in a block stay valid.
     editor.tf.withoutNormalizing(() => {
-      for (let position = total - 1; position >= 0; position -= 1) {
-        if (!select(position)) continue
-        if (replacement) editor.tf.insertText(replacement)
-        else editor.tf.deleteFragment()
-      }
+      for (let position = total - 1; position >= 0; position -= 1) replaceAt(position)
     })
   }
 
@@ -122,7 +122,7 @@ function FindBarBody() {
     }
   }
 
-  const status = useMemo(() => (byMeaning || !query ? "" : total === 0 ? "No results" : `${index + 1} of ${total}`), [query, total, index, byMeaning])
+  const status = byMeaning || !query ? "" : total === 0 ? "No results" : `${index + 1} of ${total}`
 
   return (
     <div

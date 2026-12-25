@@ -5,7 +5,7 @@
 use std::sync::LazyLock;
 
 use regex::Regex;
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 pub const ID_OPEN: char = '\u{e000}';
 pub const ID_CLOSE: char = '\u{e001}';
@@ -64,14 +64,7 @@ pub fn image_attributes(line: &str) -> Option<ImageAttributes> {
     Some(ImageAttributes { image: captures[1].to_string(), id, dropped })
 }
 
-pub fn utf16_len(text: &str) -> usize {
-    text.encode_utf16().count()
-}
-
-/// JavaScript's `String.prototype.trim`.
-pub fn js_trim(text: &str) -> &str {
-    text.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
-}
+pub use underleaf_document::js::{js_number, js_trim, utf16_len};
 
 /// Every key of `node` is in `allowed`.
 pub fn has_only(node: &Json, allowed: &[&str]) -> bool {
@@ -98,7 +91,25 @@ impl Diagnostic {
     }
 }
 
-/// A number as JavaScript prints it.
-pub fn js_number(n: f64) -> String {
-    ryu_js::Buffer::new().format(n).to_string()
+/// Whether `children` is what a void element holds: one empty text leaf and nothing else.
+pub fn is_empty_text(children: Option<&Value>) -> bool {
+    matches!(children, Some(Value::Array(a)) if a.len() == 1 && a[0].as_object().is_some_and(|o| o.len() == 1 && o.get("text") == Some(&Value::String(String::new()))))
 }
+
+/// The text of a node, or of a list of nodes, without its marks.
+pub use underleaf_document::node_text as plain_text;
+
+pub fn code_lines(body: &str) -> Vec<Value> {
+    body.split('\n').map(|l| json!({ "type": "code_line", "children": [{ "text": l }] })).collect()
+}
+
+pub fn code_block_of(body: &str, lang: &str) -> Json {
+    let mut node = Json::new();
+    node.insert("type".into(), "code_block".into());
+    node.insert("lang".into(), lang.into());
+    node.insert("children".into(), Value::Array(code_lines(body)));
+    node
+}
+
+/// The words before a cross-reference that only repeat its kind ("Figure @fig-x").
+pub const SUPPLEMENT_WORDS: &str = r"(?:figures?|figs?\.|tables?|tabs?\.|sections?|secs?\.|§|equations?|eqs?\.|eqns?\.|theorems?|thms?\.|lemmas?|definitions?|defs?\.|corollar(?:y|ies)|propositions?|props?\.|remarks?|examples?|appendix|appendices|algorithms?|alg\.)";

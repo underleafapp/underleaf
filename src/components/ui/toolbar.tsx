@@ -1,5 +1,3 @@
-'use client';
-
 import * as React from 'react';
 
 import { Toolbar as ToolbarPrimitive } from '@base-ui/react/toolbar';
@@ -133,8 +131,8 @@ export const ToolbarButton = withTooltip(
 
 export const ToolbarSplitButton = React.forwardRef<
   HTMLDivElement,
-  React.ComponentPropsWithoutRef<'div'> & { pressed?: boolean; tooltip?: string }
->(function ToolbarSplitButton({ className, pressed, tooltip: _tooltip, ...props }, ref) {
+  React.ComponentPropsWithoutRef<'div'> & { pressed?: boolean }
+>(function ToolbarSplitButton({ className, pressed, ...props }, ref) {
   return (
     <div
       ref={ref}

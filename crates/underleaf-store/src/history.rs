@@ -1,8 +1,8 @@
 //! Local version history for one document file, kept beside it in
 //! `.<name>.history/`: one content-addressed copy per distinct state in
-//! `objects/`, and an ordered list of versions in `log.jsonl`
-//! (`history/local-store.ts`).
+//! `objects/`, and an ordered list of versions in `log.jsonl`.
 
+use std::borrow::Cow;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -95,17 +95,14 @@ fn store_object(file: &Path, bytes: &[u8]) -> Result<String> {
     if object_file(file, &object).exists() || compressed_object_file(file, &object).exists() {
         return Ok(object);
     }
-    if bytes.len() >= COMPRESS_FROM {
-        use std::io::Write as _;
+    let (path, stored) = if bytes.len() >= COMPRESS_FROM {
         let mut encoder = flate2::write::GzEncoder::new(Vec::with_capacity(bytes.len() / 4), flate2::Compression::fast());
         encoder.write_all(bytes)?;
-        let packed = encoder.finish()?;
-        return match publish_under_lock(&compressed_object_file(file, &object), &packed, &WriteOptions::default()) {
-            Ok(_) | Err(StoreError::Conflict(_)) => Ok(object),
-            Err(e) => Err(e),
-        };
-    }
-    match publish_under_lock(&object_file(file, &object), bytes, &WriteOptions::default()) {
+        (compressed_object_file(file, &object), Cow::Owned(encoder.finish()?))
+    } else {
+        (object_file(file, &object), Cow::Borrowed(bytes))
+    };
+    match publish_under_lock(&path, &stored, &WriteOptions::default()) {
         Ok(_) | Err(StoreError::Conflict(_)) => Ok(object),
         Err(e) => Err(e),
     }

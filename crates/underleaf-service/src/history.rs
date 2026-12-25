@@ -1,5 +1,5 @@
 //! Version history as agents use it: list, read, diff, name a checkpoint, undo and restore
-//! (`packages/runtime-node/src/history/service.ts`). Every save is a version kept beside the file;
+//! Every save is a version kept beside the file;
 //! checkpoints are the older named list in `<file>.versions`. Restoring is an ordinary guarded write.
 
 /// The reason an undo's version carries, before the version it went back to.
@@ -9,6 +9,7 @@ use serde_json::{json, Map, Value};
 use time::OffsetDateTime;
 use underleaf_document::canonical::{digest, document_revision};
 use underleaf_document::{DocumentState, UnderleafDocument};
+use underleaf_store::library::checkpoints_file;
 use underleaf_store::history::{iso, list_versions, read_version, Entry};
 use underleaf_store::io::{file_digest, read_bounded, write_atomic, FileLock, WriteOptions};
 
@@ -37,6 +38,12 @@ fn state_value(state: &DocumentState) -> Value {
     json!({ "content": state.content, "title": state.title, "publishing": state.publishing, "variables": state.variables })
 }
 
+/// The document a stored version holds.
+fn version_document(bytes: &[u8]) -> Result<UnderleafDocument, AgentError> {
+    let value: Value = serde_json::from_slice(bytes).map_err(|_| AgentError::new("STORAGE_UNAVAILABLE", "The stored version is damaged."))?;
+    UnderleafDocument::parse(value).map_err(|m| AgentError::new("DOCUMENT_INVALID", m))
+}
+
 pub struct History<'a> {
     repository: &'a LocalRepository,
 }
@@ -59,7 +66,7 @@ impl<'a> History<'a> {
 
     fn checkpoints(&self, path: &str) -> Result<Vec<Value>, AgentError> {
         let file = self.repository.resolve(path, false)?;
-        let versions = file.with_file_name(format!("{}.versions", file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
+        let versions = checkpoints_file(&file);
         match read_bounded(&versions, 16 * 1024 * 1024) {
             Ok(bytes) => {
                 let list: Vec<Value> = serde_json::from_slice(&bytes).map_err(|_| AgentError::new("STORAGE_UNAVAILABLE", "The history file could not be read."))?;
@@ -148,8 +155,7 @@ impl<'a> History<'a> {
         let file = self.repository.resolve(path, false)?;
         if let Some(version) = parse_version_id(snapshot_id) {
             let (entry, bytes) = read_version(&file, version).map_err(|e| AgentError::new("TARGET_NOT_FOUND", e.to_string()))?;
-            let value: Value = serde_json::from_slice(&bytes).map_err(|_| AgentError::new("STORAGE_UNAVAILABLE", "The stored version is damaged."))?;
-            let document = UnderleafDocument::parse(value).map_err(|m| AgentError::new("DOCUMENT_INVALID", m))?;
+            let document = version_document(&bytes)?;
             let mut summary = self.local_summary(&entry, path, None).value;
             summary["revision"] = json!(revision_of(&document.state()));
             return Ok((summary, document));
@@ -255,7 +261,7 @@ impl<'a> History<'a> {
         let snapshot = Value::Object(snapshot);
         list.insert(0, snapshot.clone());
         list.truncate(CHECKPOINT_LIMIT);
-        let versions = file.with_file_name(format!("{}.versions", file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
+        let versions = checkpoints_file(&file);
         let bytes = serde_json::to_vec_pretty(&list).map_err(|e| AgentError::new("STORAGE_UNAVAILABLE", e.to_string()))?;
         write_atomic(&versions, &bytes, &WriteOptions { overwrite: true, ..Default::default() }).map_err(AgentError::from)?;
         Ok(self.checkpoint_summary(&snapshot, path).value)
@@ -302,8 +308,7 @@ impl<'a> History<'a> {
     fn recover(&self, path: &str, version: u64, damage: &AgentError) -> Result<Value, AgentError> {
         let file = self.repository.resolve(path, false)?;
         let (_, bytes) = read_version(&file, version).map_err(|e| AgentError::new("TARGET_NOT_FOUND", e.to_string()))?;
-        let value: Value = serde_json::from_slice(&bytes).map_err(|_| AgentError::new("STORAGE_UNAVAILABLE", "The stored version is damaged."))?;
-        let document = UnderleafDocument::parse(value).map_err(|m| AgentError::new("DOCUMENT_INVALID", m))?;
+        let document = version_document(&bytes)?;
         let _lock = FileLock::acquire(&file).map_err(AgentError::from)?;
         let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let kept = file.with_file_name(format!("{name}.damaged-{}", OffsetDateTime::now_utc().unix_timestamp()));

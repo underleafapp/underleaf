@@ -11,10 +11,6 @@ export class AppRequiredError extends Error {
   }
 }
 
-export function isAppRequiredError(error: unknown): error is AppRequiredError {
-  return error instanceof AppRequiredError
-}
-
 /**
  * In the browser editor, say that AI works in the app, offer the download and
  * throw. In the app this does nothing.

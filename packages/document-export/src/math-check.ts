@@ -1,5 +1,5 @@
 import katex from "katex"
-import { splitEquationTag } from "./equation-tag"
+import { splitEquationTag } from "@underleaf/document-core/equation-tag"
 
 /**
  * Why a LaTeX expression won't typeset, or undefined when KaTeX accepts it.

@@ -9,340 +9,128 @@ import {
   nodeType,
 } from "./node-utils"
 
+type Rec = Record<string, unknown>
+
 /** JSON values are the only node metadata allowed to cross a codec seam. */
-export type IrJsonValue = string | number | boolean | null | readonly IrJsonValue[] | { readonly [key: string]: IrJsonValue }
-export type IrAttributes = Readonly<Record<string, IrJsonValue>>
-
-export interface IrText {
-  readonly kind: "text"
-  readonly text: string
-  readonly marks?: IrAttributes
+function asJsonValue(value: unknown): unknown {
+  if (typeof value === "number") return Number.isFinite(value) ? value : undefined
+  if (value === null || typeof value === "string" || typeof value === "boolean") return value
+  if (Array.isArray(value)) {
+    const items = value.map(asJsonValue)
+    return items.includes(undefined) ? undefined : items
+  }
+  if (!isNodeRecord(value) || (typeof Blob !== "undefined" && value instanceof Blob)) return undefined
+  return jsonAttributes(value, [])
 }
 
-export interface IrAssetReference {
-  /** A durable or preview URL owned by the asset service. */
-  readonly uri?: string
-  /** A transient file/blob handle owned by the importing adapter. */
-  readonly handle?: unknown
+/** The node's own JSON properties, without the `excluded` ones. */
+function jsonAttributes(node: Rec, excluded: readonly string[]): Rec {
+  return Object.fromEntries(Object.entries(node)
+    .filter(([key]) => !excluded.includes(key))
+    .map(([key, value]) => [key, asJsonValue(value)] as const)
+    .filter(([, value]) => value !== undefined))
 }
 
-/**
- * Table rows and cells are structural Plate nodes, not just strings. Keeping
- * their metadata here is important: merged cells, alignment, fills, and
- * nested paragraph content must survive codecs such as HTML and DOCX.
- */
-export interface IrTableCell {
-  readonly type: string
-  readonly children: readonly IrContent[]
-  readonly attributes?: IrAttributes
-}
+const emptyText = () => [{ text: "" }]
+const orEmpty = (children: Rec[]) => (children.length > 0 ? children : emptyText())
 
-export interface IrTableRow {
-  readonly type: string
-  readonly cells: readonly IrTableCell[]
-  readonly attributes?: IrAttributes
-}
-
-interface IrBase {
-  readonly id: string
-  readonly attributes?: IrAttributes
-}
-
-export type IrContent = IrText | IrBlock
-
-export type IrBlock =
-  | (IrBase & { readonly kind: "paragraph"; readonly children: readonly IrContent[] })
-  | (IrBase & { readonly kind: "heading"; readonly level: 1 | 2 | 3 | 4 | 5 | 6; readonly children: readonly IrContent[] })
-  | (IrBase & { readonly kind: "list-item"; readonly ordered: boolean; readonly listStyleType?: string; readonly indent?: number; readonly children: readonly IrContent[] })
-  | (IrBase & { readonly kind: "code"; readonly language: string; readonly lines: readonly string[]; readonly codeLines?: readonly IrContent[] })
-  | (IrBase & { readonly kind: "equation"; readonly expression: string; readonly inline?: boolean })
-  | (IrBase & {
-    readonly kind: "table"
-    /** Legacy convenience representation for codec-originated plain tables. */
-    readonly headers: readonly string[]
-    readonly rows: readonly (readonly string[])[]
-    /** Lossless Plate representation when the source has table metadata. */
-    readonly tableRows?: readonly IrTableRow[]
+function canonicalChildren(node: Rec): Rec[] {
+  if (!Array.isArray(node.children)) return emptyText()
+  return nodeChildren(node).map((child) => {
+    if (!isNodeRecord(child)) return { text: String(child ?? "") }
+    if (nodeType(child) && Array.isArray(child.children)) return canonicalNode(child)
+    return { text: typeof child.text === "string" ? child.text : "", ...jsonAttributes(child, ["text"]) }
   })
-  | (IrBase & { readonly kind: "image"; readonly asset: IrAssetReference; readonly caption?: string; readonly captionContent?: IrJsonValue; readonly preview?: string })
-  | (IrBase & { readonly kind: "blockquote"; readonly children: readonly IrContent[] })
-  | (IrBase & { readonly kind: "footnote"; readonly label?: string; readonly children: readonly IrContent[] })
-  | (IrBase & { readonly kind: "horizontal-rule" })
-  | (IrBase & { readonly kind: "page-break" })
-  /** Product nodes not understood by a codec stay typed and lossless. */
-  | (IrBase & { readonly kind: "container"; readonly nodeType: string; readonly children: readonly IrContent[] })
-
-export type DocumentIr = readonly IrBlock[]
-
-function textChildren(children: readonly IrText[]): Array<{ text: string; [key: string]: IrJsonValue }> {
-  return children.length > 0
-    ? children.map((child) => ({ text: child.text, ...(child.marks ?? {}) }))
-    : [{ text: "" }]
 }
 
-function contentToPlate(content: IrContent): Record<string, unknown> {
-  if (content.kind === "text") return { text: content.text, ...(content.marks ?? {}) }
-  return blockToPlate(content)
-}
+const INLINE_TYPES = new Set(["inline_equation", "a", "date", "footnoteReference", "footnoteInput"])
 
-function contentChildren(children: readonly IrContent[]): Record<string, unknown>[] {
-  return children.length > 0 ? children.map(contentToPlate) : [{ text: "" }]
-}
-
-function isInlineContent(child: IrContent): boolean {
-  return child.kind === "text"
-    || (child.kind === "equation" && !!child.inline)
-    || (child.kind === "container" && ["a", "date", "footnoteReference", "footnoteInput"].includes(child.nodeType))
-}
-
-function blockquoteChildren(children: readonly IrContent[], quoteId: string): Record<string, unknown>[] {
-  const blocks: Record<string, unknown>[] = []
-  let inline: IrContent[] = []
-  let paragraphIndex = 0
+/** A quote holds blocks: each run of inline content becomes a paragraph. */
+function quoteBlocks(children: Rec[], quoteId: string): Rec[] {
+  const blocks: Rec[] = []
+  let inline: Rec[] = []
+  let paragraphs = 0
   const flushInline = () => {
     if (inline.length === 0) return
-    blocks.push({
-      id: `${quoteId}-text${paragraphIndex === 0 ? "" : `-${paragraphIndex}`}`,
-      type: "p",
-      children: contentChildren(inline),
-    })
-    paragraphIndex += 1
+    blocks.push({ id: `${quoteId}-text${paragraphs === 0 ? "" : `-${paragraphs}`}`, type: "p", children: inline })
+    paragraphs += 1
     inline = []
   }
   for (const child of children) {
-    if (isInlineContent(child)) inline.push(child)
+    if (!nodeType(child) || !Array.isArray(child.children) || INLINE_TYPES.has(nodeType(child))) inline.push(child)
     else {
       flushInline()
-      blocks.push(contentToPlate(child))
+      blocks.push(child)
     }
   }
   flushInline()
-  return blocks.length > 0 ? blocks : [{ id: `${quoteId}-text`, type: "p", children: [{ text: "" }] }]
+  return blocks.length > 0 ? blocks : [{ id: `${quoteId}-text`, type: "p", children: emptyText() }]
 }
 
-function withAttributes(
-  node: Record<string, unknown>,
-  id: string,
-  attributes?: IrAttributes,
-): Record<string, unknown> {
-  return { ...(attributes ?? {}), ...node, id }
+/** Rows and cells keep their own properties (IDs, merges, fills) and are not given new IDs. */
+function canonicalRows(table: Rec): Rec[] {
+  return nodeChildren(table).filter(isNodeRecord).map((row) => ({
+    ...jsonAttributes(row, ["type", "children"]),
+    type: nodeType(row, "tr"),
+    children: nodeChildren(row).map((cell) => {
+      const record: Rec = isNodeRecord(cell) ? cell : { type: "td", children: [{ text: String(cell ?? "") }] }
+      return { ...jsonAttributes(record, ["type", "children"]), type: nodeType(record, "td"), children: orEmpty(canonicalChildren(record)) }
+    }),
+  }))
 }
 
-function blockToPlate(node: IrBlock): Record<string, unknown> {
-  switch (node.kind) {
-    case "paragraph":
-      return withAttributes({ type: "p", children: contentChildren(node.children) }, node.id, node.attributes)
-    case "heading":
-      return withAttributes({ type: `h${node.level}`, children: contentChildren(node.children) }, node.id, node.attributes)
-    case "list-item":
-      return withAttributes({
-        type: "p",
-        listStyleType: node.listStyleType ?? (node.ordered ? "decimal" : "disc"),
-        indent: node.indent ?? 1,
-        children: contentChildren(node.children),
-      }, node.id, node.attributes)
-    case "code":
-      return withAttributes({
-        type: "code_block",
-        // No language means "detect it"; an unlabeled fence or DOCX code paragraph has none.
-        ...(node.language ? { lang: node.language } : {}),
-        children: node.codeLines?.length ? node.codeLines.map(contentToPlate) : (node.lines.length ? node.lines : [""]).map((line) => ({ type: "code_line", children: [{ text: line }] })),
-      }, node.id, node.attributes)
-    case "equation":
-      return withAttributes({
-        type: node.inline ? "inline_equation" : "equation",
-        texExpression: node.expression,
-        children: [{ text: "" }],
-      }, node.id, node.attributes)
-    case "table":
-      return withAttributes({
-        type: "table",
-        children: node.tableRows
-          ? node.tableRows.map((row) => ({
-            ...(row.attributes ?? {}),
-            type: row.type,
-            children: row.cells.map((cell) => ({
-              ...(cell.attributes ?? {}),
-              type: cell.type,
-              children: contentChildren(cell.children),
-            })),
-          }))
-          : [
-            ...(node.headers.length > 0
-              ? [{ type: "tr", children: node.headers.map((header) => ({ type: "th", children: [{ text: header }] })) }]
-              : []),
-            ...node.rows.map((row) => ({
-              type: "tr",
-              children: row.map((cell) => ({ type: "td", children: [{ text: cell }] })),
-            })),
-          ],
-      }, node.id, node.attributes)
-    case "image":
-      return withAttributes({
-        type: "img",
-        ...(node.asset.uri ? { url: node.asset.uri, preview: node.asset.uri } : {}),
-        ...(node.asset.handle !== undefined ? { file: node.asset.handle } : {}),
-        ...(node.preview !== undefined ? { preview: node.preview } : {}),
-        ...(node.captionContent !== undefined ? { caption: node.captionContent } : node.caption ? { caption: textChildren([{ kind: "text", text: node.caption }]) } : {}),
-        children: [{ text: "" }],
-      }, node.id, node.attributes)
-    case "blockquote":
-      return withAttributes({
-        type: "blockquote",
-        children: blockquoteChildren(node.children, node.id),
-      }, node.id, node.attributes)
-    case "footnote":
-      return withAttributes({
-        type: "footnote",
-        ...(node.label ? { label: node.label } : {}),
-        children: contentChildren(node.children),
-      }, node.id, node.attributes)
-    case "horizontal-rule":
-      return withAttributes({ type: "hr", children: [{ text: "" }] }, node.id, node.attributes)
-    case "page-break":
-      return withAttributes({ type: "pagebreak", children: [{ text: "" }] }, node.id, node.attributes)
-    case "container":
-      return withAttributes({ type: node.nodeType, children: contentChildren(node.children) }, node.id, node.attributes)
-  }
-}
-
-/** Convert the codec-neutral IR to the canonical Plate value at one adapter boundary. */
-export function documentIrToPlateValue(ir: DocumentIr): Value {
-  return ir.map(blockToPlate) as Value
-}
-
-function asJsonValue(value: unknown): IrJsonValue | undefined {
-  if (typeof value === "number" && !Number.isFinite(value)) return undefined
-  if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") return value
-  if (Array.isArray(value)) {
-    const items = value.map(asJsonValue)
-    return items.every((item): item is IrJsonValue => item !== undefined) ? items : undefined
-  }
-  if (!isNodeRecord(value) || (typeof Blob !== "undefined" && value instanceof Blob) || (typeof File !== "undefined" && value instanceof File)) return undefined
-  const result: Record<string, IrJsonValue> = {}
-  for (const [key, item] of Object.entries(value)) {
-    const json = asJsonValue(item)
-    if (json !== undefined) result[key] = json
-  }
-  return result
-}
-
-function nodeAttributes(node: Record<string, unknown>, excluded: ReadonlySet<string>): IrAttributes | undefined {
-  const entries = Object.entries(node)
-    .filter(([key]) => !excluded.has(key))
-    .map(([key, value]) => [key, asJsonValue(value)] as const)
-    .filter((entry): entry is readonly [string, IrJsonValue] => entry[1] !== undefined)
-  return entries.length > 0 ? Object.fromEntries(entries) : undefined
-}
-
-const ELEMENT_KEYS = new Set(["id", "type", "children"])
-const IMAGE_KEYS = new Set([...ELEMENT_KEYS, "url", "imageUrl", "preview", "file", "caption"])
-const EQUATION_KEYS = new Set([...ELEMENT_KEYS, "texExpression"])
-const CODE_KEYS = new Set([...ELEMENT_KEYS, "lang"])
-const LIST_KEYS = new Set([...ELEMENT_KEYS, "listStyleType", "indent"])
-// Row/cell IDs are part of the persisted Plate tree. Unlike top-level node
-// IDs, they are not represented by IrBase, so keep them with cell metadata.
-const TABLE_CHILD_KEYS = new Set(["type", "children"])
-
-function elementId(node: Record<string, unknown>, createId: () => string): string {
-  return nodeId(node) ?? createId()
-}
-
-function irText(node: Record<string, unknown>): IrText {
-  const marks = nodeAttributes(node, new Set(["text"]))
-  return { kind: "text", text: typeof node.text === "string" ? node.text : "", ...(marks ? { marks } : {}) }
-}
-
-function childContent(node: Record<string, unknown>, createId: () => string): IrContent[] {
-  if (!Array.isArray(node.children)) return [{ kind: "text", text: "" }]
-  const children = nodeChildren(node)
-  return children.map((child) => {
-    if (!isNodeRecord(child)) return { kind: "text", text: String(child ?? "") }
-    return nodeType(child) && Array.isArray(child.children)
-      ? nodeToIr(child, createId)
-      : irText(child)
-  })
-}
-
-function nodeToIr(node: Record<string, unknown>, createId: () => string): IrBlock {
-  const id = elementId(node, createId)
+function canonicalNode(node: Rec): Rec {
+  const id = nodeId(node) ?? globalThis.crypto.randomUUID()
   const type = nodeType(node, "p")
-  const children = childContent(node, createId)
+  const element = (properties: Rec, excluded: readonly string[] = []): Rec =>
+    ({ ...jsonAttributes(node, ["id", "type", "children", ...excluded]), type, ...properties, id })
+  const children = () => orEmpty(canonicalChildren(node))
 
-  if (type === "p") {
-    const listStyle = typeof node.listStyleType === "string" ? node.listStyleType : undefined
-    if (listStyle) return {
-      kind: "list-item",
-      id,
-      ordered: !["disc", "circle", "square", "todo", "none"].includes(listStyle),
-      listStyleType: listStyle,
-      indent: typeof node.indent === "number" ? node.indent : undefined,
-      children,
-      attributes: nodeAttributes(node, LIST_KEYS),
+  switch (type) {
+    case "p":
+      // A list item without a level sits at the first one.
+      return typeof node.listStyleType === "string" && node.listStyleType
+        ? element({ listStyleType: node.listStyleType, indent: typeof node.indent === "number" ? node.indent : 1, children: children() }, ["listStyleType", "indent"])
+        : element({ children: children() })
+    case "blockquote":
+      return element({ children: quoteBlocks(canonicalChildren(node), id) })
+    case "code_block": {
+      const lines = canonicalChildren(node)
+      return element({
+        // No language means "detect it"; an unlabeled fence or DOCX code paragraph has none.
+        ...(typeof node.lang === "string" && node.lang ? { lang: node.lang } : {}),
+        children: lines.length ? lines : [{ type: "code_line", children: emptyText() }],
+      }, ["lang"])
     }
-    return { kind: "paragraph", id, children, attributes: nodeAttributes(node, ELEMENT_KEYS) }
-  }
-  const heading = /^h([1-6])$/.exec(type)
-  if (heading) return { kind: "heading", id, level: Number(heading[1]) as 1 | 2 | 3 | 4 | 5 | 6, children, attributes: nodeAttributes(node, ELEMENT_KEYS) }
-  if (type === "blockquote") {
-    return { kind: "blockquote", id, children, attributes: nodeAttributes(node, ELEMENT_KEYS) }
-  }
-  if (type === "code_block") {
-    const lines = Array.isArray(node.children) ? node.children.map(documentNodeText) : [""]
-    return { kind: "code", id, language: typeof node.lang === "string" ? node.lang : "", lines, codeLines: children, attributes: nodeAttributes(node, CODE_KEYS) }
-  }
-  if (type === "equation" || type === "inline_equation") {
-    return { kind: "equation", id, expression: typeof node.texExpression === "string" ? node.texExpression : "", inline: type === "inline_equation", attributes: nodeAttributes(node, EQUATION_KEYS) }
-  }
-  if (type === "table") {
-    const rows = Array.isArray(node.children) ? node.children : []
-    const headers: string[] = []
-    const body: string[][] = []
-    const tableRows: IrTableRow[] = []
-    for (const row of rows) {
-      if (!isNodeRecord(row)) continue
-      const cells = nodeChildren(row)
-      const values = cells.map(documentNodeText)
-      const isHeader = cells.some((cell) => ["th", "table_header_cell"].includes(nodeType(cell)))
-      if (isHeader) headers.push(...values)
-      else body.push(values)
-      tableRows.push({
-        type: nodeType(row, "tr"),
-        attributes: nodeAttributes(row, TABLE_CHILD_KEYS),
-        cells: cells.map((cell): IrTableCell => {
-          const cellRecord = isNodeRecord(cell)
-            ? cell
-            : { type: "td", children: [{ text: String(cell ?? "") }] }
-          return {
-            type: nodeType(cellRecord, "td"),
-            children: childContent(cellRecord, createId),
-            attributes: nodeAttributes(cellRecord, TABLE_CHILD_KEYS),
-          }
-        }),
-      })
+    case "equation":
+    case "inline_equation":
+      return element({ texExpression: typeof node.texExpression === "string" ? node.texExpression : "", children: emptyText() }, ["texExpression"])
+    case "table":
+      return element({ children: canonicalRows(node) })
+    case "img": {
+      const uri = firstNodeString(node, ["url", "imageUrl", "preview"])
+      const caption = Array.isArray(node.caption) ? asJsonValue(node.caption) : undefined
+      const captionText = node.caption === undefined ? "" : documentNodeText(node.caption)
+      return element({
+        ...(uri ? { url: uri, preview: uri } : {}),
+        ...(node.file !== undefined ? { file: node.file } : {}),
+        ...(typeof node.preview === "string" ? { preview: node.preview } : {}),
+        ...(caption !== undefined ? { caption } : captionText ? { caption: [{ text: captionText }] } : {}),
+        children: emptyText(),
+      }, ["url", "imageUrl", "preview", "file", "caption"])
     }
-    return { kind: "table", id, headers, rows: body, tableRows, attributes: nodeAttributes(node, ELEMENT_KEYS) }
+    case "hr":
+    case "pagebreak":
+      return element({ children: emptyText() })
+    default:
+      return element({ children: children() })
   }
-  if (type === "img") {
-    const uri = firstNodeString(node, ["url", "imageUrl", "preview"])
-    return { kind: "image", id, asset: { ...(uri ? { uri } : {}), ...(node.file !== undefined ? { handle: node.file } : {}) }, ...(node.caption !== undefined ? { caption: documentNodeText(node.caption), ...(Array.isArray(node.caption) ? { captionContent: asJsonValue(node.caption) } : {}) } : {}), ...(typeof node.preview === "string" ? { preview: node.preview } : {}), attributes: nodeAttributes(node, IMAGE_KEYS) }
-  }
-  if (type === "hr") return { kind: "horizontal-rule", id, attributes: nodeAttributes(node, ELEMENT_KEYS) }
-  if (type === "pagebreak") return { kind: "page-break", id, attributes: nodeAttributes(node, ELEMENT_KEYS) }
-  if (type === "footnote") return { kind: "footnote", id, label: typeof node.label === "string" ? node.label : undefined, children, attributes: nodeAttributes(node, ELEMENT_KEYS) }
-  return { kind: "container", id, nodeType: type, children, attributes: nodeAttributes(node, ELEMENT_KEYS) }
 }
 
-/** Convert canonical Plate nodes to typed IR before a codec traverses them. */
-export function plateValueToDocumentIr(value: Value, createId: () => string = () => globalThis.crypto.randomUUID()): DocumentIr {
-  if (!Array.isArray(value)) return []
-  return value.map((node) => {
-    if (!isNodeRecord(node)) return { kind: "paragraph", id: createId(), children: [{ kind: "text", text: String(node ?? "") }] }
-    return nodeToIr(node, createId)
-  })
-}
-
-/** Canonicalize a Plate-shaped value through the typed codec boundary. */
+/** The canonical Plate shape the HTML codec writes and reads. */
 export function canonicalizeForCodec(value: Value): Value {
-  return documentIrToPlateValue(plateValueToDocumentIr(value))
+  if (!Array.isArray(value)) return [] as Value
+  return value.map((node) => isNodeRecord(node)
+    ? canonicalNode(node)
+    : { type: "p", children: [{ text: String(node ?? "") }], id: globalThis.crypto.randomUUID() }) as Value
 }

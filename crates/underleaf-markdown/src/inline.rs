@@ -1,7 +1,8 @@
-//! Inline half of the serializer (`underleaf-md-inline.ts`). Every function
+//! Inline half of the serializer. Every function
 //! returns `None` when the content has no faithful Markdown spelling, and the
 //! caller then keeps the whole block as an `underleaf` JSON fence.
 
+use crate::shared::is_empty_text;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -31,10 +32,6 @@ fn is_word(c: Option<char>) -> bool {
     c.is_some_and(|c| WORD.is_match(c.encode_utf8(&mut [0; 4])))
 }
 
-fn is_void_children(node: &Json) -> bool {
-    node.get("children").and_then(Value::as_array).is_some_and(|c| c.len() == 1 && c[0].as_object().is_some_and(|l| l.get("text") == Some(&Value::String(String::new())) && l.len() == 1))
-}
-
 /// Backslash-escape text so Markdown reads it back as the same characters.
 pub fn escape_text(text: &str, previous: Option<char>) -> String {
     let chars: Vec<char> = text.chars().collect();
@@ -55,7 +52,7 @@ pub fn escape_text(text: &str, previous: Option<char>) -> String {
                 }
             }
             '@' => {
-                if before.is_some() && is_word(before) {
+                if is_word(before) {
                     out.push('@');
                 } else {
                     out.push_str("\\@");
@@ -140,7 +137,7 @@ fn inline_element(node: &Json, previous: &str, next: &str) -> Option<String> {
             Some(format!("[{text}]({destination}{title})"))
         }
         "inline_equation" => {
-            if !has_only(node, &["id", "type", "texExpression", "children"]) || !is_void_children(node) {
+            if !has_only(node, &["id", "type", "texExpression", "children"]) || !is_empty_text(node.get("children")) {
                 return None;
             }
             let tex = node.get("texExpression")?.as_str()?;
@@ -150,14 +147,14 @@ fn inline_element(node: &Json, previous: &str, next: &str) -> Option<String> {
             Some(format!("${tex}$"))
         }
         "footnoteReference" => {
-            if !has_only(node, &["id", "type", "identifier", "children"]) || !is_void_children(node) {
+            if !has_only(node, &["id", "type", "identifier", "children"]) || !is_empty_text(node.get("children")) {
                 return None;
             }
             let id = node.get("identifier")?.as_str()?;
             FOOTNOTE_ID.is_match(id).then(|| format!("[^{id}]"))
         }
         "ref" => {
-            if !has_only(node, &["id", "type", "target", "form", "children"]) || !is_void_children(node) {
+            if !has_only(node, &["id", "type", "target", "form", "children"]) || !is_empty_text(node.get("children")) {
                 return None;
             }
             let target = node.get("target")?.as_str()?;
@@ -174,7 +171,7 @@ fn inline_element(node: &Json, previous: &str, next: &str) -> Option<String> {
             }
         }
         "cite" => {
-            if !has_only(node, &["id", "type", "keys", "locator", "form", "children"]) || !is_void_children(node) {
+            if !has_only(node, &["id", "type", "keys", "locator", "form", "children"]) || !is_empty_text(node.get("children")) {
                 return None;
             }
             let keys = node.get("keys")?.as_array()?;

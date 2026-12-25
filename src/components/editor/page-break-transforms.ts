@@ -7,7 +7,7 @@ export const PAGE_BREAK_TYPE = 'pagebreak';
 
 const BREAKABLE_TYPES = new Set<string>([KEYS.p, ...KEYS.heading]);
 
-function isPageBreak(node: unknown): boolean {
+export function isPageBreak(node: unknown): boolean {
   return !!node && typeof node === 'object' && (node as { type?: unknown }).type === PAGE_BREAK_TYPE;
 }
 
@@ -127,5 +127,3 @@ export function caretTargetAroundPageBreak(editor: PlateEditor, index: number, f
   }
   return undefined;
 }
-
-export { isPageBreak };

@@ -2,23 +2,13 @@
 //! literal text, figures the codec refused, plots and charts that draw nothing or the wrong thing,
 //! nesting the page does not support, and stray control characters.
 
+use underleaf_document::node_text;
 use serde_json::{Map, Value};
 
-use crate::Diagnostic;
-
-fn path(id: Option<&str>) -> Option<Vec<String>> {
-    id.map(|id| vec![id.to_string()])
-}
-
-fn text_of(node: &Value) -> String {
-    if let Some(text) = node.get("text").and_then(Value::as_str) {
-        return text.to_string();
-    }
-    node.get("children").and_then(Value::as_array).map(|kids| kids.iter().map(text_of).collect()).unwrap_or_default()
-}
+use crate::{block_path, Diagnostic};
 
 fn issue(code: &str, severity: &'static str, message: String, id: Option<&str>) -> Diagnostic {
-    Diagnostic { code: code.into(), severity, message, path: path(id) }
+    Diagnostic { code: code.into(), severity, message, path: block_path(id) }
 }
 
 /// Text blocks whose text is shown as typed: code, terminal output and equations keep their characters.
@@ -48,7 +38,7 @@ fn refused_figure(node: &Value) -> Option<&'static str> {
     if node.get("lang").and_then(Value::as_str) != Some("json") {
         return None;
     }
-    let source: Vec<String> = node.get("children").and_then(Value::as_array)?.iter().map(text_of).collect();
+    let source: Vec<String> = node.get("children").and_then(Value::as_array)?.iter().map(node_text).collect();
     let parsed: Value = serde_json::from_str(&source.join("\n")).ok().unwrap_or(Value::Null);
     let object = match &parsed {
         Value::Object(o) => Some(o),
@@ -183,14 +173,7 @@ pub fn content_issues(nodes: &[(&Value, Option<&str>)], publishing: Option<&Map<
         .iter()
         .filter(|(n, _)| n.get("type").and_then(Value::as_str) == Some("footnoteDefinition"))
         .flat_map(|(n, _)| {
-            let mut text = String::new();
-            let mut stack = vec![*n];
-            while let Some(node) = stack.pop() {
-                if let Some(t) = node.get("text").and_then(Value::as_str) {
-                    text.push_str(t);
-                }
-                stack.extend(node.get("children").and_then(Value::as_array).into_iter().flatten().rev());
-            }
+            let text = node_text(n);
             let mut marks = Vec::new();
             let mut rest = text.as_str();
             while let Some(mark) = literal_footnote(rest) {
@@ -393,13 +376,13 @@ pub fn content_issues(nodes: &[(&Value, Option<&str>)], publishing: Option<&Map<
     let top: Vec<&Value> = nodes.iter().filter(|(n, top)| top.is_some() && n.get("id").and_then(Value::as_str) == *top).map(|(n, _)| *n).collect();
     let heading_at = top.iter().position(|n| {
         n.get("type").and_then(Value::as_str).is_some_and(|t| t.len() == 2 && t.starts_with('h'))
-            && matches!(text_of(n).trim().to_lowercase().as_str(), "references" | "bibliography" | "works cited" | "literature")
+            && matches!(node_text(n).trim().to_lowercase().as_str(), "references" | "bibliography" | "works cited" | "literature")
     });
     let list_at = top.iter().position(|n| n.get("type").and_then(Value::as_str) == Some("bibliography"));
     if let (Some(heading), Some(list)) = (heading_at, list_at)
         && list != heading + 1
     {
-        let name = text_of(top[heading]).trim().to_string();
+        let name = node_text(top[heading]).trim().to_string();
         out.push(issue(
             "bibliography-misplaced",
             "warning",

@@ -6,12 +6,12 @@ import { cn } from "@/lib/utils"
  * colors. */
 
 const TINTS = [
-  "fill-[oklch(0.9_0.06_235)] dark:fill-[oklch(0.42_0.07_235)]",
-  "fill-[oklch(0.9_0.07_55)] dark:fill-[oklch(0.45_0.08_55)]",
-  "fill-[oklch(0.91_0.07_150)] dark:fill-[oklch(0.42_0.07_150)]",
-  "fill-[oklch(0.9_0.06_300)] dark:fill-[oklch(0.42_0.07_300)]",
-  "fill-[oklch(0.93_0.08_95)] dark:fill-[oklch(0.46_0.08_95)]",
-  "fill-[oklch(0.9_0.06_15)] dark:fill-[oklch(0.44_0.08_15)]",
+  "fill-[oklch(0.9_0.06_235)]",
+  "fill-[oklch(0.9_0.07_55)]",
+  "fill-[oklch(0.91_0.07_150)]",
+  "fill-[oklch(0.9_0.06_300)]",
+  "fill-[oklch(0.93_0.08_95)]",
+  "fill-[oklch(0.9_0.06_15)]",
 ]
 
 const HEADS = [

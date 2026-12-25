@@ -1,5 +1,3 @@
-'use client';
-
 import type { Descendant } from 'platejs';
 
 import { renderToggleAboveNodes, TogglePlugin } from '@platejs/toggle/react';

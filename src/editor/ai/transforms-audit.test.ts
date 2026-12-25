@@ -4,7 +4,7 @@ vi.mock('@platejs/math', async () => {
   const { createSlatePlugin } = await import('@platejs/core')
   return { BaseEquationPlugin: createSlatePlugin({ key: 'equation' }), BaseInlineEquationPlugin: createSlatePlugin({ key: 'inline_equation' }), MathRules: { markdown: () => [] }, getEquationHtml: () => '' }
 })
-import { executeAiGenerateBelow, executeAiTransform, requestInlineAi } from './transforms'
+import { executeAiGenerateBelow, executeAiTransform } from './transforms'
 import { collectNodeIds, documentNodeText } from '../document/node-utils'
 const p = (id: string, text: string) => ({ id, type: 'p', children: [{ text }] })
 const makeEditor = () => {
@@ -12,17 +12,21 @@ const makeEditor = () => {
   editor.tf.select({ anchor: { path: [0, 0], offset: 3 }, focus: { path: [0, 0], offset: 6 } })
   return editor
 }
-function response(result: unknown) { return new Response(JSON.stringify({ result }), { status: 200, headers: { 'Content-Type': 'application/json' } }) }
+type Answer = { result: string }
+const ai = vi.hoisted(() => vi.fn())
+vi.mock('@/features/inline-ai/desktop-inline-ai', () => ({ desktopInlineAi: ai }))
+const response = (result: string): Answer => ({ result })
+const answer = (result: string) => ai.mockImplementation(async () => response(result))
 function defer() {
-  let resolve!: (value: Response) => void
-  const promise = new Promise<Response>(r => { resolve = r })
-  vi.stubGlobal('fetch', vi.fn(() => promise))
+  let resolve!: (value: Answer) => void
+  const promise = new Promise<Answer>(r => { resolve = r })
+  ai.mockReturnValue(promise)
   return resolve
 }
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => ai.mockReset())
 describe('Inline AI editor audit', () => {
   it('A01: replacing a selection does not delete the following text twice', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => response('X')))
+    answer('X')
     const editor = makeEditor()
     await executeAiTransform(editor, { action: 'rewrite' })
     expect(documentNodeText(editor.children[0])).toBe('abcXghi')
@@ -51,7 +55,7 @@ describe('Inline AI editor audit', () => {
     expect(documentNodeText(editor.children)).toBe('untouched')
   })
   it('A04: generation below does not split the current paragraph', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => response('Generated')))
+    answer('Generated')
     const editor = makeEditor()
     editor.tf.collapse({ edge: 'start' })
     await executeAiGenerateBelow(editor, 'continue')
@@ -66,13 +70,9 @@ describe('Inline AI editor audit', () => {
     await work
     expect(editor.children.map(documentNodeText)).toEqual(['abcDEFghi', 'Generated', 'untouched'])
   })
-  it('A06: rejects a non-string server result', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => response({ text: 'wrong shape' })))
-    await expect(requestInlineAi('source', { action: 'rewrite' })).rejects.toThrow(/result/i)
-  })
   it('A07: generated custom nodes cannot reuse document IDs', async () => {
     const encoded = btoa(JSON.stringify({ id: 'other', type: 'toggle', children: [p('original', 'Generated')] }))
-    vi.stubGlobal('fetch', vi.fn(async () => response(`<underleaf-toggle data-underleaf="${encoded}" />`)))
+    answer(`<underleaf-toggle data-underleaf="${encoded}" />`)
     const editor = makeEditor()
     await executeAiGenerateBelow(editor, 'continue')
     const ids: string[] = []
@@ -85,7 +85,7 @@ describe('Inline AI editor audit', () => {
 
 describe('Async AI compatibility guards', () => {
   it('releases the tracked range when the request fails', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline') }))
+    ai.mockImplementation(async () => { throw new Error('offline') })
     const editor = makeEditor()
     await expect(executeAiTransform(editor, { action: 'rewrite' })).rejects.toThrow('offline')
     expect(editor.api.rangeRefs().size).toBe(0)
@@ -101,7 +101,7 @@ describe('Async AI compatibility guards', () => {
     expect(editor.api.rangeRefs().size).toBe(0)
   })
   it('undoes a rich rewrite as one edit while preserving surrounding text', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => response('**X**')))
+    answer('**X**')
     const editor = makeEditor()
     await executeAiTransform(editor, { action: 'rewrite' })
     expect(documentNodeText(editor.children[0])).toBe('abcXghi')

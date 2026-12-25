@@ -1,7 +1,7 @@
 import { useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 
 import { ChartNumberInput } from '@/components/ui/chart-number-input';
-import { Plus, XIcon } from '@/components/ui/icons';
+import { PlusIcon, XIcon } from '@/components/ui/icons';
 import type { ChartDataset } from '@/lib/chart-model';
 import { cn } from '@/lib/utils';
 import { addCategory, parseCells, pasteCells, removeCategory } from './chart-cells';
@@ -99,7 +99,7 @@ export function ChartDataSheet({ labels, datasets, onChange }: {
                 }}
                 className="ui-focus flex h-7 w-full items-center gap-1 whitespace-nowrap px-2 font-normal text-muted-foreground hover:bg-fill-hover hover:text-foreground"
               >
-                <Plus className="size-3" />Series
+                <PlusIcon className="size-3" />Series
               </button>
             </th>
           </tr>

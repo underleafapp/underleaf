@@ -231,7 +231,7 @@ function SettingsPanes({ section, onSection, title }: {
         {title}
       </div>
       <div className="mx-3 mt-3 flex shrink-0">
-        <TabsList aria-label="Settings sections" variant="sliding">
+        <TabsList aria-label="Settings sections">
           {sections.map(({ id, label }) => (
             <TabsTrigger key={id} value={id}>
               <span className="truncate">{label}</span>

@@ -1,5 +1,5 @@
 //! The agents' command lines, the message sent to them, and the parsers that turn what they print into
-//! editor events (`agent-host/agent-commands.ts`). The prompt goes on stdin, never in argv: both CLIs
+//! editor events. The prompt goes on stdin, never in argv: both CLIs
 //! take variadic flags that would swallow a trailing argument.
 
 use serde_json::{json, Value};
@@ -107,16 +107,12 @@ pub fn completion_arguments(agent: Agent) -> Vec<String> {
     }
 }
 
-fn record(value: &Value) -> Option<&serde_json::Map<String, Value>> {
-    value.as_object()
-}
-
 /// The final answer in a completion run's output; the error is the agent's own.
 pub fn completion_result(agent: Agent, output: &str, name: &str) -> Result<String, String> {
     let (mut answer, mut failure): (Option<String>, Option<String>) = (None, None);
     for line in output.lines() {
         let Ok(value) = serde_json::from_str::<Value>(line) else { continue };
-        let Some(map) = record(&value) else { continue };
+        let Some(map) = value.as_object() else { continue };
         if agent == Agent::Claude && map.get("type").and_then(Value::as_str) == Some("result") {
             if map.get("is_error") == Some(&Value::Bool(true)) {
                 failure = Some(map.get("result").and_then(Value::as_str).filter(|r| !r.trim().is_empty()).map(String::from).unwrap_or_else(|| format!("{name} stopped with an error.")));
@@ -128,7 +124,7 @@ pub fn completion_result(agent: Agent, output: &str, name: &str) -> Result<Strin
             if map.get("type").and_then(Value::as_str) == Some("turn.failed") {
                 failure = Some(map.get("error").and_then(|e| e.get("message")).and_then(Value::as_str).map(String::from).unwrap_or_else(|| format!("{name} stopped with an error.")));
             }
-            let item = map.get("item").and_then(record);
+            let item = map.get("item").and_then(Value::as_object);
             if map.get("type").and_then(Value::as_str) == Some("item.completed") && item.and_then(|i| i.get("type")).and_then(Value::as_str) == Some("agent_message") {
                 if let Some(text) = item.and_then(|i| i.get("text")).and_then(Value::as_str) {
                     answer = Some(text.to_string());
@@ -205,7 +201,7 @@ pub fn clip(text: &str, max: usize) -> String {
 /// Turns one line of an agent's JSON output into editor events.
 pub fn parse_line(agent: Agent, line: &str) -> Vec<AgentEvent> {
     let Ok(value) = serde_json::from_str::<Value>(line) else { return vec![] };
-    let Some(map) = record(&value) else { return vec![] };
+    let Some(map) = value.as_object() else { return vec![] };
     if agent == Agent::Claude { claude_events(map) } else { codex_events(map) }
 }
 
@@ -231,7 +227,7 @@ fn claude_events(event: &serde_json::Map<String, Value>) -> Vec<AgentEvent> {
     if kind != Some("assistant") && kind != Some("user") {
         return vec![];
     }
-    let content: Vec<&serde_json::Map<String, Value>> = event.get("message").and_then(record).and_then(|m| m.get("content")).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_object).collect()).unwrap_or_default();
+    let content: Vec<&serde_json::Map<String, Value>> = event.get("message").and_then(Value::as_object).and_then(|m| m.get("content")).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_object).collect()).unwrap_or_default();
     let mut events = Vec::new();
     for block in content {
         let block_kind = str_of(block, "type");
@@ -239,7 +235,7 @@ fn claude_events(event: &serde_json::Map<String, Value>) -> Vec<AgentEvent> {
             events.push(AgentEvent::Text { text: str_of(block, "text").unwrap_or_default().into() });
         } else if kind == Some("assistant") && block_kind == Some("tool_use") {
             if let (Some(id), Some(name)) = (str_of(block, "id"), str_of(block, "name")) {
-                let action = block.get("input").and_then(record).and_then(|i| i.get("action")).and_then(Value::as_str).map(|a| clip(a, ACTION_TEXT_MAX));
+                let action = block.get("input").and_then(Value::as_object).and_then(|i| i.get("action")).and_then(Value::as_str).map(|a| clip(a, ACTION_TEXT_MAX));
                 events.push(AgentEvent::Tool { id: id.into(), name: name.strip_prefix("mcp__underleaf__").unwrap_or(name).into(), action });
             }
         } else if kind == Some("user") && block_kind == Some("tool_result") {
@@ -263,13 +259,13 @@ fn codex_events(event: &serde_json::Map<String, Value>) -> Vec<AgentEvent> {
         return vec![AgentEvent::done_ok()];
     }
     if kind == Some("turn.failed") {
-        let error = event.get("error").and_then(record).and_then(|e| str_of(e, "message")).unwrap_or("Codex stopped with an error.");
+        let error = event.get("error").and_then(Value::as_object).and_then(|e| str_of(e, "message")).unwrap_or("Codex stopped with an error.");
         return vec![AgentEvent::failed(clip(error, ERROR_TEXT_MAX))];
     }
     if kind != Some("item.started") && kind != Some("item.completed") {
         return vec![];
     }
-    let Some(item) = event.get("item").and_then(record) else { return vec![] };
+    let Some(item) = event.get("item").and_then(Value::as_object) else { return vec![] };
     let Some(id) = str_of(item, "id") else { return vec![] };
     if str_of(item, "type") == Some("agent_message") {
         return match str_of(item, "text") {
@@ -281,7 +277,7 @@ fn codex_events(event: &serde_json::Map<String, Value>) -> Vec<AgentEvent> {
     if kind == Some("item.started") {
         return vec![AgentEvent::Tool { id: id.into(), name, action }];
     }
-    let error = item.get("error").and_then(record).and_then(|e| str_of(e, "message"));
+    let error = item.get("error").and_then(Value::as_object).and_then(|e| str_of(e, "message"));
     let ok = str_of(item, "status") != Some("failed") && error.is_none() && item.get("exit_code").and_then(Value::as_i64).is_none_or(|c| c == 0);
     vec![AgentEvent::ToolResult { id: id.into(), ok, error: (!ok).then(|| clip(error.unwrap_or("The step failed."), ERROR_TEXT_MAX)) }]
 }
@@ -290,7 +286,7 @@ fn codex_tool(item: &serde_json::Map<String, Value>) -> Option<(String, Option<S
     match str_of(item, "type")? {
         "mcp_tool_call" => {
             let tool = str_of(item, "tool")?;
-            Some((tool.into(), item.get("arguments").and_then(record).and_then(|a| str_of(a, "action")).map(|a| clip(a, ACTION_TEXT_MAX))))
+            Some((tool.into(), item.get("arguments").and_then(Value::as_object).and_then(|a| str_of(a, "action")).map(|a| clip(a, ACTION_TEXT_MAX))))
         }
         "command_execution" => Some(("shell".into(), str_of(item, "command").map(|c| clip(c, ACTION_TEXT_MAX)))),
         "web_search" => Some(("web_search".into(), str_of(item, "query").map(|q| clip(q, ACTION_TEXT_MAX)))),

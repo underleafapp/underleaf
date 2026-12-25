@@ -85,18 +85,16 @@ function parseItem(raw: unknown): AgentTurnItem | undefined {
   return { kind: 'step', step: { id, name, ...(action ? { action } : {}), status, ...(error ? { error } : {}) } };
 }
 
-const isNode = (value: unknown): value is BlockNode => isRecord(value);
-
 function parseChanges(raw: unknown): BlockChange[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   const out = raw.flatMap((entry): BlockChange[] => {
     if (!isRecord(entry) || typeof entry.id !== 'string' || typeof entry.index !== 'number') return [];
     if (entry.kind !== 'added' && entry.kind !== 'removed' && entry.kind !== 'changed') return [];
-    if ((entry.kind !== 'added' && !isNode(entry.before)) || (entry.kind !== 'removed' && !isNode(entry.after))) return [];
+    if ((entry.kind !== 'added' && !isRecord(entry.before)) || (entry.kind !== 'removed' && !isRecord(entry.after))) return [];
     return [{
       id: entry.id, kind: entry.kind, index: entry.index,
-      ...(isNode(entry.before) ? { before: entry.before } : {}),
-      ...(isNode(entry.after) ? { after: entry.after } : {}),
+      ...(isRecord(entry.before) ? { before: entry.before as BlockNode } : {}),
+      ...(isRecord(entry.after) ? { after: entry.after as BlockNode } : {}),
       ...(typeof entry.prev === 'string' ? { prev: entry.prev } : {}),
     }];
   });
@@ -122,12 +120,12 @@ function parseAttachments(raw: unknown): TurnAttachment[] | undefined {
   return out.length > 0 ? out : undefined;
 }
 
-/** The document's source folders as saved, dropping anything that is not a path. */
 /** Whether the app itself wrote this chats file (the engine checks its seal and says `trusted: false` otherwise). */
 function trusted(raw: Record<string, unknown>): boolean {
   return raw.trusted !== false;
 }
 
+/** The document's source folders as saved, dropping anything that is not a path. */
 export function parseSources(raw: unknown): string[] {
   // Folders named by a file the app did not write are never handed to the agent.
   if (!isRecord(raw) || !Array.isArray(raw.sources) || !trusted(raw)) return [];
@@ -240,6 +238,5 @@ export function replayContext(turns: readonly AgentTurn[]): string {
   });
   // Older turns go first when the whole is too long.
   while (pairs.length > 1 && pairs.join('\n\n').length > REPLAY_MAX) pairs.shift();
-  const lines = pairs;
-  return lines.length ? `This continues an earlier conversation about this document. What was said so far:\n\n${lines.join('\n\n')}\n\nThe document may have changed since; read it again before editing.\n\nNew request: ` : '';
+  return pairs.length ? `This continues an earlier conversation about this document. What was said so far:\n\n${pairs.join('\n\n')}\n\nThe document may have changed since; read it again before editing.\n\nNew request: ` : '';
 }

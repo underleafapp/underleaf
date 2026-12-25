@@ -33,14 +33,13 @@
 
 .usd .usd-h {
   margin: 14px 0 7px;
+  color: #b5562a;
   font-size: 11.5px;
   font-weight: 600;
   transition: color 0.45s ease;
 }
 
 .usd .usd-lines { display: grid; gap: 7px; }
-
-.usd .usd-h { color: #b5562a; }
 
 .usd .usd-page[data-face="inter"] { font-family: "Inter Variable", "Inter", system-ui, sans-serif; }
 
@@ -53,7 +52,7 @@
 .usd .usd-page[data-face="lora"] { font-family: "Lora", Georgia, serif; }
 .usd .usd-page[data-face="lora"] .usd-title { font-size: 18px; font-weight: 500; }
 
-/* The Document tab's typeface grid, the payoff's cause, kept whole on the right */
+/* The Format tab's typeface grid, the payoff's cause, kept whole on the right */
 .usd .usd-panel {
   position: absolute;
   top: 60px;

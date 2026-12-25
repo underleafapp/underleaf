@@ -7,7 +7,7 @@ import { PROSE_CLASS_NAME } from "@/features/legal/legal-document"
 import { HelpBlock, proseRuns } from "@/features/help/help-blocks"
 import { HelpGuideNav } from "@/features/help/help-guide-nav"
 import { guideContent, guides } from "@/lib/help-content"
-import { slugify } from "@/lib/help-search"
+import slugify from "@sindresorhus/slugify"
 
 export const Route = createFileRoute("/help/$topic")({
   component: HelpTopicPage,

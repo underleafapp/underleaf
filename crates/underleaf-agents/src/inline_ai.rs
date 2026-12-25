@@ -1,5 +1,5 @@
 //! Inline AI: rewrite a paragraph, fix a table, draw a diagram. The prompts, output cleanup and the
-//! checks on table and chart answers match the TypeScript source (`tests/inline-ai.json`); the model
+//! checks on table and chart answers are recorded in `tests/inline-ai.json`; the model
 //! call itself is one agent run with no tools, passed in as `complete`.
 
 use regex::Regex;

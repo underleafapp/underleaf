@@ -1,5 +1,3 @@
-'use client';
-
 import LiteYouTubeEmbed from 'react-lite-youtube-embed';
 import ReactPlayer from 'react-player';
 

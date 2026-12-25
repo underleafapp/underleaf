@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest"
 
 import { mediaCaptionText, safeMediaUrl } from "./media-policy"
-import { mediaCaptionText as legacyMediaCaptionText } from "@/components/ui/media-caption-text"
 
 describe("media policy", () => {
   it("keeps persisted upload paths relative to the app origin", () => {
@@ -41,7 +40,6 @@ describe("media policy", () => {
   })
 
   it("normalizes legacy string and Plate-fragment captions through one policy", () => {
-    expect(legacyMediaCaptionText).toBe(mediaCaptionText)
     expect(mediaCaptionText(" Legacy caption ")).toBe(" Legacy caption ")
     expect(mediaCaptionText([{ text: "Figure " }, { text: "one" }])).toBe("Figure one")
     expect(mediaCaptionText(null)).toBe("")

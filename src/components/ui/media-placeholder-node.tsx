@@ -1,5 +1,3 @@
-'use client';
-
 import * as React from 'react';
 
 import type { TPlaceholderElement } from 'platejs';
@@ -14,25 +12,9 @@ import { KEYS } from 'platejs';
 import { PlateElement, useEditorPlugin, useReadOnly, withHOC } from 'platejs/react';
 import { formatBytes, openFilePicker as pickFiles } from '@/lib/open-file-picker';
 
-import { cn } from '@/lib/utils';
 import { useUploadFile } from '@/lib/plate/use-upload-file';
 import { useUploadStore } from '@/lib/upload-store';
 import { replaceUploadPlaceholders } from '@/editor/replace-upload-placeholders';
-
-const CONTENT: Record<
-  string,
-  {
-    accept: string[];
-    content: React.ReactNode;
-    icon: React.ReactNode;
-  }
-> = {
-  [KEYS.img]: {
-    accept: ['image/*'],
-    content: 'Add an image',
-    icon: <ImageIcon />,
-  },
-};
 
 /** Undo of the paste puts back the picture, not the placeholder it replaced (as Plate's updateUploadHistory). */
 function replacePlaceholderInHistory(editor: PlateElementProps['editor'], placeholderId: string, node: object): void {
@@ -59,14 +41,9 @@ export const PlaceholderElement = withHOC(
     const loading = isUploading && uploadingFile;
 
     const isImage = element.mediaType === KEYS.img;
-    const currentContent = isImage
-      ? CONTENT[KEYS.img]
-      : { accept: [], content: 'This media type is not supported yet', icon: <ImageIcon /> };
-
-    const imageRef = React.useRef<HTMLImageElement>(null);
 
     const openFilePicker = () => {
-      void pickFiles({ accept: currentContent.accept, multiple: true }).then(updatedFiles => {
+      void pickFiles({ accept: ['image/*'], multiple: true }).then(updatedFiles => {
         const firstFile = updatedFiles[0];
         if (!firstFile || readOnly) return;
         if (!firstFile.type.startsWith('image/')) { replaceCurrentPlaceholder(firstFile); return; }
@@ -149,19 +126,17 @@ export const PlaceholderElement = withHOC(
           <button
             type="button"
             disabled={readOnly || Boolean(loading) || !isImage}
-            className={cn(
-              'flex w-full cursor-pointer select-none items-center rounded-sm bg-muted p-3 pr-9 text-left hover:bg-primary/10 disabled:cursor-default'
-            )}
-            onClick={() => !loading && isImage && openFilePicker()}
+            className="flex w-full cursor-pointer select-none items-center rounded-sm bg-muted p-3 pr-9 text-left hover:bg-primary/10 disabled:cursor-default"
+            onClick={openFilePicker}
             contentEditable={false}
             data-underleaf-ui
           >
             <div className="relative mr-3 flex text-muted-foreground/80 [&_svg]:size-6">
-              {currentContent.icon}
+              <ImageIcon />
             </div>
             <div className="min-w-0 break-words text-muted-foreground text-sm">
               <div>
-                {loading ? uploadingFile?.name : currentContent.content}
+                {loading ? uploadingFile?.name : isImage ? 'Add an image' : 'This media type is not supported yet'}
               </div>
 
               {loading && !isImage && (
@@ -180,11 +155,7 @@ export const PlaceholderElement = withHOC(
         )}
 
         {isImage && loading && (
-          <ImageProgress
-            file={uploadingFile}
-            imageRef={imageRef}
-            progress={progress}
-          />
+          <ImageProgress file={uploadingFile} progress={progress} />
         )}
 
         {props.children}
@@ -193,15 +164,11 @@ export const PlaceholderElement = withHOC(
   }
 );
 
-export function ImageProgress({
-  className,
+function ImageProgress({
   file,
-  imageRef,
   progress = 0,
 }: {
   file: File;
-  className?: string;
-  imageRef?: React.RefObject<HTMLImageElement | null>;
   progress?: number;
 }) {
   const [objectUrl, setObjectUrl] = React.useState<string | null>(null);
@@ -221,9 +188,8 @@ export function ImageProgress({
   }
 
   return (
-    <div className={cn('relative', className)} contentEditable={false}>
+    <div className="relative" contentEditable={false}>
       <img
-        ref={imageRef}
         className="h-auto w-full rounded-sm object-cover"
         alt={file.name}
         src={objectUrl}

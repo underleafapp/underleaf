@@ -1,6 +1,4 @@
-import type { UnderleafDocument } from "./schema"
-
-/** Deterministic, runtime-neutral digest used for optimistic document commands. */
+/** Deterministic, runtime-neutral JSON: sorted keys, JSON omission rules. */
 export function canonicalJson(value: unknown): string {
   const ancestors = new Set<object>()
 
@@ -42,35 +40,4 @@ export function canonicalJson(value: unknown): string {
   }
 
   return serialize(value)
-}
-
-export async function digest(value: unknown): Promise<string> {
-  const bytes = new TextEncoder().encode(canonicalJson(value))
-  const subtle = globalThis.crypto?.subtle
-  if (!subtle) throw new Error("Secure SHA-256 digest is unavailable in this runtime")
-  const hash = await subtle.digest("SHA-256", bytes)
-  return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("")
-}
-
-export async function digestBytes(value: Uint8Array): Promise<string> {
-  const subtle = globalThis.crypto?.subtle
-  if (!subtle) throw new Error("Secure SHA-256 digest is unavailable in this runtime")
-  const ownedBytes = new Uint8Array(value.byteLength)
-  ownedBytes.set(value)
-  const hash = await subtle.digest("SHA-256", ownedBytes.buffer)
-  return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("")
-}
-
-/**
- * Revision of the editable native state. Volatile timestamps and target
- * metadata are deliberately excluded so every runtime derives the same value.
- */
-export async function documentRevision(document: Pick<UnderleafDocument, "content" | "title" | "publishing" | "variables">): Promise<string> {
-  const value = await digest({
-    content: document.content,
-    title: document.title,
-    publishing: document.publishing,
-    variables: document.variables,
-  })
-  return `sha256:${value}`
 }

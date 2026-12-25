@@ -5,10 +5,6 @@
  * run) and its styled spans become marks, and Office's own tags and conditional comments go.
  */
 
-export function isOfficeHtml(html: string): boolean {
-  return /urn:schemas-microsoft-com:office|\bmso-|docs-internal-guid|content="LibreOffice|class="?Mso/i.test(html)
-}
-
 const BULLET = /^[·•▪◦o§\-–*]$/
 
 function unwrap(element: Element): void {

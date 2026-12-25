@@ -4,7 +4,7 @@ import type { SlateElementProps } from 'platejs/static';
 import { SlateElement } from 'platejs/static';
 
 import { cn } from '@/lib/utils';
-import { dividerStyle } from './divider-style';
+import { dividerStyle } from '@underleaf/document-export/divider-style';
 
 export function HrElementStatic(props: SlateElementProps) {
   return (

@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { clampSidebarWidth, setSidebarWidth, SIDEBAR_WIDTH, type SidebarSide } from './sidebar-side';
+import { setSidebarWidth, SIDEBAR_WIDTH, type SidebarSide } from './sidebar-side';
 
 /**
  * The side panel's inner edge, dragged to make the panel wider or narrower, as a native split view's divider is.
@@ -37,8 +37,8 @@ export function SidebarResizer({ side, width, onResizing }: { side: SidebarSide;
       onDoubleClick={() => setSidebarWidth(SIDEBAR_WIDTH.default)}
       onKeyDown={(event) => {
         const step = event.shiftKey ? 40 : 10;
-        if (event.key === 'ArrowLeft') setSidebarWidth(clampSidebarWidth(width - step * toward));
-        else if (event.key === 'ArrowRight') setSidebarWidth(clampSidebarWidth(width + step * toward));
+        if (event.key === 'ArrowLeft') setSidebarWidth(width - step * toward);
+        else if (event.key === 'ArrowRight') setSidebarWidth(width + step * toward);
         else return;
         event.preventDefault();
       }}

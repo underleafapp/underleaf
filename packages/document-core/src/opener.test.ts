@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { coverFieldsFromFrontMatter, documentHasCover, frontMatterFromCover, openingParagraphs } from "./opener"
+import { coverFieldsFromFrontMatter, frontMatterFromCover, openingParagraphs } from "./opener"
 
 describe("one opener: cover or title block", () => {
   const frontMatter = {
@@ -44,11 +44,6 @@ describe("one opener: cover or title block", () => {
     expect(frontMatterFromCover({ kind: "cover" })).toBeUndefined()
   })
 
-  it("knows a cover block and the older cover setting", () => {
-    expect(documentHasCover([{ type: "entry", kind: "cover" }], {})).toBe(true)
-    expect(documentHasCover([{ type: "entry", kind: "memo" }], { coverPage: { enabled: true } })).toBe(true)
-    expect(documentHasCover([{ type: "p" }], { coverPage: { enabled: false } })).toBe(false)
-  })
 })
 
 describe("fields too long for the other opener", () => {

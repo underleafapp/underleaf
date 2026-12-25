@@ -1,4 +1,4 @@
-//! Files on disk, the way `packages/runtime-node/src/{files,history}` keep them:
+//! Files on disk:
 //! atomic publication under a lock, and version history in `.<name>.history/`
 //! (`objects/<sha256>.json` plus `log.jsonl`; versions over 16 KiB are kept as
 //! `objects/<sha256>.json.gz`). History written by the TypeScript engine reads here.

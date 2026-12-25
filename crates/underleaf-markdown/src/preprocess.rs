@@ -8,14 +8,14 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde_json::Value;
 
-use crate::chat::{normalize_chat_markdown, normalize_tex_math_delimiters};
+use crate::chat::normalize_tex_math_delimiters;
 use crate::div::{DIV_OPENER, div_closes, parse_div_attributes};
 use crate::shared::{BRACED_KEY, CITE_CLOSE, CITE_OPEN, FENCE_CLOSE, FENCE_OPEN, ID_CLOSE, ID_OPEN, image_attributes, strip_sentinels};
 use crate::syntax::opaque_ranges;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct CapturedFence {
-    /// `underleaf`, `bibtex`, `div`, `chart`, `plot`, `drawing`, `mermaid` or `entry`.
+    /// `underleaf`, `bibtex`, `div`, `chart`, `plot`, `drawing`, `mermaid`, `terminal` or `entry`.
     pub kind: String,
     /// Text after the language word on the opening fence line.
     pub info: String,
@@ -358,10 +358,6 @@ fn read_key(chars: &[char], start: usize, unicode: bool) -> Option<(String, usiz
     (end - start <= 256).then(|| (chars[start..end].iter().collect(), end))
 }
 
-fn read_group(chars: &[char], start: usize) -> Option<(CitationToken, usize)> {
-    read_group_from(chars, start + 1)
-}
-
 /// Pandoc's prefix, `[see @k2, ch. 3]`: a few words before the first key. The words stay text before the citation.
 fn read_prefixed_group(chars: &[char], start: usize) -> Option<(String, CitationToken, usize)> {
     let mut at = start + 1;
@@ -457,7 +453,7 @@ fn scan_citations(text: &str, tokens: &mut Vec<CitationToken>) -> String {
         let c = chars[index];
         let previous = if index == 0 { None } else { Some(chars[index - 1]) };
         if c == '[' && chars.get(index + 1) == Some(&'@') && !previous.is_some_and(|p| matches!(p, '\\' | '!' | ']')) {
-            if let Some((token, end)) = read_group(&chars, index) {
+            if let Some((token, end)) = read_group_from(&chars, index + 1) {
                 tokens.push(token);
                 out.push_str(&format!("{CITE_OPEN}{}{CITE_CLOSE}", tokens.len() - 1));
                 index = end;
@@ -489,10 +485,10 @@ fn scan_citations(text: &str, tokens: &mut Vec<CitationToken>) -> String {
     out
 }
 
-pub fn preprocess_markdown(markdown: &str, chat_export: bool) -> Preprocessed {
+pub fn preprocess_markdown(markdown: &str) -> Preprocessed {
     let unified = markdown.replace("\r\n", "\n").replace('\r', "\n");
     let unified = strip_sentinels(&unified);
-    let normalized = if chat_export { normalize_chat_markdown(&unified) } else { normalize_tex_math_delimiters(&unified) };
+    let normalized = normalize_tex_math_delimiters(&unified);
     let mut fences = vec![];
     let mut declared_ids = HashSet::new();
     let scanned = scan_lines(&normalized, &mut fences, &mut declared_ids);
@@ -514,7 +510,7 @@ pub fn preprocess_markdown(markdown: &str, chat_export: bool) -> Preprocessed {
                 if let Some(id) = parse_div_attributes(&fence.info).and_then(|a| a.id) {
                     declared_ids.insert(id);
                 }
-                declared_ids.extend(preprocess_markdown(&fence.body, false).declared_ids);
+                declared_ids.extend(preprocess_markdown(&fence.body).declared_ids);
             }
             "bibtex" => {
                 if let Some(c) = FENCE_INFO_ID.captures(&fence.info) {

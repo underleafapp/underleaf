@@ -1,6 +1,6 @@
 import * as React from 'react';
 
-import { UploadError, uploadWithRetry } from '@/lib/upload-service';
+import { UploadError, uploadBlob } from '@/lib/upload-service';
 import { useUploadStore } from '@/lib/upload-store';
 import { isHeicFile } from '@/lib/image-compression';
 import { useDocumentStore } from '@/editor/document/store';
@@ -76,7 +76,7 @@ export function useUploadFile(uploadKey?: string): UseUploadFileResult {
     activeRequestIdRef.current = requestId
     const controller = new AbortController()
     controllerRef.current = controller
-    startUpload(uploadId, 'draft-image')
+    startUpload(uploadId)
     setUploadStatus(uploadId, 'compressing')
     setUploadingFile(file)
     setIsUploading(true)
@@ -87,10 +87,8 @@ export function useUploadFile(uploadKey?: string): UseUploadFileResult {
     // Document identity is owned by the editor store. Reading the route here
     // made uploads race navigation and kept a second draft-selection path.
     const draftId = useDocumentStore.getState().id
-    const uploadType = draftId ? 'draft-image' : 'chat-image'
 
-    const upload = uploadWithRetry(crypto.randomUUID(), file, {
-      type: uploadType,
+    const upload = uploadBlob(crypto.randomUUID(), file, {
       draftId: draftId || undefined,
       signal: controller.signal,
       compress: true,

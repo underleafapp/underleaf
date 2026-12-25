@@ -8,22 +8,24 @@ import {
 } from '@platejs/basic-styles';
 import { KEYS } from 'platejs';
 
+export const FONT_TARGET_PLUGINS = [
+  KEYS.p,
+  KEYS.h1,
+  KEYS.h2,
+  KEYS.h3,
+  KEYS.h4,
+  KEYS.h5,
+  KEYS.h6,
+  KEYS.blockquote,
+  KEYS.callout,
+  KEYS.td,
+  KEYS.th,
+  KEYS.li,
+];
+
 const options = {
   inject: {
-    targetPlugins: [
-      KEYS.p,
-      KEYS.h1,
-      KEYS.h2,
-      KEYS.h3,
-      KEYS.h4,
-      KEYS.h5,
-      KEYS.h6,
-      KEYS.blockquote,
-      KEYS.callout,
-      KEYS.td,
-      KEYS.th,
-      KEYS.li,
-    ],
+    targetPlugins: FONT_TARGET_PLUGINS,
   },
 } satisfies SlatePluginConfig;
 

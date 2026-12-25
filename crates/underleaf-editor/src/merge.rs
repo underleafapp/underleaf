@@ -180,7 +180,7 @@ pub fn merge(base: &DocumentState, theirs: &DocumentState, mine: &DocumentState)
         content: result,
         title: pick(&base.title, &theirs.title, &mine.title),
         publishing: if mine.publishing != base.publishing { mine.publishing.clone() } else { theirs.publishing.clone() },
-        variables: if canonical_json(&serde_json::to_value(&mine.variables).unwrap_or_default()) != canonical_json(&serde_json::to_value(&base.variables).unwrap_or_default()) { mine.variables.clone() } else { theirs.variables.clone() },
+        variables: if mine.variables != base.variables { mine.variables.clone() } else { theirs.variables.clone() },
     };
     Merged { state, kept_editor_blocks: kept }
 }

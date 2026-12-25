@@ -440,33 +440,3 @@ export function fitLabel(label: string, size: number, room: number | undefined):
   const width = widest(text, size)
   return { text, size: width <= room ? size : Math.max(1.6, size * room / width) }
 }
-
-/** True for strokes that a shape produced (and a recompile may replace). */
-export function isShapeStroke(stroke: unknown): boolean {
-  return typeof stroke === "object" && stroke !== null && typeof (stroke as { shapeId?: unknown }).shapeId === "string"
-}
-
-/**
- * Return the drawing node with its shape strokes rebuilt from `shapes`. Hand
- * drawn strokes keep their order after the shapes, so they stay on top.
- */
-export function withCompiledShapes<T extends Record<string, unknown>>(node: T): T {
-  if (node.type !== "drawing" || !Array.isArray(node.shapes)) return node
-  const parsed = DRAWING_SHAPES_SCHEMA.safeParse(node.shapes)
-  if (!parsed.success) return node
-  const handDrawn = Array.isArray(node.strokes) ? node.strokes.filter((stroke) => !isShapeStroke(stroke)) : []
-  const compiled = compileDrawingShapes(parsed.data)
-  // Hand-drawn ids must stay unique next to the compiled half-integer ids.
-  return { ...node, strokes: [...compiled, ...handDrawn] }
-}
-
-/** Every distinct problem in a shapes array, with the shape index. */
-export function drawingShapeIssues(value: unknown): string[] {
-  const parsed = DRAWING_SHAPES_SCHEMA.safeParse(value)
-  if (parsed.success) {
-    const ids = parsed.data.map(shapeKey)
-    const duplicate = ids.find((id, index) => ids.indexOf(id) !== index)
-    return duplicate ? [`Duplicate shape id "${duplicate}"`] : []
-  }
-  return parsed.error.issues.slice(0, 5).map((issue) => `shapes.${issue.path.join(".")}: ${issue.message}`)
-}

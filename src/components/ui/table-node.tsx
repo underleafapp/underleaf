@@ -1,8 +1,6 @@
 import { TableColumnHandle, TableRowHandle } from '@/features/table/table-handles';
 import { TableCaption } from './table-caption';
 import { cellBorderStyles } from '@/editor/html-node-properties';
-'use client';
-
 import * as React from 'react';
 import { useSelectedCellIds, useTableSelectionDom } from '@/components/ui/table-selection';
 
@@ -87,6 +85,18 @@ import {
   Toolbar,
   ToolbarButton,
 } from './toolbar';
+
+function hideIndicator(indicator: HTMLElement | null) {
+  if (!indicator) return;
+  indicator.style.display = 'none';
+  indicator.style.removeProperty('left');
+}
+
+function showIndicator(indicator: HTMLElement | null, offset: number) {
+  if (!indicator) return;
+  indicator.style.display = 'block';
+  indicator.style.left = `${offset}px`;
+}
 
 type TableResizeDirection = 'bottom' | 'left' | 'right';
 
@@ -181,35 +191,9 @@ function useTableResizeController({
     marginLeftRef.current = marginLeft;
   }, [marginLeft]);
 
-  const hideDeferredResizeIndicator = React.useCallback(() => {
-    const indicator = dragIndicatorRef.current;
-
-    if (!indicator) return;
-
-    indicator.style.display = 'none';
-    indicator.style.removeProperty('left');
-  }, [dragIndicatorRef]);
-
-  const showDeferredResizeIndicator = React.useCallback(
-    (offset: number) => {
-      const indicator = dragIndicatorRef.current;
-
-      if (!indicator) return;
-
-      indicator.style.display = 'block';
-      indicator.style.left = `${offset}px`;
-    },
-    [dragIndicatorRef]
-  );
-
-  const hideResizeIndicator = React.useCallback(() => {
-    const indicator = hoverIndicatorRef.current;
-
-    if (!indicator) return;
-
-    indicator.style.display = 'none';
-    indicator.style.removeProperty('left');
-  }, [hoverIndicatorRef]);
+  const hideDeferredResizeIndicator = React.useCallback(() => hideIndicator(dragIndicatorRef.current), [dragIndicatorRef]);
+  const showDeferredResizeIndicator = React.useCallback((offset: number) => showIndicator(dragIndicatorRef.current, offset), [dragIndicatorRef]);
+  const hideResizeIndicator = React.useCallback(() => hideIndicator(hoverIndicatorRef.current), [hoverIndicatorRef]);
 
   const clearFrozenRowHeights = React.useCallback(() => {
     const frozenRowIndices = frozenRowIndicesRef.current;
@@ -244,17 +228,7 @@ function useTableResizeController({
     frozenRowIndicesRef.current = frozenRowIndices;
   }, [clearFrozenRowHeights, deferColumnResize, overrideRowSize, tableRef]);
 
-  const showResizeIndicatorAtOffset = React.useCallback(
-    (offset: number) => {
-      const indicator = hoverIndicatorRef.current;
-
-      if (!indicator) return;
-
-      indicator.style.display = 'block';
-      indicator.style.left = `${offset}px`;
-    },
-    [hoverIndicatorRef]
-  );
+  const showResizeIndicatorAtOffset = React.useCallback((offset: number) => showIndicator(hoverIndicatorRef.current, offset), [hoverIndicatorRef]);
 
   const showResizeIndicator = React.useCallback(
     ({
@@ -1122,10 +1096,15 @@ const TableCellResizeControls = React.memo(function TableCellResizeControls({
     setResizePreview,
     startResize,
   } = useTableResizeContext();
-  const rightHandleKey = `right:${rowIndex}:${colIndex}`;
-  const bottomHandleKey = `bottom:${rowIndex}:${colIndex}`;
-  const leftHandleKey = `left:${rowIndex}:${colIndex}`;
   const isLeftHandle = colIndex === 0 && !disableMarginLeft;
+  const handleProps = (direction: 'right' | 'bottom' | 'left') => {
+    const handle = { colIndex, direction, handleKey: `${direction}:${rowIndex}:${colIndex}`, rowIndex };
+    return {
+      onPointerEnter: (event: React.PointerEvent<HTMLDivElement>) => setResizePreview(event, handle),
+      onPointerLeave: () => clearResizePreview(handle.handleKey),
+      onPointerDown: (event: React.PointerEvent<HTMLDivElement>) => startResize(event, handle),
+    };
+  };
 
   return (
     <div
@@ -1135,70 +1114,16 @@ const TableCellResizeControls = React.memo(function TableCellResizeControls({
     >
       <div
         className="-top-2 -right-1 pointer-events-auto absolute z-40 h-[calc(100%_+_8px)] w-2 cursor-col-resize touch-none"
-        onPointerEnter={(event) => {
-          setResizePreview(event, {
-            colIndex,
-            direction: 'right',
-            handleKey: rightHandleKey,
-            rowIndex,
-          });
-        }}
-        onPointerLeave={() => {
-          clearResizePreview(rightHandleKey);
-        }}
-        onPointerDown={(event) => {
-          startResize(event, {
-            colIndex,
-            direction: 'right',
-            handleKey: rightHandleKey,
-            rowIndex,
-          });
-        }}
+        {...handleProps('right')}
       />
       <div
         className="-bottom-1 pointer-events-auto absolute left-0 z-40 h-2 w-full cursor-row-resize touch-none"
-        onPointerEnter={(event) => {
-          setResizePreview(event, {
-            colIndex,
-            direction: 'bottom',
-            handleKey: bottomHandleKey,
-            rowIndex,
-          });
-        }}
-        onPointerLeave={() => {
-          clearResizePreview(bottomHandleKey);
-        }}
-        onPointerDown={(event) => {
-          startResize(event, {
-            colIndex,
-            direction: 'bottom',
-            handleKey: bottomHandleKey,
-            rowIndex,
-          });
-        }}
+        {...handleProps('bottom')}
       />
       {isLeftHandle && (
         <div
           className="-left-1 pointer-events-auto absolute top-0 z-40 h-full w-2 cursor-col-resize touch-none"
-          onPointerEnter={(event) => {
-            setResizePreview(event, {
-              colIndex,
-              direction: 'left',
-              handleKey: leftHandleKey,
-              rowIndex,
-            });
-          }}
-          onPointerLeave={() => {
-            clearResizePreview(leftHandleKey);
-          }}
-          onPointerDown={(event) => {
-            startResize(event, {
-              colIndex,
-              direction: 'left',
-              handleKey: leftHandleKey,
-              rowIndex,
-            });
-          }}
+          {...handleProps('left')}
         />
       )}
     </div>

@@ -8,6 +8,7 @@ import {
   type ReferenceIndex,
   type ReferenceTargetKind,
 } from "./references"
+import { splitEquationTag } from "./equation-tag"
 import { THEOREM_COUNTERS, THEOREM_NAMES, theoremKindOf, type TheoremCounter } from "./theorem"
 import { formatAuthorDateCitation, formatNumericCitation, formatProseCitation, isNumericCitationStyle } from "./citation-format"
 
@@ -146,20 +147,6 @@ function tableRenders(node: Rec): boolean {
   return Array.isArray(node.children) && node.children.some((row) => isRecord(row) && (row.type === "tr" || row.type === "table_row") && Array.isArray(row.children) && row.children.some(isRecord))
 }
 
-function splitTag(source: string): { tag?: string; bare?: boolean } {
-  const match = /\\tag(\*)?\s*\{/.exec(source)
-  if (!match) return {}
-  const start = match.index + match[0].length
-  let depth = 1
-  let end = start
-  for (; end < source.length && depth; end += 1) {
-    if (source[end] === "\\") { end += 1; continue }
-    if (source[end] === "{") depth += 1
-    if (source[end] === "}") depth -= 1
-  }
-  return depth ? {} : { tag: source.slice(start, end - 1), bare: Boolean(match[1]) }
-}
-
 /** Adds every heading under `table` to `into`, and every table and callout, whose headings are then in it too (iteratively: nesting is untrusted). */
 function markTableHeadings(table: Rec, into: WeakSet<object>): void {
   const stack: unknown[] = Array.isArray(table.children) ? [...table.children] : []
@@ -254,7 +241,7 @@ export function computeReferenceNumbering(content: unknown, options: NumberingOp
       }
     } else if (kind === "equation") {
       const tex = typeof node.texExpression === "string" ? node.texExpression : ""
-      const { tag, bare } = splitTag(tex)
+      const { tag, bare } = splitEquationTag(tex)
       const renders = tex.trim() !== "" && (options.isEquationConvertible?.(tex, true) ?? true)
       if (renders) {
         let value: string | undefined

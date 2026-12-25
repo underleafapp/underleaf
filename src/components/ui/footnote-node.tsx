@@ -1,5 +1,3 @@
-'use client';
-
 import * as React from 'react';
 
 import type { TFootnoteElement } from '@platejs/footnote';
@@ -65,15 +63,13 @@ const getNavigationAttributes = (
   } as React.CSSProperties,
 });
 
-const getFootnotePreviewLabel = (text?: string) => {
-  const normalized = text?.replace(/\s+/g, ' ').trim();
-
-  if (!normalized) return 'Empty footnote';
-
-  return normalized.length > 48
-    ? `${normalized.slice(0, 45).trimEnd()}...`
-    : normalized;
+/** One line of `text`, cut with an ellipsis past `max` characters. */
+const truncate = (text: string, max: number) => {
+  const normalized = text.replace(/\s+/g, ' ').trim();
+  return normalized.length > max ? `${normalized.slice(0, max - 3).trimEnd()}...` : normalized;
 };
+
+const getFootnotePreviewLabel = (text?: string) => truncate(text ?? '', 48) || 'Empty footnote';
 
 const getReferenceContextLabel = (
   editor: PlateEditor,
@@ -85,14 +81,7 @@ const getReferenceContextLabel = (
 
   if (!parentEntry) return fallback;
 
-  const text = editor.api.string(parentEntry[1]);
-  const normalized = text.replace(/\s+/g, ' ').trim();
-
-  if (!normalized) return fallback;
-
-  return normalized.length > 56
-    ? `${normalized.slice(0, 53).trimEnd()}...`
-    : normalized;
+  return truncate(editor.api.string(parentEntry[1]), 56) || fallback;
 };
 
 export function FootnoteReferenceElement(
@@ -109,9 +98,9 @@ export function FootnoteReferenceElement(
   const path = usePath();
   const navigationHighlight = useNavigationTarget(path);
   const fallbackResolved =
-    identifier && footnoteApi ? footnoteApi.isResolved({ identifier }) : false;
+    identifier ? footnoteApi.isResolved({ identifier }) : false;
   const fallbackPreviewText =
-    identifier && footnoteApi
+    identifier
       ? footnoteApi.definitionText({ identifier })
       : undefined;
   // Read again on structure changes only; footnote definitions are never plain paragraphs.
@@ -146,8 +135,8 @@ export function FootnoteReferenceElement(
     >
       {props.children}
       {selected && <CaretInside path={path} onChange={setSelectionInsideAtom} />}
-      <HoverCard open={hoverOpen} onOpenChange={setHoverOpen} openDelay={150}>
-        <HoverCardTrigger asChild>
+      <HoverCard open={hoverOpen} onOpenChange={setHoverOpen} >
+        <HoverCardTrigger delay={150}>
           <button
             type="button"
             className={cn(
@@ -240,7 +229,7 @@ export function FootnoteDefinitionElement(
     // definitions after an Enter flash as duplicates for one frame.
     const at = currentPath(children, element, path);
     const isDuplicateDefinition =
-      !!at && !!footnoteApi.isDuplicateDefinition?.({ path: at });
+      !!at && !!footnoteApi.isDuplicateDefinition({ path: at });
     const referenceItems =
       !isDuplicateDefinition && identifier
         ? footnoteApi
@@ -253,7 +242,7 @@ export function FootnoteDefinitionElement(
 
     return {
       duplicateReplacementIdentifier: isDuplicateDefinition
-        ? footnoteApi.nextId?.()
+        ? footnoteApi.nextId()
         : undefined,
       isDuplicateDefinition,
       path: at,
@@ -402,8 +391,8 @@ export function FootnoteInputElement(props: PlateElementProps) {
   const footnoteApi = editor.getApi(FootnoteReferencePlugin).footnote;
   const insertTransforms = editor.getTransforms(FootnoteReferencePlugin).insert;
 
-  const identifiers = footnoteApi.identifiers?.() ?? [];
-  const nextIdentifier = footnoteApi.nextId?.() ?? '1';
+  const identifiers = footnoteApi.identifiers();
+  const nextIdentifier = footnoteApi.nextId() ?? '1';
   const query = search.trim();
   const numericQuery = NUMERIC_FOOTNOTE_QUERY.test(query) ? query : '';
   const proposedIdentifier = numericQuery || nextIdentifier;
@@ -412,7 +401,7 @@ export function FootnoteInputElement(props: PlateElementProps) {
   const filteredIdentifiers = identifiers.filter((identifier: string) => {
     if (!query) return true;
 
-    const preview = footnoteApi.definitionText?.({ identifier }) ?? '';
+    const preview = footnoteApi.definitionText({ identifier }) ?? '';
 
     return (
       identifier.includes(query) ||
@@ -484,7 +473,7 @@ export function FootnoteInputElement(props: PlateElementProps) {
                   <span className="truncate">
                     :{' '}
                     {getFootnotePreviewLabel(
-                      footnoteApi.definitionText?.({ identifier })
+                      footnoteApi.definitionText({ identifier })
                     )}
                   </span>
                 </span>

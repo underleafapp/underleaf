@@ -16,9 +16,12 @@ fn library() -> Result<Library, String> {
 
 /// What the page opens a document by: its absolute path behind a prefix, URL-encoded as a route parameter.
 pub fn editor_url(path: &Path) -> String {
-    let id = format!("file:{}", path.to_string_lossy());
-    let encoded: String = id.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
-    format!("/live/{encoded}")
+    format!("/live/{}", encode_component(&format!("file:{}", path.to_string_lossy())))
+}
+
+/// `text` as one part of an address, as `encodeURIComponent` writes it.
+pub fn encode_component(text: &str) -> String {
+    text.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
 
 pub fn list(sessions: &Sessions, trashed: Option<bool>) -> Result<Value, String> {
@@ -37,7 +40,7 @@ pub fn templates() -> Result<Value, String> {
 pub fn create(title: String, template: Option<String>) -> Result<Value, String> {
     let library = library()?;
     let path = library.create_with(&title.chars().take(200).collect::<String>(), template.as_deref(), &crate::marketplace::known_catalog(), new_documents::read(&config_dir()))?;
-    Ok(json!({ "path": path, "url": editor_url(&library.absolute(&path)?) }))
+    Ok(json!({ "path": path, "url": editor_url(&library.file(&path)?) }))
 }
 
 /// A template as the document it makes, for the picture of its first page: `{ title, document }`.
@@ -56,7 +59,7 @@ pub fn set_defaults(publishing: serde_json::Map<String, Value>) -> Result<Value,
 }
 
 pub fn open(path: String) -> Result<Value, String> {
-    Ok(json!({ "url": editor_url(&library()?.absolute(&path)?) }))
+    Ok(json!({ "url": editor_url(&library()?.file(&path)?) }))
 }
 
 pub fn rename(sessions: &Sessions, path: String, title: String) -> Result<Value, String> {
@@ -64,9 +67,9 @@ pub fn rename(sessions: &Sessions, path: String, title: String) -> Result<Value,
     let is_open = sessions.is_open(&root.join(&path));
     let library = library()?;
     // Read before the rename: afterwards nothing is at the old path to resolve.
-    let shared = library.absolute(&path).ok().map(|file| crate::share::file_key(&file));
+    let shared = library.file(&path).ok().map(|file| crate::share::file_key(&file));
     let renamed = library.rename(&path, &title.chars().take(200).collect::<String>(), !is_open)?;
-    if let (Some(before), Some(after)) = (shared, renamed["path"].as_str().and_then(|p| library.absolute(p).ok())) {
+    if let (Some(before), Some(after)) = (shared, renamed["path"].as_str().and_then(|p| library.file(p).ok())) {
         crate::share::moved(&before, &after);
     }
     Ok(renamed)
@@ -96,14 +99,10 @@ pub fn delete(sessions: &Sessions, path: String) -> Result<Value, String> {
 }
 
 /// Adds a copy of a document (Underleaf, Markdown or Word, told by `name`) to the library.
-pub fn import(bytes: Vec<u8>, name: &str) -> Result<Value, String> {
-    import_from(bytes, name, None)
-}
-
-fn import_from(bytes: Vec<u8>, name: &str, folder: Option<&Path>) -> Result<Value, String> {
+pub fn import(bytes: Vec<u8>, name: &str, folder: Option<&Path>) -> Result<Value, String> {
     let library = library()?;
     let path = library.import(&bytes, name, folder)?;
-    Ok(json!({ "path": path, "url": editor_url(&library.absolute(&path)?) }))
+    Ok(json!({ "path": path, "url": editor_url(&library.file(&path)?) }))
 }
 
 /// Adds a copy of a document file on disk (Finder, the Dock icon, File > Import) to the library.
@@ -112,7 +111,7 @@ pub fn import_file(file: String) -> Result<Value, String> {
     let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let data = std::fs::read(file).map_err(|_| format!("{name} could not be read."))?;
     // The pictures a Markdown file shows are beside it.
-    import_from(data, &name, file.parent())
+    import(data, &name, file.parent())
 }
 
 /// A document packed as `.uleaf`: `{ name, bytes }` (base64), for the window to save where the person chooses.
@@ -148,7 +147,7 @@ pub fn recent(limit: usize) -> Value {
             .iter()
             .filter_map(|f| {
                 let path = f.get("path")?.as_str()?;
-                let url = editor_url(&library.absolute(path).ok()?);
+                let url = editor_url(&library.file(path).ok()?);
                 Some(json!({ "path": path, "title": f.get("title").and_then(|t| t.as_str()).unwrap_or(""), "url": url }))
             })
             .take(limit)

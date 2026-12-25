@@ -97,8 +97,7 @@ function trimmedDiff(before: string, after: string): DiffTextToken[] {
 }
 
 function shorten(text: string): string {
-  const flat = text.replace(/\s*\n\s*/g, ' ');
-  return flat.length > MAX_REMOVED_CHARS ? `${flat.slice(0, MAX_REMOVED_CHARS)}…` : flat;
+  return truncate(text.replace(/\s*\n\s*/g, ' '));
 }
 
 /** What to draw on `now` so it shows how it differs from `before` (null for a block that was not there). */
@@ -161,6 +160,9 @@ export function markBlock(before: BlockNode | null, now: BlockNode): BlockMarks 
 /** The plain words of a block that is gone, for the struck-out line drawn where it was. */
 export function removedText(block: BlockNode): string {
   const { text } = readText(block);
-  const flat = text.trim();
+  return truncate(text.trim());
+}
+
+function truncate(flat: string): string {
   return flat.length > MAX_REMOVED_CHARS ? `${flat.slice(0, MAX_REMOVED_CHARS)}…` : flat;
 }

@@ -1,7 +1,8 @@
 import { BaseAlignKit } from "@/components/editor/plugins/align-base-kit"
 import { BaseBasicBlocksKit } from "@/components/editor/plugins/basic-blocks-base-kit"
 import { BaseBasicMarksKit } from "@/components/editor/plugins/basic-marks-base-kit"
-import { createStaticCalloutKit } from "@/editor/features/callout/callout-static"
+import { CalloutElementStatic } from "@/editor/features/callout/callout-static"
+import { BaseCalloutPlugin } from "@platejs/callout"
 import { BaseCodeBlockKit } from "@/components/editor/plugins/code-block-base-kit"
 import { BaseColumnKit } from "@/components/editor/plugins/column-base-kit"
 import { BaseDateKit } from "@/components/editor/plugins/date-base-kit"
@@ -10,7 +11,6 @@ import { BaseFontKit } from "@/components/editor/plugins/font-base-kit"
 import { BaseLineHeightKit } from "@/components/editor/plugins/line-height-base-kit"
 import { BaseLinkKit } from "@/components/editor/plugins/link-base-kit"
 import { BaseListKit } from "@/components/editor/plugins/list-base-kit"
-import { MarkdownKit } from "@/components/editor/plugins/markdown-kit"
 import { BaseMathKit } from "@/components/editor/plugins/math-base-kit"
 import { BaseMediaKit } from "@/components/editor/plugins/media-base-kit"
 import { BaseTableKit } from "@/components/editor/plugins/table-base-kit"
@@ -39,7 +39,7 @@ const staticFeatureBindings: SurfaceFeaturePluginBindings = {
   toggle: BaseToggleKit,
   toc: BaseTocKit,
   media: BaseMediaKit,
-  callout: createStaticCalloutKit(),
+  callout: [BaseCalloutPlugin.withComponent(CalloutElementStatic)],
   column: BaseColumnKit,
   math: BaseMathKit,
   date: BaseDateKit,
@@ -51,7 +51,6 @@ const staticFeatureBindings: SurfaceFeaturePluginBindings = {
   list: BaseListKit,
   align: BaseAlignKit,
   "line-height": BaseLineHeightKit,
-  markdown: MarkdownKit,
   footnote: BaseFootnoteKit,
   references: BaseReferencesKit,
   theorem: BaseTheoremKit,

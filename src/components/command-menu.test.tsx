@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeAll, afterEach } from "vitest"
 import { render, screen, waitFor, fireEvent, cleanup } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { CommandMenuProvider, useRegisterCommands } from "./command-menu"
+import { CommandMenuProvider } from "./command-menu"
+import { useRegisterCommands } from "./command-menu-context"
 import type { ReactNode } from "react"
 
 const { mockTheme } = vi.hoisted(() => ({

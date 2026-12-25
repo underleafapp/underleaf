@@ -1,5 +1,3 @@
-'use client';
-
 import type { CSSProperties } from 'react';
 
 import { BoldIcon, HighlighterIcon, ItalicIcon, UnderlineIcon } from '@/components/ui/icons';

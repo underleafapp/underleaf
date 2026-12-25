@@ -37,8 +37,6 @@ export interface Env {
   GOOGLE_CLIENT_SECRET?: string
   /** Where Google sends people back: https://underleaf.xyz/api/auth/callback. */
   GOOGLE_REDIRECT_URI?: string
-  /** The site's own address for links (defaults to the request's). */
-  PUBLIC_URL?: string
 }
 
 /** Calls to Google, replaced in tests. */

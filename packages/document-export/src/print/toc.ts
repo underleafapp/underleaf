@@ -110,7 +110,7 @@ export function tocTitle(element: Rec): string {
   return typeof element.title === "string" ? element.title : TOC_DEFAULT_TITLE
 }
 
-/** Layout of the table of contents, shared by print (`PAGE_FEATURES_CSS`) and the editor's page view. */
+/** Layout of the table of contents in the editor's page view, which is what prints. */
 export const TOC_CSS = String.raw`
 .ul-toc-title { break-after: avoid; }
 .ul-toc-list { list-style: none; margin: 0; padding: 0; }
@@ -132,6 +132,5 @@ export const TOC_CSS = String.raw`
 .ul-toc-number { min-width: 2.2em; margin-right: 0.4em; font-variant-numeric: tabular-nums; }
 .ul-toc-text { min-width: 0; }
 .ul-toc-leader { flex: 1; min-width: 1em; margin: 0 0.4em; overflow: hidden; white-space: nowrap; opacity: 0.6; }
-.ul-page { opacity: 0.7; }
-.ul-page { font-variant-numeric: tabular-nums; }
+.ul-page { opacity: 0.7; font-variant-numeric: tabular-nums; }
 `

@@ -1,4 +1,4 @@
-//! The anonymous-analytics choice (`telemetry/settings.ts`): on by default, off with the Settings switch,
+//! The anonymous-analytics choice: on by default, off with the Settings switch,
 //! `UNDERLEAF_TELEMETRY=0` or `DO_NOT_TRACK=1`. Events carry a random install id and the version; never
 //! document content, file names or paths.
 

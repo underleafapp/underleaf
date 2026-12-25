@@ -1,5 +1,3 @@
-'use client';
-
 import type { DecoratedRange, TElement } from 'platejs';
 import { createPlatePlugin, PlateLeaf, type PlateLeafProps } from 'platejs/react';
 import { matchRange } from '@/features/find/find-matches';

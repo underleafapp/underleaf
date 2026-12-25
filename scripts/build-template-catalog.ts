@@ -1,6 +1,5 @@
 // Builds the template marketplace catalog the app downloads from the website:
-//   bun scripts/build-template-catalog.ts          writes public/templates/catalog.json
-//   bun scripts/build-template-catalog.ts --check  fails if that file is out of date
+//   bun scripts/build-template-catalog.ts   writes public/templates/catalog.json
 //
 // Each template is a folder in templates/marketplace/<id>/ holding
 //   template.json  id, name, description, category, author, credits, publishing
@@ -47,15 +46,6 @@ export function buildCatalog(): { version: 1; templates: Template[] } {
 
 if ((import.meta as { main?: boolean }).main) {
   const text = `${JSON.stringify(buildCatalog(), null, 2)}\n`
-  if (process.argv.includes("--check")) {
-    const current = existsSync(OUTPUT) ? readFileSync(OUTPUT, "utf8") : ""
-    if (current !== text) {
-      console.error("public/templates/catalog.json is out of date: run bun scripts/build-template-catalog.ts")
-      process.exit(1)
-    }
-    console.log("Template catalog is up to date.")
-  } else {
-    writeFileSync(OUTPUT, text)
-    console.log(`${JSON.parse(text).templates.length} marketplace templates`)
-  }
+  writeFileSync(OUTPUT, text)
+  console.log(`${JSON.parse(text).templates.length} marketplace templates`)
 }

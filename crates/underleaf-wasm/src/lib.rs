@@ -1,5 +1,5 @@
 //! The browser editor's copy of the Rust document code, as WebAssembly with no JavaScript glue:
-//! `src/lib/wasm-engine.ts` loads it. The page writes a JSON request into memory from `alloc`, calls
+//! `src/lib/markdown-parse.ts` loads it. The page writes a JSON request into memory from `alloc`, calls
 //! a function with its pointer and length, and reads the JSON answer at `result_ptr`/`result_len`.
 //! The app and `underleaf open` call the same functions through the engine instead.
 

@@ -129,7 +129,7 @@ export function ShareButton({ documentPath, saveNow, className }: { documentPath
         {error && <p role="alert" className="text-destructive">{error}</p>}
 
         {account?.signedIn && (
-          <p className={cn('flex items-center justify-between gap-2 border-t border-line pt-2 text-2xs text-muted-foreground')}>
+          <p className="flex items-center justify-between gap-2 border-t border-line pt-2 text-2xs text-muted-foreground">
             <span className="min-w-0 truncate">Signed in as {account.email}</span>
             <button type="button" className="shrink-0 hover:text-foreground" onClick={signOut} disabled={busy !== null}>Sign out</button>
           </p>

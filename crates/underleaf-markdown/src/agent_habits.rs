@@ -1,5 +1,5 @@
 //! Habits agents bring from plain Markdown and LaTeX that print wrong in a
-//! document that numbers things itself (`agent-habits.ts`): hand-typed section
+//! document that numbers things itself: hand-typed section
 //! numbers and a QED mark typed at the end of a proof. Each fix is reported as
 //! an info diagnostic so the agent knows the document changed.
 

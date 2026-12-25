@@ -1,3 +1,4 @@
+import { toast } from "sonner"
 import { COVER_LOGO_MAX_LENGTH, safeCoverLogo } from "@underleaf/document-export/print/print-front"
 import { compressImage } from "@/lib/image-compression"
 import { convertHeicToJpeg } from "@/lib/upload-service"
@@ -45,9 +46,20 @@ export async function coverLogoFromFile(source: File, noun = "logo"): Promise<st
   return logo
 }
 
+/** Asks for a logo file and reads it; undefined when cancelled or unusable (the person is told). */
+export async function chooseCoverLogo(): Promise<string | undefined> {
+  const file = await pickCoverLogoFile()
+  if (!file) return undefined
+  try {
+    return await coverLogoFromFile(file)
+  } catch (error) {
+    toast.error(error instanceof Error ? error.message : "That image could not be used as a logo.")
+    return undefined
+  }
+}
+
 /** Whether the browser can draw the image: random bytes named `.png` would print as a broken picture. */
 async function decodes(url: string): Promise<boolean> {
-  if (typeof Image === "undefined" || typeof navigator === "undefined" || /jsdom/i.test(navigator.userAgent)) return true
   const image = new Image()
   image.src = url
   try {

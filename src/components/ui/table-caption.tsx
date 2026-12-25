@@ -1,12 +1,10 @@
-'use client';
-
 import * as React from 'react';
 import { useElement } from 'platejs/react';
 
-import { mediaCaptionText } from '@/components/ui/media-caption-text';
+import { mediaCaptionText } from '@/lib/media-policy';
 
 import { CaptionTextarea } from './caption';
-import { useCaptionLabel } from './figure-caption';
+import { useCaptionLabel } from './caption-label';
 
 /**
  * A table's caption where print sets it: a <caption> above the rows, "Table 1:"

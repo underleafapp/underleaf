@@ -1,8 +1,8 @@
-//! The codec's self-verifying serializer (`underleaf-markdown.ts`): a block whose
+//! The codec's self-verifying serializer: a block whose
 //! Markdown does not parse back to the same node is kept as an `underleaf` JSON
 //! fence instead.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use serde_json::{Map, Value};
 
@@ -106,20 +106,6 @@ pub fn canonical_block(node: &Value) -> String {
     sort_keys(&normalize(node, true)).to_string()
 }
 
-fn element_ids(nodes: &[Value]) -> HashSet<String> {
-    let mut ids = HashSet::new();
-    let mut pending: Vec<&Value> = nodes.iter().collect();
-    while let Some(node) = pending.pop() {
-        if let Some(id) = node.get("id").and_then(Value::as_str) {
-            ids.insert(id.to_string());
-        }
-        if let Some(kids) = node.get("children").and_then(Value::as_array) {
-            pending.extend(kids);
-        }
-    }
-    ids
-}
-
 fn fix_joins(blocks: Vec<CompactBlock>) -> Vec<CompactBlock> {
     let fenced: Vec<bool> = blocks.iter().map(|b| b.fenced).collect();
     blocks.into_iter().enumerate().map(|(i, mut b)| {
@@ -139,7 +125,7 @@ pub struct SerializeOptions {
 /// One block per node, each verified to read back as the same node.
 pub fn serialize_blocks(nodes: &[Value], options: &SerializeOptions) -> Vec<CompactBlock> {
     let mut blocks = serialize_raw(nodes);
-    let page_ids = element_ids(nodes);
+    let page_ids = crate::expand::collect_element_ids(nodes);
     let existing: Vec<String> = options.document_ids.iter().filter(|id| !page_ids.contains(*id)).cloned().collect();
     for _ in 0..3 {
         blocks = fix_joins(blocks);

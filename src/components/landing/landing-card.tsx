@@ -52,9 +52,9 @@ export function LandingCard({ label, tone, title, children, art, className, artC
 }
 
 /** A section heading set left, like the first line of a chapter. */
-export function SectionTitle({ title, children, className, id }: { title: ReactNode; children?: ReactNode; className?: string; id?: string }) {
+export function SectionTitle({ title, children, id }: { title: ReactNode; children?: ReactNode; id?: string }) {
   return (
-    <Reveal className={cn("w-full", className)}>
+    <Reveal className="w-full">
       <h2 id={id} className="max-w-4xl font-display text-[clamp(2.25rem,4.6vw,3.75rem)] leading-[1.06] font-normal tracking-[-0.02em] text-foreground text-balance">
         {title}
       </h2>

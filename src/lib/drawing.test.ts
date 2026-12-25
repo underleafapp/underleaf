@@ -1,5 +1,6 @@
-import { describe, it, expect, beforeEach, vi } from "vitest"
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
 import {
+  DRAWING_BOARD,
   DrawingRenderError,
   renderDrawingSvg,
   sanitizeStrokes,
@@ -100,71 +101,5 @@ describe("sanitizeStrokes", () => {
       { id: 3, pen: "pen", color: "#000", size: 1, opacity: 1, points: [[0, 0, 1], [1, 1, Number.NaN]] },
     ])
     expect(out).toHaveLength(1)
-  })
-})
-
-describe("strokeIdAdvanceCount", () => {
-  beforeEach(() => {
-    mockNextId.mockClear()
-  })
-
-  it("returns the highest stored id", () => {
-    expect(strokeIdAdvanceCount([penStroke(1), penStroke(7)])).toBe(7)
-    expect(strokeIdAdvanceCount([penStroke(1)])).toBe(1)
-  })
-
-  it("returns 0 for blank or non-array input", () => {
-    expect(strokeIdAdvanceCount([])).toBe(0)
-    expect(strokeIdAdvanceCount(undefined)).toBe(0)
-    expect(strokeIdAdvanceCount("garbage")).toBe(0)
-  })
-
-  it("ignores strokes without numeric ids", () => {
-    expect(strokeIdAdvanceCount([{ ...penStroke(1), id: "oops" }, penStroke(3)])).toBe(3)
-    expect(strokeIdAdvanceCount([{ ...penStroke(1), id: Number.NaN }])).toBe(0)
-  })
-
-  it("reports large valid ids", () => {
-    expect(strokeIdAdvanceCount([penStroke(1_000_001)])).toBe(1_000_001)
-  })
-
-  it("ignores fractional ids because Drawesome only allocates integers", () => {
-    expect(strokeIdAdvanceCount([penStroke(2.5), penStroke(3)])).toBe(3)
-  })
-})
-
-describe("advanceStrokeIdCounter", () => {
-  beforeEach(() => {
-    mockNextId.mockClear()
-  })
-
-  it("walks the counter past the highest stored id", () => {
-    advanceStrokeIdCounter([penStroke(1), penStroke(5)])
-    expect(mockNextId).toHaveBeenCalledTimes(5)
-  })
-
-  it("does nothing for a blank drawing", () => {
-    advanceStrokeIdCounter([])
-    expect(mockNextId).not.toHaveBeenCalled()
-  })
-
-  it("reserves only new ids after drawing updates instead of replaying the full maximum", () => {
-    advanceStrokeIdCounter([penStroke(1), penStroke(5)])
-    expect(mockNextId).toHaveBeenCalledTimes(0)
-
-    // When an update reports id 6, reserving the new high watermark consumes
-    // only its following slot, not ids 1–6 again.
-    advanceStrokeIdCounter([penStroke(1), penStroke(5), penStroke(6)])
-    expect(mockNextId).toHaveBeenCalledTimes(1)
-  })
-
-  it("reserves a later-mounted drawing above the shared watermark", () => {
-    advanceStrokeIdCounter([penStroke(12)])
-    expect(mockNextId).toHaveBeenCalledTimes(6)
-  })
-
-  it("does not synchronously replay an untrusted huge persisted id", () => {
-    advanceStrokeIdCounter([penStroke(Number.MAX_SAFE_INTEGER)])
-    expect(mockNextId).not.toHaveBeenCalled()
   })
 })

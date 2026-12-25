@@ -12,35 +12,24 @@ describe("DeltaTracker", () => {
     const pub = { paperSize: "a4" }
     const vars: unknown[] = []
 
-    const first = tracker.compute(
-      { content: [a, b, c], title: "Draft", publishing: pub, variables: vars },
-      { documentPath: "/tmp/doc.underleaf" },
-    )
-    expect(first.delta.reset).toBe(true)
-    expect(first.delta.order).toEqual(["a", "b", "c"])
-    expect(first.delta.updated).toHaveLength(3)
-    expect(first.delta.documentPath).toBe("/tmp/doc.underleaf")
+    const first = tracker.compute({ content: [a, b, c], title: "Draft", publishing: pub, variables: vars })
+    expect(first.reset).toBe(true)
+    expect(first.order).toEqual(["a", "b", "c"])
+    expect(first.updated).toHaveLength(3)
 
     // Edit only block b; a and c keep exact reference identity.
     const bEdited = p("b", "beta edited")
-    const second = tracker.compute(
-      { content: [a, bEdited, c], title: "Draft", publishing: pub, variables: vars },
-      { documentPath: "/tmp/doc.underleaf" },
-    )
-    expect(second.delta.reset).toBeUndefined()
-    expect(second.delta.order).toBeUndefined()
-    expect(second.delta.title).toBeUndefined()
-    expect(second.delta.publishing).toBeUndefined()
-    expect(second.delta.documentPath).toBeUndefined()
-    expect(second.delta.updated).toEqual([{ index: 1, node: bEdited }])
+    const second = tracker.compute({ content: [a, bEdited, c], title: "Draft", publishing: pub, variables: vars })
+    expect(second.reset).toBeUndefined()
+    expect(second.order).toBeUndefined()
+    expect(second.title).toBeUndefined()
+    expect(second.publishing).toBeUndefined()
+    expect(second.updated).toEqual([{ index: 1, node: bEdited }])
 
     // Insert a block before b: c keeps reference identity and is NOT resent!
     const inserted = p("x", "new")
-    const third = tracker.compute(
-      { content: [a, inserted, bEdited, c], title: "Draft", publishing: pub, variables: vars },
-      { documentPath: "/tmp/doc.underleaf" },
-    )
-    expect(third.delta.order).toEqual(["a", "x", "b", "c"])
-    expect(third.delta.updated).toEqual([{ index: 1, node: inserted }])
+    const third = tracker.compute({ content: [a, inserted, bEdited, c], title: "Draft", publishing: pub, variables: vars })
+    expect(third.order).toEqual(["a", "x", "b", "c"])
+    expect(third.updated).toEqual([{ index: 1, node: inserted }])
   })
 })

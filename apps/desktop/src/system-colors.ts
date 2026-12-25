@@ -75,22 +75,21 @@ function safe(read: () => string): string | null {
   }
 }
 
-/** What the system says now. Linux's answer comes later (`read`); this has what is known at once. */
-let current: SystemColors = {
+/** What the system's own API says (nothing on Linux, whose answer comes later through `read`). */
+const native = (): SystemColors => ({
   accent: mac || windows ? safe(() => systemPreferences.getAccentColor()) : null,
   highlight: mac ? safe(() => systemPreferences.getColor("selected-text-background")) : windows ? safe(() => systemPreferences.getColor("highlight")) : null,
-}
+})
+
+/** What the system says now; this has what is known at once. */
+let current: SystemColors = native()
 
 export function systemColors(): SystemColors {
   return current
 }
 
 async function read(): Promise<SystemColors> {
-  if (linux) return { accent: await linuxAccent(), highlight: null }
-  return {
-    accent: safe(() => systemPreferences.getAccentColor()),
-    highlight: mac ? safe(() => systemPreferences.getColor("selected-text-background")) : windows ? safe(() => systemPreferences.getColor("highlight")) : null,
-  }
+  return linux ? { accent: await linuxAccent(), highlight: null } : native()
 }
 
 let monitor: ChildProcess | null = null

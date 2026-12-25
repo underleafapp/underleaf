@@ -1,6 +1,5 @@
 //! The library: the documents in a folder, and what the home screen does with
-//! them: list, create, import, rename, duplicate, trash, restore, delete
-//! (`local-editor/files-routes.ts`). Flags live beside each file as
+//! them: list, create, import, rename, duplicate, trash, restore, delete. Flags live beside each file as
 //! `.<name>.state.json`, the same file `underleaf documents trash` writes.
 
 use std::fs;
@@ -10,10 +9,10 @@ use std::time::SystemTime;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use time::OffsetDateTime;
-use underleaf_document::{UnderleafDocument, create_blank_document};
+use underleaf_document::create_blank_document;
 
 use crate::history::iso;
-use crate::io::{DEFAULT_FILE_LIMIT, WriteOptions, read_bounded, write_atomic};
+use crate::io::{file_digest, DEFAULT_FILE_LIMIT, WriteOptions, read_bounded, write_atomic};
 use crate::paths::resolve_project_path;
 use crate::uleaf::{Imported, asset_directory, unpack_uleaf, write_imported_document};
 use crate::{Result, StoreError};
@@ -241,21 +240,12 @@ pub fn write_unique(root: &Path, directory: &str, title: &str, write: impl Fn(&P
     Err(StoreError::Conflict("Pick another title: too many documents already use this one.".into()))
 }
 
-fn document_bytes(document: &UnderleafDocument) -> Vec<u8> {
-    document.to_file_bytes()
-}
-
-/// Creates a blank document in `root`.
-pub fn create_document(root: &Path, title: &str) -> Result<PathBuf> {
-    create_document_with(root, title, Default::default())
-}
-
 /// Creates a blank document in `root` that starts with these publishing settings.
 pub fn create_document_with(root: &Path, title: &str, publishing: serde_json::Map<String, Value>) -> Result<PathBuf> {
     let title = if title.trim().is_empty() { "Untitled" } else { title.trim() };
     let mut document = create_blank_document(title, &uuid::Uuid::new_v4().to_string(), &iso(OffsetDateTime::now_utc()));
     document.publishing = publishing;
-    write_unique(root, "", title, |file| write_atomic(file, &document_bytes(&document), &WriteOptions::default()).map(|_| ()))
+    write_unique(root, "", title, |file| write_atomic(file, &document.to_file_bytes(), &WriteOptions::default()).map(|_| ()))
 }
 
 /// Imports `.uleaf` (or `.underleaf`) bytes into `root` as a new document.
@@ -281,19 +271,36 @@ pub fn delete_document(file: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Removes a document with everything kept beside it for it: its images, history, flags and agent chats. The app's
-/// Delete and the MCP server's `delete` both end here, so neither leaves anything the other would.
+/// The older named checkpoints, `<name>.versions`.
+pub fn checkpoints_file(file: &Path) -> PathBuf {
+    let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    file.with_file_name(format!("{name}.versions"))
+}
+
+/// Everything kept beside a document for it: its images, history, checkpoints, flags, agent chats and write receipts.
+/// Delete removes them all and Rename takes them along.
+fn companions(file: &Path) -> [PathBuf; 7] {
+    let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    [
+        file.with_file_name(asset_directory(file)),
+        crate::history::history_directory(file),
+        checkpoints_file(file),
+        flags_file(file),
+        crate::chats::chats_file(file),
+        file.with_file_name(format!(".{name}.operations")),
+        file.with_file_name(format!(".{name}.operation-identities")),
+    ]
+}
+
+/// Removes a document with everything kept beside it. The app's Delete and the MCP server's `delete` both end
+/// here, so neither leaves anything the other would.
 pub fn remove_document_files(file: &Path) {
     let _ = fs::remove_file(file);
-    let _ = fs::remove_dir_all(file.with_file_name(asset_directory(file)));
-    let _ = fs::remove_dir_all(crate::history::history_directory(file));
-    let _ = fs::remove_file(flags_file(file));
-    crate::chats::remove_chats(file);
-    // Write receipts and the write lock go with it (a delete's own receipt, in `.lifecycle`, stays for retries).
-    let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    for side in ["operations", "operation-identities"] {
-        let _ = fs::remove_dir_all(file.with_file_name(format!(".{name}.{side}")));
+    for path in companions(file) {
+        let _ = if path.is_dir() { fs::remove_dir_all(&path) } else { fs::remove_file(&path) };
     }
+    // The write lock goes too (a delete's own receipt, in `.lifecycle`, stays for retries).
+    let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let _ = fs::remove_file(file.with_file_name(format!(".{name}.lock")));
 }
 
@@ -329,21 +336,12 @@ fn title_taken_by(file: &Path, title: &str) -> Option<PathBuf> {
     None
 }
 
-/// Moves a document and what lives beside it (images, history, flags) to `target`.
+/// Moves a document and what lives beside it to `target`.
 fn move_document_files(file: &Path, target: &Path) -> Result<()> {
     let from = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let to = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let companions = [
-        (file.with_file_name(asset_directory(file)), target.with_file_name(asset_directory(target))),
-        (file.with_file_name(format!(".{from}.history")), target.with_file_name(format!(".{to}.history"))),
-        (flags_file(file), flags_file(target)),
-        (crate::chats::chats_file(file), crate::chats::chats_file(target)),
-        (file.with_file_name(format!(".{from}.operations")), target.with_file_name(format!(".{to}.operations"))),
-        (file.with_file_name(format!(".{from}.operation-identities")), target.with_file_name(format!(".{to}.operation-identities"))),
-    ];
     rename_no_clobber(file, target)?;
     let _ = fs::remove_file(file.with_file_name(format!(".{from}.lock")));
-    for (source, destination) in companions {
+    for (source, destination) in companions(file).into_iter().zip(companions(target)) {
         if source.exists() && !destination.exists() {
             let _ = rename_no_clobber(&source, &destination);
         }
@@ -382,6 +380,8 @@ fn rename_no_clobber(from: &Path, to: &Path) -> Result<()> {
 /// title too. Returns the document's path afterwards.
 pub fn rename_document(file: &Path, title: &str, rename_file: bool) -> Result<PathBuf> {
     let _serial = RENAME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    // A save landing between this read and the write is refused rather than written over.
+    let read = file_digest(&read_bounded(file, DEFAULT_FILE_LIMIT)?);
     let mut document = read_document_value(file)?;
     let next = if title.trim().is_empty() { "Untitled" } else { title.trim() };
     if title_taken_by(file, next).is_some() {
@@ -389,7 +389,7 @@ pub fn rename_document(file: &Path, title: &str, rename_file: bool) -> Result<Pa
     }
     document.insert("title".into(), Value::String(next.into()));
     document.insert("updatedAt".into(), Value::String(iso(OffsetDateTime::now_utc())));
-    write_value(file, document, &WriteOptions { overwrite: true, ..Default::default() })?;
+    write_value(file, document, &WriteOptions { expected_digest: Some(read), ..Default::default() })?;
     if !rename_file {
         return Ok(file.to_path_buf());
     }
@@ -527,6 +527,10 @@ pub fn read_preview(file: &Path) -> Vec<PreviewBlock> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn create_document(root: &Path, title: &str) -> Result<PathBuf> {
+        create_document_with(root, title, Default::default())
+    }
 
     fn library() -> tempfile::TempDir {
         tempfile::tempdir().unwrap()

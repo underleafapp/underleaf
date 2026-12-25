@@ -131,7 +131,7 @@ fn tail(mut text: String) -> String {
     text
 }
 
-fn last_line(text: &str) -> Option<String> {
+pub fn last_line(text: &str) -> Option<String> {
     text.trim().lines().rev().find(|l| !l.trim().is_empty()).map(|l| l.trim().to_string())
 }
 
@@ -308,10 +308,6 @@ pub fn run_to_completion(program: &Path, args: &[String], input: &str, cwd: &Pat
         return Ok(output);
     }
     Err(last_line(&exit.stderr).unwrap_or_else(|| exit.describe("The agent")))
-}
-
-pub fn last_stderr_line(stderr: &str) -> Option<String> {
-    last_line(stderr)
 }
 
 /// Runs a command with no stdin, relaying every line it prints on stdout or stderr as it arrives.

@@ -1,6 +1,7 @@
 import type { PublishingSettings } from "@underleaf/document-core/schema"
 import { watermarkDataUri } from "@underleaf/document-export/print/print-css"
-import { coverBleedColor, marginBoxesFor, type SheetGeometry } from "./sheet-css"
+import { coverFullBleedColor } from "@underleaf/document-export/print/print-css"
+import { marginBoxesFor, type SheetGeometry } from "./sheet-css"
 import { PRINT_MODE } from "@/lib/print-mode"
 
 interface PageSheetsProps {
@@ -25,7 +26,7 @@ export function PageSheets({ count, geometry, publishing, title, hasCover, cover
   const offset = (4 * 96) / 25.4
   // Print draws the watermark as each page's background (print-css); a sheet shows the same image.
   const watermark = Array.from(publishing?.watermark?.trim() ?? '').slice(0, 24).join('').toUpperCase()
-  const coverBleed = coverBleedColor(publishing, hasCover)
+  const coverBleed = coverFullBleedColor(publishing ?? {}, hasCover)
   const watermarkImage = watermark ? `url("${watermarkDataUri(watermark)}") center / 100% 100% no-repeat` : undefined
   return (
     <div aria-hidden="true" contentEditable={false} className="pointer-events-none absolute inset-0 select-none">

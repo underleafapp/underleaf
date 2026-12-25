@@ -69,9 +69,8 @@ fn collect_elements(content: &[Value]) -> (Vec<String>, HashMap<String, String>)
 }
 
 pub fn derive_document_changes(before: &DocumentState, after: &DocumentState) -> ChangeSet {
-    let (_, old) = collect_elements(&before.content);
+    let (old_order, old) = collect_elements(&before.content);
     let (next_order, next) = collect_elements(&after.content);
-    let (old_order, _) = collect_elements(&before.content);
     let mut changes = ChangeSet::default();
     for id in &next_order {
         match old.get(id) {

@@ -2,8 +2,6 @@ import { useLayoutEffect, useState, type KeyboardEvent, type PointerEvent as Rea
 import { useReducedMotion } from 'motion/react';
 
 export const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
-export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-export const glide = (a: number, b: number, t: number) => (a > 0 && b > 0 ? a * Math.pow(b / a, t) : lerp(a, b, t));
 
 export type Spring = { w: number; z: number };
 export type Body = { x: number; v: number };

@@ -1,5 +1,4 @@
-//! A bounded, revision-checked view over the canonical V2 document
-//! (`createBoundedDocumentReader`).
+//! A bounded, revision-checked view over the canonical V2 document.
 
 use serde_json::{json, Map, Value};
 use underleaf_document::canonical::canonical_json;
@@ -110,7 +109,6 @@ pub fn elide_data_urls(value: &Value) -> Value {
             let length = text.encode_utf16().count();
             if length >= MIN_ELIDED_LENGTH && text.starts_with("data:") {
                 let kind = text[5..].split([';', ',']).next().filter(|k| !k.is_empty()).unwrap_or("data");
-                let kind = if text[5..].starts_with([';', ',']) { "data" } else { kind };
                 let kb = ((length as f64) / 1024.0).round().max(1.0) as u64;
                 Value::String(format!("[omitted {kind}, {kb} KB; pass a new data URL to replace it, null to remove it]"))
             } else {

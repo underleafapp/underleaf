@@ -3,8 +3,6 @@ import {
   CUSTOM_DOCUMENT_NODE_DEFINITIONS,
   CUSTOM_DOCUMENT_NODE_TYPES,
   createCustomDocumentNode,
-  findCustomDocumentNodeDefinition,
-  findCustomDocumentNodeDefinitionByMarkdownTag,
 } from "@underleaf/document-export/custom-node-definitions"
 import { INTERACTIVE_CUSTOM_NODE_REGISTRY } from "./interactive-node-registry"
 import { STATIC_CUSTOM_NODE_REGISTRY } from "./static-node-registry"
@@ -20,9 +18,7 @@ describe("custom document definitions", () => {
 
   it.each(CUSTOM_DOCUMENT_NODE_TYPES)("creates a canonical %s node", (type) => {
     const node = createCustomDocumentNode(type)
-    const definition = findCustomDocumentNodeDefinition(type)
     expect(node.type).toBe(type)
     expect(node.children).toEqual([{ text: "" }])
-    expect(findCustomDocumentNodeDefinitionByMarkdownTag(definition!.markdownTag)).toBe(definition)
   })
 })

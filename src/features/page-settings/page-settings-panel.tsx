@@ -71,7 +71,6 @@ export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownl
   agentDownloadPrompt?: boolean;
   /** Document id for the History tab; omitted for browser drafts with no file history. */
   historyDocumentId?: string;
-  /** Opens full-page preview for a saved version. */
   /** The saved version on the page, and how to put another there. */
   openedVersionId?: string;
   onOpenVersion?: (version: OpenedVersion | null) => void;
@@ -103,7 +102,7 @@ export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownl
       <Tabs value={active} onValueChange={(value) => onTabChange(value as PanelTab)} className="min-h-0 flex-1 gap-0">
         <div className={cn('flex shrink-0 items-center gap-1 px-3 pb-2', inSheet ? 'pt-2.5 pr-11' : 'pt-3')}>
           {/* A segmented control: its selected pill slides to the chosen tab, as the system's does. */}
-          <TabsList variant="sliding">
+          <TabsList>
             {tabs.map((candidate) => (
               <TabsTrigger
                 key={candidate.id}

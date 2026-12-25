@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { detectCodeLanguage, effectiveCodeLanguage } from "./code-language"
+import { detectCodeLanguage } from "./code-language"
 
 describe("detectCodeLanguage", () => {
   it.each([
@@ -27,9 +27,4 @@ describe("detectCodeLanguage", () => {
     detectCodeLanguage("word ".repeat(2000) + "\n" + "a-b ".repeat(2000))
   })
 
-  it("keeps a language the author picked and guesses only for unset or auto", () => {
-    expect(effectiveCodeLanguage("Ruby", "print(1)")).toBe("ruby")
-    expect(effectiveCodeLanguage("auto", "print('x')\nimport os")).toBe("python")
-    expect(effectiveCodeLanguage(undefined, "")).toBeUndefined()
-  })
 })

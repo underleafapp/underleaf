@@ -1,6 +1,6 @@
 /**
- * Paper sizes, margins and the usable content area, in millimetres. The one
- * table the print stylesheet, the editor pages and image downscaling share.
+ * Paper sizes and margins, in millimetres. The one table the print
+ * stylesheet and the editor pages share.
  */
 export type PublishingMargin = "compact" | "normal" | "wide"
 
@@ -25,9 +25,4 @@ export function printPageGeometry(publishing?: { paperSize?: string; margin?: st
   const [widthMm, heightMm] = PAPER_SIZES_MM[publishing?.paperSize ?? "a4"] ?? PAPER_SIZES_MM.a4!
   const marginMm = MARGINS_MM[(publishing?.margin ?? "normal") as PublishingMargin] ?? MARGINS_MM.normal
   return { widthMm, heightMm, marginMm }
-}
-
-export function getContentArea(publishing?: { paperSize?: string; margin?: string }): { width: number; height: number } {
-  const { widthMm, heightMm, marginMm } = printPageGeometry(publishing)
-  return { width: widthMm - 2 * marginMm, height: heightMm - 2 * marginMm }
 }

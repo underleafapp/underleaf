@@ -18,22 +18,21 @@ export interface CalloutIconOption {
   id: string
   label: string
   icon: Icon
-  emojiFallback: string
 }
 
 export const CALLOUT_ICON_OPTIONS: readonly CalloutIconOption[] = [
-  { id: "lightbulb", label: "Tip / Idea", icon: LightbulbIcon, emojiFallback: "💡" },
-  { id: "info", label: "Information", icon: InfoIcon, emojiFallback: "ℹ️" },
-  { id: "warning", label: "Warning / Caution", icon: WarningCircleIcon, emojiFallback: "⚠️" },
-  { id: "check", label: "Success / Done", icon: CheckCircleIcon, emojiFallback: "✅" },
-  { id: "flame", label: "Urgent / Important", icon: FlameIcon, emojiFallback: "🔥" },
-  { id: "question", label: "Question / FAQ", icon: QuestionIcon, emojiFallback: "❓" },
-  { id: "note", label: "Note / Reference", icon: NotePencilIcon, emojiFallback: "📝" },
-  { id: "pin", label: "Pinned", icon: PushPinIcon, emojiFallback: "📌" },
-  { id: "target", label: "Goal / Objective", icon: TargetIcon, emojiFallback: "🎯" },
-  { id: "star", label: "Highlight / Favorite", icon: StarIcon, emojiFallback: "⭐" },
-  { id: "bookmark", label: "Bookmark", icon: BookmarkSimpleIcon, emojiFallback: "🔖" },
-  { id: "lightning", label: "Quick Action", icon: LightningIcon, emojiFallback: "⚡" },
+  { id: "lightbulb", label: "Tip / Idea", icon: LightbulbIcon },
+  { id: "info", label: "Information", icon: InfoIcon },
+  { id: "warning", label: "Warning / Caution", icon: WarningCircleIcon },
+  { id: "check", label: "Success / Done", icon: CheckCircleIcon },
+  { id: "flame", label: "Urgent / Important", icon: FlameIcon },
+  { id: "question", label: "Question / FAQ", icon: QuestionIcon },
+  { id: "note", label: "Note / Reference", icon: NotePencilIcon },
+  { id: "pin", label: "Pinned", icon: PushPinIcon },
+  { id: "target", label: "Goal / Objective", icon: TargetIcon },
+  { id: "star", label: "Highlight / Favorite", icon: StarIcon },
+  { id: "bookmark", label: "Bookmark", icon: BookmarkSimpleIcon },
+  { id: "lightning", label: "Quick Action", icon: LightningIcon },
 ] as const
 
 const ID_TO_OPTION = new Map<string, CalloutIconOption>(
@@ -82,23 +81,6 @@ export function resolveCalloutIcon(idOrEmoji?: unknown): Icon {
   }
 
   return LightbulbIcon
-}
-
-/**
- * Resolves a callout's icon to a fallback emoji character for export formats (e.g. docx).
- */
-export function resolveCalloutEmoji(idOrEmoji?: unknown): string {
-  if (typeof idOrEmoji !== "string" || !idOrEmoji.trim()) {
-    return "💡"
-  }
-  const key = idOrEmoji.trim()
-  const direct = ID_TO_OPTION.get(key)
-  if (direct) return direct.emojiFallback
-
-  // If it's already a known emoji, return it
-  if (EMOJI_TO_ID[key]) return key
-
-  return "💡"
 }
 
 /**

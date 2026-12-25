@@ -1,12 +1,10 @@
-'use client';
-
 import * as React from 'react';
 
 import { DndPlugin, useDraggable, useDropLine } from '@platejs/dnd';
 import { expandListItemsWithChildren } from '@platejs/list';
 import { BlockMenuPlugin, BlockSelectionPlugin } from '@platejs/selection/react';
 import { DotsSixVerticalIcon } from '@underleaf/document-export/product-icons';
-import { Plus } from "@/components/ui/icons";
+import { PlusIcon } from "@/components/ui/icons";
 import { type TElement, getPluginByType, isType, KEYS, PathApi } from 'platejs';
 import {
   type PlateEditor,
@@ -86,12 +84,10 @@ function Draggable(props: PlateElementProps) {
   // clear up virtual multiple preview when drag end
   React.useEffect(() => {
     if (!isDragging) resetPreview();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDragging]);
 
   React.useEffect(() => {
     if (isAboutToDrag) previewRef.current?.classList.remove('opacity-0');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAboutToDrag]);
 
   const [dragButtonTop, setDragButtonTop] = React.useState(0);
@@ -103,7 +99,7 @@ function Draggable(props: PlateElementProps) {
   return (
     <div
       className={cn(
-        (showGutter || isDragging) && 'relative',
+        showGutter && 'relative',
         isDragging && 'opacity-50',
         getPluginByType(editor, element.type)?.node.isContainer
           ? 'group/container'
@@ -146,7 +142,7 @@ function Draggable(props: PlateElementProps) {
 
       <div
         ref={previewRef}
-        className={cn('-left-0 absolute hidden w-full')}
+        className="-left-0 absolute hidden w-full"
         style={{ top: `${-previewTop}px` }}
         contentEditable={false}
       />
@@ -206,7 +202,7 @@ function QuickAddButton() {
           }}
           className="flex size-7 sm:size-8 items-center justify-center rounded-md text-muted-foreground/60 hover:bg-accent hover:text-foreground transition-colors cursor-pointer"
         >
-          <Plus className="size-4" />
+          <PlusIcon className="size-4" />
         </button>
       </TooltipTrigger>
       <TooltipContent side="left">Click to add block below</TooltipContent>
@@ -214,11 +210,7 @@ function QuickAddButton() {
   );
 }
 
-function Gutter({
-  children,
-  className,
-  ...props
-}: React.ComponentProps<'div'>) {
+function Gutter({ children }: { children: React.ReactNode }) {
   const editor = useEditorRef();
   const element = useElement();
   const isSelectionAreaVisible = usePluginOption(
@@ -229,7 +221,6 @@ function Gutter({
 
   return (
     <div
-      {...props}
       className={cn(
         'slate-gutterLeft',
         isImage ? '-left-22 sm:-left-24' : '-left-14 sm:-left-16',
@@ -238,14 +229,24 @@ function Gutter({
           ? 'group-hover/container:opacity-100'
           : 'group-hover:opacity-100',
         isSelectionAreaVisible && 'hidden',
-        'opacity-0 hover:opacity-100 starting:opacity-0',
-        className
+        'opacity-0 hover:opacity-100 starting:opacity-0'
       )}
       contentEditable={false}
     >
       {children}
     </div>
   );
+}
+
+/** What a drag from a block's handle takes: the selected blocks, or this one when it is not among them, with their list children. */
+function dragEntries(editor: PlateEditor, element: TElement) {
+  const selected = editor.getApi(BlockSelectionPlugin)?.blockSelection?.getNodes({ sort: true }) ?? [];
+  let entries = selected.length > 0 ? selected : editor.api.blocks({ mode: 'highest' });
+  if (!entries.some(([node]) => node.id === element.id)) {
+    const path = editor.api.findPath(element);
+    if (path) entries = [[element, path]];
+  }
+  return expandListItemsWithChildren(editor, entries);
 }
 
 const DragHandle = React.memo(function DragHandle({
@@ -303,29 +304,7 @@ const DragHandle = React.memo(function DragHandle({
 
             if (e.button !== 0 || e.shiftKey) return;
 
-            const blockSelectionApi = editor.getApi(BlockSelectionPlugin)?.blockSelection;
-            const blockSelection = blockSelectionApi
-              ? blockSelectionApi.getNodes({ sort: true })
-              : [];
-
-            let selectionNodes =
-              blockSelection.length > 0
-                ? blockSelection
-                : editor.api.blocks({ mode: 'highest' });
-
-            // If current block is not in selection, use it as the starting point
-            if (!selectionNodes.some(([node]) => node.id === element.id)) {
-              const path = editor.api.findPath(element);
-              if (path) {
-                selectionNodes = [[element, path]];
-              }
-            }
-
-            // Process selection nodes to include list children
-            const blocks = expandListItemsWithChildren(
-              editor,
-              selectionNodes
-            ).map(([node]) => node);
+            const blocks = dragEntries(editor, element).map(([node]) => node);
             dragBlockIdsRef.current = blocks.map((block) => block.id).filter((id): id is string => typeof id === 'string');
 
             const elements = createDragPreviewElements(editor, blocks);
@@ -337,33 +316,9 @@ const DragHandle = React.memo(function DragHandle({
           onMouseEnter={() => {
             if (isDragging) return;
 
-            const blockSelectionApi = editor.getApi(BlockSelectionPlugin)?.blockSelection;
-            const blockSelection = blockSelectionApi
-              ? blockSelectionApi.getNodes({ sort: true })
-              : [];
+            const processedBlocks = dragEntries(editor, element);
 
-            let selectedBlocks =
-              blockSelection.length > 0
-                ? blockSelection
-                : editor.api.blocks({ mode: 'highest' });
-
-            // If current block is not in selection, use it as the starting point
-            if (!selectedBlocks.some(([node]) => node.id === element.id)) {
-              const path = editor.api.findPath(element);
-              if (path) {
-                selectedBlocks = [[element, path]];
-              }
-            }
-
-            // Process selection to include list children
-            const processedBlocks = expandListItemsWithChildren(
-              editor,
-              selectedBlocks
-            );
-
-            const ids = processedBlocks.map((block) => block[0].id as string);
-
-            if (ids.length > 1 && ids.includes(element.id as string)) {
+            if (processedBlocks.length > 1) {
               const previewTop = calculatePreviewTop(editor, {
                 blocks: processedBlocks.map((block) => block[0]),
                 element,
@@ -373,12 +328,9 @@ const DragHandle = React.memo(function DragHandle({
               setPreviewTop(0);
             }
           }}
-          onMouseUp={() => {
-            resetPreview();
-          }}
+          onMouseUp={resetPreview}
           data-plate-prevent-deselect
           data-plate-prevent-unselect
-          role="button"
         >
           <DotsSixVerticalIcon className="size-4 text-muted-foreground" />
         </button>
@@ -388,24 +340,19 @@ const DragHandle = React.memo(function DragHandle({
   );
 });
 
-const DropLine = React.memo(function DropLine({
-  className,
-  ...props
-}: React.ComponentProps<'div'>) {
+const DropLine = React.memo(function DropLine() {
   const { dropLine } = useDropLine();
 
   if (!dropLine) return null;
 
   return (
     <div
-      {...props}
       className={cn(
         'slate-dropLine',
         'absolute inset-x-0 h-0.5 opacity-100 transition-opacity z-20',
         'bg-brand/80 shadow-xs',
         dropLine === 'top' && '-top-px',
-        dropLine === 'bottom' && '-bottom-px',
-        className
+        dropLine === 'bottom' && '-bottom-px'
       )}
     />
   );
@@ -502,9 +449,7 @@ const createDragPreviewElements = (
     elements.push(wrapper);
   };
 
-  blocks.forEach((node, index) => {
-    resolveElement(node, index);
-  });
+  blocks.forEach(resolveElement);
 
   editor.setOption(DndPlugin, 'draggingId', ids);
 

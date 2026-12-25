@@ -1,18 +1,7 @@
+use underleaf_markdown::shared::plain_text;
 use crate::Runtime;
 use serde_json::{Map, Value, json};
 use underleaf_service::contracts::AgentError;
-
-pub(crate) fn plain(node: &Value) -> String {
-    if let Some(text) = node["text"].as_str() {
-        return text.into();
-    }
-    node["children"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(plain)
-        .collect()
-}
 
 pub(crate) fn level(node: &Value) -> Option<u8> {
     let n = node["type"].as_str()?.strip_prefix('h')?.parse().ok()?;
@@ -28,7 +17,7 @@ pub fn outline(rt: &Runtime, input: Map<String, Value>) -> Result<Value, AgentEr
         .filter_map(|(offset, block)| {
             Some(
                 json!({"headingId": block["id"], "level": level(block)?, "offset": offset,
-            "title": plain(block).chars().take(200).collect::<String>()}),
+            "title": plain_text(block).chars().take(200).collect::<String>()}),
             )
         })
         .collect();

@@ -2,18 +2,16 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { createPlateEditor, Plate, PlateContent } from 'platejs/react'
 import { FontKit } from '@/components/editor/plugins/font-kit'
-import { AlignKit } from '@/components/editor/plugins/align-kit'
 import { FontSizeRow } from './font-size-row'
-import { AlignToolbarButton } from './align-toolbar-button'
 import { ColorDropdownMenuItems } from './font-color-toolbar-button'
 import { Toolbar } from './toolbar'
 import { DropdownMenu, DropdownMenuContent } from './dropdown-menu'
 
 function setup(type = 'p', size?: string) {
-  const editor = createPlateEditor({ plugins: [...FontKit, ...AlignKit], value: [{ id: 'probe', type, children: [{ text: 'Probe', ...(size ? { fontSize: size } : {}) }] }] })
+  const editor = createPlateEditor({ plugins: [...FontKit], value: [{ id: 'probe', type, children: [{ text: 'Probe', ...(size ? { fontSize: size } : {}) }] }] })
   editor.tf.select({ anchor: { path: [0, 0], offset: 0 }, focus: { path: [0, 0], offset: 5 } })
   vi.spyOn(editor.tf, 'focus').mockImplementation(() => editor)
-  render(<Plate editor={editor}><Toolbar><FontSizeRow /><AlignToolbarButton /></Toolbar><PlateContent /></Plate>)
+  render(<Plate editor={editor}><Toolbar><FontSizeRow /></Toolbar><PlateContent /></Plate>)
   return editor
 }
 it('B53: font-size input exposes textbox semantics and an accessible name', () => {

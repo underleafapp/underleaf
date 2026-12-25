@@ -1,11 +1,9 @@
-'use client';
-
 import * as React from 'react';
 import type { CSSProperties } from 'react';
 import { frontMatterHasContent, parseFrontMatter, type FrontMatter } from '@underleaf/document-core/front-matter';
 import { createEditKit, keepEditorFocus } from '@/components/ui/edit-in-place';
 import { useDocumentStore } from '@/editor/document/store';
-import { draftFromFrontMatter, frontMatterFromDraft, type FrontMatterDraft } from './front-matter-form';
+import { draftFromFrontMatter, frontMatterFromDraft, type FrontMatterDraft, withFrontMatter } from './front-matter-form';
 
 const FrontMatterDialog = React.lazy(() => import('./front-matter-dialog').then((module) => ({ default: module.FrontMatterDialog })));
 
@@ -78,12 +76,7 @@ export function TitleBlockSheet({ editable, afterCover = false, onMoveIntoCover,
       draftRef.current = next;
       setDraft(next);
       const frontMatter = frontMatterFromDraft(normalize(next));
-      setPublishing((prev) => {
-        const publishing = { ...prev } as Record<string, unknown>;
-        if (frontMatter) publishing.frontMatter = frontMatter;
-        else delete publishing.frontMatter;
-        return publishing as typeof prev;
-      });
+      setPublishing((prev) => withFrontMatter(prev, frontMatter));
     },
   });
 
@@ -173,12 +166,9 @@ export function TitleBlockSheet({ editable, afterCover = false, onMoveIntoCover,
           className="text-destructive!"
           onMouseDown={keepEditorFocus}
           onClick={() => setPublishing((prev) => {
-            const publishing = { ...prev } as Record<string, unknown>;
             // Under a cover only the abstract and keywords are shown here; the rest still fills the cover.
             const kept = afterCover && stored ? frontMatterFromDraft({ ...normalize({ ...draftFromFrontMatter(stored) }), abstract: '', keywords: '' }) : undefined;
-            if (kept) publishing.frontMatter = kept;
-            else delete publishing.frontMatter;
-            return publishing as typeof prev;
+            return withFrontMatter(prev, kept);
           })}
         >
           Remove

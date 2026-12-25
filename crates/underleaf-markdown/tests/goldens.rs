@@ -2,7 +2,7 @@
 //! The TypeScript codec is gone; Rust is the only one, and deliberate changes edit the JSON.
 
 use serde_json::Value;
-use underleaf_markdown::{join_blocks, serialize_blocks};
+use underleaf_markdown::blocks::{join_blocks, serialize_blocks};
 
 #[test]
 fn serializer_matches_the_typescript_codec() {

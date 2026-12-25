@@ -1,6 +1,6 @@
 import { compileExpression, stripFunctionPrefix } from "@underleaf/document-core/function-expression"
 import { DEFAULT_CHART_PALETTE, chartColor } from "./chart-model"
-import { CHART_VIEWBOX, DEFAULT_CHART_THEME, formatChartNumber, niceScale, type ChartSvgOptions, type ChartSvgResult, type ChartTheme } from "./chart-svg"
+import { CHART_VIEWBOX, DEFAULT_CHART_THEME, escapeXml, formatChartNumber, niceScale, type ChartSvgOptions, type ChartSvgResult, type ChartTheme } from "./chart-svg"
 
 /**
  * The one graph renderer: plots functions of x as inline SVG. The editor
@@ -102,11 +102,6 @@ export function plotDescription(model: PlotModel): string {
   const range = `for x from ${formatChartNumber(model.xMin)} to ${formatChartNumber(model.xMax)}`
   const head = model.title ? `Graph, ${model.title}` : "Graph"
   return curves.length ? `${head}: ${curves.join("; ")} ${range}` : `${head} with no functions`
-}
-
-function escapeXml(value: string): string {
-  return value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&apos;" })[char] ?? char)
-    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "")
 }
 
 const n = (value: number): string => {

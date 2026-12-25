@@ -101,7 +101,6 @@ export function enableMetadataUndo(editor: PlateEditor): void {
 export function applyAgentSnapshot(
   editor: PlateEditor,
   snapshot: DocumentSnapshotData,
-  options?: { cloudVersion?: number },
 ): void {
   enableMetadataUndo(editor)
 
@@ -143,7 +142,4 @@ export function applyAgentSnapshot(
     store.setPublishing(afterMetadata.publishing)
     store.setVariables(afterMetadata.variables)
   })
-  if (options?.cloudVersion !== undefined) {
-    store.setCloudVersion(options.cloudVersion)
-  }
 }

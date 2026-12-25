@@ -1,17 +1,7 @@
 import { cn } from "@/lib/utils"
+import { TextLines } from "./landing-art"
 
 export type TemplateVariant = "paper" | "report" | "letter"
-
-/** Grey bars standing in for a paragraph; widths are percentages. */
-function Para({ widths }: { widths: number[] }) {
-  return (
-    <div className="space-y-[5px]" aria-hidden>
-      {widths.map((width, index) => (
-        <div key={index} className="h-[3px] rounded-full bg-neutral-300" style={{ width: `${width}%` }} />
-      ))}
-    </div>
-  )
-}
 
 function Figure() {
   return (
@@ -54,14 +44,14 @@ function Paper() {
         <p className="mt-1 text-[8px] text-neutral-500">M. Okafor · J. Lindqvist</p>
         <div className="mx-auto mt-3 w-[86%] text-left">
           <p className="mb-1 text-[7px] font-semibold text-neutral-600">Abstract</p>
-          <Para widths={[100, 96, 98, 72]} />
+          <TextLines tone="paper" widths={[100, 96, 98, 72]} />
         </div>
       </div>
       <Heading>1  Introduction</Heading>
-      <Para widths={[100, 94, 98, 100, 88, 96, 64]} />
+      <TextLines tone="paper" widths={[100, 94, 98, 100, 88, 96, 64]} />
       <Figure />
       <Heading>2  Method</Heading>
-      <Para widths={[100, 92, 97, 100, 90, 70]} />
+      <TextLines tone="paper" widths={[100, 92, 97, 100, 90, 70]} />
     </>
   )
 }
@@ -73,12 +63,12 @@ function Report() {
       <p className="mt-1.5 text-[8px] text-neutral-500">Operations · October</p>
       <div className="mt-2 h-px w-12 bg-[#d96a2b]" />
       <Heading>1  Summary</Heading>
-      <Para widths={[100, 94, 98, 64]} />
+      <TextLines tone="paper" widths={[100, 94, 98, 64]} />
       <Heading>2  Findings</Heading>
-      <Para widths={[100, 92, 97, 100, 70]} />
+      <TextLines tone="paper" widths={[100, 92, 97, 100, 70]} />
       <Figure />
       <Heading>3  Next steps</Heading>
-      <Para widths={[96, 88, 72]} />
+      <TextLines tone="paper" widths={[96, 88, 72]} />
     </>
   )
 }
@@ -93,9 +83,9 @@ function Letter() {
       <p className="mt-6 text-[8px] text-neutral-600">12 October</p>
       <p className="mt-6 text-[9px]">Dear Mr Lindqvist,</p>
       <div className="mt-3 space-y-3.5">
-        <Para widths={[100, 96, 98, 100, 58]} />
-        <Para widths={[100, 92, 97, 100, 94, 70]} />
-        <Para widths={[100, 88, 44]} />
+        <TextLines tone="paper" widths={[100, 96, 98, 100, 58]} />
+        <TextLines tone="paper" widths={[100, 92, 97, 100, 94, 70]} />
+        <TextLines tone="paper" widths={[100, 88, 44]} />
       </div>
       <p className="mt-6 text-[9px]">Yours sincerely,</p>
       <p className="mt-5 text-[9px]">Ines Aldana</p>

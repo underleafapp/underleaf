@@ -1,5 +1,3 @@
-'use client';
-
 import { Link } from '@tanstack/react-router';
 import {
   CaretLeftIcon,
@@ -179,8 +177,8 @@ export function HeaderActions({
       </div>
     );
   }
-  // With the panel on the left its toggle and search go with it, beside the window's own buttons; history and
-  // download keep their place on the right, where they are with the panel on the right.
+  // With the panel on the left its toggle and search go with it, beside the window's own buttons; the other
+  // actions keep their place on the right, where they are with the panel on the right.
   return (
     <>
       <div data-app-drag className={cn(group, 'left-2.5 sm:left-3.5 mac-app:left-[84px] sm:mac-app:left-[84px] win-app:left-12 sm:win-app:left-13')}>{toggle}</div>

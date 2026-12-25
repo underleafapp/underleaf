@@ -1,6 +1,4 @@
 import { htmlListProperties } from '@/editor/html-node-properties';
-'use client';
-
 import {
   isOrderedList,
   TaskListRules,
@@ -9,7 +7,7 @@ import {
 import { ListPlugin } from '@platejs/list/react';
 import { createBlockStartInputRule, KEYS, type SlateEditor } from 'platejs';
 
-import { IndentKit } from '@/components/editor/plugins/indent-kit';
+import { IndentKit, INDENT_TARGETS } from '@/components/editor/plugins/indent-kit';
 import { BlockList } from '@/components/ui/block-list';
 
 const notInCode = ({ editor }: { editor: SlateEditor }) =>
@@ -72,7 +70,7 @@ export const ListKit = [
       TaskListRules.markdown({ checked: false }),
       TaskListRules.markdown({ checked: true }),
       createBlockStartInputRule({
-        enabled: ({ editor }) => !editor.api.some({ match: { type: [editor.getType(KEYS.codeBlock)] } }),
+        enabled: notInCode,
         trigger: ' ',
         match: '[ ]',
         apply: ({ editor }, match) => {
@@ -104,14 +102,7 @@ export const ListKit = [
           },
         }),
       },
-      targetPlugins: [
-        ...KEYS.heading,
-        KEYS.p,
-        KEYS.blockquote,
-        KEYS.codeBlock,
-        KEYS.toggle,
-        KEYS.img,
-      ],
+      targetPlugins: INDENT_TARGETS,
     },
     render: {
       belowNodes: BlockList,

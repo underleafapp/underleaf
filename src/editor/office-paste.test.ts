@@ -11,7 +11,6 @@ const WORD = `<html xmlns:o="urn:schemas-microsoft-com:office:office"><body>
 </body></html>`
 
 describe("office paste", () => {
-
   it("turns Word's list paragraphs into nested lists with no typed bullets", () => {
     const document = new DOMParser().parseFromString(cleanOfficeHtml(WORD), "text/html")
     expect(document.querySelector("h1")?.textContent).toBe("Report")

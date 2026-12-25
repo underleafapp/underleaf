@@ -1,6 +1,5 @@
 import type { ReactNode } from "react"
 
-// The two permanent tabs in the interactive editor demo.
 export const TABS = ["Chipi", "Format"] as const
 export type Tab = (typeof TABS)[number]
 
@@ -46,26 +45,25 @@ export function command(name: string) {
 }
 
 export function TabPanel({ look, onLook }: { look: Look; onLook: (look: Look) => void }) {
-    return (
-      <div className="uh-pane">
-        <Row label="Typeface">
-          <Segmented
-            value={look.style}
-            options={TYPEFACES.map((face) => [face.id, <span key={face.id} style={{ fontFamily: face.font }}>{face.name}</span>])}
-            onChange={(style) => onLook({ ...look, style })}
-          />
-        </Row>
-        <Row label="Paper">
-          <Segmented value={look.paper} options={[["A4", "A4"], ["Letter", "Letter"]]} onChange={(paper) => onLook({ ...look, paper })} />
-        </Row>
-        <Row label="Columns">
-          <Segmented value={look.columns} options={[[1, "One"], [2, "Two"]]} onChange={(columns) => onLook({ ...look, columns })} />
-        </Row>
-        <Row label="Margins"><b>2.5 cm</b></Row>
-        <Row label="Numbering"><b>1, 2, 3</b></Row>
-      </div>
-    )
-
+  return (
+    <div className="uh-pane">
+      <Row label="Typeface">
+        <Segmented
+          value={look.style}
+          options={TYPEFACES.map((face) => [face.id, <span key={face.id} style={{ fontFamily: face.font }}>{face.name}</span>])}
+          onChange={(style) => onLook({ ...look, style })}
+        />
+      </Row>
+      <Row label="Paper">
+        <Segmented value={look.paper} options={[["A4", "A4"], ["Letter", "Letter"]]} onChange={(paper) => onLook({ ...look, paper })} />
+      </Row>
+      <Row label="Columns">
+        <Segmented value={look.columns} options={[[1, "One"], [2, "Two"]]} onChange={(columns) => onLook({ ...look, columns })} />
+      </Row>
+      <Row label="Margins"><b>2.5 cm</b></Row>
+      <Row label="Numbering"><b>1, 2, 3</b></Row>
+    </div>
+  )
 }
 
 export function lookFont(look: Look) {

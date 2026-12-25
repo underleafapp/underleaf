@@ -1,67 +1,12 @@
-import { describe, it, expect, vi, beforeEach, beforeAll } from "vitest"
-import { getTargetWidth, qualityFromLevel, compressImage, isCropSupported, isHeicFile } from "./image-compression"
+import { describe, it, expect, vi, beforeEach } from "vitest"
+import { compressImage, isCropSupported, isHeicFile } from "./image-compression"
 
 const mockCompress = vi.hoisted(() => vi.fn())
 vi.mock("browser-image-compression", () => ({
   default: mockCompress,
 }))
 
-const { mockImage, triggerImageLoad, triggerImageError } = vi.hoisted(() => {
-  let onloadHandler: (() => void) | null = null
-  let onerrorHandler: (() => void) | null = null
-
-  const img = {
-    naturalWidth: 1000,
-    naturalHeight: 800,
-    get onload() { return onloadHandler },
-    set onload(h: (() => void) | null) { onloadHandler = h },
-    get onerror() { return onerrorHandler },
-    set onerror(h: (() => void) | null) { onerrorHandler = h },
-    src: "",
-  }
-
-  return {
-    mockImage: img,
-    triggerImageLoad() { onloadHandler?.() },
-    triggerImageError() { onerrorHandler?.() },
-  }
-})
-
-beforeAll(() => {
-  vi.stubGlobal("Image", vi.fn(function () {
-    mockImage.onload = null
-    mockImage.onerror = null
-    mockImage.src = ""
-    return mockImage
-  }))
-  URL.createObjectURL = vi.fn(() => "blob:mock-url")
-  URL.revokeObjectURL = vi.fn()
-})
-
-const mockCanvasCtx = vi.hoisted(() => ({
-  drawImage: vi.fn(),
-  imageSmoothingEnabled: false,
-  imageSmoothingQuality: "low",
-  getImageData: vi.fn(() => ({
-    data: new Uint8ClampedArray(400),
-  })),
-  transferFromImageBitmap: vi.fn(),
-}))
-
-function setupCanvasMock() {
-  mockCanvasCtx.drawImage.mockClear()
-  mockCanvasCtx.imageSmoothingEnabled = false
-  mockCanvasCtx.imageSmoothingQuality = "low"
-
-  HTMLCanvasElement.prototype.getContext = vi.fn(() => mockCanvasCtx as unknown as CanvasRenderingContext2D) as unknown as typeof HTMLCanvasElement.prototype.getContext
-  HTMLCanvasElement.prototype.toBlob = vi.fn((callback: BlobCallback) => {
-    callback(new Blob(["fake-image-data"], { type: "image/png" }))
-  })
-}
-
 beforeEach(() => {
-  mockImage.naturalWidth = 1000
-  mockImage.naturalHeight = 800
   mockCompress.mockReset()
 })
 
@@ -91,63 +36,7 @@ describe("isHeicFile", () => {
   })
 })
 
-describe("getTargetWidth", () => {
-  it("calculates width based on percentage of content area", () => {
-    expect(getTargetWidth(50, 1000, 210, 200)).toBe(827)
-  })
-  it("clamps to natural width", () => {
-    expect(getTargetWidth(100, 100, 210, 200)).toBe(100)
-  })
-  it("has minimum of 100px", () => {
-    expect(getTargetWidth(1, 1000, 210, 200)).toBe(100)
-  })
-  it("uses default DPI of 200", () => {
-    expect(getTargetWidth(100, 5000, 210)).toBe(1654)
-  })
-  it("works with different DPI", () => {
-    expect(getTargetWidth(100, 5000, 210, 300)).toBe(2480)
-  })
-  it("works with different content area widths", () => {
-    expect(getTargetWidth(100, 5000, 160, 200)).toBe(1260)
-  })
-  it("handles 0% display width", () => {
-    expect(getTargetWidth(0, 1000, 210, 200)).toBe(100)
-  })
-})
-
-describe("qualityFromLevel", () => {
-  it("returns 0.95 for max level with tiny file", () => {
-    expect(qualityFromLevel(100, 100)).toBe(0.95)
-  })
-  it("returns 0.1 for min level at any size", () => {
-    expect(qualityFromLevel(0, 100)).toBe(0.1)
-  })
-  it("adjusts quality based on file size", () => {
-    expect(qualityFromLevel(50, 10 * 1024 * 1024)).toBeLessThan(qualityFromLevel(50, 500 * 1024))
-  })
-  it("caps quality at 0.95", () => {
-    expect(qualityFromLevel(100, 1)).toBe(0.95)
-  })
-  it("floors quality at 0.1", () => {
-    expect(qualityFromLevel(0, Number.MAX_SAFE_INTEGER)).toBe(0.1)
-  })
-  it("handles zero file size", () => {
-    expect(qualityFromLevel(50, 0)).toBeGreaterThanOrEqual(0.1)
-  })
-  it("produces decreasing quality with file size", () => {
-    const levels = [0, 500, 1000, 2000].map(mb => qualityFromLevel(50, mb * 1024 * 1024))
-    for (let i = 1; i < levels.length; i++) {
-      expect(levels[i]).toBeLessThanOrEqual(levels[i - 1])
-    }
-  })
-})
-
 describe("compressImage", () => {
-  beforeEach(() => {
-    mockImage.naturalWidth = 1000
-    mockImage.naturalHeight = 800
-  })
-
   it("returns SVG files unchanged", async () => {
     const file = new File(["<svg/>"], "test.svg", { type: "image/svg+xml" })
     expect(await compressImage(file, {})).toBe(file)

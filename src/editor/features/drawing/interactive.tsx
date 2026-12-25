@@ -1,5 +1,3 @@
-'use client'
-
 import { createPlatePlugin } from 'platejs/react'
 
 import { DrawingElement } from '@/components/ui/drawing-node'

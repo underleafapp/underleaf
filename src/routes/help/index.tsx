@@ -121,7 +121,7 @@ function HelpPage() {
             <section className="mt-14">
               <h2 className="text-xl font-medium">Still stuck?</h2>
               <p className="mt-3 leading-relaxed text-foreground/80">
-                Run <code className="font-mono text-[0.9em]">underleaf guide</code> in a terminal for the same guides offline. To report a problem or ask a question, open an issue on the Underleaf GitHub repository.
+                To report a problem or ask a question, open an issue on the Underleaf GitHub repository.
               </p>
             </section>
           </>

@@ -10,6 +10,8 @@
 //! Requests whose Host is not this server's (DNS rebinding) are refused. Only the documents opened
 //! here can be read or written, and only the editor's commands are answered (no library, no agents).
 
+use crate::VERSION;
+use underleaf_engine::{editor_url, encode_component};
 use std::collections::BTreeMap;
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::io::{Cursor, Read};
@@ -24,10 +26,6 @@ use underleaf_service::contracts::AgentError;
 use crate::editor_selection::OpenDocument;
 use crate::http::{Request, Response};
 
-const VERSION: &str = match option_env!("UNDERLEAF_VERSION") {
-    Some(version) => version,
-    None => env!("CARGO_PKG_VERSION"),
-};
 
 /// The pages, packed at build time (empty when they were not built first).
 static PACKED_PAGES: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/pages.zip"));
@@ -47,7 +45,6 @@ const EVENT_LOG: usize = 64;
 /// The engine commands a served page may send, and only for the documents opened here.
 const COMMANDS: &[&str] = &[
     "editor_open",
-    "editor_save",
     "editor_save_delta",
     "editor_close",
     "editor_review",
@@ -238,7 +235,6 @@ static SINK: OnceLock<()> = OnceLock::new();
 /// A document being served: the address to open it at.
 pub struct Opened {
     pub url: String,
-    pub port: u16,
     /// What `close` takes to stop serving this document.
     pub session_id: String,
 }
@@ -267,20 +263,14 @@ pub fn open(document: &Path, port: u16) -> Result<Opened, String> {
     let session_id = editor.documents.lock().map_err(|e| e.to_string())?
         .entry(path.clone()).or_insert_with(OpenDocument::new).session_id.clone();
     crate::editor_lasting::Kept::note(editor.port, std::slice::from_ref(&path));
-    let url = format!("http://127.0.0.1:{}{}?key={}", editor.port, underleaf_engine_editor_url(&path), editor.key);
-    Ok(Opened { url, port: editor.port, session_id })
+    let url = format!("http://127.0.0.1:{}{}?key={}", editor.port, editor_url(Path::new(&path)), editor.key);
+    Ok(Opened { url, session_id })
 }
 
 /// `canonicalize` on Windows gives `\\?\C:\...`; the page and the engine use `C:\...`.
 fn plain_path(path: &Path) -> String {
     let text = path.to_string_lossy().into_owned();
     text.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(text)
-}
-
-fn underleaf_engine_editor_url(path: &str) -> String {
-    let id = format!("file:{path}");
-    let encoded: String = id.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
-    format!("/live/{encoded}")
 }
 
 /// The port this process serves on, while it does.
@@ -448,14 +438,6 @@ fn type_of(name: &str) -> &'static str {
         "js" | "mjs" => "text/javascript; charset=utf-8",
         "css" => "text/css; charset=utf-8",
         "json" => "application/json",
-        "svg" => "image/svg+xml",
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "gif" => "image/gif",
-        "webp" => "image/webp",
-        "avif" => "image/avif",
-        "bmp" => "image/bmp",
-        "tif" | "tiff" => "image/tiff",
         "ico" => "image/x-icon",
         "woff" => "font/woff",
         "woff2" => "font/woff2",
@@ -464,32 +446,14 @@ fn type_of(name: &str) -> &'static str {
         "wasm" => "application/wasm",
         "txt" => "text/plain; charset=utf-8",
         "pdf" => "application/pdf",
-        _ => "application/octet-stream",
+        _ => crate::asset_ops::mime_for_extension(Path::new(name)).unwrap_or("application/octet-stream"),
     }
-}
-
-fn decode(segment: &str) -> String {
-    let bytes = segment.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let Some(byte) = std::str::from_utf8(&bytes[i + 1..i + 3]).ok().and_then(|hex| u8::from_str_radix(hex, 16).ok()) {
-                out.push(byte);
-                i += 3;
-                continue;
-            }
-        }
-        out.push(bytes[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// The names of the query's parameters.
 fn query_names(url: &str) -> Vec<String> {
     let Some((_, query)) = url.split_once('?') else { return vec![] };
-    query.split('&').filter(|pair| !pair.is_empty()).map(|pair| decode(pair.split('=').next().unwrap_or(""))).collect()
+    query.split('&').filter(|pair| !pair.is_empty()).map(|pair| underleaf_document::percent_decode(pair.split('=').next().unwrap_or(""))).collect()
 }
 
 fn query<'a>(url: &'a str, name: &str) -> Option<&'a str> {
@@ -536,7 +500,7 @@ impl Editor {
             }
         }
         let path = url.split('?').next().unwrap_or("/");
-        let segments: Vec<String> = path.trim_start_matches('/').split('/').map(decode).collect();
+        let segments: Vec<String> = path.trim_start_matches('/').split('/').map(underleaf_document::percent_decode).collect();
         let refused = || text(403, "Open the address `underleaf open` printed.");
         match (request.method.as_str(), segments.first().map(String::as_str)) {
             // Another Underleaf server of this user's wants the port (editor_lasting.rs): only with the key in the
@@ -631,7 +595,7 @@ impl Editor {
         // Any other address is a page of the editor; the bare address goes to the first document.
         if !is_document {
             if let Some(first) = self.documents.lock().ok().and_then(|d| d.keys().next().cloned()) {
-                return text(302, "").header("Location", &underleaf_engine_editor_url(&first));
+                return text(302, "").header("Location", &editor_url(Path::new(&first)));
             }
         }
         let Some(shell) = self.pages.read("app.html") else { return text(404, "The editor is not part of this build.") };
@@ -743,7 +707,7 @@ impl Editor {
         let Some((folder, name)) = pdfs.get(token) else { return text(404, "This PDF is gone. Download it again.") };
         let Ok(bytes) = std::fs::read(folder.path().join("document.pdf")) else { return text(404, "This PDF is gone. Download it again.") };
         let ascii: String = name.chars().map(|c| if c.is_ascii() && c != '"' { c } else { '_' }).collect();
-        let encoded: String = name.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
+        let encoded = encode_component(&name);
         typed(bytes, 200, "application/pdf").header("Content-Disposition", &format!("attachment; filename=\"{ascii}\"; filename*=UTF-8''{encoded}"))
     }
 }
@@ -751,13 +715,6 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn segments_are_decoded() {
-        assert_eq!(decode("file%3A%2Ftmp%2Fa%20b.underleaf"), "file:/tmp/a b.underleaf");
-        assert_eq!(decode("100%"), "100%");
-        assert_eq!(decode("%zz"), "%zz");
-    }
 
     #[test]
     fn events_wait_for_the_next_one() {
@@ -961,7 +918,7 @@ pub(crate) fn context(rt: &crate::Runtime, target: Option<&Path>) -> Result<Valu
         let blocks = &snapshot.document.content;
         if let Some(i) = blocks.iter().position(|b| b["id"] == *id)
             && let Some(h) = blocks[..=i].iter().rev().find(|b| crate::outline::level(b).is_some()) {
-            value["currentSection"] = json!({"headingId": h["id"], "title":crate::outline::plain(h)});
+            value["currentSection"] = json!({"headingId": h["id"], "title":underleaf_markdown::shared::plain_text(h)});
         }
         value["target"] = json!({"kind":"local","path":path});
         value["title"] = json!(snapshot.document.title);

@@ -10,7 +10,7 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { ChevronDown, Minus, Plus } from '@/components/ui/icons';
+import { ChevronDown, MinusIcon, PlusIcon } from '@/components/ui/icons';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { modDisplay } from '@/lib/platform';
 import { cn } from '@/lib/utils';
@@ -108,7 +108,7 @@ export function ZoomControl({ shownZoom, layout, continuous, className, style }:
           <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-line" />
         </>
       )}
-      {layout === 'full' && step('Zoom out', '-', smaller, shownZoom <= smaller, <Minus className="size-3.5" />)}
+      {layout === 'full' && step('Zoom out', '-', smaller, shownZoom <= smaller, <MinusIcon className="size-3.5" />)}
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <button type="button" aria-label={`Zoom ${percent}`} className={cn(button, 'gap-0.5 px-1.5 text-xs tabular-nums aria-expanded:bg-fill-selected aria-expanded:text-foreground')}>
@@ -127,7 +127,7 @@ export function ZoomControl({ shownZoom, layout, continuous, className, style }:
           {layout === 'button' && <ViewModeItems />}
         </DropdownMenuContent>
       </DropdownMenu>
-      {layout === 'full' && step('Zoom in', '+', larger, shownZoom >= larger, <Plus className="size-3.5" />)}
+      {layout === 'full' && step('Zoom in', '+', larger, shownZoom >= larger, <PlusIcon className="size-3.5" />)}
     </div>
   );
 }

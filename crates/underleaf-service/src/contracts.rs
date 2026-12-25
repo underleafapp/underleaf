@@ -1,6 +1,7 @@
 //! The agent contract (`packages/contracts/src/agent`): error codes, results
 //! and the operation envelope, as JSON the CLI and MCP hand to agents.
 
+use underleaf_document::js::js_trim;
 use serde_json::{Map, Value, json};
 use underleaf_document::schema::{S, check, strict_object};
 
@@ -15,7 +16,6 @@ pub struct AgentError {
     pub message: String,
     pub retryable: bool,
     pub recovery_action: Option<String>,
-    pub trace_id: Option<String>,
     pub details: Option<Map<String, Value>>,
 }
 
@@ -23,7 +23,7 @@ impl AgentError {
     pub fn new(code: &'static str, message: impl Into<String>) -> AgentError {
         // A stale read is always fixed by reading again, wherever it is reported.
         let retryable = code == "STALE_REVISION";
-        AgentError { code, message: message.into(), retryable, recovery_action: None, trace_id: None, details: None }
+        AgentError { code, message: message.into(), retryable, recovery_action: None, details: None }
     }
     pub fn retryable(mut self) -> AgentError {
         self.retryable = true;
@@ -44,9 +44,6 @@ impl AgentError {
         error.insert("retryable".into(), self.retryable.into());
         if let Some(action) = &self.recovery_action {
             error.insert("recoveryAction".into(), action.clone().into());
-        }
-        if let Some(trace) = &self.trace_id {
-            error.insert("traceId".into(), trace.clone().into());
         }
         if let Some(details) = &self.details {
             error.insert("details".into(), Value::Object(details.clone()));
@@ -119,7 +116,6 @@ pub enum Source {
     Website,
     Cli,
     Mcp,
-    Internal,
 }
 
 impl Source {
@@ -131,7 +127,6 @@ impl Source {
             Source::Website => "website",
             Source::Cli => "cli",
             Source::Mcp => "mcp",
-            Source::Internal => "internal",
         }
     }
 }
@@ -140,13 +135,11 @@ impl Source {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Actor {
     pub source: Source,
-    pub principal_id: Option<String>,
-    pub grant_id: Option<String>,
 }
 
 impl Actor {
     pub fn new(source: Source) -> Actor {
-        Actor { source, principal_id: None, grant_id: None }
+        Actor { source }
     }
 }
 
@@ -232,10 +225,6 @@ fn envelope_schema() -> S {
     ])
 }
 
-fn js_trim(text: &str) -> String {
-    text.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}').to_string()
-}
-
 /// `OPERATION_ENVELOPE_SCHEMA.safeParse`: the first problem, worded as Zod words it.
 pub fn parse_envelope(raw: &Value) -> Result<Envelope, String> {
     if let Some(issue) = check(&envelope_schema(), raw) {
@@ -246,7 +235,7 @@ pub fn parse_envelope(raw: &Value) -> Result<Envelope, String> {
         }
         return Err(if at.is_empty() { issue.message } else { format!("{} (at {at})", issue.message) });
     }
-    let text = |value: &Value, key: &str| value.get(key).and_then(Value::as_str).map(js_trim);
+    let text = |value: &Value, key: &str| value.get(key).and_then(Value::as_str).map(|s| js_trim(s).to_string());
     let target = &raw["target"];
     let path = text(target, "path").unwrap_or_default();
     if path.contains('\0') {

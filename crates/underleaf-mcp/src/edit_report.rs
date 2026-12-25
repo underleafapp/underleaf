@@ -5,7 +5,7 @@ use serde_json::{json, Map, Value};
 use underleaf_document::canonical::canonical_json;
 use underleaf_document::UnderleafDocument;
 use underleaf_markdown::codec::{serialize_blocks, SerializeOptions};
-use underleaf_markdown::front_matter::{front_matter_yaml, parse_front_matter};
+use underleaf_markdown::front_matter::{publishing_yaml, YAML_SETTINGS};
 
 const MAX_BLOCKS: usize = 16;
 const MAX_CHARS: usize = 8_000;
@@ -34,11 +34,6 @@ fn all_ids(document: &UnderleafDocument) -> Vec<String> {
 
 fn markdown_of(node: &Value, ids: &[String]) -> String {
     serialize_blocks(std::slice::from_ref(node), &SerializeOptions { document_ids: ids.to_vec() }).iter().map(|b| b.markdown.as_str()).collect::<Vec<_>>().join("\n\n")
-}
-
-fn yaml_of(publishing: &Map<String, Value>) -> String {
-    let numbered = publishing.get("headingNumbering").and_then(Value::as_str).is_some_and(|s| !s.is_empty());
-    front_matter_yaml(parse_front_matter(publishing.get("frontMatter")).as_ref(), numbered.then_some(true), publishing.get("coverPage"), publishing.get("maxPages"), false)
 }
 
 pub fn edit_report(before: &UnderleafDocument, after: &UnderleafDocument) -> Option<Value> {
@@ -84,7 +79,7 @@ pub fn edit_report(before: &UnderleafDocument, after: &UnderleafDocument) -> Opt
     let mut report = Map::new();
     report.insert("blocks".into(), Value::Array(blocks.clone()));
     let (a, b) = (&before.publishing, &after.publishing);
-    let (ya, yb) = (yaml_of(a), yaml_of(b));
+    let (ya, yb) = (publishing_yaml(a, false), publishing_yaml(b, false));
     if ya != yb {
         report.insert("frontMatter".into(), json!({ "before": ya, "after": yb }));
     }
@@ -96,7 +91,7 @@ pub fn edit_report(before: &UnderleafDocument, after: &UnderleafDocument) -> Opt
         }
     }
     for key in keys {
-        if matches!(key.as_str(), "frontMatter" | "headingNumbering" | "coverPage" | "maxPages") {
+        if YAML_SETTINGS.contains(&key.as_str()) {
             continue;
         }
         let (x, y) = (a.get(key).cloned().unwrap_or(Value::Null), b.get(key).cloned().unwrap_or(Value::Null));

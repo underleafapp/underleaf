@@ -4,9 +4,7 @@
 //! never persisted as schema failures.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::LazyLock;
 
-use regex::Regex;
 use serde_json::{Map, Value};
 
 use crate::node_schemas::node_data_issue;
@@ -29,17 +27,6 @@ fn target_kind(kind: &str) -> Option<&'static str> {
         "theorem" => "theorem",
         _ => return None,
     })
-}
-
-fn plain_text(node: &Value) -> String {
-    match node {
-        Value::Object(m) => match (m.get("text"), m.get("children")) {
-            (Some(Value::String(t)), _) => t.clone(),
-            (_, Some(Value::Array(c))) => c.iter().map(plain_text).collect(),
-            _ => String::new(),
-        },
-        _ => String::new(),
-    }
 }
 
 /// The type a ref sees for a node: a proof is unnumbered, so it reads as "proof".
@@ -69,7 +56,6 @@ fn walk(content: &[Value]) -> Vec<Visit<'_>> {
     visits
 }
 
-static HEADED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^\s*(?:\d+(?:\.\d+)*\.?\s+)?(?:references|bibliography|works cited|literature)\s*$").unwrap());
 
 /// A key written like a block ID (`fig-plot`, `tbl:results`, `sec-intro`) rather than a bibliography key.
 fn looks_like_block_id(key: &str) -> bool {
@@ -182,11 +168,4 @@ pub fn reference_issues(content: &[Value]) -> Vec<ReferenceIssue> {
         }
     }
     issues
-}
-
-/// Whether a "References" heading sits right before the bibliography block.
-pub fn bibliography_headed(content: &[Value]) -> bool {
-    let Some(position) = content.iter().position(|n| n.get("type").and_then(Value::as_str) == Some("bibliography")) else { return false };
-    let Some(before) = position.checked_sub(1).map(|p| &content[p]) else { return false };
-    before.get("type").and_then(Value::as_str).and_then(target_kind) == Some("heading") && HEADED.is_match(&plain_text(before))
 }

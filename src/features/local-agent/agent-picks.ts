@@ -6,14 +6,19 @@ export const EFFORTS_KEY = 'underleaf:local-agent-efforts';
 
 export type AgentModels = Record<LocalAgentId, string>;
 
-/** The assistant used last. */
-export function storedAgent(): LocalAgentId {
+/** The assistant picked before, if any. */
+export function pickedAgent(): LocalAgentId | undefined {
   try {
     const stored = window.localStorage.getItem(AGENT_KEY);
-    return LOCAL_AGENT_IDS.find((id) => id === stored) ?? 'claude';
+    return LOCAL_AGENT_IDS.find((id) => id === stored);
   } catch {
-    return 'claude';
+    return undefined;
   }
+}
+
+/** The assistant used last. */
+export function storedAgent(): LocalAgentId {
+  return pickedAgent() ?? 'claude';
 }
 
 /** The picks remembered per agent. The server passes on only what the agent lists, so a stale one falls back to its default. */

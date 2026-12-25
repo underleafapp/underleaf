@@ -1,5 +1,3 @@
-'use client';
-
 import { useStructureSelector } from '@/editor/document/structure';
 import * as React from 'react';
 import TextareaAutosize, {
@@ -33,7 +31,6 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
-import { inlineSuggestionVariants } from '@/lib/plate/suggestion';
 
 export function EquationElement(props: PlateElementProps<TEquationElement>) {
   const selected = useSelected();
@@ -43,11 +40,6 @@ export function EquationElement(props: PlateElementProps<TEquationElement>) {
     typeof props.element.texExpression === 'string'
       ? props.element.texExpression
       : '';
-  const lineBreakBadge = (
-    props as PlateElementProps<TEquationElement> & {
-      lineBreakBadge?: React.ReactNode;
-    }
-  ).lineBreakBadge;
 
   useEquationPreview(katexRef, texExpression, true);
   const number = useEquationNumber(typeof props.element.id === 'string' ? props.element.id : undefined);
@@ -81,7 +73,6 @@ export function EquationElement(props: PlateElementProps<TEquationElement>) {
                 <div>Add a TeX equation</div>
               </div>
             )}
-            {lineBreakBadge}
           </div>
         </PopoverTrigger>
 
@@ -150,7 +141,6 @@ export function InlineEquationElement(
             className={cn(
               'after:-top-0.5 after:-left-1 after:absolute after:inset-0 after:z-1 after:h-[calc(100%)+4px] after:w-[calc(100%+8px)] after:rounded-sm after:content-[""]',
               texExpression.length === 0 && 'h-6',
-              inlineSuggestionVariants(),
               ((texExpression.length > 0 && open) || selected) &&
                 'after:bg-brand/15',
               texExpression.length === 0 &&
@@ -160,10 +150,7 @@ export function InlineEquationElement(
           >
             <span
               ref={katexRef}
-              className={cn(
-                // Set in the line as print sets it: the text's own font size and line height.
-                texExpression.length === 0 && 'hidden'
-              )}
+              className={texExpression.length === 0 ? 'hidden' : undefined}
             />
             {texExpression.length === 0 && (
               <span>

@@ -74,12 +74,7 @@ fn reason(status: u16) -> &'static str {
     }
 }
 
-/// Answers every connection to `listener` with `handler`, each on a thread of its own.
-pub fn serve(listener: TcpListener, handler: impl Fn(&Request) -> Response + Send + Sync + 'static) {
-    serve_until(listener, Arc::new(AtomicBool::new(false)), handler)
-}
-
-/// The same, until `stop` is set: then the listener is closed (once one more connection wakes the
+/// Answers every connection to `listener` with `handler`, each on a thread of its own, until `stop` is set: then the listener is closed (once one more connection wakes the
 /// loop) and every connection closes after the response it is writing, so the port is free for another.
 pub fn serve_until(listener: TcpListener, stop: Arc<AtomicBool>, handler: impl Fn(&Request) -> Response + Send + Sync + 'static) {
     let handler = Arc::new(handler);
@@ -251,6 +246,10 @@ fn write_response(writer: &mut TcpStream, method: &str, response: Response, keep
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn serve(listener: TcpListener, handler: impl Fn(&Request) -> Response + Send + Sync + 'static) {
+        serve_until(listener, Arc::new(AtomicBool::new(false)), handler)
+    }
 
     #[test]
     fn requests_are_answered_on_one_connection_in_turn() {

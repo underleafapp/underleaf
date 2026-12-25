@@ -1,4 +1,4 @@
-/** Sizes and lifetimes shared by the server, the page and (as constants) the Rust client. */
+/** Sizes and lifetimes of the accounts API. */
 
 /** The largest document a share may hold, as JSON, pictures included (they travel as data URLs). */
 export const MAX_SHARE_BYTES = 25 * 1024 * 1024

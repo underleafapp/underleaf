@@ -3,7 +3,7 @@ import type { Value } from "platejs"
 import type { PlateEditor } from "platejs/react"
 
 import { resetDocumentStore, useDocumentStore } from "@/editor/document/store"
-import type { UnderleafDocument } from "@/editor/document/schema"
+import { CURRENT_DOCUMENT_SCHEMA_REVISION, CURRENT_DOCUMENT_VERSION, type UnderleafDocument } from "@/editor/document/schema"
 import { logger } from "@/lib/client-logger"
 import { applyOutsideDocument } from "@/features/desktop-editor/apply-outside"
 import { browserDocumentStamp, loadBrowserDocument, saveBrowserDocument } from "./browser-document-storage"
@@ -86,7 +86,7 @@ export function useBrowserAutosave(editor: PlateEditor, enabled: boolean): () =>
         const state = current()
         // What came from the other tab is already stored: writing it back would send the two round in circles.
         const unchanged = sameDraft(state, known.state)
-        const document: UnderleafDocument = { version: 2, schemaRevision: 2, ...state, id: known.id, createdAt: known.createdAt, updatedAt: new Date().toISOString() }
+        const document: UnderleafDocument = { version: CURRENT_DOCUMENT_VERSION, schemaRevision: CURRENT_DOCUMENT_SCHEMA_REVISION, ...state, id: known.id, createdAt: known.createdAt, updatedAt: new Date().toISOString() }
         const stamp = unchanged ? known.stamp : await saveBrowserDocument(document, known.stamp)
         if (stamp !== null) {
           known = { ...known, state, stamp }

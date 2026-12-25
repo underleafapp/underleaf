@@ -141,8 +141,7 @@ fn serve(stream: TcpStream, pending: &Mutex<HashMap<String, Pending>>, keys: &Mu
         }
         waiting.insert(id.clone(), Pending { session: session.clone(), answer });
     }
-    let request = json!({ "command": command, "cwd": cwd });
-    crate::emit("agents-approval", json!({ "id": id, "session": session, "command": request["command"], "cwd": request["cwd"] }));
+    crate::emit("agents-approval", json!({ "id": id, "session": session, "command": command, "cwd": cwd }));
     let allow = wait.recv_timeout(WAIT).unwrap_or(false);
     pending.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
     // Tell the page the question is closed, however it ended.

@@ -3,14 +3,9 @@ import { useCallback, useEffect, useRef } from "react"
 import { markPerformance } from "@/lib/performance"
 import { useDocumentStore } from "./store"
 
-export interface DocumentSaveOptions {
-  /** Cmd+S: ask for a save the person can see. The room saves on its own schedule. */
-  manualSnapshot?: boolean
-}
-
 export interface UseDocumentAutosaveResult {
   onValueChange: () => void
-  saveNow: (options?: DocumentSaveOptions) => Promise<void>
+  saveNow: () => Promise<void>
 }
 
 /** How long a save request waits for the room to acknowledge pending edits. */
@@ -18,16 +13,15 @@ const ROOM_SAVE_WAIT_MS = 200
 
 function hasUnsavedEdits(): boolean {
   const state = useDocumentStore.getState()
-  // Edits reach a connected room at once; it writes them to the file.
+  // A connected file room saves every edit a moment later, and on `pagehide`.
   if (state.liveMode === "live" && state.live.message !== "disconnected") return false
   return state.globalRevision !== state.savedRevision
 }
 
 /**
- * Edit tracking for the open editor. The file's room owns persistence:
- * every change reaches it through Yjs and it writes the file. This hook only
- * marks the document dirty and warns before closing a page whose edits never
- * reached the room.
+ * Edit tracking for the open editor. The file's room owns persistence
+ * (`use-desktop-room.ts`). This hook only marks the document dirty and warns
+ * before closing a page whose edits have nowhere to go.
  */
 export function useDocumentPersistence(): UseDocumentAutosaveResult {
   const boundDocumentIdRef = useRef(useDocumentStore.getState().id)

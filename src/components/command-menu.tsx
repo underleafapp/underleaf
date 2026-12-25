@@ -1,15 +1,13 @@
-"use client"
-
 import * as React from "react"
 import { modDisplay } from "@/lib/platform"
 import { isLocalMode } from "@/lib/product-mode"
 import {
-  Keyboard,
-  MagnifyingGlass,
-  Palette,
-  Question,
+  KeyboardIcon,
+  MagnifyingGlassIcon,
+  PaletteIcon,
+  QuestionIcon,
   Scales,
-  ShieldCheck,
+  ShieldCheckIcon,
 } from "@underleaf/document-export/product-icons"
 
 import {
@@ -137,7 +135,7 @@ function CommandRow({
       className="group min-h-12 gap-3 px-3 py-2"
     >
       <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted/70 text-muted-foreground group-data-[selected=true]:bg-background group-data-[selected=true]:text-foreground">
-        {Icon ? <Icon className="size-4" /> : <MagnifyingGlass className="size-4" />}
+        {Icon ? <Icon className="size-4" /> : <MagnifyingGlassIcon className="size-4" />}
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate font-medium">{command.label}</span>
@@ -197,7 +195,7 @@ function CommandMenu({
           id: "toggle-theme",
           label: `Theme: ${themeLabel}`,
           description: "Cycle between light, dark, and system themes",
-          icon: Palette,
+          icon: PaletteIcon,
           keywords: ["theme", "dark", "light", "mode", "appearance", "color"],
           onSelect: () => {
             const themes: Array<"light" | "dark" | "system"> = ["light", "dark", "system"]
@@ -210,9 +208,9 @@ function CommandMenu({
     {
       group: "Help & navigation",
       commands: [
-        { id: "help", label: "Help", description: "Find guides and answers in the Help Center", icon: Question, keywords: ["support", "guide", "help center"], onSelect: () => openSitePage("/help") },
-        { id: "keyboard-shortcuts", label: "Keyboard Shortcuts", description: "See every editor shortcut", icon: Keyboard, keywords: ["keys", "hotkeys"], onSelect: () => openSitePage("/help/keyboard-shortcuts") },
-        { id: "privacy", label: "Privacy Policy", description: "Read how Underleaf handles your data", icon: ShieldCheck, keywords: ["legal"], onSelect: () => openSitePage("/privacy") },
+        { id: "help", label: "Help", description: "Find guides and answers in the Help Center", icon: QuestionIcon, keywords: ["support", "guide", "help center"], onSelect: () => openSitePage("/help") },
+        { id: "keyboard-shortcuts", label: "Keyboard Shortcuts", description: "See every editor shortcut", icon: KeyboardIcon, keywords: ["keys", "hotkeys"], onSelect: () => openSitePage("/help/keyboard-shortcuts") },
+        { id: "privacy", label: "Privacy Policy", description: "Read how Underleaf handles your data", icon: ShieldCheckIcon, keywords: ["legal"], onSelect: () => openSitePage("/privacy") },
         { id: "terms", label: "Terms of Service", description: "Read the service terms", icon: Scales, keywords: ["legal"], onSelect: () => openSitePage("/terms") },
       ],
     },
@@ -291,4 +289,3 @@ function CommandMenu({
 }
 
 export { CommandMenuProvider }
-export { useCommandMenu, useRegisterSearch, useOptionalCommandMenu, useRegisterCommands, type Command } from "./command-menu-context"

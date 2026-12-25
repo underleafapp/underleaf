@@ -1,5 +1,3 @@
-'use client';
-
 import * as React from 'react';
 
 import type { PointRef, TElement } from 'platejs';
@@ -31,7 +29,6 @@ type InlineComboboxContextValue = {
   inputRef: React.RefObject<HTMLInputElement | null>;
   removeInput: UseComboboxInputResult['removeInput'];
   search: string;
-  showTrigger: boolean;
   trigger: string;
   visibleItemCount: number;
 };
@@ -58,8 +55,6 @@ type InlineComboboxProps = {
   element: TElement;
   trigger: string;
   filter?: FilterFn | false;
-  hideWhenNoValue?: boolean;
-  showTrigger?: boolean;
   value?: string;
   setValue?: (value: string) => void;
 };
@@ -122,9 +117,7 @@ const InlineCombobox = ({
   children,
   element,
   filter = defaultFilter,
-  hideWhenNoValue = false,
   setValue: setValueProp,
-  showTrigger = true,
   trigger,
   value: valueProp,
 }: InlineComboboxProps) => {
@@ -245,7 +238,6 @@ const InlineCombobox = ({
       inputRef,
       removeInput,
       search: value,
-      showTrigger,
       trigger,
       visibleItemCount,
     }),
@@ -253,7 +245,6 @@ const InlineCombobox = ({
       anchorRef,
       cancelInput,
       trigger,
-      showTrigger,
       filter,
       inputRef,
       inputProps,
@@ -263,9 +254,7 @@ const InlineCombobox = ({
     ]
   );
 
-  const open =
-    (items.length > 0 || hasEmpty) &&
-    (!hideWhenNoValue || value.length > 0);
+  const open = items.length > 0 || hasEmpty;
 
   return (
     <span contentEditable={false}>
@@ -303,7 +292,6 @@ const InlineComboboxInput = ({
     inputProps,
     inputRef: contextRef,
     search: value,
-    showTrigger,
     trigger,
   } = React.useContext(InlineComboboxContext);
 
@@ -319,7 +307,7 @@ const InlineComboboxInput = ({
   return (
     <>
       {/* The menu hangs from this fixed point, not from the input, which grows as you type. */}
-      <span ref={anchorRef}>{showTrigger && trigger}</span>
+      <span ref={anchorRef}>{trigger}</span>
 
       <span className="relative min-h-[1lh]">
         <span
@@ -432,7 +420,7 @@ function InlineComboboxItem({
 
   const visible = React.useMemo(
     () =>
-      !filter || filter({ group, keywords, label, value }, search as string),
+      !filter || filter({ group, keywords, label, value }, search),
     [filter, group, keywords, label, value, search]
   );
 
@@ -467,8 +455,6 @@ const InlineComboboxEmpty = ({
     </div>
   );
 };
-
-const InlineComboboxRow = Combobox.Row;
 
 function InlineComboboxGroup({
   className,
@@ -508,5 +494,4 @@ export {
   InlineComboboxGroupLabel,
   InlineComboboxInput,
   InlineComboboxItem,
-  InlineComboboxRow,
 };

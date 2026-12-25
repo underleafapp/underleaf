@@ -1,7 +1,7 @@
 //! One fast, deterministic, compile-free check of a document, in a fixed order:
 //! schema problems, broken refs and citations, equations that fall back to raw
 //! text, blocks the academic profile says to avoid, front matter, then design
-//! lint (`packages/document-export/src/{document-check,validation}.ts`).
+//! lint.
 //! Every diagnostic is scoped to its top-level block id, except publishing-level
 //! problems (front matter), which have no block.
 
@@ -13,6 +13,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde_json::{Map, Value};
 use underleaf_document::design_policy::design_issues;
+use underleaf_document::percent_decode;
 use underleaf_document::publishing::front_matter_issues;
 use underleaf_document::references::reference_issues;
 use underleaf_document::validate::content_error;
@@ -397,24 +398,6 @@ fn picture_format(head: &[u8]) -> Option<Picture> {
     (text.starts_with("<svg") || text.starts_with("<?xml") || text.starts_with("<!--") || text.starts_with("<!doctype svg")).then_some(Picture::Printable)
 }
 
-fn percent_decode(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let Some(byte) = std::str::from_utf8(&bytes[i + 1..i + 3]).ok().and_then(|hex| u8::from_str_radix(hex, 16).ok()) {
-                out.push(byte);
-                i += 3;
-                continue;
-            }
-        }
-        out.push(bytes[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
 /// Every node with its top-level block id, in document order.
 fn nodes_of(content: &[Value]) -> Vec<(&Value, Option<&str>)> {
     let mut found = Vec::new();
@@ -439,7 +422,7 @@ fn block_path(id: Option<&str>) -> Option<Vec<String>> {
 }
 
 /// Reference, equation, academic-profile, front matter and design problems, in a fixed order.
-pub fn validation_issues(content: &[Value], publishing: Option<&Map<String, Value>>) -> Vec<Diagnostic> {
+fn validation_issues(content: &[Value], publishing: Option<&Map<String, Value>>) -> Vec<Diagnostic> {
     let mut issues: Vec<Diagnostic> = reference_issues(content)
         .into_iter()
         .map(|i| Diagnostic { code: i.code.to_string(), severity: i.severity, message: i.message, path: block_path(i.block_id.as_deref()) })
@@ -581,7 +564,6 @@ pub fn validation_issues(content: &[Value], publishing: Option<&Map<String, Valu
         let path = issue.path.as_ref().and_then(|p| p.first()).filter(|p| !p.is_empty()).map(|p| vec![p.clone()]);
         issues.push(Diagnostic { code: issue.code, severity: issue.severity, message: issue.message, path });
     }
-    issues.truncate(500);
     issues
 }
 

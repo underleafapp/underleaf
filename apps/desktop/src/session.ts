@@ -28,16 +28,12 @@ export function documentPath(url: string): string | null {
 }
 
 export function readSession(): OpenDocument[] {
-  try {
-    const saved = readJsonObject(file()) as { documents?: unknown }
-    const documents = Array.isArray(saved.documents) ? (saved.documents as OpenDocument[]) : []
-    return documents.filter((doc) => {
-      const at = typeof doc?.url === "string" ? documentPath(doc.url) : null
-      return at !== null && existsSync(at)
-    })
-  } catch {
-    return []
-  }
+  const saved = readJsonObject(file()) as { documents?: unknown }
+  const documents = Array.isArray(saved.documents) ? (saved.documents as OpenDocument[]) : []
+  return documents.filter((doc) => {
+    const at = typeof doc?.url === "string" ? documentPath(doc.url) : null
+    return at !== null && existsSync(at)
+  })
 }
 
 export function writeSession(documents: OpenDocument[]): void {

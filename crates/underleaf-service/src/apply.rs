@@ -1,4 +1,4 @@
-//! The operation service (`packages/application-core/src/services/operations.ts`):
+//! The operation service:
 //! one batch of native operations against one document, with the same
 //! validation, revision checks, receipts and diagnostics whoever calls it.
 
@@ -15,15 +15,21 @@ use underleaf_store::history::iso;
 use crate::changes::{ChangeSet, derive_document_changes, state_changed, summarize_change};
 use crate::contracts::{AGENT_API_VERSION, Actor, AgentError, Envelope, OperationRequest, RevisionExpectation, diagnostic, failure_result, next_expectation, parse_envelope};
 use crate::rebase::{Rebased, rebase_batch};
-use crate::repository::{CommitOutcome, CommitRequest, LocalRepository, Receipt, Snapshot, request_hash};
+use crate::repository::{CommitOutcome, CommitRequest, LocalRepository, Receipt, Snapshot};
 
 /// Operations whose arguments are Markdown or text to find: expanded into native operations first.
 pub const MARKDOWN_OPERATIONS: [&str; 4] = ["insertMarkdown", "replaceWithMarkdown", "replaceText", "updatePublishing"];
 
-pub struct ExpandedBatch {
-    pub operations: Vec<OperationRequest>,
+/// The message of a write that another write overtook between its read and its commit.
+const COMMIT_RACE: &str = "The selected document changed before the operation committed.";
+const OPERATION_ID_REUSED: &str = "This operationId already applied a different batch, so nothing was done. If you are retrying a change whose answer was lost, look it up with underleaf_read action receipt before resending it under a new operationId; otherwise use a new operationId.";
+
+/// A batch as the pure engine takes it.
+pub struct NativeBatch {
+    pub operations: Vec<(String, Map<String, Value>)>,
     pub diagnostics: Vec<Value>,
-    pub source_indexes: Vec<usize>,
+    /// Which operation of the request each native one came from, when Markdown was expanded.
+    pub source_indexes: Option<Vec<usize>>,
 }
 
 pub struct ExpandFailure {
@@ -32,27 +38,26 @@ pub struct ExpandFailure {
     pub failures: Vec<(usize, String)>,
 }
 
-/// Expands Markdown operations into native ones before the pure engine runs.
-pub type Expander = dyn Fn(&DocumentState, &[OperationRequest], &str) -> Result<ExpandedBatch, ExpandFailure>;
-
-/// The Underleaf Markdown codec as an `Expander`.
-/// The message of a write that another write overtook between its read and its commit.
-const COMMIT_RACE: &str = "The selected document changed before the operation committed.";
-
-pub fn markdown_expander(state: &DocumentState, operations: &[OperationRequest], operation_id: &str) -> Result<ExpandedBatch, ExpandFailure> {
+/// Expands the batch's Markdown operations into native ones; a batch without any is taken as it is.
+pub fn native_batch(state: &DocumentState, operations: &[OperationRequest], operation_id: &str) -> Result<NativeBatch, ExpandFailure> {
+    if !operations.iter().any(|o| MARKDOWN_OPERATIONS.contains(&o.name.as_str())) {
+        let operations = operations.iter().map(|o| (o.name.clone(), o.args.clone())).collect();
+        return Ok(NativeBatch { operations, diagnostics: Vec::new(), source_indexes: None });
+    }
     let requests: Vec<OpRequest> = operations.iter().map(|o| OpRequest { name: o.name.clone(), args: o.args.clone() }).collect();
     match expand_markdown_operations(state, &requests, operation_id) {
-        Expanded::Ok { operations, diagnostics, source_indexes } => Ok(ExpandedBatch {
-            operations: operations.into_iter().map(|o| OperationRequest { name: o.name, args: o.args }).collect(),
+        Expanded::Ok { operations, diagnostics, source_indexes } => Ok(NativeBatch {
+            operations: operations.into_iter().map(|o| (o.name, o.args)).collect(),
             diagnostics: diagnostics.iter().map(|d| diagnostic(&d.code, &d.severity, &d.message, d.path.as_deref())).collect(),
-            source_indexes,
+            source_indexes: Some(source_indexes),
         }),
         Expanded::Err { error, operation_index, failures } => Err(ExpandFailure { error, operation_index, failures: failures.into_iter().map(|f| (f.operation_index, f.error)).collect() }),
     }
 }
 
-pub fn run_expander(expand: &Expander, state: &DocumentState, operations: &[OperationRequest], operation_id: &str) -> Result<ExpandedBatch, ExpandFailure> {
-    expand(state, operations, operation_id)
+/// The commit's outcome is not known: the receipt tells.
+fn commit_unknown(message: &str, operation_id: &str) -> AgentError {
+    AgentError::new("COMMIT_UNKNOWN", message).retryable().recovery(format!("Look up operation {operation_id} before retrying."))
 }
 
 fn same_target(a: &Value, b: &Value) -> bool {
@@ -91,9 +96,7 @@ fn parse_receipt_result(receipt: &Receipt, envelope: &Envelope, request_hash: &s
     let target = envelope.target();
     let matches = result["ok"] == true && result["operationId"].as_str() == Some(envelope.operation_id.as_str()) && same_target(&result["target"], &target);
     if !matches {
-        let error = AgentError::new("COMMIT_UNKNOWN", "The stored operation receipt is malformed or does not match this request.")
-            .retryable()
-            .recovery(format!("Look up operation {} before retrying.", envelope.operation_id))
+        let error = commit_unknown("The stored operation receipt is malformed or does not match this request.", &envelope.operation_id)
             .details(json!({ "requestHash": request_hash }));
         return failure_result(&error, Some(&envelope.operation_id), Some(&target));
     }
@@ -106,19 +109,13 @@ fn parse_receipt_result(receipt: &Receipt, envelope: &Envelope, request_hash: &s
     result.clone()
 }
 
-fn state_of(document: &UnderleafDocument) -> DocumentState {
-    document.state()
-}
-
 pub struct OperationService<'a> {
     pub repository: &'a LocalRepository,
-    pub expand: Option<&'a Expander>,
 }
 
 impl<'a> OperationService<'a> {
-    /// The service with the Underleaf Markdown codec wired in.
     pub fn new(repository: &'a LocalRepository) -> OperationService<'a> {
-        OperationService { repository, expand: Some(&markdown_expander) }
+        OperationService { repository }
     }
 
     /// Operation diagnostics plus the compile-free check, reported with every write so an agent learns
@@ -163,11 +160,11 @@ impl<'a> OperationService<'a> {
         };
         let target = envelope.target();
         let fail = |error: AgentError| failure_result(&error, Some(&envelope.operation_id), Some(&target));
-        let hash = request_hash(&envelope.canonical());
+        let hash = digest(&envelope.canonical());
         let intent = {
             let mut canonical = envelope.canonical();
             canonical.as_object_mut().map(|m| m.remove("expectedRevision"));
-            request_hash(&canonical)
+            digest(&canonical)
         };
 
         match self.repository.find_mutation_receipt(&envelope.path, &envelope.operation_id) {
@@ -177,10 +174,7 @@ impl<'a> OperationService<'a> {
                     return parse_receipt_result(&receipt, &envelope, &receipt.request_hash.clone());
                 }
                 if receipt.request_hash != hash {
-                    return fail(AgentError::new(
-                        "OPERATION_ID_REUSED",
-                        "This operationId already applied a different batch, so nothing was done. If you are retrying a change whose answer was lost, look it up with underleaf_read action receipt before resending it under a new operationId; otherwise use a new operationId.",
-                    ));
+                    return fail(AgentError::new("OPERATION_ID_REUSED", OPERATION_ID_REUSED));
                 }
                 return parse_receipt_result(&receipt, &envelope, &hash);
             }
@@ -221,7 +215,7 @@ impl<'a> OperationService<'a> {
             let Some(base) = base else {
                 return stale("The document changed since it was read. Read the latest revision and retry with a new operationId.".into(), None);
             };
-            match rebase_batch(&state_of(&base), &state_of(&current.document), &envelope.operations, &envelope.operation_id, self.expand) {
+            match rebase_batch(&base.state(), &current.document.state(), &envelope.operations, &envelope.operation_id) {
                 Rebased::Ok { kept_blocks } => rebased_over = kept_blocks,
                 // Not a matter of the revision: resending it after a read would fail the same way.
                 Rebased::Invalid { message } => return fail(AgentError::new("INVALID_INPUT", format!("{message} (the batch fails on the revision it was written against too, so nothing was applied)"))),
@@ -235,36 +229,23 @@ impl<'a> OperationService<'a> {
         // Commit against exactly what was read: for a local file matched by revision, that is its digest.
         let commit_expectation = RevisionExpectation { revision: None, file_digest: Some(current.file_digest.clone()) };
 
-        let before = state_of(&current.document);
-        let mut operations = envelope.operations.clone();
-        let mut source_indexes: Option<Vec<usize>> = None;
-        let mut expansion_diagnostics: Vec<Value> = Vec::new();
-        if operations.iter().any(|o| MARKDOWN_OPERATIONS.contains(&o.name.as_str())) {
-            let Some(expand) = self.expand else {
-                return fail(AgentError::new("CAPABILITY_UNAVAILABLE", "This runtime cannot convert Markdown operations. Use insertNodes with native content instead."));
-            };
-            match expand(&before, &operations, &envelope.operation_id) {
-                Ok(expanded) => {
-                    operations = expanded.operations;
-                    source_indexes = Some(expanded.source_indexes);
-                    expansion_diagnostics = expanded.diagnostics;
+        let before = current.document.state();
+        let expanded = match native_batch(&before, &envelope.operations, &envelope.operation_id) {
+            Ok(expanded) => expanded,
+            Err(failure) => {
+                let mut details = json!({ "operationIndex": failure.operation_index });
+                if failure.failures.len() > 1 {
+                    details["failures"] = Value::Array(failure.failures.iter().map(|(i, e)| json!({ "operationIndex": i, "error": e })).collect());
                 }
-                Err(failure) => {
-                    let mut details = json!({ "operationIndex": failure.operation_index });
-                    if failure.failures.len() > 1 {
-                        details["failures"] = Value::Array(failure.failures.iter().map(|(i, e)| json!({ "operationIndex": i, "error": e })).collect());
-                    }
-                    return fail(AgentError::new("INVALID_INPUT", failure.error).details(details));
-                }
+                return fail(AgentError::new("INVALID_INPUT", failure.error).details(details));
             }
-        }
-        let batch: Vec<(String, Map<String, Value>)> = operations.iter().map(|o| (o.name.clone(), o.args.clone())).collect();
-        let mut staged = match apply_batch(&before, &batch) {
+        };
+        let mut staged = match apply_batch(&before, &expanded.operations) {
             Ok(staged) => staged,
             Err(error) => {
                 let mut result = AgentError::new("INVALID_INPUT", error.error);
                 if let Some(index) = error.failed_index {
-                    let source = source_indexes.as_ref().and_then(|s| s.get(index).copied()).unwrap_or(index);
+                    let source = expanded.source_indexes.as_ref().and_then(|s| s.get(index).copied()).unwrap_or(index);
                     result = result.details(json!({ "operationIndex": source }));
                 }
                 return fail(result);
@@ -304,7 +285,7 @@ impl<'a> OperationService<'a> {
                 None,
             ));
         }
-        reported.extend(expansion_diagnostics);
+        reported.extend(expanded.diagnostics);
         reported.extend(staged.diagnostics.iter().map(|d| diagnostic(&d.code, d.severity, &d.message, d.path.as_deref())));
         reported.extend(policy_diagnostics);
         let diagnostics = write_diagnostics(Self::document_diagnostics(&candidate.content, &candidate.publishing, reported), &changes);
@@ -336,47 +317,17 @@ impl<'a> OperationService<'a> {
             prepared_result: &prepared,
         });
         match outcome {
-            Ok(CommitOutcome::Committed(receipt)) => {
-                if receipt.operation_id != envelope.operation_id {
-                    return fail(
-                        AgentError::new("COMMIT_UNKNOWN", "The repository returned a receipt for a different operation.")
-                            .retryable()
-                            .recovery(format!("Look up operation {} before retrying.", envelope.operation_id)),
-                    );
-                }
-                if receipt.request_hash != hash {
-                    return fail(AgentError::new("OPERATION_ID_REUSED", "The repository receipt is bound to a different operation request."));
-                }
-                parse_receipt_result(&receipt, &envelope, &hash)
-            }
+            Ok(CommitOutcome::Committed(receipt)) => parse_receipt_result(&receipt, &envelope, &hash),
             Ok(CommitOutcome::Conflict { current_revision }) => fail(
                 AgentError::new("STALE_REVISION", COMMIT_RACE)
                     .retryable()
                     .recovery("Read the latest document and apply a new operation against its revision.")
                     .details(json!({ "currentRevision": current_revision })),
             ),
-            Ok(CommitOutcome::OperationIdReused) => fail(AgentError::new("OPERATION_ID_REUSED", "This operationId already applied a different batch, so nothing was done. If you are retrying a change whose answer was lost, look it up with underleaf_read action receipt before resending it under a new operationId; otherwise use a new operationId.")),
-            Ok(CommitOutcome::Unknown) => fail(
-                AgentError::new("COMMIT_UNKNOWN", "The commit result is unknown. Recover its receipt before retrying.")
-                    .retryable()
-                    .recovery(format!("Look up operation {} before retrying.", envelope.operation_id)),
-            ),
-            Err(error) if error.code == "COMMIT_UNKNOWN" => fail(
-                AgentError::new("COMMIT_UNKNOWN", "The commit may have succeeded but its acknowledgement was lost.")
-                    .retryable()
-                    .recovery(format!("Look up operation {} before retrying.", envelope.operation_id)),
-            ),
+            Ok(CommitOutcome::OperationIdReused) => fail(AgentError::new("OPERATION_ID_REUSED", OPERATION_ID_REUSED)),
+            Ok(CommitOutcome::Unknown) => fail(commit_unknown("The commit result is unknown. Recover its receipt before retrying.", &envelope.operation_id)),
+            Err(error) if error.code == "COMMIT_UNKNOWN" => fail(commit_unknown("The commit may have succeeded but its acknowledgement was lost.", &envelope.operation_id)),
             Err(error) => fail(error),
         }
     }
-}
-
-/// A random operation ID for callers that do not bring their own.
-pub fn new_operation_id() -> String {
-    uuid::Uuid::new_v4().to_string()
-}
-
-/// The digest of an envelope, exposed for tests and tools that look up receipts.
-pub fn envelope_digest(envelope: &Envelope) -> String {
-    digest(&envelope.canonical())
 }

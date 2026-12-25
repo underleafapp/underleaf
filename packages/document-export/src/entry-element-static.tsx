@@ -52,10 +52,10 @@ function Problem({ entry, number, kit }: { entry: Entry; number?: number; kit: E
     return (
       <>
         <div>
-          <strong>Problem{number ? ` ${number}` : ""}{title || kit.shows("title") ? <> ({kit.text(["title"], title, { placeholder: "Title" })})</> : null}.</strong>{" "}
+          <strong>Problem{number ? ` ${number}` : ""}{title ? <> ({kit.text(["title"], title, { placeholder: "Title" })})</> : null}.</strong>{" "}
           {kit.text(["question"], question, { placeholder: "Write the question; $x^2$ is math", multiline: true, display: <span style={{ whiteSpace: "pre-line" }}><RichText value={question} /></span> })}
         </div>
-        {solution || kit.shows("solution") ? (
+        {solution ? (
           <div style={{ marginTop: "0.5em" }}><em>Solution.</em> {kit.text(["solution"], solution, { placeholder: "Write the solution", multiline: true, display: <span style={{ whiteSpace: "pre-line" }}><RichText value={solution} /></span> })}</div>
         ) : null}
       </>

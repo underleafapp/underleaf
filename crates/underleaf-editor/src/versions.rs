@@ -1,5 +1,5 @@
 //! The version list the editor's history panel shows, read from the file's own `.<name>.history/`
-//! (the same history the CLI and MCP write). Matches `local-editor/history-routes.ts`.
+//! (the same history the CLI and MCP write).
 
 use serde_json::{json, Value};
 use time::format_description::well_known::Rfc3339;

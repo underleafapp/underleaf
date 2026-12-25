@@ -65,8 +65,7 @@ export function useDesktopRoom(editor: PlateEditor): void {
     const dirty = () => store().globalRevision !== store().savedRevision
 
     const runSave = async (saveBase: string, doc: ReturnType<typeof stateToSave>) => {
-      if (!app.saveDelta) return app.save(path, doc, saveBase)
-      const { delta } = deltaTracker.compute(doc)
+      const delta = deltaTracker.compute(doc)
       const summary = takeSaveReason()
       if (summary) delta.summary = summary
       try {
@@ -77,9 +76,9 @@ export function useDesktopRoom(editor: PlateEditor): void {
           throw error
         }
         deltaTracker.invalidate()
-        const full = deltaTracker.compute(doc, { forceReset: true })
-        if (summary) full.delta.summary = summary
-        return await app.saveDelta(path, full.delta, saveBase)
+        const full = deltaTracker.compute(doc)
+        if (summary) full.summary = summary
+        return await app.saveDelta(path, full, saveBase)
       }
     }
 

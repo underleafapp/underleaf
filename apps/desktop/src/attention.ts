@@ -94,11 +94,6 @@ export function agentFinished(window: BrowserWindow | null, failed: boolean): vo
   notify(failed ? "The agent stopped" : "The agent is done", failed ? `Its turn in ${title} ended with an error.` : `It finished its turn in ${title}.`, window)
 }
 
-/** The number on the badge, for tests. */
-export function waitingCount(): number {
-  return waiting.size
-}
-
 /** Stops a flashing taskbar button once the window is back in front (Windows and Linux). */
 export function windowFocused(window: BrowserWindow): void {
   if (!mac) window.flashFrame(false)

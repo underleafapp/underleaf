@@ -1,7 +1,9 @@
-//! The block half of the serializer (`underleaf-md-blocks.ts`). One block per
+//! The block half of the serializer. One block per
 //! top-level node; anything without a faithful spelling is kept as an
 //! `underleaf` JSON fence, which the parser accepts back unchanged.
 
+use crate::div::{CALLOUT_VARIANTS, THEOREM_KINDS};
+use crate::shared::is_empty_text;
 use serde_json::Value;
 use underleaf_document::bibtex::serialize_bibtex_exact;
 
@@ -19,8 +21,6 @@ pub struct CompactBlock {
 }
 
 const LIST_STYLES: [&str; 3] = ["disc", "decimal", "todo"];
-const THEOREM_KINDS: [&str; 8] = ["theorem", "lemma", "proposition", "corollary", "definition", "remark", "example", "proof"];
-const CALLOUT_VARIANTS: [&str; 6] = ["info", "warning", "tip", "note", "success", "error"];
 const INLINE_ELEMENTS: [&str; 8] = ["a", "inline_equation", "ref", "cite", "footnoteReference", "footnote", "date", "mention"];
 
 pub fn fence_node(node: &Value) -> String {
@@ -57,7 +57,7 @@ fn plain_text(value: &Value) -> Option<String> {
 
 /// A bibliography as a `bibtex` fence, when the BibTeX parses back to exactly the same entries.
 fn bibliography_markdown(node: &Json, id: &str) -> Option<String> {
-    if !has_only(node, &["id", "type", "entries", "style", "title", "children"]) || !is_void(node) {
+    if !has_only(node, &["id", "type", "entries", "style", "title", "children"]) || !is_empty_text(node.get("children")) {
         return None;
     }
     let value = Value::Object(node.clone());
@@ -70,7 +70,7 @@ fn bibliography_markdown(node: &Json, id: &str) -> Option<String> {
         Some(style) if !style.is_empty() && style.bytes().all(|b| b.is_ascii_lowercase() || b == b'-') => format!(" style={style}"),
         Some(_) => return None,
     };
-    // Zod trims the title on the way in.
+    // The title is trimmed on the way in.
     let title = match node.get("title").and_then(Value::as_str) {
         None => String::new(),
         Some(title) => format!(" title={}", stringify(&Value::String(js_trim(title).to_string()))),
@@ -83,10 +83,6 @@ fn bibliography_markdown(node: &Json, id: &str) -> Option<String> {
     Some(format!("{fence}bibtex {{#{id}}}{style}{title}\n{bibtex}\n{fence}"))
 }
 
-fn is_void(node: &Json) -> bool {
-    children(node).is_some_and(|c| c.len() == 1 && c[0].as_object().is_some_and(|l| l.get("text") == Some(&Value::String(String::new())) && has_only(l, &["text"])))
-}
-
 #[derive(Default)]
 struct ListState {
     counters: Vec<i64>,
@@ -97,7 +93,7 @@ struct ListState {
 }
 
 fn list_prefix(node: &Json, state: &mut ListState) -> Option<String> {
-    let indent = node.get("indent").and_then(Value::as_i64).filter(|_| node["indent"].is_i64() || node["indent"].is_u64())?;
+    let indent = node.get("indent").and_then(Value::as_i64)?;
     let style = node.get("listStyleType").and_then(Value::as_str)?;
     if indent < 1 || indent > state.previous_indent + 1 || !LIST_STYLES.contains(&style) {
         return None;
@@ -266,7 +262,7 @@ const DIV_TYPES: [&str; 4] = ["theorem", "callout", "column_group", "column"];
 fn div_body(kids: &[Value], forbidden: &[&str]) -> Option<String> {
     if let [only] = kids {
         if let Some(p) = only.as_object() {
-            if p.get("type").and_then(Value::as_str) == Some("p") && has_only(p, &["id", "type", "children"]) && is_void(p) {
+            if p.get("type").and_then(Value::as_str) == Some("p") && has_only(p, &["id", "type", "children"]) && is_empty_text(p.get("children")) {
                 return Some(String::new());
             }
         }
@@ -420,10 +416,10 @@ fn serialize_node(node: &Json, state: &mut ListState, top: bool) -> Option<Block
             }
             plain(format!("{}{suffix}", paragraphs.join("\n>\n")))
         }
-        "hr" => (has_only(node, &["id", "type", "children"]) && is_void(node)).then(|| BlockResult { markdown: id.map_or("---".to_string(), |id| format!("---\n{{#{id}}}")), list: false }),
+        "hr" => (has_only(node, &["id", "type", "children"]) && is_empty_text(node.get("children"))).then(|| BlockResult { markdown: id.map_or("---".to_string(), |id| format!("---\n{{#{id}}}")), list: false }),
         "equation" => {
             let tex = node.get("texExpression")?.as_str()?;
-            if !has_only(node, &["id", "type", "texExpression", "children"]) || !is_void(node) {
+            if !has_only(node, &["id", "type", "texExpression", "children"]) || !is_empty_text(node.get("children")) {
                 return None;
             }
             let bad = tex.is_empty() || tex != crate::shared::js_trim(tex) || tex.contains(['\r']) || tex.chars().any(|c| ('\u{e000}'..='\u{e00f}').contains(&c)) || tex.trim_end().ends_with("$$") || tex.split('\n').any(|l| l.trim_start().starts_with("$$"));
@@ -433,7 +429,7 @@ fn serialize_node(node: &Json, state: &mut ListState, top: bool) -> Option<Block
             plain(format!("$$\n{tex}\n$${suffix}"))
         }
         "img" => {
-            if !has_only(node, &["id", "type", "url", "caption", "preview", "children"]) || !is_void(node) {
+            if !has_only(node, &["id", "type", "url", "caption", "preview", "children"]) || !is_empty_text(node.get("children")) {
                 return None;
             }
             let url = node.get("url")?.as_str()?;

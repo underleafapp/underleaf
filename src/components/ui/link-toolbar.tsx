@@ -1,5 +1,3 @@
-'use client';
-
 import * as React from 'react';
 
 import type { TLinkElement } from 'platejs';
@@ -11,21 +9,18 @@ import {
 } from '@platejs/floating';
 import { getLinkAttributes, validateUrl } from '@platejs/link';
 import {
-  type LinkFloatingToolbarState,
   FloatingLinkUrlInput,
   useFloatingLinkEdit,
   useFloatingLinkEditState,
   useFloatingLinkInsert,
   useFloatingLinkInsertState,
 } from '@platejs/link/react';
-import { cva } from 'class-variance-authority';
-import { ExternalLink, Link, Text, Unlink } from "@/components/ui/icons";
+import { ExternalLink, LinkIcon, Text, Unlink } from "@/components/ui/icons";
 import { KEYS } from 'platejs';
 import {
   useEditorRef,
   useEditorSelection,
   useFormInputProps,
-  usePluginOption,
 } from 'platejs/react';
 
 import { buttonVariants } from '@/components/ui/button';
@@ -33,50 +28,26 @@ import { Separator } from '@/components/ui/separator';
 import { linkDestination } from '@/lib/link-destination';
 import { confirmAction } from '@/lib/native-ui';
 
-const popoverVariants = cva(
-  'native-toolbar z-50 w-auto outline-hidden'
-);
+const POPOVER_CLASS = 'native-toolbar z-50 w-auto outline-hidden';
 
-const inputVariants = cva(
-  'flex h-[28px] w-full rounded-md border-none bg-transparent px-1.5 py-1 text-base placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-transparent md:text-sm'
-);
+const INPUT_CLASS = 'flex h-[28px] w-full rounded-md border-none bg-transparent px-1.5 py-1 text-base placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-transparent md:text-sm';
 
-export function LinkFloatingToolbar({
-  state,
-}: {
-  state?: LinkFloatingToolbarState;
-}) {
+const FLOATING_OPTIONS: UseVirtualFloatingOptions = {
+  middleware: [
+    offset(8),
+    flip({
+      fallbackPlacements: ['bottom-end', 'top-start', 'top-end'],
+      padding: 12,
+    }),
+  ],
+  placement: 'bottom-start',
+};
+
+export function LinkFloatingToolbar() {
   const editor = useEditorRef();
   const [urlError, setUrlError] = React.useState(false);
   const errorId = React.useId();
-  const activeCommentId = usePluginOption({ key: KEYS.comment }, 'activeId');
-  const activeSuggestionId = usePluginOption(
-    { key: KEYS.suggestion },
-    'activeId'
-  );
-
-  const floatingOptions: UseVirtualFloatingOptions = React.useMemo(
-    () => ({
-      middleware: [
-        offset(8),
-        flip({
-          fallbackPlacements: ['bottom-end', 'top-start', 'top-end'],
-          padding: 12,
-        }),
-      ],
-      placement:
-        activeSuggestionId || activeCommentId ? 'top-start' : 'bottom-start',
-    }),
-    [activeCommentId, activeSuggestionId]
-  );
-
-  const insertState = useFloatingLinkInsertState({
-    ...state,
-    floatingOptions: {
-      ...floatingOptions,
-      ...state?.floatingOptions,
-    },
-  });
+  const insertState = useFloatingLinkInsertState({ floatingOptions: FLOATING_OPTIONS });
   const {
     hidden,
     props: insertProps,
@@ -84,13 +55,7 @@ export function LinkFloatingToolbar({
     textInputProps,
   } = useFloatingLinkInsert(insertState);
 
-  const editState = useFloatingLinkEditState({
-    ...state,
-    floatingOptions: {
-      ...floatingOptions,
-      ...state?.floatingOptions,
-    },
-  });
+  const editState = useFloatingLinkEditState({ floatingOptions: FLOATING_OPTIONS });
   const {
     editButtonProps,
     props: editProps,
@@ -117,11 +82,11 @@ export function LinkFloatingToolbar({
       }}>
       <div className="flex items-center">
         <div className="flex items-center pr-1 pl-2 text-muted-foreground">
-          <Link className="size-4" />
+          <LinkIcon className="size-4" />
         </div>
 
         <FloatingLinkUrlInput
-          className={inputVariants()}
+          className={INPUT_CLASS}
           placeholder="Paste link"
           aria-label="Link URL"
           aria-invalid={urlError || undefined}
@@ -136,7 +101,7 @@ export function LinkFloatingToolbar({
           <Text className="size-4" />
         </div>
         <input
-          className={inputVariants()}
+          className={INPUT_CLASS}
           placeholder="Text to display"
           data-plate-focus
           {...textInputProps}
@@ -180,11 +145,11 @@ export function LinkFloatingToolbar({
 
   return (
     <>
-      <div ref={insertRef} className={popoverVariants()} {...insertProps}>
+      <div ref={insertRef} className={POPOVER_CLASS} {...insertProps}>
         {input}
       </div>
 
-      <div ref={editRef} className={popoverVariants()} {...editProps}>
+      <div ref={editRef} className={POPOVER_CLASS} {...editProps}>
         {editContent}
       </div>
     </>

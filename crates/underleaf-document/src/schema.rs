@@ -2,6 +2,7 @@
 //! TypeScript engine's Zod 4 schemas word it, so block data (charts, plots,
 //! entries) is accepted and rejected identically.
 
+use crate::js::{js_trim, utf16_len};
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -25,7 +26,6 @@ pub enum S {
     /// `z.record(z.string(), z.unknown())`: any plain object.
     Record,
     Arr { item: Box<S>, min: Option<usize>, max: Option<usize> },
-    Tuple2Num,
     Union(Vec<S>),
     Obj { fields: Vec<(&'static str, S, bool)>, strict: bool },
     /// A fixed-length array whose items each have their own schema.
@@ -47,10 +47,6 @@ impl Issue {
     pub fn describe(&self) -> String {
         format!("{} {}", self.path.join("."), self.message)
     }
-}
-
-fn js_trim(text: &str) -> &str {
-    text.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
 }
 
 fn check_string(s: &str, min: Option<usize>, max: Option<usize>, pattern: Option<(&'static LazyLock<Regex>, &'static str)>, path: &[String]) -> Option<Issue> {
@@ -95,11 +91,9 @@ pub fn strict_object(fields: Vec<(&'static str, S, bool)>) -> S {
     S::Obj { fields, strict: true }
 }
 
-pub fn received_name(v: Option<&Value>) -> &'static str {
-    received(v)
-}
 
-fn received(v: Option<&Value>) -> &'static str {
+
+pub fn received(v: Option<&Value>) -> &'static str {
     match v {
         None => "undefined",
         Some(Value::Null) => "null",
@@ -118,14 +112,10 @@ fn expected(s: &S) -> &'static str {
         S::Record => "record",
         S::Bool => "boolean",
         S::Arr { .. } => "array",
-        S::Tuple2Num | S::Tuple(_) => "tuple",
+        S::Tuple(_) => "tuple",
         S::Obj { .. } | S::Tagged { .. } => "object",
         S::Union(_) => "unknown",
     }
-}
-
-fn utf16_len(s: &str) -> usize {
-    s.encode_utf16().count()
 }
 
 fn fmt_num(n: f64) -> String {
@@ -245,13 +235,6 @@ pub fn first_issue(schema: &S, value: Option<&Value>, path: &mut Vec<String>) ->
             Some(Value::String(s)) if options.contains(&s.as_str()) => None,
             _ => fail(path, format!("Invalid option: expected one of {}", options.iter().map(|o| format!("\"{o}\"")).collect::<Vec<_>>().join("|"))),
         },
-        S::Tuple2Num => match value {
-            Some(Value::Array(a)) if a.len() == 2 && a.iter().all(|x| x.is_number()) => None,
-            Some(Value::Array(a)) => {
-                if a.len() < 2 { fail(path, "Too small: expected array to have >=2 items") } else if a.len() > 2 { fail(path, "Too big: expected array to have <=2 items") } else { fail(path, "Invalid input: expected number, received string") }
-            }
-            _ => type_error(path),
-        },
         S::Tuple(items) => {
             let Some(Value::Array(values)) = value else { return type_error(path) };
             if values.len() < items.len() {
@@ -342,7 +325,7 @@ const SIGNATURE_IMAGE_MAX: usize = 4_000_000;
 static SIGNATURE_IMAGE_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^data:image/(?:png|jpeg|webp|gif|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$").unwrap());
 
 fn chart_point() -> S {
-    S::Union(vec![S::Tuple2Num, object(vec![("x", number(), false), ("y", number(), false)])])
+    S::Union(vec![S::Tuple(vec![number(), number()]), object(vec![("x", number(), false), ("y", number(), false)])])
 }
 
 pub fn chart_type() -> S {

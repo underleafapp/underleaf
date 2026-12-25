@@ -1,24 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { searchHelpContent, slugify } from "./help-search"
-
-describe("slugify", () => {
-  it("converts text to URL-friendly slug", () => {
-    expect(slugify("Hello World")).toBe("hello-world")
-    expect(slugify("Getting Started")).toBe("getting-started")
-  })
-
-  it("handles special characters", () => {
-    expect(slugify("What's New?")).toBe("whats-new")
-  })
-
-  it("trims leading and trailing hyphens", () => {
-    expect(slugify("—test—")).toBe("test")
-  })
-
-  it("handles empty string", () => {
-    expect(slugify("")).toBe("")
-  })
-})
+import { searchHelpContent } from "./help-search"
 
 describe("searchHelpContent", () => {
   it("returns empty array for empty query", () => {

@@ -1,6 +1,6 @@
 //! Application services over local files: applying operation batches, reading
 //! documents and managing the library, with the revision checks, receipts and
-//! diagnostics the agent contract promises (`packages/application-core`).
+//! diagnostics the agent contract promises.
 
 pub mod apply;
 pub mod changes;

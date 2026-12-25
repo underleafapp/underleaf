@@ -1,4 +1,4 @@
-import { assetService } from "@/lib/asset-service"
+import { uploadBlob } from "@/lib/upload-service"
 import { firstNodeString, isNodeRecord, nodeId, nodeType } from "@/editor/document/node-utils"
 
 export interface MarkdownImportOptions {
@@ -64,8 +64,7 @@ export async function materializeMarkdownImages(
           ? existingId
           : crypto.randomUUID()
         node.id = uploadKey
-        const result = await assetService.upload(uploadKey, file, {
-          type: "draft-image",
+        const result = await uploadBlob(uploadKey, file, {
           draftId,
           compress: true,
           signal,

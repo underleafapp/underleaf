@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { compileDrawingShapes, drawingShapeIssues, isShapeStroke, textWidth, withCompiledShapes, type DrawingShape } from "./drawing-shapes"
+import { compileDrawingShapes, textWidth, type DrawingShape } from "./drawing-shapes"
 import { DRAWING_NODE_DATA_SCHEMA } from "./schema"
-
 const box: DrawingShape = { kind: "rect", id: "a", at: [10, 10], size: [20, 10], label: "Box" }
 
 describe("drawing shapes", () => {
@@ -36,22 +35,9 @@ describe("drawing shapes", () => {
     expect(compileDrawingShapes([box])).toEqual(compileDrawingShapes([box]))
   })
 
-  it("keeps hand-drawn ink when shapes are rebuilt", () => {
-    const ink = { id: 7, pen: "pen", color: "#000", size: 6, opacity: 1, points: [[1, 2, 0.5]] }
-    const first = withCompiledShapes({ type: "drawing", shapes: [box], strokes: [ink], children: [{ text: "" }] })
-    const second = withCompiledShapes({ ...first, shapes: [{ ...box, at: [30, 30] as [number, number] }] })
-    expect(second.strokes.filter((stroke) => !isShapeStroke(stroke))).toEqual([ink])
-    expect(second.strokes.filter(isShapeStroke)).toEqual(compileDrawingShapes([{ ...box, at: [30, 30] }]))
-  })
-
-  it("reports bad shapes and duplicate ids precisely", () => {
-    expect(drawingShapeIssues([{ kind: "rect", at: [0, 0] }])[0]).toMatch(/shapes\.0\.size/)
-    expect(drawingShapeIssues([{ kind: "blob" }])[0]).toMatch(/shapes\.0\.kind/)
-    expect(drawingShapeIssues([box, box])).toEqual(['Duplicate shape id "a"'])
-  })
-
   it("measures lettering so agents can size boxes", () => {
     expect(textWidth("AB", 6)).toBeCloseTo(4 + 1.4 + 4)
     expect(textWidth("ab", 6)).toBeLessThan(textWidth("AB", 6))
   })
+
 })

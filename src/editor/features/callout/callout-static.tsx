@@ -1,13 +1,11 @@
 import type { SlateElementProps } from 'platejs/static';
 
-import { BaseCalloutPlugin } from '@platejs/callout';
 import { SlateElement } from 'platejs/static';
 
 import { resolveCalloutIcon, resolveCalloutId } from '@/lib/callout-icons';
 import { CALLOUT_VARIANTS, calloutVariantOf } from '@/lib/callout-colors';
 import { cn } from '@/lib/utils';
 
-import { createCalloutKit } from './callout-feature';
 
 export function CalloutElementStatic({
   children,
@@ -46,7 +44,3 @@ export function CalloutElementStatic({
     </SlateElement>
   );
 }
-
-/** Static Plate plugin factory for HTML, PDF, and other read-only surfaces. */
-export const createStaticCalloutKit = () =>
-  createCalloutKit(BaseCalloutPlugin, CalloutElementStatic);

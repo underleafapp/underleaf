@@ -1,4 +1,4 @@
-//! The models each agent offers on this computer, for the Agent panel's menu (`agent-host/agent-models.ts`).
+//! The models each agent offers on this computer, for the Agent panel's menu.
 //!
 //! Claude takes its `--model` aliases, which always name the latest model of each family. Codex keeps
 //! the list its account can use in `$CODEX_HOME/models_cache.json` (refreshed by Codex itself); a model

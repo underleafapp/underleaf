@@ -1,5 +1,3 @@
-'use client';
-
 import { useEffect, useRef, useState } from 'react';
 import { useEditorRef } from 'platejs/react';
 import { SparkleIcon } from '@underleaf/document-export/product-icons';

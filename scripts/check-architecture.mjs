@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile, readdir } from "node:fs/promises"
 import path from "node:path"
+import { PACKAGE_FAMILIES } from "./bundle-budget.mjs"
 
 const ROOT = process.cwd()
 const BASELINE_PATH = path.join(ROOT, "scripts/architecture-baseline.json")
@@ -8,11 +9,6 @@ const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]
 const IMPORT_RE = /\b(?:import|export)\s+(type\s+)?(?:[\s\S]*?\s+from\s+)?["']([^"']+)["']/g
 
 const APPROVED_BROWSER_TRANSPORT_FILES = new Set([
-  // Typed API transport and its domain adapters.
-  "src/lib/api-client.ts",
-  "src/lib/api-url.ts",
-  "src/lib/upload-service.ts",
-  "src/features/inline-ai/inline-ai-service.ts",
   // The bridge `underleaf open` gives its page: the app's commands over HTTP.
   "src/lib/served-app.ts",
   // These fetch external assets, rather than application API endpoints.
@@ -41,7 +37,7 @@ function isNonProductionSource(file) {
 // Design-system guard: app UI takes colors and type
 // sizes from the tokens in src/index.css. Marketing pages, vendored kits and
 // the miniature page thumbnails are drawn deliberately off the scale.
-const DESIGN_EXEMPT = /^src\/(?:vendor|components\/landing|components\/kibo-ui|features\/legal)\/|^src\/routes\/(?:index|terms|privacy|blog[\w.$-]*)\.tsx$|^src\/components\/(?:page-preview|pricing-section|testimonial|fluid-gradient-text|dot-grid-spotlight|legal-page-layout)\.tsx$|^src\/components\/ui\/cta-section\.tsx$/
+const DESIGN_EXEMPT = /^src\/(?:vendor|components\/landing|features\/legal)\/|^src\/routes\/(?:index|terms|privacy|blog[\w.$-]*)\.tsx$|^src\/components\/(?:fluid-gradient-text|legal-page-layout)\.tsx$/
 function isDesignGuarded(file) {
   return file.startsWith("src/") && file.endsWith(".tsx") && !DESIGN_EXEMPT.test(file)
 }
@@ -131,21 +127,9 @@ export const FORBIDDEN_IMPORT_RULES = [
   { from: "packages/document-export", to: ["src"] },
   // Runtime-neutral contracts may depend on other contracts only; adapters
   // and UI are deliberately kept on the consuming side of this boundary.
-  { from: "src/contracts", to: ["src/components", "src/routes", "src/hooks", "src/editor", "src/lib", "src/types"] },
-  { from: "src/types", to: ["src/components", "src/routes", "src/hooks"] },
+  { from: "src/contracts", to: ["src/components", "src/routes", "src/hooks", "src/editor", "src/lib"] },
   { from: "src/lib", to: ["src/components", "src/routes", "src/hooks"] },
   { from: "src/editor", to: ["src/routes", "src/hooks"] },
-]
-
-const PACKAGE_FAMILIES = [
-  {
-    name: "ui-primitives",
-    matches: (name) => name === "@ariakit/react" || name === "@base-ui/react" || name === "@shadcn/react" || name.startsWith("@radix-ui/"),
-  },
-  {
-    name: "icons",
-    matches: (name) => name === "@hugeicons/react" || name === "lucide-react" || name === "@phosphor-icons/react",
-  },
 ]
 
 export function relativePath(file) {
@@ -267,23 +251,7 @@ async function readJson(file) {
 async function readPackageFamilies() {
   const packageJson = await readJson(path.join(ROOT, "package.json"))
   const dependencies = Object.keys({ ...packageJson.dependencies, ...packageJson.devDependencies })
-  const sourceFiles = await discoverProductionFiles()
-  const counts = new Map()
-  for (const file of sourceFiles) {
-    const source = await readFile(file, "utf8")
-    for (const { specifier } of extractImports(source)) {
-      const name = packageName(specifier)
-      counts.set(name, (counts.get(name) ?? 0) + 1)
-    }
-  }
-  return PACKAGE_FAMILIES.map((family) => {
-    const packages = dependencies.filter(family.matches).sort()
-    return {
-      name: family.name,
-      packages,
-      importCounts: Object.fromEntries(packages.map((name) => [name, counts.get(name) ?? 0])),
-    }
-  })
+  return PACKAGE_FAMILIES.map((family) => ({ name: family.name, packages: dependencies.filter(family.matches).sort() }))
 }
 
 /**

@@ -3,7 +3,7 @@ import { deserializeHtml } from "@platejs/core"
 import { CONTENT_SCHEMA, findTreeBoundsIssue } from "@underleaf/document-core/schema"
 import { ensureContentIds } from "@underleaf/document-core/identity"
 import { isNodeRecord } from "./node-utils"
-import { createEditorCodecContext } from "./editor-codec-context"
+import { createStaticEditor } from "platejs/static"
 
 const ATTRIBUTE = 'data-underleaf-node'
 
@@ -36,7 +36,7 @@ export function readHtmlNodeMetadata(html: string, plugins: readonly AnyPluginCo
     for (let parent = element.parentElement; parent; parent = parent.parentElement) if (++depth > 100) return true
     return false
   })) return null
-  const editor = createEditorCodecContext(undefined, plugins).editor
+  const editor = createStaticEditor({ plugins: [...plugins] })
   let tokenIndex = 0
   const markers = new Map<string, Record<string, unknown>>()
   const tokenFor = (node: Record<string, unknown>) => {

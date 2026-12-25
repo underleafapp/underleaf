@@ -1,10 +1,10 @@
-//! The text, link, element-property and table operations (`extended-operations.ts`).
+//! The text, link, element-property and table operations.
 //!
-//! Property values for the simple blocks are checked here. Blocks whose data has a
+//! Property values for the simple blocks are checked here; blocks whose data has a
 //! schema of its own (drawing, charts, plots, entries, bibliography, citations,
-//! references, theorems) are reported as not yet editable this way until their
-//! data validation is ported.
+//! references, theorems) are checked against it.
 
+use crate::js::utf16_len;
 use serde_json::{Map, Value};
 
 use crate::state::DocumentState;
@@ -28,10 +28,6 @@ pub const NAMES: &[&str] = &["setText", "setTextMarks", "setElementProperties", 
 const ROW_TYPES: &[&str] = &["tr", "table_row"];
 const CELL_TYPES: &[&str] = &["td", "th", "table_cell", "table_header_cell"];
 const MARKS: &[&str] = &["bold", "italic", "underline", "strikethrough", "code", "subscript", "superscript", "color", "backgroundColor", "fontFamily", "fontSize"];
-
-fn utf16_len(s: &str) -> usize {
-    s.encode_utf16().count()
-}
 
 fn id_arg(args: &Map<String, Value>, key: &str) -> Result<String, String> {
     match args.get(key).and_then(Value::as_str).map(str::trim) {
@@ -62,7 +58,8 @@ fn only(args: &Map<String, Value>, allowed: &[&str]) -> Result<(), String> {
     }
 }
 
-fn find_node<'a>(nodes: &'a [Value], id: &str) -> Option<&'a Value> {
+/// The node with `id`, anywhere in `nodes`.
+pub fn find_node<'a>(nodes: &'a [Value], id: &str) -> Option<&'a Value> {
     for node in nodes {
         if node.get("id").and_then(Value::as_str) == Some(id) {
             return Some(node);
@@ -127,9 +124,6 @@ fn safe_url(value: &str, allow_mail: bool) -> bool {
     }
 }
 
-fn is_number(v: &Value) -> bool {
-    v.is_number()
-}
 fn positive(v: &Value) -> bool {
     v.as_f64().is_some_and(|n| n.is_finite() && n > 0.0)
 }
@@ -176,7 +170,7 @@ fn crop(v: &Value) -> bool {
 
 enum Field {
     Known(fn(&Value) -> bool),
-    /// The block's data has a schema of its own that is not ported yet.
+    /// The block's data has a schema of its own (`pending_schema`).
     Pending,
 }
 
@@ -235,7 +229,7 @@ fn field_kind(node_type: &str, field: &str) -> Option<Field> {
         },
         "table" => match field {
             "caption" => Some(Field::Known(caption)),
-            "columnWidths" => Some(Field::Known(|v| v.as_array().is_some_and(|a| a.iter().all(|x| x.is_string() || is_number(x))))),
+            "columnWidths" => Some(Field::Known(|v| v.as_array().is_some_and(|a| a.iter().all(|x| x.is_string() || x.is_number())))),
             "align" => Some(Field::Known(align)),
             _ => None,
         },
@@ -390,15 +384,13 @@ fn table<'a>(state: &'a DocumentState, id: &str) -> Option<&'a Value> {
 
 /// Parses one operation like `generateExtendedNativeOperation`; `None` when `name` is not one of ours.
 pub fn generate(name: &str, args: &Map<String, Value>, state: &DocumentState) -> Option<Result<Extended, String>> {
-    NAMES.contains(&name).then(|| generate_checked(name, args, state))
-}
-
-fn generate_checked(name: &str, args: &Map<String, Value>, state: &DocumentState) -> Result<Extended, String> {
-    let operation = parse(name, args)?;
-    match validate(&operation, state) {
-        Some(issue) => Err(issue),
-        None => Ok(operation),
-    }
+    NAMES.contains(&name).then(|| {
+        let operation = parse(name, args)?;
+        match validate(&operation, state) {
+            Some(issue) => Err(issue),
+            None => Ok(operation),
+        }
+    })
 }
 
 fn parse(name: &str, args: &Map<String, Value>) -> Result<Extended, String> {
@@ -534,10 +526,7 @@ fn validate(operation: &Extended, state: &DocumentState) -> Option<String> {
                     }
                     _ => false,
                 };
-                if matches!(field_kind(kind, field), Some(Field::Pending)) {
-                    let Some(schema) = pending_schema(kind, field) else {
-                        return Some(format!("Editing {field} on {kind} is not available in this engine yet"));
-                    };
+                if let Some(schema) = pending_schema(kind, field) {
                     if let Some(issue) = crate::schema::check(&schema, value) {
                         return Some(format!("A property value is invalid for the native editor: {kind}.{field}: {}", issue.message));
                     }

@@ -15,7 +15,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 pub const THEOREM_KINDS: [&str; 8] = ["theorem", "lemma", "proposition", "corollary", "definition", "remark", "example", "proof"];
-const CALLOUT_VARIANTS: [&str; 6] = ["info", "warning", "tip", "note", "success", "error"];
+pub const CALLOUT_VARIANTS: [&str; 6] = ["info", "warning", "tip", "note", "success", "error"];
 
 /// `::: {attributes}` at the start of a line. Group 1 is the colon run, group 2 the attributes.
 pub static DIV_OPENER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(:{3,})[ \t]*\{(.*)\}[ \t]*$").unwrap());

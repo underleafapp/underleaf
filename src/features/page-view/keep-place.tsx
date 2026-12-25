@@ -1,6 +1,6 @@
 import { Component, type ReactNode, type RefObject } from 'react';
 
-import { HEADER_PX } from '@/components/progressive-fade';
+import { HEADER_PX } from '@/components/header-height';
 
 /** A place in the text: a point between two characters, or a whole element where there is no text. */
 type Anchor = { range: Range | Element; top: number };

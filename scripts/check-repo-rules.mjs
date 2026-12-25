@@ -94,8 +94,7 @@ function listFiles(root) {
       if (skip.has(entry.name)) continue
       const rel = dir ? `${dir}/${entry.name}` : entry.name
       if (entry.isDirectory()) walk(rel)
-      else out.push(rel)
-      if (entry.isDirectory()) out.push(rel)
+      out.push(rel)
     }
   }
   walk("")

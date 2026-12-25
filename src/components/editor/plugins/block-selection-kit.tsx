@@ -1,5 +1,3 @@
-'use client'
-
 import { BlockSelectionPlugin } from '@platejs/selection/react'
 import { KEYS, type Point, type SlateEditor, type TElement } from 'platejs'
 import { useEffect } from 'react'
@@ -19,10 +17,12 @@ export function editorScrollSelector(editorUid: string): string {
 
 const FIGURE_TYPES = new Set<string>([KEYS.img, 'mermaid', 'drawing', 'barchart', 'plot', 'terminal', KEYS.toc, 'bibliography'])
 
+// These nodes are structural/internals. Selecting them creates an invalid
+// block action target and conflicts with their own table/code interactions.
+const UNSELECTABLE_TYPES = new Set<string>([KEYS.column, KEYS.codeLine, KEYS.td])
+
 function isSelectableBlock(element: TElement): boolean {
-  // These nodes are structural/internals. Selecting them creates an invalid
-  // block action target and conflicts with their own table/code interactions.
-  return !new Set<string>([KEYS.column, KEYS.codeLine, KEYS.td]).has(element.type)
+  return !UNSELECTABLE_TYPES.has(element.type)
 }
 
 /**
@@ -168,7 +168,7 @@ export const BlockSelectionKit = [
     options: {
       enableContextMenu: true,
       onKeyDownSelecting: keepKeysInPage,
-      isSelectable: (element) => isSelectableBlock(element),
+      isSelectable: isSelectableBlock,
       areaOptions: (() => {
         const scrollSelector = editorScrollSelector(editor.meta.uid ?? 'underleaf-editor')
         return {

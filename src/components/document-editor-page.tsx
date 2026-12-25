@@ -1,5 +1,3 @@
-'use client';
-
 import { useBlockAnchor } from '@/editor/use-block-anchor';
 
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
@@ -21,17 +19,17 @@ import { useUnderleafEditor } from '@/editor/create-editor';
 import { PlateDndProvider } from '@/components/editor/plugins/dnd-kit';
 import { EditorDock } from '@/components/editor-dock';
 import { FindBar } from '@/features/find/find-bar';
-import { HEADER_PX } from '@/components/progressive-fade';
+import { HEADER_PX } from '@/components/header-height';
 import { DocumentEditorCanvas, type PagePlacement } from '@/components/document-editor-canvas';
 import { SIDEBAR_EASE as PANEL_EASE, useSidebarSide, useSidebarWidth } from '@/features/page-settings/sidebar-side';
 import { SidebarResizer } from '@/features/page-settings/sidebar-resizer';
 import { captureMarkdownPaste } from '@/editor/markdown-paste-capture';
 import {
   useDocument,
-  useDocumentAutosave,
   type DocumentSource,
   type UseDocumentResult,
 } from '@/editor/document/use-document';
+import { useDocumentPersistence } from '@/editor/document/use-document-persistence';
 import { useBrowserAutosave } from '@/features/browser-editor/use-browser-document';
 import { AppDownloadBanner } from '@/features/browser-editor/app-download-banner';
 import { DownloadDialog, openDownloadDialog } from '@/features/browser-editor/download-dialog';
@@ -46,7 +44,7 @@ import { isDocumentEditingLocked, useDocumentStore } from '@/editor/document/sto
 import { enableMetadataUndo } from '@/editor/document/apply-agent-snapshot';
 import { trackSettingsUndo } from '@/editor/document/settings-undo';
 import { markPerformance } from '@/lib/performance';
-import { useOptionalCommandMenu } from '@/components/command-menu-context';
+import { useCommandMenu } from '@/components/command-menu-context';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { DocumentEditorCommands } from '@/features/document-workspace/document-editor-commands';
 import { useEditorPlatformCommands } from '@/features/document-workspace/use-editor-platform-commands';
@@ -58,7 +56,7 @@ import { TourCoach } from '@/features/onboarding/tour-coach';
 import type { OpenedVersion } from '@/features/history/history-tab';
 import { WordCount, wordCountReserve } from '@/features/page-settings/word-count';
 import { PAGE_SETTINGS_DOCK_QUERY, PageSettingsPanel, usePageSettingsOpen, usePanelTab } from '@/features/page-settings/page-settings-panel';
-// Share only matters once pressed; its popover and account code load on their own.
+// Comments, sharing, export and history load on their own, once used.
 const DocumentComments = lazy(() => import('@/features/comments/document-comments').then((module) => ({ default: module.DocumentComments })));
 const ShareButton = lazy(() => import('@/features/share/share-button').then((module) => ({ default: module.ShareButton })));
 const ExportDialog = lazy(() => import('@/features/exports/export-dialog').then((module) => ({ default: module.ExportDialog })));
@@ -137,22 +135,18 @@ export function DocumentEditorPage({ source }: DocumentEditorPageProps) {
   );
 }
 
-interface DocumentEditorSurfaceProps {
+interface DocumentEditorProps {
   document: UseDocumentResult;
   /** Absent for a draft kept in this browser. */
   liveSessionId?: string;
 }
 
-function DocumentEditor(props: DocumentEditorSurfaceProps) {
-  return <DocumentEditorSurface {...props} />;
-}
-
-function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfaceProps) {
+function DocumentEditor({ document, liveSessionId }: DocumentEditorProps) {
   const editor = useUnderleafEditor({
     value: document.initialContent ?? [{ type: 'p', children: [{ text: '' }] }],
   });
   const inBrowser = liveSessionId === undefined;
-  const { onValueChange, saveNow: saveRoomNow } = useDocumentAutosave();
+  const { onValueChange, saveNow: saveRoomNow } = useDocumentPersistence();
   const saveBrowserNow = useBrowserAutosave(editor, inBrowser);
   const saveNow = inBrowser ? saveBrowserNow : saveRoomNow;
   useDesktopRoom(editor);
@@ -205,7 +199,7 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
   const sidebarSide = useSidebarSide();
   const outlineSide = sidebarSide === 'right' ? 'left' : 'right';
   // The panel is built once, while the editor is idle, and only shown and hidden after: opening it
-  // is then a paint, not a mount of five tabs in the frame that should be sliding.
+  // is then a paint, not a mount of every tab in the frame that should be sliding.
   const [pagePanelBuilt, setPagePanelBuilt] = useState(false);
   useEffect(() => {
     if (pagePanelDocked || !pagePanelFits || isReadOnly) return;
@@ -256,7 +250,7 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
     setPagePanelOpen(true);
     useLocalAgentStore.getState().requestFocus(prompt);
   }, [agentSessionId, setPanelTab, setPagePanelOpen]);
-  const commandMenu = useOptionalCommandMenu();
+  const commandMenu = useCommandMenu();
   useEffect(() => {
     enableMetadataUndo(editor);
     return trackSettingsUndo(editor);

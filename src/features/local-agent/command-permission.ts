@@ -36,7 +36,6 @@ export const useCommandPermission = create<CommandPermissionState>((set) => ({
   requests: [],
   setMode(mode) {
     try { localStorage.setItem(KEY, mode); } catch { /* the choice lasts until the window closes */ }
-    // Switching to Turbo lets what is waiting through; the person chose that.
     set({ mode });
   },
   add: (request) => set((state) => (state.requests.some((r) => r.id === request.id) ? state : { requests: [...state.requests, request] })),

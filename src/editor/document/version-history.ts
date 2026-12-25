@@ -1,6 +1,5 @@
 import { z } from "zod"
 
-import { apiRequest } from "@/lib/api-client"
 import { desktopApp } from "@/lib/desktop-app"
 import { desktopPaths } from "@/features/desktop-editor/desktop-session"
 import { UNDERLEAF_DOCUMENT_SCHEMA } from "./schema"
@@ -38,12 +37,8 @@ export interface VersionHistoryItem {
   load(): Promise<DocumentVersionSnapshot>
 }
 
-function historyPath(documentId: string, rest: string): string {
-  return `/api/drafts/${encodeURIComponent(documentId)}/${rest}`
-}
-
-/** In the desktop app the file's history is read by the app itself; elsewhere by the local server. */
-function historyRequest(documentId: string, rest: string): Promise<unknown> {
+/** The file's history is read by the app. */
+async function historyRequest(documentId: string, rest: string): Promise<unknown> {
   const editor = desktopApp()?.editor
   const path = desktopPaths.get(documentId)
   if (editor && path) {
@@ -55,7 +50,7 @@ function historyRequest(documentId: string, rest: string): Promise<unknown> {
       return editor.versions(path, query.get("before") ?? undefined, Number(query.get("limit") ?? 50))
     }
   }
-  return apiRequest<unknown>(historyPath(documentId, rest))
+  throw new Error("Version history is kept by the Underleaf app.")
 }
 
 function authorOf(actor: z.infer<typeof ACTOR_SCHEMA>): string | undefined {
@@ -107,16 +102,8 @@ export async function saveCheckpoint(documentId: string, label: string): Promise
   try {
     const editor = desktopApp()?.editor
     const path = desktopPaths.get(documentId)
-    if (editor && path) {
-      await editor.checkpoint(path, label)
-      return true
-    }
-    await apiRequest<unknown>(historyPath(documentId, "snapshots"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ label }),
-      skipBody: true,
-    })
+    if (!editor || !path) return false
+    await editor.checkpoint(path, label)
     return true
   } catch {
     return false

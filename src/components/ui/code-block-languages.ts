@@ -70,7 +70,6 @@ export const codeBlockLanguages: { label: string; value: string }[] = [
   { label: 'Reason', value: 'reasonml' },
   { label: 'Ruby', value: 'ruby' },
   { label: 'Rust', value: 'rust' },
-  { label: 'Sass', value: 'scss' },
   { label: 'Scala', value: 'scala' },
   { label: 'Scheme', value: 'scheme' },
   { label: 'SCSS', value: 'scss' },
@@ -81,7 +80,6 @@ export const codeBlockLanguages: { label: string; value: string }[] = [
   { label: 'Swift', value: 'swift' },
   { label: 'TOML', value: 'toml' },
   { label: 'TypeScript', value: 'typescript' },
-  { label: 'VB.Net', value: 'vbnet' },
   { label: 'Verilog', value: 'verilog' },
   { label: 'VHDL', value: 'vhdl' },
   { label: 'Visual Basic', value: 'vbnet' },
@@ -101,7 +99,7 @@ export function getCodeBlockLanguageLabel(lang?: string | null) {
   );
 }
 
-const LANGUAGE_ALIASES: Record<string, string> = { js: 'javascript', jsx: 'javascript', ts: 'typescript', tsx: 'typescript', py: 'python', rb: 'ruby', sh: 'bash', yml: 'yaml', md: 'markdown', 'c++': 'cpp', 'c#': 'csharp', cs: 'csharp', text: 'plaintext' };
+const LANGUAGE_ALIASES: Record<string, string> = { js: 'javascript', jsx: 'javascript', ts: 'typescript', tsx: 'typescript', py: 'python', rb: 'ruby', sh: 'bash', yml: 'yaml', md: 'markdown', 'c++': 'cpp', 'c#': 'csharp', cs: 'csharp', text: 'plaintext', sass: 'scss', 'vb.net': 'vbnet' };
 
 export function normalizeCodeLanguage(lang?: string | null): string {
   const value = lang?.trim().toLowerCase() ?? '';

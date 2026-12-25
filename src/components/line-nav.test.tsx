@@ -38,17 +38,6 @@ describe("LineNav", () => {
     }
   })
 
-  it("scrolls the active item into view by default", () => {
-    render(<LineNav items={items} activeHref="#details" />)
-    expect(Element.prototype.scrollIntoView).toHaveBeenCalled()
-  })
-
-  it("does not scroll the active item when scrollActiveIntoView is false", () => {
-    vi.clearAllMocks()
-    render(<LineNav items={items} activeHref="#details" scrollActiveIntoView={false} />)
-    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled()
-  })
-
   it("calls onItemClick with the item and event", () => {
     const onItemClick = vi.fn()
     render(<LineNav items={items} onItemClick={onItemClick} />)

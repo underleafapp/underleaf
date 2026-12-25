@@ -3,7 +3,7 @@ import type { Act } from "@/vendor/stageshow/kit/act"
 import { Bar } from "@/vendor/stageshow/kit/window"
 import "./style-demo.css"
 
-// A feature card: the Document tab's typeface changes the page you write on,
+// A feature card: the Format tab's typeface changes the page you write on,
 // which is the page that prints. The cursor picks three typefaces in turn and
 // comes back to the first, so the loop ends where it began.
 

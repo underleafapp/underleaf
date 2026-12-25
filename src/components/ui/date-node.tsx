@@ -1,4 +1,3 @@
-'use client';
 import { lazy, Suspense, useState } from 'react';
 
 import {
@@ -17,7 +16,6 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
-import { inlineSuggestionVariants } from '@/lib/plate/suggestion';
 
 const Calendar = lazy(() => import('./plate/calendar').then(module => ({ default: module.Calendar })));
 
@@ -31,7 +29,6 @@ export function DateElement(props: PlateElementProps<TDateElement>) {
       className={cn(
         // Plain text in the line, as print sets a date; only a hover tint shows it opens a picker.
         'w-fit cursor-pointer rounded-xs transition-colors hover:bg-(--ul-fill)',
-        inlineSuggestionVariants()
       )}
       contentEditable={false}
       draggable

@@ -40,8 +40,6 @@ export interface DocumentState {
   globalRevision: number
   savedRevision: number
   createdAt: string | null
-  /** The room's last acknowledged version of the file. */
-  cloudVersion: number | undefined
   /** When true, editing is temporarily locked. */
   isMutationLocked: boolean
   liveMode: LiveMode
@@ -64,7 +62,6 @@ export interface DocumentActions {
   setSaveError: (reason: string) => void
   touchContent: () => void
   markSaved: (revision?: number) => void
-  setCloudVersion: (version?: number) => void
   setMutationLocked: (locked: boolean) => void
   setLiveMode: (mode: LiveMode) => void
   setLive: (patch: Partial<LiveInfo>) => void
@@ -83,7 +80,6 @@ const initialState: DocumentState = {
   globalRevision: 0,
   savedRevision: 0,
   createdAt: null,
-  cloudVersion: undefined,
   isMutationLocked: false,
   liveMode: "off",
   live: { sessionId: null, message: null, disk: null },
@@ -118,7 +114,6 @@ export const useDocumentStore = create<DocumentState & DocumentActions>((set) =>
     saveStatus: "saved",
     saveError: null,
   })),
-  setCloudVersion: (cloudVersion) => set({ cloudVersion }),
   setMutationLocked: (isMutationLocked) => set({ isMutationLocked }),
   setLiveMode: (liveMode) => set({ liveMode }),
   setLive: (patch) => set((s) => ({ live: { ...s.live, ...patch } })),

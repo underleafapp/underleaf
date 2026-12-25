@@ -1,6 +1,5 @@
 import { useEffect, type MutableRefObject } from "react"
 import type { Value } from "platejs"
-import { apiRequest } from "@/lib/api-client"
 import { resetDocumentStore, useDocumentStore } from "@/editor/document/store"
 import type { UnderleafDocument } from "@/editor/document/schema"
 import { logger } from "@/lib/client-logger"
@@ -21,17 +20,17 @@ export function useLiveSessionLoader(sessionId: string | undefined, initialConte
     const opened = desktop
       ? desktop.open(desktopSessionPath(sessionId)).then(({ document, fileDigest }) => {
         baseDigests.set(sessionId, fileDigest)
-        return { document: document as unknown as UnderleafDocument, version: 0 }
+        return document as unknown as UnderleafDocument
       })
-      : apiRequest<{ document: UnderleafDocument; version: number }>(`/api/live/sessions/${encodeURIComponent(sessionId)}`, { signal: controller.signal })
+      : Promise.reject(new Error("Open this document in the Underleaf app."))
     void opened
-      .then(({ document, version }) => {
+      .then((document) => {
         if (controller.signal.aborted) return
         initialContentRef.current = document.content as unknown as Value
         const store = useDocumentStore.getState()
         store.setDocumentIdentity(document.id, document.createdAt)
         if (desktop) desktopPaths.set(document.id, desktopSessionPath(sessionId))
-        useDocumentStore.setState({ title: document.title, publishing: document.publishing, variables: document.variables, cloudVersion: version })
+        useDocumentStore.setState({ title: document.title, publishing: document.publishing, variables: document.variables })
         store.markSaved()
         store.setIsLoaded(true)
       })

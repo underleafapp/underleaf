@@ -1,5 +1,3 @@
-'use client';
-
 import * as React from 'react';
 import type { PlateElementProps } from 'platejs/react';
 import { PlateElement, useEditorRef, useReadOnly } from 'platejs/react';
@@ -83,6 +81,11 @@ export function BibliographyElement(props: PlateElementProps) {
     else commit({ entries: next });
     setEditing(null);
   };
+  const deleteWarning = (key: string) => {
+    const count = findCitesOf(editor.children, key).length;
+    return `${key} is cited ${count === 1 ? 'once' : `${count} times`}. Deleting it turns those citations into [?]. Press Delete again to confirm.`;
+  };
+
   const removeEntry = (key: string) => {
     if (!entries) return;
     // Deleting a cited entry leaves [?] in the text and an error in the PDF, so confirm first.
@@ -221,7 +224,7 @@ export function BibliographyElement(props: PlateElementProps) {
                 onSave={(next) => saveEntry(editing, next)}
                 onCancel={() => { setEditing(null); setConfirmDelete(null); }}
                 onDelete={editing === 'new' ? undefined : () => removeEntry(editing)}
-                deleteWarning={editing !== 'new' && confirmDelete === editing ? `${editing} is cited ${findCitesOf(editor.children, editing).length === 1 ? 'once' : `${findCitesOf(editor.children, editing).length} times`}. Deleting it turns those citations into [?]. Press Delete again to confirm.` : undefined}
+                deleteWarning={editing !== 'new' && confirmDelete === editing ? deleteWarning(editing) : undefined}
               />
             )}
           </BlockEditorPopover>

@@ -46,7 +46,7 @@ describe("document outline", () => {
       target.scrollIntoView = vi.fn()
     })
 
-    it("resolves legacy block-prefixed ids and scrolls them", () => {
+    it("resolves block-prefixed ids and scrolls them", () => {
       expect(findOutlineTarget("#heading-id")?.id).toBe("block-heading-id")
       expect(scrollToOutlineTarget("#heading-id")?.id).toBe("block-heading-id")
       expect(document.getElementById("block-heading-id")?.scrollIntoView).toHaveBeenCalledWith({

@@ -1,6 +1,6 @@
 import type { PublishingSettings } from "@underleaf/document-core/schema"
 import { parseFrontMatter } from "@underleaf/document-core/front-matter"
-import { buildPrintCssParts, coverFullBleedColor, pageNumberLabel, printPageGeometry } from "@underleaf/document-export/print/print-css"
+import { buildPrintCssParts, pageNumberLabel, printPageGeometry } from "@underleaf/document-export/print/print-css"
 import { TOC_CSS } from "@underleaf/document-export/print/toc"
 import { BIBLIOGRAPHY_CSS } from "@underleaf/document-export/print/page-features/bibliography-css"
 import { coverWithFrontMatter, normalizeCoverPageConfig, renderCoverHtml, renderFrontMatterHtml } from "@underleaf/document-export/print/print-front"
@@ -224,7 +224,6 @@ td[data-pv-head]::before, th[data-pv-head]::before { content: attr(data-pv-head)
 `
 
 export interface SheetCssOptions {
-  title: string
   /** The first block keeps its top margin when a title block sits above it. */
   hasFrontMatter: boolean
   hasCover: boolean
@@ -233,7 +232,7 @@ export interface SheetCssOptions {
 }
 
 export function buildSheetCss(publishing: Partial<PublishingSettings> | undefined, options: SheetCssOptions): string {
-  const parts = buildPrintCssParts((publishing ?? {}) as PublishingSettings, { title: options.title, hasCover: options.hasCover }, "&")
+  const parts = buildPrintCssParts((publishing ?? {}) as PublishingSettings, { hasCover: options.hasCover }, "&")
   let content = parts.content
   for (const rule of PRINT_ONLY_RULES) content = content.replace(rule, "")
   // While editing, paragraphs sit in drag wrappers, so print's `p + p` indent rule needs the wrapper spelled out.
@@ -278,11 +277,6 @@ export function buildSheetFront(publishing: Partial<PublishingSettings> | undefi
     coverHtml: cover?.enabled === true ? renderCoverHtml(cover, resolveFontFamily(cover.fontFamily), { editable: options.editableCover, documentTitle: options.documentTitle }) : "",
     frontHtml: renderFrontMatterHtml(frontMatter, { afterCover: cover?.enabled === true }),
   }
-}
-
-/** The color of a full-bleed cover's sheet, or undefined when the cover sits inside the margins. */
-export function coverBleedColor(publishing: Partial<PublishingSettings> | undefined, hasCover: boolean): string | undefined {
-  return coverFullBleedColor(publishing ?? {}, hasCover)
 }
 
 export interface MarginBoxes {

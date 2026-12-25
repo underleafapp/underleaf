@@ -19,7 +19,7 @@ describe('canvas file drops', () => {
 
   it('uploads a file dropped in blank space and restores the finished image on redo', async () => {
     let finishUpload!: (result: uploadService.UploadResult) => void
-    const upload = vi.spyOn(uploadService, 'uploadWithRetry').mockImplementation(() =>
+    const upload = vi.spyOn(uploadService, 'uploadBlob').mockImplementation(() =>
       new Promise((resolve) => { finishUpload = resolve })
     )
     const editor = createPlateEditor({

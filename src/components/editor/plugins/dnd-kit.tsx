@@ -1,5 +1,3 @@
-'use client';
-
 import * as React from 'react';
 import { DndContext, DndProvider } from 'react-dnd';
 import { HTML5Backend, NativeTypes } from 'react-dnd-html5-backend';
@@ -17,24 +15,15 @@ import { BlockDraggable } from '@/components/ui/block-draggable';
 
 const DND_MANAGER_KEY = Symbol.for('__UNDERLEAF_DND_MANAGER__');
 
-function isDragDropManager(value: unknown): value is DragDropManager {
-  return value !== null && typeof value === 'object'
-    && 'getBackend' in value && typeof value.getBackend === 'function'
-    && 'getMonitor' in value && typeof value.getMonitor === 'function';
-}
-
-export function getGlobalDragDropManager(): DragDropManager | null {
-  if (typeof window === 'undefined') return null;
-  const existing: unknown = Reflect.get(window, DND_MANAGER_KEY);
-  if (!isDragDropManager(existing)) {
-    if (Reflect.get(window, '__isReactDndBackendSetUp') === true) {
-      Reflect.deleteProperty(window, '__isReactDndBackendSetUp');
-    }
-    const manager = createDragDropManager(HTML5Backend);
-    Reflect.set(window, DND_MANAGER_KEY, manager);
-    return manager;
+export function getGlobalDragDropManager(): DragDropManager {
+  const existing = Reflect.get(window, DND_MANAGER_KEY) as DragDropManager | undefined;
+  if (existing) return existing;
+  if (Reflect.get(window, '__isReactDndBackendSetUp') === true) {
+    Reflect.deleteProperty(window, '__isReactDndBackendSetUp');
   }
-  return existing;
+  const manager = createDragDropManager(HTML5Backend);
+  Reflect.set(window, DND_MANAGER_KEY, manager);
+  return manager;
 }
 
 export function PlateDndProvider({ children }: { children: React.ReactNode }) {
@@ -43,15 +32,10 @@ export function PlateDndProvider({ children }: { children: React.ReactNode }) {
     return <>{children}</>;
   }
 
-  const manager = getGlobalDragDropManager();
-  if (manager) {
-    return <DndProvider manager={manager}>{children}</DndProvider>;
-  }
-
-  return <DndProvider backend={HTML5Backend}>{children}</DndProvider>;
+  return <DndProvider manager={getGlobalDragDropManager()}>{children}</DndProvider>;
 }
 
-export function insertDroppedFiles(editor: PlateEditor, files: File[], target?: Path) {
+function insertDroppedFiles(editor: PlateEditor, files: File[], target?: Path) {
   const api = editor.getApi(PlaceholderPlugin);
   let currentAt = target ?? [editor.children.length];
 
@@ -149,7 +133,6 @@ export const DndKit = [
   DndPlugin.configure({
     options: {
       enableScroller: true,
-      scrollerProps: {},
       onDropFiles: ({ dragItem, editor, target, monitor }) => {
         if (monitor?.didDrop()) return;
         const files = Array.from(dragItem.files ?? []);

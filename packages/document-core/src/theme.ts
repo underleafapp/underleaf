@@ -172,50 +172,7 @@ export function themePreset(id: unknown): ThemePreset {
 }
 
 // ---------------------------------------------------------------------------
-// Validation of stored and requested values.
-
-export interface StyleIssue {
-  token: string
-  message: string
-}
-
-/** Every reason a theme/style request is not allowed, phrased for an agent to fix. */
-export function styleIssues(theme: unknown, style: unknown): StyleIssue[] {
-  const issues: StyleIssue[] = []
-  if (theme !== undefined && theme !== null && !THEME_ID_SCHEMA.safeParse(theme).success) {
-    issues.push({ token: "theme", message: `Unknown theme ${JSON.stringify(theme)}. Use one of: ${THEME_IDS.join(", ")}.` })
-  }
-  if (style === undefined || style === null) return issues
-  if (typeof style !== "object" || Array.isArray(style)) {
-    issues.push({ token: "style", message: "style must be an object of design tokens." })
-    return issues
-  }
-  for (const [token, value] of Object.entries(style as Record<string, unknown>)) {
-    if (value === null) continue // null removes an override
-    if (!(token in STYLE_TOKENS_SCHEMA.shape)) {
-      issues.push({ token, message: `Unknown style token "${token}". Allowed: ${STYLE_TOKEN_NAMES.join(", ")}. There is no raw CSS.` })
-      continue
-    }
-    const parsed = STYLE_TOKENS_SCHEMA.shape[token as StyleTokenName].safeParse(value)
-    if (!parsed.success) {
-      const allowed = tokenOptions(token as StyleTokenName)
-      issues.push({ token, message: `${parsed.error.issues[0]?.message ?? "Invalid value"}${allowed ? ` (allowed: ${allowed.join(", ")})` : ""}.` })
-    }
-  }
-  if (issues.length > 0) return issues
-  // Accent contrast is checked against the surface it will sit on.
-  const overrides = style as StyleOverrides
-  const preset = themePreset(theme ?? DEFAULT_THEME_ID)
-  const surface = SURFACES[overrides.surface ?? preset.tokens.surface]
-  if (overrides.accent || overrides.surface) {
-    const accent = overrides.accent ?? preset.tokens.accent
-    const ratio = contrastRatio(accent, surface.bg)
-    if (ratio < MIN_ACCENT_CONTRAST && overrides.accent) {
-      issues.push({ token: "accent", message: `Accent ${accent} is too faint on the ${overrides.surface ?? preset.tokens.surface} surface (contrast ${ratio.toFixed(1)}:1, needs ${MIN_ACCENT_CONTRAST}:1). Pick a ${surface.dark ? "lighter" : "darker"} color.` })
-    }
-  }
-  return issues
-}
+// Validation of stored values.
 
 /** The allowed values of an enum token, for help text and error messages. */
 export function tokenOptions(token: StyleTokenName): readonly string[] | undefined {
@@ -312,7 +269,7 @@ export function resolveTheme(publishing: PublishingLike | undefined): ResolvedTh
     accent,
     accentSoft: mix(accent, surface.bg, surface.dark ? 0.82 : 0.9),
     heading: tokens.headingColor === "accent" ? accent : surface.ink,
-    chart: chart.slice(0, 6),
+    chart,
     radius: CORNERS[tokens.corners],
     bodyFamily: THEME_FONT_LABELS[tokens.bodyFont],
     headingFamily: THEME_FONT_LABELS[tokens.headingFont],
@@ -362,55 +319,4 @@ export function themeCssVariables(theme: ResolvedTheme): Record<string, string> 
 
 export function themeCssDeclarations(theme: ResolvedTheme): string {
   return Object.entries(themeCssVariables(theme)).map(([name, value]) => `${name}: ${value};`).join("\n  ")
-}
-
-// ---------------------------------------------------------------------------
-// Applying a change.
-
-export interface StylePatch {
-  /** Switch preset. Clears earlier overrides unless `style` is given too. */
-  theme?: string | null
-  /** Token overrides to merge; null removes one. */
-  style?: Record<string, unknown> | null
-}
-
-/**
- * Apply a theme/style change to publishing settings. Switching theme starts
- * from that preset (earlier overrides are dropped) so the result is the curated look; `style` then merges token by
- * token. Throws nothing: call `styleIssues` first.
- */
-export function applyStylePatch<T extends Record<string, unknown>>(publishing: T, patch: StylePatch): T {
-  const next: Record<string, unknown> = { ...publishing }
-  const switching = patch.theme !== undefined
-  if (switching) {
-    delete next.style
-    if (patch.theme === null || patch.theme === DEFAULT_THEME_ID) delete next.theme
-    else next.theme = patch.theme
-  }
-  if (patch.style === null) {
-    delete next.style
-  } else if (patch.style) {
-    const merged: Record<string, unknown> = { ...sanitizeStyleOverrides(next.style) }
-    for (const [token, value] of Object.entries(patch.style)) {
-      if (value === null || value === undefined) delete merged[token]
-      else merged[token] = value
-    }
-    const clean = sanitizeStyleOverrides(merged)
-    // Overrides equal to the preset are noise.
-    const preset = themePreset(next.theme)
-    for (const token of Object.keys(clean) as StyleTokenName[]) {
-      if (clean[token] === preset.tokens[token]) delete clean[token]
-    }
-    if (Object.keys(clean).length > 0) next.style = clean
-    else delete next.style
-  }
-  return next as T
-}
-
-/** A compact description of the token set, for agent guides and `--help`. */
-export function describeStyleTokens(): string {
-  return STYLE_TOKEN_NAMES.map((token) => {
-    if (token === "accent") return `accent: hex color, contrast >= ${MIN_ACCENT_CONTRAST}:1 with the surface`
-    return `${token}: ${tokenOptions(token)?.join(" | ") ?? "?"}`
-  }).join("\n")
 }

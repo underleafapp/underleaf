@@ -1,4 +1,4 @@
-//! Bounded reads and atomic writes (`files/io.ts`).
+//! Bounded reads and atomic writes.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};

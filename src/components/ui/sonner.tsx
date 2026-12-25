@@ -1,5 +1,3 @@
-"use client"
-
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 import { Spinner } from "./spinner"
 import { CheckCircleIcon, InfoIcon, WarningIcon, XCircleIcon } from "@underleaf/document-export/product-icons"

@@ -8,4 +8,5 @@ describe("FluidGradientText", () => {
     const elements = screen.getAllByText("Hello Gradient")
     expect(elements).toHaveLength(2)
   })
+
 })

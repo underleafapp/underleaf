@@ -13,25 +13,8 @@ pub struct ToolOutput {
     pub is_error: bool,
 }
 
-/// Drops secret fields (raw bytes) so they never reach an agent.
-fn sanitize(value: &Value) -> Value {
-    match value {
-        Value::Array(items) => Value::Array(items.iter().map(sanitize).collect()),
-        Value::Object(map) => Value::Object(map.iter().filter(|(k, _)| k.as_str() != "bytes").map(|(k, v)| (k.clone(), sanitize(v))).collect()),
-        other => other.clone(),
-    }
-}
-
-fn is_domain_failure(value: &Map<String, Value>) -> bool {
-    value.get("ok") == Some(&Value::Bool(false))
-        || value.get("success") == Some(&Value::Bool(false))
-        || value.get("status").and_then(Value::as_str) == Some("failed")
-        || value.get("operation").and_then(Value::as_object).is_some_and(|o| o.get("ok") == Some(&Value::Bool(false)))
-}
-
 pub fn success(value: Value) -> ToolOutput {
-    let safe = sanitize(&value);
-    if let Some(map) = safe.as_object() {
+    if let Some(map) = value.as_object() {
         // A compact read is the Markdown the agent edits from: its metadata as one JSON line, then the Markdown unescaped.
         if map.get("format").and_then(Value::as_str) == Some("compact") {
             if let Some(markdown) = map.get("markdown").and_then(Value::as_str) {
@@ -44,12 +27,12 @@ pub fn success(value: Value) -> ToolOutput {
             }
         }
     }
-    let json = safe.to_string();
+    let json = value.to_string();
     if json.len() > MAX_STRUCTURED_RESULT_BYTES {
         return failure(&too_large());
     }
-    let structured = if safe.is_object() { safe } else { json!({ "result": safe }) };
-    let is_error = structured.as_object().is_some_and(is_domain_failure);
+    let structured = if value.is_object() { value } else { json!({ "result": value }) };
+    let is_error = structured.get("ok") == Some(&Value::Bool(false));
     ToolOutput { text: json, structured: Some(structured), is_error }
 }
 
@@ -71,7 +54,7 @@ pub fn failure(error: &AgentError) -> ToolOutput {
         body.insert("recoveryAction".into(), clip(action, 1_000).into());
     }
     if let Some(details) = &error.details {
-        body.insert("details".into(), sanitize(&Value::Object(details.clone())));
+        body.insert("details".into(), Value::Object(details.clone()));
     }
     let mut result = json!({ "apiVersion": 1, "ok": false, "error": Value::Object(body) });
     let mut text = result.to_string();

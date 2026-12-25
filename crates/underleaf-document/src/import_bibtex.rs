@@ -1,4 +1,4 @@
-//! The `importBibtex` operation (`packages/document-core/src/bibliography-operations.ts`):
+//! The `importBibtex` operation:
 //! BibTeX text merged into the document's bibliography block, or a new block.
 
 use std::collections::HashSet;
@@ -54,7 +54,7 @@ pub fn generate_import_bibtex(args: &Map<String, Value>, state: &DocumentState) 
         return Err(issue.message);
     }
     let bibtex = args["bibtex"].as_str().unwrap_or_default();
-    let bibliography_id = args.get("bibliographyId").and_then(Value::as_str).map(|s| s.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}'));
+    let bibliography_id = args.get("bibliographyId").and_then(Value::as_str).map(crate::js::js_trim);
     let replace = args.get("onConflict").and_then(Value::as_str) == Some("replace");
 
     let existing = match bibliography_id {
@@ -140,11 +140,7 @@ pub fn apply_import_bibtex(state: &DocumentState, operation: &ImportBibtex) -> O
             continue;
         }
         let existing: Vec<Value> = node["entries"].as_array().cloned().unwrap_or_default();
-        let key = |e: &Value| e.get("key").and_then(Value::as_str).unwrap_or("").to_string();
-        let present: HashSet<String> = existing.iter().map(key).collect();
-        let mut merged: Vec<Value> = existing.iter().map(|e| operation.entries.iter().find(|i| key(i) == key(e)).cloned().unwrap_or_else(|| e.clone())).collect();
-        merged.extend(operation.entries.iter().filter(|e| !present.contains(&key(e))).cloned());
-        node["entries"] = Value::Array(merged);
+        node["entries"] = Value::Array(merge_bibliography_entries(&existing, &operation.entries, true).entries);
     }
     found.then_some(next)
 }

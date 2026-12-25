@@ -69,10 +69,9 @@ export function readLineBottoms(inner: HTMLElement, zoom: number, height: number
     .filter((rect) => rect.width > 0 && rect.height > 0)
     .map((rect) => ({ top: (rect.top - blockTop) / zoom, bottom: (rect.bottom - blockTop) / zoom }))
     .sort((a, b) => a.top - b.top)
-  const lineRects = rects
-  if (lineRects.length === 0) return undefined
+  if (rects.length === 0) return undefined
   const lines: Array<{ top: number; bottom: number }> = []
-  for (const rect of lineRects) {
+  for (const rect of rects) {
     const last = lines[lines.length - 1]
     const overlap = last ? Math.min(last.bottom, rect.bottom) - Math.max(last.top, rect.top) : 0
     if (last && overlap > 0.5 * Math.min(last.bottom - last.top, rect.bottom - rect.top)) {

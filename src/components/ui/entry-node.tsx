@@ -1,6 +1,3 @@
-'use client';
-
-import * as React from 'react';
 import type { PlateElementProps } from 'platejs/react';
 import { PlateElement, useEditorSelector, useReadOnly } from 'platejs/react';
 import { entryKindOf } from '@underleaf/document-core/entry';
@@ -23,9 +20,6 @@ export function EntryElement(props: PlateElementProps) {
   const kind = entryKindOf(element);
   const id = typeof element.id === 'string' ? element.id : '';
   const problemNumber = useEditorSelector((current) => (kind === 'problem' ? problemNumberOf(current.children, id) : undefined), [id, kind]);
-  // Optional parts show once they have text (switched on in the Format tab).
-  const revealed = React.useMemo<ReadonlySet<string>>(() => new Set(), []);
-
   const at = () => editor.api.findPath(props.element);
   const write = (key: string, value: unknown) => {
     const path = at();
@@ -38,7 +32,6 @@ export function EntryElement(props: PlateElementProps) {
   const kit = createEditKit({
     id,
     readOnly,
-    revealed,
     read: () => {
       const path = at();
       return (path ? editor.api.node(path)?.[0] as NodeRecord | undefined : undefined) ?? element;

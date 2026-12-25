@@ -79,7 +79,7 @@ function vancouver(entry: BibliographyEntry, springer = false): BibliographyRun[
     r.push(authors ? ". " : ` (${yearText(entry)}). `)
     if (!authors && entry.type === "web") r.push(entry.venue)
     if (entry.type === "article") r.push(entry.venue).push(entry.volume ? ` ${entry.volume}` : "").push(entry.issue ? `(${entry.issue})` : "").push(entry.pages ? `:${pageRange(entry.pages)}` : "")
-    else if (entry.type === "inproceedings" || entry.type === "chapter") r.push(`In: ${[editorsOf(entry) && entry.type === "chapter" ? `${nameList(entry.editors!, names)} (${entry.editors!.length > 1 ? "eds" : "ed"})` : undefined].filter(Boolean).join("")}${entry.type === "chapter" && editorsOf(entry) ? " " : ""}`).push(entry.venue).push([entry.publisher, entry.pages && `pp ${pageRange(entry.pages)}`].filter(Boolean).map((part) => `, ${part}`).join(""))
+    else if (entry.type === "inproceedings" || entry.type === "chapter") r.push(`In: ${entry.type === "chapter" && editorsOf(entry) ? `${nameList(entry.editors!, names)} (${entry.editors!.length > 1 ? "eds" : "ed"}) ` : ""}`).push(entry.venue).push([entry.publisher, entry.pages && `pp ${pageRange(entry.pages)}`].filter(Boolean).map((part) => `, ${part}`).join(""))
     else r.push([entry.type === "thesis" ? `${thesisKind(entry)}, ${entry.institution ?? ""}`.replace(/, $/, "") : entry.institution, entry.publisher].filter(Boolean).join(", "))
     const target = link(entry)
     if (target) r.push(". ").push(target.text, { href: target.href })
@@ -281,7 +281,8 @@ function mla(entry: BibliographyEntry): BibliographyRun[] {
   if (entry.edition) container.push(`${entry.edition} ed.`)
   if (entry.volume) container.push(`vol. ${entry.volume}`)
   if (entry.issue && entry.type === "article") container.push(`no. ${entry.issue}`)
-  if (entry.type !== "article") container.push(...[entry.publisher ?? entry.institution].filter((part): part is string => Boolean(part)))
+  const publisher = entry.publisher ?? entry.institution
+  if (entry.type !== "article" && publisher) container.push(publisher)
   if (entry.year !== undefined) container.push(String(entry.year))
   if (entry.pages) container.push(`${/[-–]/.test(entry.pages) ? "pp." : "p."} ${pageRange(entry.pages)}`)
   const head = container[0] === "" ? container.slice(1) : container
@@ -318,7 +319,7 @@ function harvard(entry: BibliographyEntry): BibliographyRun[] {
       r.push(entry.edition ? `. ${entry.edition} edn` : "").push(entry.publisher ? `. ${entry.publisher}` : "")
       break
     case "thesis":
-      r.push(`. ${thesisKind(entry).replace("PhD thesis", "PhD thesis")}${entry.institution ? `. ${entry.institution}` : ""}`)
+      r.push(`. ${thesisKind(entry)}${entry.institution ? `. ${entry.institution}` : ""}`)
       break
     default:
       r.push([entry.venue, entry.institution ?? entry.publisher].filter(Boolean).map((part) => `. ${part}`).join(""))
@@ -381,9 +382,4 @@ export function formatBibliography(entries: ReadonlyMap<string, BibliographyEntr
   }
   const sorted = cited.map((key) => entries.get(key)!).sort((a, b) => authorSortKey(a).localeCompare(authorSortKey(b)) || (a.year ?? 0) - (b.year ?? 0) || a.title.localeCompare(b.title))
   return sorted.map((entry) => ({ key: entry.key, runs: formatBibliographyRuns(entry, style) }))
-}
-
-/** Plain text of formatted runs, for tests and text exports. */
-export function bibliographyRunsText(runs: readonly BibliographyRun[]): string {
-  return runs.map((run) => run.text).join("")
 }

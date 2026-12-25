@@ -1,5 +1,3 @@
-'use client';
-
 import type { PlateEditor } from 'platejs/react';
 
 import { insertCallout } from '@platejs/callout';
@@ -83,8 +81,8 @@ const placeCaretAfterInserted = (editor: PlateEditor, type: string) => {
   editor.tf.select(editor.api.start([index + 1])!);
 };
 
-const insertCustomNode = (editor: PlateEditor, type: CustomDocumentNodeType) => {
-  const node = createCustomDocumentNode(type);
+const insertCustomNode = (editor: PlateEditor, type: string) => {
+  const node = createCustomDocumentNode(type as CustomDocumentNodeType);
   if (!insertDocumentNodes(editor, [node], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) })) return;
   placeCaretAfterInserted(editor, type);
 };
@@ -196,21 +194,11 @@ const insertBlockMap: Record<
     const node = { type: 'pagebreak', children: [{ text: '' }] };
     insertDocumentNodes(editor, [node], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) });
   },
-  mermaid: (editor) => {
-    insertCustomNode(editor, 'mermaid');
-  },
-  drawing: (editor) => {
-    insertCustomNode(editor, 'drawing');
-  },
-  barchart: (editor) => {
-    insertCustomNode(editor, 'barchart');
-  },
-  plot: (editor) => {
-    insertCustomNode(editor, 'plot');
-  },
-  terminal: (editor) => {
-    insertCustomNode(editor, 'terminal');
-  },
+  mermaid: insertCustomNode,
+  drawing: insertCustomNode,
+  barchart: insertCustomNode,
+  plot: insertCustomNode,
+  terminal: insertCustomNode,
 };
 
 const insertInlineMap: Record<
@@ -218,7 +206,7 @@ const insertInlineMap: Record<
   (editor: PlateEditor, type: string) => void
 > = {
   [KEYS.date]: (editor) => insertDate(editor, { select: true }),
-  [ACTION_FOOTNOTE]: (editor) => insertFootnoteAndWrite(editor),
+  [ACTION_FOOTNOTE]: insertFootnoteAndWrite,
   action_reference: (editor) => openReferencePicker(editor, 'ref'),
   action_cite: (editor) => openReferencePicker(editor, 'cite'),
   [KEYS.inlineEquation]: (editor) =>
@@ -305,10 +293,6 @@ const setList = (
     listStyleType: type,
     ...(type === KEYS.listTodo ? { checked: node.checked === true } : {}),
   }, { at: path });
-
-  if (type !== KEYS.listTodo) {
-    editor.tf.unsetNodes('checked', { at: path });
-  }
 };
 
 const setBlockMap: Record<
@@ -369,7 +353,7 @@ export const setBlockType = (
       if (node[KEYS.listType] && !isListTarget) {
         editor.tf.unsetNodes([KEYS.listType, 'indent'], { at: path });
       }
-      if (!isListTarget || type !== KEYS.ol) {
+      if (type !== KEYS.ol) {
         editor.tf.unsetNodes(['listStart', 'listRestart', 'listRestartPolite'], { at: path });
       }
       if (type !== KEYS.listTodo && node.checked !== undefined) {
@@ -402,9 +386,7 @@ export const setBlockType = (
       ? selectedEntries
       : editor.api.blocks({ mode: 'lowest' });
 
-    entries.forEach((entry) => {
-      setEntry(entry);
-    });
+    entries.forEach(setEntry);
   });
 };
 
@@ -450,10 +432,12 @@ export function canMoveSelectedBlocks(
   editor: PlateEditor,
   direction: 'up' | 'down',
 ): boolean {
-  const entries = getMovableSelectedEntries(editor);
-  if (entries.length === 0) return false;
+  const indices = getMovableSelectedEntries(editor).map(([, path]) => path[0]);
+  return canMove(editor, indices, direction);
+}
 
-  const indices = entries.map(([, path]) => path[0]);
+function canMove(editor: PlateEditor, indices: number[], direction: 'up' | 'down'): boolean {
+  if (indices.length === 0) return false;
   return direction === 'up'
     ? indices[0] > 0
     : indices.at(-1)! < editor.children.length - 1;
@@ -467,10 +451,8 @@ export const moveSelectedBlocks = (
   const selectionApi = editor.getApi(BlockSelectionPlugin)?.blockSelection;
   const entries = getMovableSelectedEntries(editor);
 
-  if (entries.length === 0) return;
-
   const indices = entries.map(([, path]) => path[0]);
-  if (!canMoveSelectedBlocks(editor, direction)) return;
+  if (!canMove(editor, indices, direction)) return;
 
   const selectedIds = entryIds(entries);
   // Moved from a caret, the caret goes along and typing goes on in the text: turning it into a block selection

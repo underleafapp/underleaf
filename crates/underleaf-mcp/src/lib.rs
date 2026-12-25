@@ -12,7 +12,6 @@ pub mod export_pdf;
 pub mod extra;
 pub mod http;
 pub mod input;
-pub mod preview;
 pub mod result;
 pub mod run_command;
 pub mod runtime;
@@ -23,7 +22,13 @@ pub mod stdio_guard;
 pub mod template_ops;
 
 pub use runtime::Runtime;
-pub use server::{serve_stdio, serve_stdio_full, serve_stdio_with};
+pub use server::serve_stdio_full;
+
+/// The release's version, or the crate's in a build from source.
+pub const VERSION: &str = match option_env!("UNDERLEAF_VERSION") {
+    Some(version) => version,
+    None => env!("CARGO_PKG_VERSION"),
+};
 
 /// Per-user state shared with the app: `UNDERLEAF_CONFIG_DIR`, else `~/.config/underleaf`.
 pub fn state_directory() -> std::path::PathBuf {

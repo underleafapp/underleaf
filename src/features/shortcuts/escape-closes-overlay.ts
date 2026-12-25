@@ -25,8 +25,8 @@ const CLOSE_BUTTON = '[data-slot="dialog-close"], [data-slot="sheet-close"], but
 const SETTLE_MS = 60
 
 /** The open overlays, the one on top last. */
-export function openOverlays(root: ParentNode = document): HTMLElement[] {
-  return Array.from(root.querySelectorAll<HTMLElement>(OVERLAY)).filter(
+function openOverlays(): HTMLElement[] {
+  return Array.from(document.querySelectorAll<HTMLElement>(OVERLAY)).filter(
     (node) => node.isConnected && !node.hasAttribute("data-closed") && !node.hasAttribute("data-ending-style") && node.getAttribute("aria-hidden") !== "true" && (node.hasAttribute("data-open") || node.matches('[role="dialog"], [role="alertdialog"], [role="menu"]')),
   )
 }
@@ -38,8 +38,8 @@ function triggerFor(overlay: HTMLElement): HTMLElement | null {
 }
 
 /** Closes the top overlay as a click would; false when none is open. */
-export function closeTopOverlay(root: ParentNode = document): boolean {
-  const top = openOverlays(root).at(-1)
+function closeTopOverlay(): boolean {
+  const top = openOverlays().at(-1)
   if (!top) return false
   const close = top.querySelector<HTMLElement>(CLOSE_BUTTON)
   if (close) { close.click(); return true }

@@ -1,5 +1,3 @@
-'use client';
-
 import * as React from 'react';
 import { useSelected } from 'platejs/react';
 import { Button } from './button';

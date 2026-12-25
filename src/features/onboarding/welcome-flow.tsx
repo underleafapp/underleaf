@@ -19,7 +19,6 @@ import { Choice, ChoicePreview, EditorPreview, SidebarPreview, SpeechBubble, Wel
 
 
 type Step = 'hello' | 'name' | 'theme' | 'sidebar' | 'agents' | 'ready';
-type Theme = 'light' | 'dark' | 'system';
 
 const ease = [0.23, 1, 0.32, 1] as const;
 
@@ -48,9 +47,8 @@ function copyFor(step: Step, name: string): { title: string; line: string } {
 /**
  * First-run welcome in the launcher window, hosted by Chipi, the same
  * character that waits in the editor's Agent panel. Chipi drops in, asks the
- * person's name, then the look (theme) and the AI
- * agents. Each choice applies live and persists (`theme-store`,
- * `window-look`, `chipi-store`). On the last step Chipi hops into a drawing of
+ * person's name, then the look (theme), the sidebar's side and the AI agents.
+ * Each choice applies live and persists. On the last step Chipi hops into a drawing of
  * the editor, to the spot where the person will meet it again.
  */
 export function WelcomeFlow({ onDone }: { onDone: (next: 'blank' | 'tour' | 'home') => void }) {
@@ -263,5 +261,3 @@ function PillButton({ primary = false, onClick, children }: { primary?: boolean;
     </Button>
   );
 }
-
-export type { Theme };

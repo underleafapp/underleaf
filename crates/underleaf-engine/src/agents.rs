@@ -293,13 +293,10 @@ impl Material {
 
     fn add_to(&self, server: &mut underleaf_agents::commands::McpCommand, file: &std::path::Path) {
         // The agent may change only this document (`underleaf-mcp --document`), whatever else is in the folder.
-        if self.attachments.is_empty() && self.folders.is_empty() {
-            server.args.extend(["--document".to_string(), file.to_string_lossy().into_owned()]);
-            return;
-        }
+        let attached = !self.attachments.is_empty() || !self.folders.is_empty();
         let inbox = crate::editor::attachments_dir(file);
         // Earlier messages' attachments stay readable in later turns of the chat.
-        let mut folders = if inbox.is_dir() { vec![inbox] } else { Vec::new() };
+        let mut folders = if attached && inbox.is_dir() { vec![inbox] } else { Vec::new() };
         folders.extend(self.folders.iter().cloned());
         for folder in folders {
             server.args.extend(["--sources".to_string(), folder.to_string_lossy().into_owned()]);

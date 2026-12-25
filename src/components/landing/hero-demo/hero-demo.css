@@ -62,14 +62,6 @@
   font-size: 12px;
 }
 
-.uh .uh-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--muted-foreground, #6b6b6b);
-  font-weight: 500;
-}
-
 .uh .uh-head-left {
   display: flex;
   align-items: center;
@@ -519,7 +511,7 @@
 
 .uh button.uh-send:not([data-on]) { cursor: default; }
 
-/* The page's look, from the Style, Page and Format tabs */
+/* The page's look, from the Format tab */
 .uh .uh-doc .uh-title,
 .uh .uh-doc .uh-h { font-family: var(--uh-font); }
 .uh .uh-doc[data-style="report"],
@@ -540,36 +532,6 @@
   padding: 12px;
   font-size: 11.5px;
   color: var(--ss-text-strong);
-}
-
-.uh .uh-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-
-.uh .uh-tile {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: oklch(0 0 0 / 0.03);
-  text-align: left;
-}
-
-.uh .uh-tile:hover,
-.uh .uh-tools button:hover,
-.uh .uh-chip:hover { background: oklch(0 0 0 / 0.06); }
-
-.uh .uh-hint { margin: 0; color: var(--muted-foreground, #6b6b6b); }
-
-.uh .uh-tools { display: flex; gap: 4px; }
-
-.uh .uh-tools button,
-.uh .uh-chip {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 28px;
-  border-radius: 6px;
-  background: oklch(0 0 0 / 0.03);
 }
 
 .uh .uh-row {

@@ -14,10 +14,10 @@ export function openReferencePicker(editor: PlateEditor, mode: ReferencePickerMo
 /** `[@` leaves its `[` in the text; a completed citation replaces it. */
 function removeOpeningBracket(editor: PlateEditor, path: number[]) {
   if (path[path.length - 1] === 0) return;
-  const previousPath = PathApi.previous(path);
-  const previous = previousPath ? (editor.api.node(previousPath)?.[0] as { text?: unknown } | undefined) : undefined;
+  const previousPath = PathApi.previous(path)!;
+  const previous = editor.api.node(previousPath)?.[0] as { text?: unknown } | undefined;
   const text = typeof previous?.text === 'string' ? previous.text : '';
-  if (previousPath && text.endsWith('[')) {
+  if (text.endsWith('[')) {
     editor.tf.delete({ at: { anchor: { path: previousPath, offset: text.length - 1 }, focus: { path: previousPath, offset: text.length } } });
   }
 }

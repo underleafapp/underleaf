@@ -55,7 +55,6 @@ export interface Quest {
  * the whole page.
  */
 export const CARET_BLOCK = "@caret-block"
-const PAGE = CARET_BLOCK
 export const AGENT_COMPOSER = '[aria-label="Document panel"] textarea[aria-label^="Message "]'
 const panelTarget = (tab: string, inside = '[aria-label="Document panel"]') => (now: TourSnapshot) =>
   !now.panelOpen ? '[aria-label="Sidebar"]'
@@ -82,7 +81,7 @@ export const QUESTS: Quest[] = [
     prompt: "Click anywhere on the page and type a sentence. Anything goes: a fact, a wish, what you had for lunch.",
     hint: "Click into the white page and type at least a dozen characters.",
     cheer: "Look at you, a writer. The page is yours now.",
-    target: () => PAGE,
+    target: () => CARET_BLOCK,
     done: (now, start) => now.textLength - start.textLength >= 12,
   },
   {
@@ -92,7 +91,7 @@ export const QUESTS: Quest[] = [
     keys: ["⌘+B"],
     hint: "Double-click a word to select it, then press ⌘B (Ctrl+B on Windows) or the B in the toolbar that appears over it.",
     cheer: "BOLD. Exactly as loud as it should be.",
-    target: () => PAGE,
+    target: () => CARET_BLOCK,
     done: (now, start) => now.boldCount > start.boldCount,
   },
   {
@@ -102,7 +101,7 @@ export const QUESTS: Quest[] = [
     keys: ["Enter", "/", "heading"],
     hint: "Press Enter for a fresh line, type /heading, then press Enter again.",
     cheer: "A heading! Your outline just grew a branch.",
-    target: () => PAGE,
+    target: () => CARET_BLOCK,
     done: (now, start) => now.headingCount > start.headingCount,
   },
   {
@@ -112,7 +111,7 @@ export const QUESTS: Quest[] = [
     keys: ["/", "code"],
     hint: "Press Enter for a fresh line, type /code, press Enter, then type something like print(\"hello\").",
     cheer: "Beautiful syntax. Your future self thanks you.",
-    target: () => PAGE,
+    target: () => CARET_BLOCK,
     done: (now, start) => now.codeCount > start.codeCount,
   },
   {

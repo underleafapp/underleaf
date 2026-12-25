@@ -1,5 +1,3 @@
-'use client';
-
 import { useState, type ReactNode } from 'react';
 import { ArrowUpIcon, CaretDownIcon } from '@underleaf/document-export/product-icons';
 

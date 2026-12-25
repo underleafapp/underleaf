@@ -1,5 +1,5 @@
 //! Personal templates kept on this computer: one JSON file each under `<state>/templates/`
-//! (`packages/runtime-node/src/templates/`). A template holds a document's native state.
+//! A template holds a document's native state.
 
 use std::fs;
 use std::path::PathBuf;
@@ -115,7 +115,7 @@ pub fn read(id: &str) -> Result<Value, AgentError> {
 
 pub fn save(template_id: Option<&str>, expected: Option<&str>, operation_id: &str, def: &Value) -> Result<Value, AgentError> {
     if let Some(id) = template_id
-        && find(id).is_err()
+        && get(id)?.is_none()
     {
         return Err(AgentError::new("TARGET_NOT_FOUND", format!("There is no template {id} to update. To save a new template, leave out templateId and expectedRevision; template_list shows the existing ones.")));
     }
@@ -173,5 +173,5 @@ pub fn apply(runtime: &Runtime, id: &str, path: &str, expected: &Value, operatio
         return Err(AgentError::new("TARGET_NOT_FOUND", "Apply replaces an existing document with the template, and this one does not exist. Make it first with underleaf_document create, then apply the template to it."));
     }
     let envelope = json!({ "apiVersion": 1, "operationId": operation_id, "target": { "kind": "local", "path": path }, "expectedRevision": expected, "operations": [{ "name": "replaceDocumentState", "args": { "state": state } }] });
-    Ok(crate::preview::apply(runtime, &envelope))
+    Ok(runtime.apply(&envelope))
 }

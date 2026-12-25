@@ -138,6 +138,10 @@ export function applyOutsideDocument(editor: PlateEditor, document: EditorDocume
     const start = editor.operations.length
     editor.tf.withoutSaving(() => {
       editor.tf.withoutNormalizing(() => {
+        const replace = (index: number, node: Block) => {
+          editor.tf.removeNodes({ at: [index] })
+          editor.tf.insertNodes(node as never, { at: [index], select: false })
+        }
         const wanted = new Set(next.map(idOf).filter((id): id is string => Boolean(id)))
         // Blocks that are gone, last first so the paths ahead stay right.
         for (let index = editor.children.length - 1; index >= 0; index -= 1) {
@@ -149,8 +153,7 @@ export function applyOutsideDocument(editor: PlateEditor, document: EditorDocume
           const current = editor.children[index] as Block | undefined
           if (current && id && idOf(current) === id) {
             if (!same(current, node)) {
-              editor.tf.removeNodes({ at: [index] })
-              editor.tf.insertNodes(node as never, { at: [index], select: false })
+              replace(index, node)
             }
             return
           }
@@ -159,16 +162,14 @@ export function applyOutsideDocument(editor: PlateEditor, document: EditorDocume
             editor.tf.moveNodes({ at: [from], to: [index] })
             const moved = editor.children[index] as Block
             if (!same(moved, node)) {
-              editor.tf.removeNodes({ at: [index] })
-              editor.tf.insertNodes(node as never, { at: [index], select: false })
+              replace(index, node)
             }
             return
           }
           if (current && !id && !idOf(current)) {
             // Neither has an id: matched by place.
             if (!same(current, node)) {
-              editor.tf.removeNodes({ at: [index] })
-              editor.tf.insertNodes(node as never, { at: [index], select: false })
+              replace(index, node)
             }
             return
           }

@@ -30,12 +30,14 @@ function hasText(node: Node): boolean {
   return kids(node).some((child) => typeof child.text === "string")
 }
 
+const ORDERED = new Set(["decimal", "lower-alpha", "upper-alpha", "lower-roman", "upper-roman"])
+
 function listPrefix(node: Node): string {
   const style = node.listStyleType
   if (typeof style !== "string") return ""
   const indent = "  ".repeat(Math.max(0, Number(node.indent ?? 1) - 1))
   if (style === "todo") return `${indent}- [${node.checked ? "x" : " "}] `
-  return `${indent}${style === "decimal" || style === "lower-alpha" || style === "upper-roman" ? `${Number(node.listStart ?? 1)}.` : "-"} `
+  return `${indent}${ORDERED.has(style) ? `${Number(node.listStart ?? 1)}.` : "-"} `
 }
 
 /** Keys of a record block (`entry`) that are settings or pictures, not printed text. */

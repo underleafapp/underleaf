@@ -5,11 +5,10 @@ import { sameValue, SETTINGS_CHANGE, type BlockNode } from '@/features/local-age
 /** One request of an agent working on the file from another app, as the engine keeps it. */
 export interface Group {
   reviewId: string;
-  label: string;
+  /** How many writes are in it. */
   commits?: number;
   /** When it last wrote, in milliseconds. */
   at?: number;
-  latest?: string[];
   changes: { id: string; before?: string; after?: string }[];
   settings?: boolean;
   truncated?: boolean;

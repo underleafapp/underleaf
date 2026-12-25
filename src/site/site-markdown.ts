@@ -27,10 +27,6 @@ export function helpBlockMarkdown(block: ContentBlock): string {
       return block.items.map((item) => `- ${text(item)}`).join("\n")
     case "kbd-list":
       return block.items.map((item) => `- \`${item.key}\`: ${item.desc}`).join("\n")
-    case "shortcut-table":
-      return block.shortcuts.map((shortcut) => `- \`${shortcut.keys}\`: ${shortcut.action}${shortcut.context ? ` (${shortcut.context})` : ""}`).join("\n")
-    case "separator":
-      return "---"
     case "callout": {
       const label = block.variant === "warning" ? "Heads up" : block.variant === "tip" ? "Tip" : "Note"
       return `> **${label}:** ${text(block.text)}`

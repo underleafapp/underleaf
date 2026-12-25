@@ -1,5 +1,3 @@
-'use client';
-
 import * as React from 'react';
 import 'drawesome/styles.css';
 import { PlateElement, useEditorRef, useReadOnly, withHOC } from 'platejs/react';
@@ -88,13 +86,13 @@ function DrawingElementBase({
   const ink = React.useMemo(() => resolveTheme(viewPublishing).ink, [viewPublishing]);
   const previewSvg = React.useMemo(() => renderDrawingSvg(strokes, DRAWING_BOARD, { ink }).svg, [strokes, ink]);
 
-  const handleChange = React.useCallback((nextStrokes: Stroke[]) => {
+  const handleChange = (nextStrokes: Stroke[]) => {
     if (readOnly || deepEqual(nextStrokes, strokes)) return;
     const currentPath = editorRef.api.findPath(element);
     if (currentPath) {
       editorRef.tf.setNodes({ strokes: nextStrokes }, { at: currentPath });
     }
-  }, [editorRef, element, readOnly, strokes]);
+  };
 
   const addText = (text: string, at: [number, number]) => {
     const added = textToStrokes(text, at, textSize, DEFAULT_DRAWING_INK, strokes);

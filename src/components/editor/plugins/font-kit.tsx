@@ -1,5 +1,3 @@
-'use client';
-
 import type { PlatePluginConfig } from 'platejs/react';
 
 import {
@@ -8,25 +6,12 @@ import {
   FontFamilyPlugin,
   FontSizePlugin,
 } from '@platejs/basic-styles/react';
-import { KEYS } from 'platejs';
 import { resolveFontFamily } from '@underleaf/document-export/fonts';
+import { FONT_TARGET_PLUGINS } from './font-base-kit';
 
 const options = {
   inject: {
-    targetPlugins: [
-      KEYS.p,
-      KEYS.h1,
-      KEYS.h2,
-      KEYS.h3,
-      KEYS.h4,
-      KEYS.h5,
-      KEYS.h6,
-      KEYS.blockquote,
-      KEYS.callout,
-      KEYS.td,
-      KEYS.th,
-      KEYS.li,
-    ],
+    targetPlugins: FONT_TARGET_PLUGINS,
   },
 } satisfies PlatePluginConfig;
 

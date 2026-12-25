@@ -226,11 +226,7 @@ fn reverse(
             prev = Some(id);
         }
     }
-    if only.is_some_and(|wanted| wanted != SETTINGS) {
-        current.content = retained;
-        return kept;
-    }
-    if decided[SETTINGS].as_u64().unwrap_or(0) > index as u64 {
+    if only.is_some_and(|wanted| wanted != SETTINGS) || decided[SETTINGS].as_u64().unwrap_or(0) > index as u64 {
         current.content = retained;
         return kept;
     }

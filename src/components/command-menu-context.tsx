@@ -41,10 +41,6 @@ export function useCommandMenu() {
   return React.useContext(CommandMenuContext)
 }
 
-export function useOptionalCommandMenu() {
-  return React.useContext(CommandMenuContext)
-}
-
 export function useRegisterCommands(group: string, commands: Command[]) {
   const { registerCommands } = useCommandMenu()
   React.useEffect(() => registerCommands(group, commands), [commands, group, registerCommands])

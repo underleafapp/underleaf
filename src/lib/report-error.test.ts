@@ -23,7 +23,6 @@ afterEach(() => {
 })
 
 describe("reportError", () => {
-
   it("reports an error via logger", async () => {
     const { reportError } = await import("@/lib/report-error")
     const spy = vi.spyOn(console, "error").mockImplementation(() => {})

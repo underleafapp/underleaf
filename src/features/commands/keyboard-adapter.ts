@@ -15,10 +15,6 @@ export interface KeyboardCommandTarget {
 
 export type KeyboardPlatform = "mac" | "other"
 
-function normalizedKey(key: string): string {
-  return key.length === 1 ? key.toLowerCase() : key.toLowerCase()
-}
-
 export function matchesKeyboardBinding(
   event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">,
   binding: KeyboardCommandBinding,
@@ -26,7 +22,7 @@ export function matchesKeyboardBinding(
 ): boolean {
   const platformModifier = platform === "mac" ? event.metaKey : event.ctrlKey
 
-  return normalizedKey(event.key) === normalizedKey(binding.key)
+  return event.key.toLowerCase() === binding.key.toLowerCase()
     && (binding.mod === undefined || platformModifier === binding.mod)
     && (binding.alt === undefined || event.altKey === binding.alt)
     && (binding.shift === undefined || event.shiftKey === binding.shift)
@@ -43,18 +39,28 @@ export interface KeyboardCommandAdapterOptions {
   bus: CommandBus
   bindings: readonly KeyboardCommandBinding[]
   target?: KeyboardCommandTarget | null
-  shouldIgnoreTarget?: (target: EventTarget | null) => boolean
-  /**
-   * Commands that also run from Plate's hidden input, which holds focus while blocks are selected: moving the
-   * selected blocks again. Other shortcuts there are Plate's own (undo, copy, delete of the selected blocks).
-   */
-  blockSelectionCommands?: readonly string[]
   /**
    * Commands about the whole document (Find, Save): they also run while focus is on a button, where a click on a
    * toolbar leaves it. A button does nothing with these keys itself.
    */
   documentCommands?: readonly string[]
 }
+
+/** Controls that take keys of their own, so a global shortcut stays out of them. */
+const OWN_KEYS = [
+  "input",
+  "textarea",
+  "select",
+  "button",
+  "[role=button]",
+  "[role=dialog]",
+  "[role=listbox]",
+  "[role=menu]",
+  "[role=menuitem]",
+  "[contenteditable=\"false\"]",
+  "[data-plate-menu]",
+  "[data-keyboard-shortcuts=\"false\"]",
+].join(", ")
 
 /** Focus is on a control that takes no text, and in no dialog, menu or list with keys of its own. */
 const isOnButton = (target: EventTarget | null) => typeof Element !== "undefined" && target instanceof Element
@@ -63,28 +69,16 @@ const isOnButton = (target: EventTarget | null) => typeof Element !== "undefined
 
 const isShadowInput = (target: EventTarget | null) => typeof Element !== "undefined" && target instanceof Element && target.matches("input.slate-shadow-input")
 
+/**
+ * Commands that also run from Plate's hidden input, which holds focus while blocks are selected: moving the
+ * selected blocks again. Other shortcuts there are Plate's own (undo, copy, delete of the selected blocks).
+ */
+const BLOCK_SELECTION_COMMANDS = ["editor.move-block-up", "editor.move-block-down"]
+
 export function installKeyboardCommandAdapter({
   bus,
   bindings,
   target = typeof document !== "undefined" ? document : null,
-  shouldIgnoreTarget = (eventTarget) => {
-    if (typeof Element === "undefined" || !(eventTarget instanceof Element)) return false
-    return Boolean(eventTarget.closest([
-      "input",
-      "textarea",
-      "select",
-      "button",
-      "[role=button]",
-      "[role=dialog]",
-      "[role=listbox]",
-      "[role=menu]",
-      "[role=menuitem]",
-      "[contenteditable=\"false\"]",
-      "[data-plate-menu]",
-      "[data-keyboard-shortcuts=\"false\"]",
-    ].join(", ")))
-  },
-  blockSelectionCommands = ["editor.move-block-up", "editor.move-block-down"],
   documentCommands = [],
 }: KeyboardCommandAdapterOptions): () => void {
   if (!target) return () => undefined
@@ -94,9 +88,9 @@ export function installKeyboardCommandAdapter({
     // listener. Never let a global command shadow a handled editor shortcut.
     if (event.defaultPrevented) return
     const fromBlockSelection = isShadowInput(event.target)
-    const fromButton = !fromBlockSelection && shouldIgnoreTarget(event.target)
+    const fromButton = !fromBlockSelection && typeof Element !== "undefined" && event.target instanceof Element && event.target.closest(OWN_KEYS) !== null
     if (fromButton && !isOnButton(event.target)) return
-    const allowed = fromBlockSelection ? blockSelectionCommands : fromButton ? documentCommands : undefined
+    const allowed = fromBlockSelection ? BLOCK_SELECTION_COMMANDS : fromButton ? documentCommands : undefined
     const binding = bindings.find((candidate) => matchesKeyboardBinding(event, candidate) && (!allowed || allowed.includes(candidate.id)))
     if (!binding || !bus.execute(binding.id, event)) return
     event.preventDefault()

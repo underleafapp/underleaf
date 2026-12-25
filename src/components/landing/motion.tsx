@@ -1,4 +1,5 @@
 import { createElement, useEffect, useRef, useState, type CSSProperties, type ElementType, type ReactNode, type RefObject } from "react"
+import { prefersReducedMotion } from "@/lib/layout-transition"
 import { cn } from "@/lib/utils"
 import "./landing-motion.css"
 
@@ -20,10 +21,6 @@ function shared(): IntersectionObserver | null {
     { rootMargin: "0px 0px -8% 0px", threshold: 0 },
   )
   return observer
-}
-
-export function prefersReducedMotion(): boolean {
-  return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
 }
 
 /** True once the element has scrolled into view (or, with `once: false`, while it is in view). */

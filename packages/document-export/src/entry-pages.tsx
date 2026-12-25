@@ -40,8 +40,6 @@ export interface EntryEditKit {
   /** Insert `item` at `index` of the list at `path` and put the caret in `focus` (a path inside it). */
   insert(path: EditPath, index: number, item: unknown, focus?: EditPath): void
   removeAt(path: EditPath): void
-  /** Whether an empty optional field was asked for (the hover bar's "+ Solution"), so it shows to be typed into. */
-  shows(key: string): boolean
 }
 
 /** The kit for print and static HTML: text as is, empty text and controls omitted. */
@@ -53,7 +51,6 @@ export const STATIC_EDIT_KIT: EntryEditKit = {
   remove: () => null,
   insert: () => undefined,
   removeAt: () => undefined,
-  shows: () => false,
 }
 
 type Entry = Readonly<Record<string, unknown>>

@@ -23,48 +23,22 @@ const ATTRIBUTE_TOKEN = /[^\s"']+(?:"[^"]*"|'[^']*')?/g
 
 /**
  * A picture written with pandoc attributes after it, `![x](a.png) {#fig-a width="50%"}`: the image,
- * its ID if one is given, and the attributes Markdown does not carry (set them with
- * `setElementProperties`). `null` when the braces are not attributes.
+ * and its ID if one is given (the other attributes are left out). `null` when the braces
+ * are not attributes.
  */
-export function imageAttributes(line: string): { image: string; id?: string; dropped: string[] } | null {
+export function imageAttributes(line: string): { image: string; id?: string } | null {
   const match = IMAGE_WITH_ATTRIBUTES.exec(line)
   if (!match) return null
   let id: string | undefined
-  const dropped: string[] = []
   for (const block of match[2]!.matchAll(/\{([^{}]*)\}/g)) {
     const tokens = block[1]!.match(ATTRIBUTE_TOKEN) ?? []
     if (!tokens.length || !tokens.every((token) => ATTRIBUTE.test(token))) return null
     for (const token of tokens) {
-      if (!token.startsWith("#")) { dropped.push(token); continue }
+      if (!token.startsWith("#")) continue
       const name = token.slice(1)
       if (!WRITABLE_ID.test(name) || id !== undefined) return null
       id = name
     }
   }
-  return { image: match[1]!, ...(id === undefined ? {} : { id }), dropped }
-}
-
-export type MarkdownDiagnosticCode =
-  | "markdown-fence-invalid"
-  | "markdown-duplicate-id"
-  | "markdown-orphan-id"
-  | "markdown-citation-invalid"
-  | "markdown-image-attributes"
-  | "bibtex-key-conflict"
-  | string
-
-export type Json = Record<string, unknown>
-
-export function isRecord(value: unknown): value is Json {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
-}
-
-/** 32-bit FNV-1a fingerprint used for deterministic generated IDs. */
-export function fingerprint(value: string): string {
-  let hash = 0x811c9dc5
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index)
-    hash = Math.imul(hash, 0x01000193) >>> 0
-  }
-  return hash.toString(16).padStart(8, "0")
+  return { image: match[1]!, ...(id === undefined ? {} : { id }) }
 }

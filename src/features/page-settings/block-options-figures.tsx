@@ -201,7 +201,7 @@ function PlotOptions({ block }: { block: TElement }) {
         </div>
       </PanelField>
       <PanelRow label="x from">
-        <RangeInputs low={model.xMin} high={model.xMax} label="x" onChange={(xMin, xMax) => set({ xMin, xMax })} />
+        <RangeInputs low={model.xMin} high={model.xMax} onChange={(xMin, xMax) => set({ xMin, xMax })} />
       </PanelRow>
       <PanelRow label="y from">
         <BoundInputs low={model.yMin} high={model.yMax} onChange={(fields) => set(fields)} />
@@ -233,12 +233,12 @@ function FunctionInput({ label, value, invalid, onCommit }: { label: string; val
 
 const NUMBER = cn(FIELD, 'w-14 rounded-md bg-secondary text-center');
 
-function RangeInputs({ low, high, label, onChange }: { low: number; high: number; label: string; onChange: (low: number, high: number) => void }) {
+function RangeInputs({ low, high, onChange }: { low: number; high: number; onChange: (low: number, high: number) => void }) {
   return (
     <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-      <ChartNumberInput aria-label={`${label} from`} value={low} onValueChange={(value) => onChange(value, high)} className={NUMBER} />
+      <ChartNumberInput aria-label="x from" value={low} onValueChange={(value) => onChange(value, high)} className={NUMBER} />
       to
-      <ChartNumberInput aria-label={`${label} to`} value={high} onValueChange={(value) => onChange(low, value)} className={NUMBER} />
+      <ChartNumberInput aria-label="x to" value={high} onValueChange={(value) => onChange(low, value)} className={NUMBER} />
     </span>
   );
 }

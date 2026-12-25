@@ -42,10 +42,8 @@ function DeferredAnalyticsProvider({ children }: { children: ReactNode }) {
     const idle = "requestIdleCallback" in window
       ? window.requestIdleCallback(load, { timeout: 3000 })
       : globalThis.setTimeout(load, 1500)
-    window.addEventListener("underleaf:analytics-consent", load)
     return () => {
       active = false
-      window.removeEventListener("underleaf:analytics-consent", load)
       if (typeof idle === "number") {
         if ("cancelIdleCallback" in window) window.cancelIdleCallback(idle)
         else globalThis.clearTimeout(idle)

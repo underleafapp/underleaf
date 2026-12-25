@@ -1,41 +1,21 @@
-"use client"
-
 import { motion, useMotionValue, useSpring, useTransform } from "motion/react"
 import { useReducedMotion } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 
-export type FluidGradientTextProps = {
-  /** Text content rendered inside the SVG. */
-  text: string
-  /**
-   * SVG viewBox width used to scale the gradient and text layout.
-   * @default 1200
-   * */
-  svgViewBoxWidth?: number
-  /**
-   * SVG viewBox height used as the base text size.
-   * @default 300
-   * */
-  svgViewBoxHeight?: number
-  className?: string
-}
+const VIEWBOX_WIDTH = 1200
+const VIEWBOX_HEIGHT = 300
 
-export function FluidGradientText({
-  text,
-  svgViewBoxWidth = 1200,
-  svgViewBoxHeight = 300,
-  className,
-}: FluidGradientTextProps) {
+export function FluidGradientText({ text, className }: { text: string; className?: string }) {
   const reducedMotion = useReducedMotion()
   const mouseX = useMotionValue(0.5)
   const mouseY = useMotionValue(0.5)
 
-  const springX = useSpring(useTransform(mouseX, [0, 1], [0, svgViewBoxWidth]), {
+  const springX = useSpring(useTransform(mouseX, [0, 1], [0, VIEWBOX_WIDTH]), {
     stiffness: 120,
     damping: 22,
   })
 
-  const springY = useSpring(useTransform(mouseY, [0, 1], [0, svgViewBoxHeight]), {
+  const springY = useSpring(useTransform(mouseY, [0, 1], [0, VIEWBOX_HEIGHT]), {
     stiffness: 120,
     damping: 22,
   })
@@ -64,17 +44,17 @@ export function FluidGradientText({
     >
       <svg
         className="w-full h-full"
-        viewBox={`0 0 ${svgViewBoxWidth} ${svgViewBoxHeight}`}
+        viewBox={`0 0 ${VIEWBOX_WIDTH} ${VIEWBOX_HEIGHT}`}
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
       >
         <defs>
           <motion.linearGradient
             id="fluid_pixel_gradient"
-            x1={reducedMotion ? svgViewBoxWidth / 2 : springX}
-            y1={reducedMotion ? svgViewBoxHeight / 2 : springY}
-            x2={svgViewBoxWidth / 2}
-            y2={svgViewBoxHeight}
+            x1={reducedMotion ? VIEWBOX_WIDTH / 2 : springX}
+            y1={reducedMotion ? VIEWBOX_HEIGHT / 2 : springY}
+            x2={VIEWBOX_WIDTH / 2}
+            y2={VIEWBOX_HEIGHT}
             gradientUnits="userSpaceOnUse"
           >
             <stop offset="0%" stopColor="currentColor" stopOpacity="0.2" />
@@ -100,7 +80,7 @@ export function FluidGradientText({
           filter="url(#pixel_glow)"
           style={{
             fontFamily: "'Geist Pixel Circle', var(--font-pixel), monospace",
-            fontSize: svgViewBoxHeight * 0.6,
+            fontSize: VIEWBOX_HEIGHT * 0.6,
             letterSpacing: "0.02em",
           }}
         >
@@ -119,7 +99,7 @@ export function FluidGradientText({
           fill="url(#fluid_pixel_gradient)"
           style={{
             fontFamily: "'Geist Pixel Circle', var(--font-pixel), monospace",
-            fontSize: svgViewBoxHeight * 0.6,
+            fontSize: VIEWBOX_HEIGHT * 0.6,
             letterSpacing: "0.02em",
           }}
         >

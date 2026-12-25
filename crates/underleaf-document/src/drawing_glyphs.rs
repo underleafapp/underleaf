@@ -1,4 +1,4 @@
-// Generated from packages/document-core/src/drawing-shapes.ts (GLYPHS). Do not edit by hand.
+// Mirrors GLYPHS in packages/document-core/src/drawing-shapes.ts; change both together.
 pub type Path = &'static [(f64, f64)];
 
 /// Width and strokes of one lettering glyph.

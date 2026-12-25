@@ -1,10 +1,17 @@
-'use client';
-
 import { IndentPlugin } from '@platejs/indent/react';
 import { getNextTableCell, getPreviousTableCell, getTableEntries } from '@platejs/table';
 import { TablePlugin } from '@platejs/table/react';
 import { KEYS } from 'platejs';
 import { createPlatePlugin } from 'platejs/react';
+
+export const INDENT_TARGETS = [
+    ...KEYS.heading,
+    KEYS.p,
+    KEYS.blockquote,
+    KEYS.codeBlock,
+    KEYS.toggle,
+    KEYS.img,
+];
 
 /**
  * Tab in a table moves between cells, and past the last cell starts a new
@@ -37,14 +44,7 @@ const TableTabPlugin = createPlatePlugin({ key: 'tableTab' }).overrideEditor(
 export const IndentKit = [
   IndentPlugin.configure({
     inject: {
-      targetPlugins: [
-        ...KEYS.heading,
-        KEYS.p,
-        KEYS.blockquote,
-        KEYS.codeBlock,
-        KEYS.toggle,
-        KEYS.img,
-      ],
+      targetPlugins: INDENT_TARGETS,
     },
     options: {
       offset: 24,

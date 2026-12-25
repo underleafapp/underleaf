@@ -83,7 +83,6 @@ for (const dir of packages()) {
     let source = readFileSync(file, "utf8")
     if (source.includes(MARKER)) continue
     const transforms = /\bslate\.Transforms\.select\(/.test(source) ? "slate.Transforms" : "Transforms"
-    const reactEditor = /\bslateDom\.DOMEditor|\bReactEditor\b/.test(source) ? "ReactEditor" : "ReactEditor"
     for (const [anchor, replace] of EDITS) {
       const count = (source.match(new RegExp(anchor.source, "g")) ?? []).length
       if (count !== 1) {
@@ -94,7 +93,7 @@ for (const dir of packages()) {
       source = source.replace(anchor, replace)
     }
     if (failed) break
-    source = source.replaceAll("ULTRANSFORMS", transforms).replaceAll("ReactEditor.", `${reactEditor}.`)
+    source = source.replaceAll("ULTRANSFORMS", transforms)
     writeFileSync(file, `${MARKER}\n${source}`)
     patched++
   }

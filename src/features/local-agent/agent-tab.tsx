@@ -1,6 +1,6 @@
 import { IconButton } from '@/components/ui/icon-button';
 import { NotePencilIcon } from '@underleaf/document-export/product-icons';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { BlockSelectionPlugin } from '@platejs/selection/react';
 import { useEditorRef, useEditorSelector, usePluginOption } from 'platejs/react';
 import {
@@ -48,10 +48,11 @@ let lastAgents: LocalAgentInfo[] | undefined;
  * Ask Claude, Codex, Antigravity or OpenCode, installed on this computer, to
  * work on the open file. The agent edits through Underleaf's own tools, so its
  * changes land on the page as it works and each one is a version in History.
- * Only in the local editor (`underleaf open`). Render inside `<Plate>`.
+ * Render inside `<Plate>`.
  */
 export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
   const editor = useEditorRef();
+  const state = useLocalAgentStore();
   const {
     agent,
     models,
@@ -74,11 +75,9 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
     openSession,
     openChat,
     deleteChat,
-  } = useLocalAgentStore();
-  const state = useLocalAgentStore();
+  } = state;
   const openChatRow = currentChat(state);
   const [agents, setAgents] = useState<LocalAgentInfo[] | undefined>(lastAgents);
-  const [enabled, setEnabled] = useState(true);
   const [draft, setDraft] = useState('');
   const [includeSelection, setIncludeSelection] = useState(true);
   const selectionPreview = useSelectionPreview();
@@ -86,21 +85,17 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
   const composerRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    const controller = new AbortController();
-    listLocalAgents(controller.signal).then(
+    let current = true;
+    listLocalAgents().then(
       (result) => {
-        setEnabled(result.enabled);
         lastAgents = result.agents;
         setAgents(result.agents);
       },
       () => {
-        if (!controller.signal.aborted) {
-          setEnabled(false);
-          setAgents([]);
-        }
+        if (current) setAgents([]);
       },
     );
-    return () => controller.abort();
+    return () => { current = false; };
   }, []);
 
   useEffect(() => {
@@ -160,15 +155,6 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
       ...(attachments.length > 0 ? { attachments } : {}),
     });
   };
-
-  if (!enabled) {
-    return (
-      <Notice>
-        Agents can be started from the editor that <code className="font-mono text-2xs">underleaf open</code> serves.
-        Open this file that way to use one here.
-      </Notice>
-    );
-  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -266,8 +252,4 @@ function useRotatingSuggestion(active: boolean): string {
     return () => window.clearInterval(timer);
   }, [active]);
   return DOCUMENT_IDEAS[index % DOCUMENT_IDEAS.length]!.text.toLowerCase();
-}
-
-function Notice({ children }: { children: ReactNode }) {
-  return <p className="px-3 py-3 text-ui leading-relaxed text-muted-foreground">{children}</p>;
 }

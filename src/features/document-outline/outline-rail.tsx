@@ -1,4 +1,4 @@
-import { HEADER_PX } from '@/components/progressive-fade';
+import { HEADER_PX } from '@/components/header-height';
 import { useDocumentStore } from '@/editor/document/store';
 import { useStructureSelector } from '@/editor/document/structure';
 import { numberingFor } from '@/editor/features/references/numbering';
@@ -27,7 +27,6 @@ export function moveOutlineEntry(editor: PlateEditor, fromId: string, beforeId: 
   return true;
 }
 
-const OUTLINE_OPEN_KEY = 'underleaf:outline-open';
 /**
  * Below this the outline opens as a sheet instead. Above it the outline stays
  * on the desk and the page moves right to clear it (an A4 page still fits at
@@ -36,25 +35,6 @@ const OUTLINE_OPEN_KEY = 'underleaf:outline-open';
 export const OUTLINE_RAIL_QUERY = '(min-width: 1100px)';
 /** Desk the docked outline covers: its left inset, its width and a gap before the page. */
 export const OUTLINE_RAIL_RESERVE_PX = 20 + 224 + 20;
-
-/** Whether the outline is shown, remembered between documents and visits. Open by default. */
-export function useOutlineOpen(): [boolean, (next: boolean | ((current: boolean) => boolean)) => void] {
-  const [open, setOpen] = useState(() => {
-    try {
-      return window.localStorage.getItem(OUTLINE_OPEN_KEY) !== 'false';
-    } catch {
-      return true;
-    }
-  });
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(OUTLINE_OPEN_KEY, String(open));
-    } catch {
-      // Private windows: the choice lasts for this visit only.
-    }
-  }, [open]);
-  return [open, setOpen];
-}
 
 /** True while the window matches a media query. */
 export function useMediaQuery(media: string): boolean {

@@ -2,9 +2,19 @@ import { defineConfig } from "vitest/config"
 import react from "@vitejs/plugin-react"
 import path from "path"
 
-const alias = [
+// Shared with vitest.tiers.config.ts, so `test:run` and the CI tiers run tests the same way.
+export const alias = [
   { find: "@", replacement: path.resolve(import.meta.dirname, "./src") },
 ]
+
+// The shipped Node bundle resolves this upstream package's extensionless ESM imports.
+export const nodeDeps = { inline: [/@platejs\/docx-io/, /virtual-dom/, /html-to-vdom/] }
+
+export const browser = {
+  environment: "jsdom" as const,
+  setupFiles: ["./src/test/setup.ts"],
+  server: { deps: { inline: [...nodeDeps.inline, /@platejs\/math/] } },
+}
 
 export default defineConfig({
   test: {
@@ -21,17 +31,13 @@ export default defineConfig({
         "src/routeTree.gen.ts",
         "src/main.tsx",
         "src/index.css",
-        "src/types/session.ts",
-        "src/types/template.ts",
-        "src/lib/templates/renderer.ts",
       ],
     },
     projects: [
       {
         resolve: { alias },
         test: { name: "packages", include: ["packages/**/*.test.{ts,tsx}"], environment: "node", globals: true, testTimeout: 30_000,
-          // The shipped Node bundle resolves this upstream package's extensionless ESM imports.
-          server: { deps: { inline: [/@platejs\/docx-io/, /virtual-dom/, /html-to-vdom/] } },
+          server: { deps: nodeDeps },
         },
       },
       {
@@ -40,14 +46,8 @@ export default defineConfig({
         test: {
           name: "frontend",
           include: ["src/**/*.test.{ts,tsx}"],
-          environment: "jsdom",
           globals: true,
-          setupFiles: ["./src/test/setup.ts"],
-          server: {
-            deps: {
-              inline: [/@platejs\/docx-io/, /@platejs\/math/, /virtual-dom/, /html-to-vdom/],
-            },
-          },
+          ...browser,
         },
       },
     ],

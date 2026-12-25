@@ -13,6 +13,12 @@ export type CoverPageForm = {
   logo?: string
 }
 
+export const COVER_LAYOUTS = [
+  { value: "centered", label: "Centered" },
+  { value: "minimal", label: "Minimal" },
+  { value: "academic", label: "Academic" },
+] as const
+
 /** `publishing.coverPage` as form fields; anything malformed reads as empty. */
 export function readCoverPage(value: unknown): CoverPageForm {
   const source = value !== null && typeof value === "object" && !Array.isArray(value)

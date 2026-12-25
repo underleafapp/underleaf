@@ -4,34 +4,11 @@ import { vi } from "vitest"
 
 import { webcrypto } from "crypto"
 
-if (typeof globalThis.DOMMatrix === "undefined") {
-  class DOMMatrix2 {
-    a = 1; b = 0; c = 0; d = 1; e = 0; f = 0
-    m11 = 1; m12 = 0; m13 = 0; m14 = 0
-    m21 = 0; m22 = 1; m23 = 0; m24 = 0
-    m31 = 0; m32 = 0; m33 = 1; m34 = 0
-    m41 = 0; m42 = 0; m43 = 0; m44 = 1
-    is2D = true
-    isIdentity = true
-    constructor(_transform?: string) { }
-    static fromMatrix(_m: unknown) { return new DOMMatrix2() }
-    static fromFloat32Array(_a: Float32Array) { return new DOMMatrix2() }
-    static fromFloat64Array(_a: Float64Array) { return new DOMMatrix2() }
-    invertSelf() { return this }
-    multiplySelf(_m: DOMMatrix2) { return this }
-    translateSelf(_x: number, _y: number, _z: number) { return this }
-    scaleSelf(_x: number, _y: number) { return this }
-    rotateSelf(_angle: number) { return this }
-  }
-  Object.defineProperty(globalThis, "DOMMatrix", { value: DOMMatrix2, configurable: true, writable: true })
-}
-
 Object.defineProperty(globalThis, "crypto", {
   value: {
     randomUUID: () => "00000000-0000-4000-8000-000000000000",
     subtle: webcrypto.subtle,
-    // Real random bytes: an unfilled array gives every Yjs document client ID 0 under Bun, so two
-    // editors in one test look like the same person. Only randomUUID stays fixed for stable snapshots.
+    // Real random bytes; only randomUUID stays fixed for stable snapshots.
     getRandomValues: <T extends ArrayBufferView | null>(arr: T): T => webcrypto.getRandomValues(arr as never) as T,
   },
 })
@@ -39,33 +16,6 @@ Object.defineProperty(globalThis, "crypto", {
 if (typeof URL !== "undefined") {
   URL.createObjectURL = vi.fn(() => "blob:mock")
   URL.revokeObjectURL = vi.fn()
-}
-
-// jsdom has no Cache Storage API. Entries are shared across `open()` calls
-// (as in real browsers, where the same named cache persists).
-if (typeof globalThis.caches === "undefined") {
-  const cacheEntries = new Map<string, unknown>()
-  class CacheMock {
-    async match(request: string | { url?: string }) {
-      const key = typeof request === "string" ? request : request.url ?? String(request)
-      return (cacheEntries.get(key) as Response | undefined) ?? undefined
-    }
-    async put(request: string | { url?: string }, response: unknown) {
-      const key = typeof request === "string" ? request : request.url ?? String(request)
-      cacheEntries.set(key, response)
-    }
-  }
-  Object.defineProperty(globalThis, "caches", {
-    value: {
-      open: vi.fn(async () => new CacheMock()),
-      delete: vi.fn(async () => {
-        cacheEntries.clear()
-        return true
-      }),
-    },
-    configurable: true,
-    writable: true,
-  })
 }
 
 const store: Record<string, string> = {}

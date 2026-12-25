@@ -1,5 +1,3 @@
-'use client';
-
 import { HeadingRules } from '@platejs/basic-nodes';
 import {
   BlockquotePlugin,

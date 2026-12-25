@@ -51,7 +51,7 @@ fn from_json<T: serde::de::DeserializeOwned>(value: Value) -> Result<T, McpError
 impl ServerHandler for UnderleafServer {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().enable_resources().build())
-            .with_server_info(Implementation::new("underleaf", option_env!("UNDERLEAF_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"))))
+            .with_server_info(Implementation::new("underleaf", crate::VERSION))
             .with_instructions(assets::server_instructions(&self.runtime.root.to_string_lossy(), self.runtime.only.as_deref()))
     }
 
@@ -133,17 +133,8 @@ impl ServerHandler for UnderleafServer {
     }
 }
 
-/// Runs the MCP server on stdin and stdout until the client disconnects.
-pub async fn serve_stdio(root: impl Into<std::path::PathBuf>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    serve_stdio_with(root, None).await
-}
-
-/// The same, offering `underleaf_run` when `commands` is set.
-pub async fn serve_stdio_with(root: impl Into<std::path::PathBuf>, commands: Option<CommandConfig>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    serve_stdio_full(root, commands, SourcesConfig::default()).await
-}
-
-/// The same, offering `underleaf_sources` over `sources` when it names any folder.
+/// Runs the MCP server on stdin and stdout until the client disconnects, offering `underleaf_run` when
+/// `commands` is set and `underleaf_sources` over `sources` when it names any folder.
 pub async fn serve_stdio_full(root: impl Into<std::path::PathBuf>, commands: Option<CommandConfig>, sources: SourcesConfig) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let root: std::path::PathBuf = root.into();
     // Said at start, not on the first call: a root that is not a folder makes every call fail.

@@ -1,16 +1,7 @@
-'use client';
-
 import { LineHeightPlugin } from '@platejs/basic-styles/react';
-import { KEYS } from 'platejs';
+
+import { LINE_HEIGHT_OPTIONS } from './line-height-base-kit';
 
 export const LineHeightKit = [
-  LineHeightPlugin.configure({
-    inject: {
-      nodeProps: {
-        defaultNodeValue: 1.5,
-        validNodeValues: [1, 1.2, 1.5, 2, 3],
-      },
-      targetPlugins: [...KEYS.heading, KEYS.p],
-    },
-  }),
+  LineHeightPlugin.configure(LINE_HEIGHT_OPTIONS),
 ];

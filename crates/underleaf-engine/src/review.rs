@@ -1,4 +1,5 @@
 //! Private local review notes. Never included in the document, exports or shared copies.
+use underleaf_document::node_text;
 use crate::locations::config_dir;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -53,18 +54,6 @@ pub(crate) fn update(
     Ok(())
 }
 
-fn plain(node: &Value) -> String {
-    if let Some(text) = node["text"].as_str() {
-        return text.into();
-    }
-    node["children"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(plain)
-        .collect()
-}
-
 /// A bounded view of the same saved revision used for optimistic writes.
 /// Only an exact, unique match in one block can skip the verification read.
 pub fn selection_context(snapshot: &Snapshot, selection: &Value) -> Value {
@@ -74,11 +63,11 @@ pub fn selection_context(snapshot: &Snapshot, selection: &Value) -> Value {
     let Some(i) = blocks.iter().position(|block| ids.first() == block.get("id")) else {
         return json!({"verified":false});
     };
-    let text = plain(&blocks[i]);
+    let text = node_text(&blocks[i]);
     let verified = ids.len() == 1 && selection["truncated"] == false && !quote.trim().is_empty()
         && text.find(quote).is_some() && text.find(quote) == text.rfind(quote);
     let context: Vec<_> = blocks[i.saturating_sub(1)..(i+2).min(blocks.len())].iter().map(|block| {
-        let body = plain(block);
+        let body = node_text(block);
         json!({"id":block["id"], "type":block["type"], "text":body.chars().take(1200).collect::<String>(),
                "truncated":body.chars().nth(1200).is_some()})
     }).collect();
@@ -89,7 +78,7 @@ fn anchored(snapshot: &Snapshot, thread: &Value) -> bool {
     let quote = thread["quote"].as_str().unwrap_or_default();
     snapshot.document.content.iter().any(|b| {
         b["id"] == thread["blockId"]
-            && (quote.is_empty() || plain(b).match_indices(quote).take(2).count() == 1)
+            && (quote.is_empty() || node_text(b).match_indices(quote).take(2).count() == 1)
     })
 }
 

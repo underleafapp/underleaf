@@ -1,5 +1,5 @@
 //! The Open screen's library: list, create (blank or from a starter template), rename, duplicate,
-//! trash, restore, delete, import and export `.uleaf` (`local-editor/files-routes.ts`). Paths in and
+//! trash, restore, delete, import and export `.uleaf`. Paths in and
 //! out are relative to the library folder, with forward slashes.
 
 use std::path::{Path, PathBuf};
@@ -88,7 +88,8 @@ impl Library {
         &self.root
     }
 
-    fn file(&self, path: &str) -> Result<PathBuf> {
+    /// The absolute path of a document named relative to the library folder.
+    pub fn file(&self, path: &str) -> Result<PathBuf> {
         if !path.ends_with(".underleaf") {
             return Err("Choose an .underleaf file.".into());
         }
@@ -97,10 +98,6 @@ impl Library {
 
     fn relative(&self, file: &Path) -> String {
         file.strip_prefix(&self.root).unwrap_or(file).to_string_lossy().replace('\\', "/")
-    }
-
-    pub fn absolute(&self, path: &str) -> Result<PathBuf> {
-        self.file(path)
     }
 
     pub fn list(&self, open: &[PathBuf], trashed: bool) -> Value {

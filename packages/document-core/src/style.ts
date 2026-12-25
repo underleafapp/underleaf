@@ -1,5 +1,4 @@
 import { z } from "zod"
-import { digest } from "./digest"
 import {
   type StyleTokens,
   DEFAULT_THEME_ID,
@@ -8,7 +7,6 @@ import {
   STYLE_TOKEN_NAMES,
   STYLE_TOKENS_SCHEMA,
   THEME_ID_SCHEMA,
-  THEME_PRESETS,
   themePreset,
   type StyleRef,
   type ThemeId,
@@ -20,8 +18,7 @@ export { STYLE_REF_SCHEMA, type StyleRef }
  * Styles: how a document looks. A style is its typefaces, text size, line
  * spacing and color, plus a character of its own (heading treatment, table
  * rules, corners, paragraph indents, paper) that comes with the style and is
- * not adjusted piece by piece. Built-in styles and the ones people save are
- * the same shape.
+ * not adjusted piece by piece.
  *
  * Page layout is not part of a style: columns, margins, paper, heading
  * numbering, justification, running header and footer, chapter breaks and
@@ -66,11 +63,6 @@ export const TYPEFACES = [
 ] as const satisfies readonly { id: string; label: string; bodyFont: StyleTokens["bodyFont"]; headingFont: StyleTokens["headingFont"]; monoFont: StyleTokens["monoFont"] }[]
 export type Typeface = (typeof TYPEFACES)[number]
 
-/** The pairing a set of tokens uses, matched on body and heading faces; undefined for a mix no pairing has. */
-export function typefaceOf(tokens: Pick<StyleTokens, "bodyFont" | "headingFont">): Typeface | undefined {
-  return TYPEFACES.find((face) => face.bodyFont === tokens.bodyFont && face.headingFont === tokens.headingFont)
-}
-
 export const STYLE_VALUES_SCHEMA = z.object({
   /** The built-in style these values started from; it supplies the chart palette. */
   base: THEME_ID_SCHEMA,
@@ -78,43 +70,6 @@ export const STYLE_VALUES_SCHEMA = z.object({
   layout: STYLE_LAYOUT_SCHEMA,
 })
 export type StyleValues = z.infer<typeof STYLE_VALUES_SCHEMA>
-
-
-export interface StyleDefinition {
-  /** `builtin:<theme id>` or `user:<id>`. */
-  id: string
-  name: string
-  description: string
-  builtIn: boolean
-  values: StyleValues
-}
-
-const BUILT_IN_LAYOUTS: Partial<Record<ThemeId, Partial<StyleLayout>>> = {
-  humanities: { fontSize: 12 },
-  memo: { fontSize: 10.5 },
-  spec: { fontSize: 10.5 },
-  editorial: { lineSpacing: 0.8 },
-}
-
-export const builtInStyleId = (themeId: string) => `builtin:${themeId}`
-
-function builtInStyle(preset: (typeof THEME_PRESETS)[number]): StyleDefinition {
-  return {
-    id: builtInStyleId(preset.id),
-    name: preset.label,
-    description: preset.description,
-    builtIn: true,
-    values: { base: preset.id, tokens: { ...preset.tokens }, layout: { ...DEFAULT_STYLE_LAYOUT, ...BUILT_IN_LAYOUTS[preset.id] } },
-  }
-}
-
-/** The styles offered in the gallery and to agents, in gallery order. */
-export const BUILT_IN_STYLES: readonly StyleDefinition[] = THEME_PRESETS.map(builtInStyle)
-
-export function builtInStyleById(id: string): StyleDefinition | undefined {
-  const key = id.startsWith("builtin:") ? id : builtInStyleId(id)
-  return BUILT_IN_STYLES.find((style) => style.id === key)
-}
 
 type Publishing = Record<string, unknown>
 
@@ -127,18 +82,6 @@ export function styleValuesOf(publishing: Publishing | undefined): StyleValues {
     if (parsed.success) layout[name] = parsed.data
   }
   return { base: preset.id as ThemeId, tokens, layout: layout as StyleLayout }
-}
-
-/** Every primitive, as `tokens.<name>` and `layout.<name>`, whose value differs between two styles. */
-export function styleDifferences(a: StyleValues, b: StyleValues): string[] {
-  const changed: string[] = []
-  for (const name of STYLE_TOKEN_NAMES) {
-    const x = a.tokens[name]
-    const y = b.tokens[name]
-    if (name === "accent" ? String(x).toLowerCase() !== String(y).toLowerCase() : x !== y) changed.push(`tokens.${name}`)
-  }
-  for (const name of STYLE_LAYOUT_NAMES) if (a.layout[name] !== b.layout[name]) changed.push(`layout.${name}`)
-  return changed
 }
 
 /**
@@ -165,51 +108,4 @@ export function applyStyleValues<T extends Publishing>(publishing: T, values: St
 export function storedStyleRef(publishing: Publishing | undefined): StyleRef | undefined {
   const parsed = STYLE_REF_SCHEMA.safeParse(publishing?.styleRef)
   return parsed.success ? parsed.data : undefined
-}
-
-/**
- * The style a document follows. A document saved before styles has no
- * `styleRef`: it is matched to the built-in it is closest to (its own
- * preset first).
- */
-export function inferStyle(publishing: Publishing | undefined, library: readonly StyleDefinition[] = []): { style: StyleDefinition; ref: StyleRef; known: boolean } {
-  const stored = storedStyleRef(publishing)
-  if (stored) {
-    const style = [...library, ...BUILT_IN_STYLES].find((candidate) => candidate.id === stored.id)
-    if (style) return { style, ref: stored, known: true }
-    // Saved on another computer, or deleted: the document's own values stand in for it.
-    return { style: { id: stored.id, name: stored.name, description: "", builtIn: false, values: styleValuesOf(publishing) }, ref: stored, known: false }
-  }
-  const current = styleValuesOf(publishing)
-  const own = builtInStyleById(themePreset(publishing?.theme).id)!
-  const candidates = [own, ...BUILT_IN_STYLES.filter((style) => style.id !== own.id)]
-  let best = own
-  let bestCount = styleDifferences(current, own.values).length
-  for (const candidate of candidates.slice(1)) {
-    const count = styleDifferences(current, candidate.values).length
-    if (count < bestCount) { best = candidate; bestCount = count }
-  }
-  return { style: best, ref: { id: best.id, name: best.name }, known: true }
-}
-
-/** A saved style's content hash, so a document can tell when the style it follows has changed. */
-export async function styleRevision(name: string, values: StyleValues): Promise<string> {
-  return `sha256:${(await digest({ name, values })).slice(0, 16)}`
-}
-
-/**
- * A style as a `setPublishing` request: every value it sets, and null for
- * every field it clears, so applying it gives the same settings as
- * `applyStyleValues` whatever the document had before.
- */
-export function stylePublishingPatch(values: StyleValues, ref: StyleRef | null): Record<string, unknown> {
-  const applied = applyStyleValues({} as Publishing, values, ref)
-  const patch: Record<string, unknown> = { theme: null, style: null, styleRef: null }
-  return { ...patch, ...applied }
-}
-
-/** A built-in style by plain id (`report`) or `builtin:` id, or undefined. */
-export function currentBuiltInStyle(id: string): StyleDefinition | undefined {
-  const key = id.startsWith("builtin:") ? id : builtInStyleId(id)
-  return BUILT_IN_STYLES.find((style) => style.id === key)
 }

@@ -1,5 +1,3 @@
-'use client';
-
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useEditorReadOnly, useEditorRef } from 'platejs/react';
 import { ChatsIcon } from '@underleaf/document-export/product-icons';

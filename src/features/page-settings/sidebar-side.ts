@@ -4,7 +4,25 @@ import { useSyncExternalStore } from 'react';
 export type SidebarSide = 'left' | 'right';
 
 const KEY = 'underleaf-sidebar-side';
-const listeners = new Set<() => void>();
+
+/** One stored setting's listeners. Settings is a window of its own: its choice reaches open documents through storage events. */
+function storedSetting(key: string) {
+  const listeners = new Set<() => void>();
+  return {
+    notify: () => { for (const listener of listeners) listener(); },
+    subscribe: (listener: () => void): (() => void) => {
+      listeners.add(listener);
+      const onStorage = (event: StorageEvent) => { if (event.key === key) listener(); };
+      window.addEventListener('storage', onStorage);
+      return () => {
+        listeners.delete(listener);
+        window.removeEventListener('storage', onStorage);
+      };
+    },
+  };
+}
+
+const sideSetting = storedSetting(KEY);
 
 export function readSidebarSide(): SidebarSide {
   try {
@@ -20,22 +38,11 @@ export function setSidebarSide(side: SidebarSide): void {
   } catch {
     // Private storage: the choice lasts for this page only.
   }
-  for (const listener of listeners) listener();
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  // Settings is a window of its own: its choice reaches open documents through storage events.
-  const onStorage = (event: StorageEvent) => { if (event.key === KEY) listener(); };
-  window.addEventListener('storage', onStorage);
-  return () => {
-    listeners.delete(listener);
-    window.removeEventListener('storage', onStorage);
-  };
+  sideSetting.notify();
 }
 
 export function useSidebarSide(): SidebarSide {
-  return useSyncExternalStore(subscribe, readSidebarSide, () => 'right');
+  return useSyncExternalStore(sideSetting.subscribe, readSidebarSide, () => 'right');
 }
 
 /**
@@ -47,9 +54,9 @@ export const SIDEBAR_EASE = 'transition-[left,right,margin,transform] duration-3
 /** The side panel's width, set by dragging its inner edge and kept for every window. */
 export const SIDEBAR_WIDTH = { default: 380, min: 300, max: 600 } as const;
 const WIDTH_KEY = 'underleaf-sidebar-width';
-const widthListeners = new Set<() => void>();
+const widthSetting = storedSetting(WIDTH_KEY);
 
-export function clampSidebarWidth(width: number): number {
+function clampSidebarWidth(width: number): number {
   return Math.round(Math.min(SIDEBAR_WIDTH.max, Math.max(SIDEBAR_WIDTH.min, width)));
 }
 
@@ -68,19 +75,9 @@ export function setSidebarWidth(width: number): void {
   } catch {
     // Private storage: the width lasts for this page only.
   }
-  for (const listener of widthListeners) listener();
-}
-
-function subscribeWidth(listener: () => void): () => void {
-  widthListeners.add(listener);
-  const onStorage = (event: StorageEvent) => { if (event.key === WIDTH_KEY) listener(); };
-  window.addEventListener('storage', onStorage);
-  return () => {
-    widthListeners.delete(listener);
-    window.removeEventListener('storage', onStorage);
-  };
+  widthSetting.notify();
 }
 
 export function useSidebarWidth(): number {
-  return useSyncExternalStore(subscribeWidth, readSidebarWidth, () => SIDEBAR_WIDTH.default);
+  return useSyncExternalStore(widthSetting.subscribe, readSidebarWidth, () => SIDEBAR_WIDTH.default);
 }

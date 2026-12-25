@@ -1,10 +1,8 @@
-'use client';
-
 import * as React from 'react';
 import type { CSSProperties } from 'react';
 import { cleanNumberText, type EditPath, type EditTextOptions, type EntryEditKit } from '@underleaf/document-export/entry-pages';
 import { toast } from 'sonner';
-import { Plus, XIcon } from '@/components/ui/icons';
+import { PlusIcon, XIcon } from '@/components/ui/icons';
 import { cn } from '@/lib/utils';
 import { coverLogoFromFile, pickCoverLogoFile } from '@/features/cover-page/cover-logo';
 
@@ -228,7 +226,7 @@ const CONTROL = 'inline-flex select-none items-center gap-1 rounded-md px-2 py-0
  * when Enter saves a bullet and adds the next one); `write(key, value)` stores
  * one top-level field of the block (undefined removes it).
  */
-export function createEditKit({ id, read, readOnly, write, revealed }: { id: string; read: () => Record<string, unknown>; readOnly: boolean; write: (key: string, value: unknown) => void; revealed?: ReadonlySet<string> }): EntryEditKit {
+export function createEditKit({ id, read, readOnly, write }: { id: string; read: () => Record<string, unknown>; readOnly: boolean; write: (key: string, value: unknown) => void }): EntryEditKit {
   const store = (path: EditPath, update: (value: unknown) => unknown) => {
     const [key, ...rest] = path;
     if (typeof key !== 'string') return;
@@ -247,7 +245,6 @@ export function createEditKit({ id, read, readOnly, write, revealed }: { id: str
 
   return {
     editing: !readOnly,
-    shows: (key) => !readOnly && !!revealed?.has(key),
     text: (path, value, options) => (
       <EditableText
         key={keyOf(path)}
@@ -274,21 +271,21 @@ export function createEditKit({ id, read, readOnly, write, revealed }: { id: str
       if (!value) {
         return (
           // The whole empty space is the target; the control shows while the pointer is over it.
-          <button type="button" data-underleaf-ui data-edit-control="" className={cn(CONTROL, 'h-full w-full items-end rounded-md pb-1 opacity-0 hover:opacity-100 focus-visible:opacity-100')} onMouseDown={(event) => event.preventDefault()} onClick={click}>
-            <Plus className="size-3" /> Add {label}
+          <button type="button" data-underleaf-ui data-edit-control="" className={cn(CONTROL, 'h-full w-full items-end rounded-md pb-1 opacity-0 hover:opacity-100 focus-visible:opacity-100')} onMouseDown={keepEditorFocus} onClick={click}>
+            <PlusIcon className="size-3" /> Add {label}
           </button>
         );
       }
       return (
         <span className="group/edit-image relative inline-block max-w-full" data-underleaf-ui>
-          <img src={value} alt={label} title={`Replace ${label}`} style={{ ...style, cursor: 'pointer' }} onMouseDown={(event) => event.preventDefault()} onClick={click} />
+          <img src={value} alt={label} title={`Replace ${label}`} style={{ ...style, cursor: 'pointer' }} onMouseDown={keepEditorFocus} onClick={click} />
           <button
             type="button"
             aria-label={`Remove ${label}`}
             title={`Remove ${label}`}
             data-edit-remove=""
             className="absolute -top-1 -right-5 inline-flex size-4.5 items-center justify-center rounded-full text-muted-foreground opacity-0 group-hover/edit-image:opacity-100 focus-visible:opacity-100 hover:bg-fill-hover hover:text-destructive"
-            onMouseDown={(event) => event.preventDefault()}
+            onMouseDown={keepEditorFocus}
             onClick={(event) => { event.stopPropagation(); store(path, () => undefined); }}
           >
             <XIcon className="size-3" />
@@ -302,7 +299,7 @@ export function createEditKit({ id, read, readOnly, write, revealed }: { id: str
         data-underleaf-ui
         data-edit-control=""
         className={CONTROL}
-        onMouseDown={(event) => event.preventDefault()}
+        onMouseDown={keepEditorFocus}
         onClick={(event) => {
           event.stopPropagation();
           const length = (() => {
@@ -315,7 +312,7 @@ export function createEditKit({ id, read, readOnly, write, revealed }: { id: str
           listAt(path, (list) => [...list, structuredClone(item)]);
         }}
       >
-        <Plus className="size-3" /> {label}
+        <PlusIcon className="size-3" /> {label}
       </button>
     ),
     remove: (path, label) => readOnly ? null : (
@@ -326,7 +323,7 @@ export function createEditKit({ id, read, readOnly, write, revealed }: { id: str
         data-underleaf-ui
         data-edit-remove=""
         className="absolute top-[0.15em] -left-6 inline-flex size-4.5 items-center justify-center rounded-full text-muted-foreground hover:bg-fill-hover hover:text-destructive"
-        onMouseDown={(event) => event.preventDefault()}
+        onMouseDown={keepEditorFocus}
         onClick={(event) => { event.stopPropagation(); removeAt(path); }}
       >
         <XIcon className="size-3" />

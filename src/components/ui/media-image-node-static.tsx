@@ -5,31 +5,20 @@ import type { SlateElementProps } from 'platejs/static';
 import { SlateElement } from 'platejs/static';
 
 import { cn } from '@/lib/utils';
-import { createMediaNodeAdapter, MediaNodeShell } from './media-node-shell';
-
-const imageNodeAdapter = createMediaNodeAdapter<TImageElement>();
+import { mediaCaptionText, safeMediaUrl } from '@/lib/media-policy';
 
 export function ImageElementStatic(
   props: SlateElementProps<TImageElement & TCaptionProps & TResizableProps>
 ) {
   const { align = 'center', width } = props.element;
-  const { caption, url } = imageNodeAdapter(props.element);
+  const caption = mediaCaptionText(props.element.caption);
+  const url = safeMediaUrl(props.element.url);
 
   return (
     <SlateElement {...props} className="py-2.5" style={{ textAlign: align }}>
-      <MediaNodeShell
+      <figure
         className="group relative m-0 inline-block"
         style={{ width, maxWidth: '100%', display: 'inline-block', margin: 0 }}
-        caption={
-          caption && (
-            <figcaption
-              className="mx-auto mt-2 h-[24px] max-w-full"
-              style={{ textAlign: 'center', whiteSpace: 'pre-wrap' }}
-            >
-              {caption}
-            </figcaption>
-          )
-        }
       >
         <div
           className="relative min-w-[92px] max-w-full"
@@ -46,7 +35,15 @@ export function ImageElementStatic(
             />
           </div>
         </div>
-      </MediaNodeShell>
+        {caption && (
+          <figcaption
+            className="mx-auto mt-2 h-[24px] max-w-full"
+            style={{ textAlign: 'center', whiteSpace: 'pre-wrap' }}
+          >
+            {caption}
+          </figcaption>
+        )}
+      </figure>
       {props.children}
     </SlateElement>
   );

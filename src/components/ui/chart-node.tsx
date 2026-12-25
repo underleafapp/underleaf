@@ -1,16 +1,15 @@
-'use client';
-
 import * as React from 'react';
 import { PlateElement, useEditorRef, useReadOnly, withHOC } from 'platejs/react';
 import { ResizableProvider } from '@platejs/resizable';
-import { Table as TableIcon } from "@/components/ui/icons";
+import { TableIcon } from "@/components/ui/icons";
 import { ChartDataSheet } from '@/features/chart-data/chart-data-sheet';
 import { cn } from '@/lib/utils';
 import { AgentEditingVeil } from './agent-editing-veil';
 import { useAgentEditing } from '@/features/local-agent/use-agent-editing';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { BLOCK_EDIT_GROUP, BlockEditorPopover } from './block-editor-popover';
-import { ChartPreview, readChartData, type ChartDataset } from './chart-preview';
+import { ChartPreview, readChartData } from './chart-preview';
+import type { ChartDataset } from '@/lib/chart-model';
 import { FigureCaption } from './figure-caption';
 import { CHART_TYPES, chartTypeOf, type ChartType } from '@/lib/chart-model';
 

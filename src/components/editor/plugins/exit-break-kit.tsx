@@ -1,5 +1,3 @@
-'use client';
-
 import { ExitBreakPlugin } from 'platejs';
 import type { PlateEditor } from 'platejs/react';
 

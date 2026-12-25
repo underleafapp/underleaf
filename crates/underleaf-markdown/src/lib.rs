@@ -19,5 +19,3 @@ pub mod shared;
 pub mod syntax;
 pub mod visual;
 pub mod visual_parse;
-
-pub use blocks::{CompactBlock, join_blocks, serialize_blocks};

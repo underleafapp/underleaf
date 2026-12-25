@@ -1,7 +1,3 @@
-'use client';
-
-import React from 'react';
-
 import { NodeApi, type TListElement } from 'platejs';
 
 import { isOrderedList } from '@platejs/list';
@@ -17,19 +13,6 @@ import {
 
 import { cn } from '@/lib/utils';
 
-const config: Record<
-  string,
-  {
-    Li: React.FC<PlateElementProps & { lineBreakBadge?: React.ReactNode }>;
-    Marker: React.FC<PlateElementProps>;
-  }
-> = {
-  todo: {
-    Li: TodoLi,
-    Marker: TodoMarker,
-  },
-};
-
 export const BlockList: RenderNodeWrapper = (props) => {
   if (!props.element.listStyleType) return;
   if (!isOrderedList(props.element) && props.element.listStyleType !== 'todo') return;
@@ -37,9 +20,8 @@ export const BlockList: RenderNodeWrapper = (props) => {
   return (props) => <List {...props} />;
 };
 
-function List(props: PlateElementProps & { lineBreakBadge?: React.ReactNode }) {
+function List(props: PlateElementProps) {
   const { listStart, listStyleType } = props.element as TListElement;
-  const { Li, Marker } = config[listStyleType] ?? {};
   const List = isOrderedList(props.element) ? 'ol' : 'ul';
 
   return (
@@ -48,27 +30,13 @@ function List(props: PlateElementProps & { lineBreakBadge?: React.ReactNode }) {
       style={{ listStyleType: listStyleType === 'todo' ? 'none' : listStyleType }}
       start={listStart}
     >
-      {Marker && <Marker {...props} />}
-      {Li ? (
-        <Li {...props} />
-      ) : (
-        <li>
-          {props.children}
-          {props.lineBreakBadge}
-        </li>
-      )}
+      {listStyleType === 'todo' ? <TodoLi {...props} /> : <li>{props.children}</li>}
     </List>
   );
 }
 
 /** Print draws the box as a glyph in the line ("☐ Task"), so the editor's box sits there too, as text. */
-function TodoMarker() {
-  return null;
-}
-
-function TodoLi(
-  props: PlateElementProps & { lineBreakBadge?: React.ReactNode }
-) {
+function TodoLi(props: PlateElementProps) {
   const state = useTodoListElementState({ element: props.element });
   const { checkboxProps } = useTodoListElement(state);
   const readOnly = useReadOnly();
@@ -94,7 +62,6 @@ function TodoLi(
         {checked ? '☑ ' : '☐ '}
       </span>
       {props.children}
-      {props.lineBreakBadge}
     </li>
   );
 }

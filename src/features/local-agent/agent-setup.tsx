@@ -69,21 +69,18 @@ export function useAgentSetup() {
 
   const start = async (id: LocalAgentId, step: 'install' | 'sign-in') => {
     setErrors((current) => ({ ...current, [id]: undefined }));
-    let ok = true;
     if (step === 'install') {
-      ok = await run(id, 'install');
       // A fresh install has never been signed in (OpenCode's own free models need no sign-in).
-      if (ok && id !== 'opencode') ok = await run(id, 'login');
+      if (await run(id, 'install') && id !== 'opencode') await run(id, 'login');
     } else {
-      ok = await run(id, 'login');
+      await run(id, 'login');
     }
     patch(id, undefined);
     await refresh();
-    return ok;
   };
 
   const cancel = (id: LocalAgentId) => controllers.current.get(id)?.abort();
-  return { agents, work, errors, off, setEnabled, start, cancel, refresh };
+  return { agents, work, errors, off, setEnabled, start, cancel };
 }
 
 /**

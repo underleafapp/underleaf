@@ -5,6 +5,7 @@
 //! to that block is kept) and reports it. `design_issues` is the advisory lint
 //! shown by writes, `check` and renders.
 
+use crate::js::{js_number, js_trim, utf16_len};
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
@@ -15,7 +16,6 @@ use serde_json::{Map, Value};
 use crate::canonical::canonical_json;
 use crate::state::DocumentState;
 
-pub const THEME_IDS: [&str; 6] = ["classic", "humanities", "report", "memo", "spec", "editorial"];
 const CHART_COLOR_TOKENS: [&str; 8] = ["series-1", "series-2", "series-3", "series-4", "series-5", "series-6", "accent", "neutral"];
 const STRIPPED_MARKS: [&str; 11] = ["color", "backgroundColor", "fontFamily", "fontSize", "fontWeight", "letterSpacing", "lineHeight", "textShadow", "style", "className", "class"];
 const STRIPPED_ELEMENT_KEYS: [&str; 16] = [
@@ -162,11 +162,7 @@ fn strip_styling(node: &mut Value, kept: &HashSet<String>, dropped: &mut Vec<Str
 fn is_empty_paragraph(node: &Value) -> bool {
     is_element(node)
         && node["type"] == "p"
-        && node["children"].as_array().unwrap().iter().all(|c| is_leaf(c) && c["text"].as_str().unwrap().trim_matches(|ch: char| ch.is_whitespace() || ch == '\u{feff}').is_empty())
-}
-
-fn js_number(n: f64) -> String {
-    ryu_js::Buffer::new().format(n).to_string()
+        && node["children"].as_array().unwrap().iter().all(|c| is_leaf(c) && crate::js::js_trim(c["text"].as_str().unwrap()).is_empty())
 }
 
 pub struct DesignPolicyResult {
@@ -326,13 +322,6 @@ fn heading_level(kind: &str) -> Option<usize> {
     }
 }
 
-fn js_trim(s: &str) -> &str {
-    s.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
-}
-fn len16(s: &str) -> usize {
-    s.encode_utf16().count()
-}
-
 fn plain_text(node: &Value) -> String {
     if is_leaf(node) {
         return if node.get("code").is_some_and(truthy) { String::new() } else { node["text"].as_str().unwrap().to_string() };
@@ -355,7 +344,7 @@ fn truthy(v: &Value) -> bool {
 
 fn leaf_stats(node: &Value, total: &mut usize, bold: &mut usize) {
     if is_leaf(node) {
-        let len = len16(js_trim(node["text"].as_str().unwrap()));
+        let len = utf16_len(js_trim(node["text"].as_str().unwrap()));
         *total += len;
         if node.get("bold").is_some_and(truthy) {
             *bold += len;
@@ -405,8 +394,8 @@ pub fn design_issues(content: &[Value], publishing: Option<&Map<String, Value>>)
             if last_level > 0 && level > last_level + 1 {
                 add(&mut issues, node, "design-heading-skip", format!("h{level} follows h{last_level}; use h{} so the outline stays even.", last_level + 1), "warning");
             }
-            if len16(trimmed) > Limits::HEADING_CHARACTERS {
-                add(&mut issues, node, "design-heading-long", format!("Heading is {} characters; keep headings under {} and move detail into a paragraph.", len16(trimmed), Limits::HEADING_CHARACTERS), "warning");
+            if utf16_len(trimmed) > Limits::HEADING_CHARACTERS {
+                add(&mut issues, node, "design-heading-long", format!("Heading is {} characters; keep headings under {} and move detail into a paragraph.", utf16_len(trimmed), Limits::HEADING_CHARACTERS), "warning");
             }
             if numbered && MANUAL_NUMBER.is_match(trimmed).unwrap_or(false) {
                 add(&mut issues, node, "design-manual-numbering", "Heading starts with a hand-typed number but heading numbering is on; remove the number.".into(), "warning");
@@ -441,8 +430,8 @@ pub fn design_issues(content: &[Value], publishing: Option<&Map<String, Value>>)
             } else {
                 blank_run = 0;
             }
-            if len16(trimmed) > Limits::PARAGRAPH_CHARACTERS {
-                add(&mut issues, node, "design-wall-of-text", format!("Paragraph is {} characters; split it, or use a list or table.", len16(trimmed)), "warning");
+            if utf16_len(trimmed) > Limits::PARAGRAPH_CHARACTERS {
+                add(&mut issues, node, "design-wall-of-text", format!("Paragraph is {} characters; split it, or use a list or table.", utf16_len(trimmed)), "warning");
             }
             let letters: String = trimmed.chars().filter(char::is_ascii_alphabetic).collect();
             if letters.len() >= 40 && letters == letters.to_uppercase() {

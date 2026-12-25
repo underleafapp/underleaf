@@ -1,5 +1,3 @@
-'use client';
-
 import * as React from 'react';
 import { compileDrawingShapes, DRAWING_GRID } from '@underleaf/document-core/drawing-shapes';
 import { cn } from '@/lib/utils';

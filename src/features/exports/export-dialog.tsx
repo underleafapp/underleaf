@@ -1,5 +1,3 @@
-'use client';
-
 import * as React from 'react';
 import type { PlateEditor } from 'platejs/react';
 import type { Value } from 'platejs';

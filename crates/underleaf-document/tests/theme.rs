@@ -1,5 +1,5 @@
 use serde_json::{Value, json};
-use underleaf_document::operations::{Operation, generate};
+use underleaf_document::operations::{Operation, generate_with_diagnostics};
 use underleaf_document::theme::{StyleChange, ThemeChange, apply_builtin_style, apply_style_patch, style_issues};
 use underleaf_document::{DocumentState, validate_state};
 
@@ -44,7 +44,7 @@ fn theme_rules_match_typescript() {
     let base: DocumentState = serde_json::from_value(json!({ "title": "T", "content": [{ "id": "a", "type": "p", "children": [{ "text": "x" }] }], "publishing": { "fontSize": 11, "theme": "report" }, "variables": [] })).unwrap();
     for case in doc["set_publishing"].as_array().unwrap() {
         let args = case["args"].as_object().unwrap();
-        let got = match generate("setPublishing", args, &base) {
+        let got = match generate_with_diagnostics("setPublishing", args, &base).map(|(operation, _)| operation) {
             Ok(Operation::SetPublishing(p)) => json!({ "success": true, "operation": { "type": "setPublishing", "publishing": p } }),
             Ok(_) => json!("other"),
             Err(e) => json!({ "success": false, "error": e }),

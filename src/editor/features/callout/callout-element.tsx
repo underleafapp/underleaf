@@ -1,8 +1,5 @@
-'use client';
-
 import * as React from 'react';
 
-import { CalloutPlugin } from '@platejs/callout/react';
 import { PlateElement, useEditorRef } from 'platejs/react';
 
 import { Button } from '@/components/ui/button';
@@ -21,7 +18,6 @@ import {
 } from '@/lib/callout-colors';
 import { cn } from '@/lib/utils';
 
-import { createCalloutKit } from './callout-feature';
 
 export function CalloutElement({
   attributes,
@@ -153,7 +149,3 @@ export function CalloutElement({
     </PlateElement>
   );
 }
-
-/** Interactive Plate plugin factory for the callout feature. */
-export const createInteractiveCalloutKit = () =>
-  createCalloutKit(CalloutPlugin, CalloutElement);

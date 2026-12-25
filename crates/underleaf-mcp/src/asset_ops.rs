@@ -1,5 +1,5 @@
 //! A document's image assets: list, save to a file, attach, replace and remove
-//! (`packages/runtime-node/src/assets/`). Images live in the document as data URLs or as files
+//! Images live in the document as data URLs or as files
 //! beside it; every asset is named `<nodeId>:<sha256>`.
 
 use std::path::{Path, PathBuf};
@@ -9,13 +9,13 @@ use base64::Engine;
 use regex::Regex;
 use serde_json::{json, Map, Value};
 use underleaf_document::canonical::digest_bytes;
+use underleaf_document::extended::find_node;
 use underleaf_service::contracts::AgentError;
 use underleaf_store::io::{read_bounded, write_atomic, WriteOptions};
 
 use crate::runtime::Runtime;
 
 pub const MAX_ASSET_BYTES: u64 = 25 * 1024 * 1024;
-const MAX_TOTAL_BYTES: u64 = 128 * 1024 * 1024;
 
 pub struct Asset {
     pub node_id: String,
@@ -71,7 +71,7 @@ fn data_image(url: &str) -> Result<(Vec<u8>, String), AgentError> {
     Ok((bytes, found[1].to_string()))
 }
 
-fn mime_for_extension(file: &Path) -> Option<&'static str> {
+pub(crate) fn mime_for_extension(file: &Path) -> Option<&'static str> {
     Some(match file.extension()?.to_string_lossy().to_lowercase().as_str() {
         "png" => "image/png",
         "jpg" | "jpeg" => "image/jpeg",
@@ -127,21 +127,6 @@ fn asset_of(node_id: String, bytes: Vec<u8>, mime_type: String) -> Asset {
     Asset { asset_id: format!("{node_id}:{sha256}"), node_id, sha256, mime_type, bytes }
 }
 
-/// Freezes every image's bytes so a changing file cannot alter a captured revision.
-pub fn capture(runtime: &Runtime, path: &str, content: &[Value]) -> Result<Vec<Asset>, AgentError> {
-    let mut total = 0u64;
-    let mut assets = Vec::new();
-    for (node_id, _, read) in images(runtime, path, content)? {
-        let (bytes, mime_type) = read?;
-        total += bytes.len() as u64;
-        if total > MAX_TOTAL_BYTES {
-            return Err(AgentError::new("INVALID_INPUT", "Captured images exceed the 128 MiB render limit."));
-        }
-        assets.push(asset_of(node_id, bytes, mime_type));
-    }
-    Ok(assets)
-}
-
 fn invalid(message: &str) -> AgentError {
     AgentError::new("INVALID_INPUT", message)
 }
@@ -181,8 +166,6 @@ fn validate_image(bytes: &[u8], mime: &str) -> Result<(), AgentError> {
     }
     Ok(())
 }
-
-/// The data URL an image is stored as.
 
 pub fn infer_mime(path: &str) -> &'static str {
     mime_for_extension(Path::new(path)).filter(|m| m.starts_with("image/")).unwrap_or("application/octet-stream")
@@ -293,30 +276,25 @@ pub fn add(runtime: &Runtime, path: &str, expected: &Value, operation_id: &str, 
     if let Some(name) = file_name {
         properties["title"] = json!(name);
     }
-    Ok(crate::preview::apply(runtime, &envelope(path, expected, operation_id, json!({ "name": "setElementProperties", "args": { "nodeId": node_id, "properties": properties } }))))
+    Ok(runtime.apply(&envelope(path, expected, operation_id, json!({ "name": "setElementProperties", "args": { "nodeId": node_id, "properties": properties } }))))
 }
 
-/// The node with `id`, anywhere in `content`.
-fn find_node<'a>(content: &'a [Value], id: &str) -> Option<&'a Value> {
-    content.iter().find_map(|node| {
-        if node["id"] == id {
-            return Some(node);
-        }
-        node["children"].as_array().and_then(|children| find_node(children, id))
-    })
+/// The node whose image `asset_id` (`<nodeId>:<sha256>`) names.
+fn referenced(content: &[Value], asset_id: &str) -> Option<String> {
+    image_references(content).into_iter().map(|(id, _)| id).find(|id| asset_id.starts_with(&format!("{id}:")))
 }
 
 pub fn replace(runtime: &Runtime, path: &str, expected: &Value, operation_id: &str, asset_id: &str, source: &str, mime: Option<&str>) -> Result<Value, AgentError> {
     // The asset id is `<nodeId>:<sha256>`; the image it names may itself be unreadable (that is often why it is replaced).
     let snapshot = runtime.capture(path)?;
-    let (node_id, _) = image_references(&snapshot.document.content).into_iter().find(|(id, _)| asset_id.starts_with(&format!("{id}:"))).ok_or_else(|| missing("The selected asset is no longer referenced by this document (underleaf_read asset_list lists the current ones)."))?;
+    let node_id = referenced(&snapshot.document.content, asset_id).ok_or_else(|| missing("The selected asset is no longer referenced by this document (underleaf_read asset_list lists the current ones)."))?;
     let url = store_image(runtime, path, &node_id, source, mime)?;
-    Ok(crate::preview::apply(runtime, &envelope(path, expected, operation_id, json!({ "name": "setElementProperties", "args": { "nodeId": node_id, "properties": { "url": url } } }))))
+    Ok(runtime.apply(&envelope(path, expected, operation_id, json!({ "name": "setElementProperties", "args": { "nodeId": node_id, "properties": { "url": url } } }))))
 }
 
 pub fn remove(runtime: &Runtime, path: &str, expected: &Value, operation_id: &str, asset_id: &str) -> Result<Value, AgentError> {
     let snapshot = runtime.capture(path)?;
-    let (node_id, _) = image_references(&snapshot.document.content).into_iter().find(|(id, _)| asset_id.starts_with(&format!("{id}:"))).ok_or_else(|| missing("The selected asset is no longer referenced by this document."))?;
+    let node_id = referenced(&snapshot.document.content, asset_id).ok_or_else(|| missing("The selected asset is no longer referenced by this document."))?;
     // A broken image (a missing file, a remote or unsafe address) must be removable too: its bytes are not needed.
-    Ok(crate::preview::apply(runtime, &envelope(path, expected, operation_id, json!({ "name": "removeNodes", "args": { "nodeIds": [node_id] } }))))
+    Ok(runtime.apply(&envelope(path, expected, operation_id, json!({ "name": "removeNodes", "args": { "nodeIds": [node_id] } }))))
 }

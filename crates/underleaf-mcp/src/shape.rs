@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 use serde_json::{json, Map, Value};
-use underleaf_markdown::front_matter::{cover_field_in_yaml, front_matter_yaml, parse_front_matter};
+use underleaf_markdown::front_matter::{cover_field_in_yaml, publishing_yaml, YAML_SETTINGS};
 
 static GENERATED_ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^md-[0-9a-f]{8}-\d+$").unwrap());
 
@@ -60,10 +60,9 @@ pub fn shape_compact_read(value: Value) -> Value {
     let Some(map) = value.as_object() else { return value };
     let Some(markdown) = map.get("markdown").and_then(Value::as_str) else { return value };
     let publishing = map.get("publishing").and_then(Value::as_object).cloned().unwrap_or_default();
-    let mut other: Map<String, Value> = publishing.iter().filter(|(k, _)| !matches!(k.as_str(), "frontMatter" | "headingNumbering" | "coverPage" | "maxPages")).map(|(k, v)| (k.clone(), v.clone())).collect();
-    let numbered = publishing.get("headingNumbering").and_then(Value::as_str).is_some_and(|s| !s.is_empty());
+    let mut other: Map<String, Value> = publishing.iter().filter(|(k, _)| !YAML_SETTINGS.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect();
     let yaml = if map.get("offset").and_then(Value::as_u64) == Some(0) {
-        front_matter_yaml(parse_front_matter(publishing.get("frontMatter")).as_ref(), numbered.then_some(true), publishing.get("coverPage"), publishing.get("maxPages"), false)
+        publishing_yaml(&publishing, false)
     } else {
         String::new()
     };

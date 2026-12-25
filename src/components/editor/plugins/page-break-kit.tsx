@@ -1,5 +1,3 @@
-'use client';
-
 import { createPlatePlugin } from 'platejs/react';
 import { PageBreakElement } from '@/components/ui/page-break-node';
 import {

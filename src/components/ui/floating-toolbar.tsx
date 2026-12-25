@@ -1,9 +1,6 @@
-'use client';
-
 import * as React from 'react';
 
 import {
-  type FloatingToolbarState,
   flip,
   offset,
   useFloatingToolbar,
@@ -24,21 +21,16 @@ import { Toolbar } from './toolbar';
 export function FloatingToolbar({
   children,
   className,
-  state,
   ...props
-}: React.ComponentProps<typeof Toolbar> & {
-  state?: FloatingToolbarState;
-}) {
+}: React.ComponentProps<typeof Toolbar>) {
   const editorId = useEditorId();
   const focusedEditorId = useEventEditorValue('focus');
   const isFloatingLinkOpen = !!usePluginOption({ key: KEYS.link }, 'mode');
-  const isAIChatOpen = usePluginOption({ key: KEYS.aiChat }, 'open');
 
   const floatingToolbarState = useFloatingToolbarState({
     editorId,
     focusedEditorId,
-    hideToolbar: isFloatingLinkOpen || isAIChatOpen,
-    ...state,
+    hideToolbar: isFloatingLinkOpen,
     floatingOptions: {
       middleware: [
         offset(12),
@@ -53,7 +45,6 @@ export function FloatingToolbar({
         }),
       ],
       placement: 'top',
-      ...state?.floatingOptions,
     },
   });
 

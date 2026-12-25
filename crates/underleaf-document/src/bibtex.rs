@@ -1,8 +1,9 @@
 //! Deterministic BibTeX to Underleaf bibliography entries, and back
-//! (`packages/document-core/src/{bibtex,bibtex-writer}.ts`). Parsing never
+//! (`packages/document-core/src/bibtex.ts`). Parsing never
 //! fails: every problem comes back as a diagnostic, and nothing is dropped
 //! without one.
 
+use crate::js::utf16_len;
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
@@ -146,10 +147,6 @@ impl Context<'_> {
     fn warn(&mut self, code: &'static str, message: String) {
         self.diagnostics.push(BibtexDiagnostic { code, key: self.key.clone(), severity: "warning", message });
     }
-}
-
-fn utf16_len(text: &str) -> usize {
-    text.encode_utf16().count()
 }
 
 fn read_value(scanner: &mut Scanner, context: &mut Context) -> Result<String, String> {

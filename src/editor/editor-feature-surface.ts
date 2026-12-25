@@ -1,15 +1,11 @@
 import type { AnyPluginConfig } from "platejs"
 
-import { defineEditorFeature, type EditorFeatureDefinition } from "./editor-feature"
+import type { EditorFeatureDefinition } from "./editor-feature"
 import {
   EDITOR_FEATURE_DESCRIPTORS,
   type EditorFeatureDescriptor,
   type EditorFeatureId,
 } from "./editor-feature-descriptors"
-import { getEditorFeatureManifest } from "./editor-feature-registry"
-
-const EMPTY_SERIALIZERS = { markdown: false, html: false, docx: false, print: false } as const
-const EMPTY_CAPABILITIES = { editing: false, staticRendering: false, exportSerialization: false } as const
 
 type EditorSurface = "interactive" | "static"
 
@@ -23,27 +19,6 @@ function supportsSurface(
   surface: EditorSurface,
 ): boolean {
   return surface === "interactive" ? !descriptor.staticOnly : !descriptor.interactiveOnly
-}
-
-/** Bind one runtime plugin list to the canonical, pure feature manifest. */
-export function defineSurfaceFeature(
-  id: string,
-  surface: EditorSurface,
-  plugins: readonly AnyPluginConfig[],
-): EditorFeatureDefinition {
-  const manifest = getEditorFeatureManifest(id)
-  if (!manifest) throw new Error(`Unknown editor feature: ${id}`)
-  return defineEditorFeature({
-    ...manifest,
-    plugins: {
-      interactive: surface === "interactive" ? plugins : [],
-      static: surface === "static" ? plugins : [],
-    },
-    serializers: surface === "static" ? manifest.serializers : EMPTY_SERIALIZERS,
-    capabilities: surface === "static"
-      ? manifest.capabilities
-      : { ...EMPTY_CAPABILITIES, editing: true },
-  })
 }
 
 /**
@@ -75,11 +50,14 @@ export function createSurfaceFeatureRegistry(
     throw new Error(`Invalid ${surface} editor feature bindings (${errors.join("; ")})`)
   }
 
-  return Object.freeze(descriptors.map((descriptor) =>
-    defineSurfaceFeature(
-      descriptor.id,
-      surface,
-      bindings[descriptor.id as EditorFeatureId]!,
-    ),
-  ))
+  return Object.freeze(descriptors.map((descriptor) => {
+    const plugins = bindings[descriptor.id as EditorFeatureId]!
+    return {
+      id: descriptor.id,
+      plugins: {
+        interactive: surface === "interactive" ? plugins : [],
+        static: surface === "static" ? plugins : [],
+      },
+    }
+  }))
 }

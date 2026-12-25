@@ -257,8 +257,8 @@ export function BibliographyOptions({ block }: { block: TElement }) {
 export function TocOptions({ block }: { block: TElement }) {
   const set = useBlockSetter(block);
   const element = block as Fields;
-  const style = tocStyle(element as Record<string, unknown>);
-  const maxLevel = tocMaxLevel(element as Record<string, unknown>);
+  const style = tocStyle(element);
+  const maxLevel = tocMaxLevel(element);
   return (
     <PanelSection title="Table of contents">
       <TextField label="Title" value={text(element.title)} placeholder={TOC_DEFAULT_TITLE} onCommit={(title) => set({ title })} />
@@ -267,7 +267,7 @@ export function TocOptions({ block }: { block: TElement }) {
         label="Levels"
         value={String(maxLevel)}
         options={[1, 2, 3, 4, 5, 6].map((level) => ({ value: String(level), label: level === 1 ? 'Headings only' : `Down to level ${level}` }))}
-        onChange={(next) => set({ depth: Number(next) === (style === 'compact' ? 2 : 3) ? undefined : Number(next) })}
+        onChange={(next) => set({ depth: Number(next) === tocMaxLevel({ style }) ? undefined : Number(next) })}
       />
     </PanelSection>
   );

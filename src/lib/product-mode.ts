@@ -18,13 +18,8 @@ declare global {
   }
 }
 
-/** Workers started by the local editor carry this name, since they can't see the page's globals. */
-export const LOCAL_WORKER_NAME = "underleaf-local"
-
 export function isLocalMode(): boolean {
-  if (typeof window !== "undefined") return typeof window.__UNDERLEAF_LOCAL__ === "object" && window.__UNDERLEAF_LOCAL__ !== null
-  const scope = globalThis as { name?: unknown }
-  return scope.name === LOCAL_WORKER_NAME
+  return typeof window !== "undefined" && typeof window.__UNDERLEAF_LOCAL__ === "object" && window.__UNDERLEAF_LOCAL__ !== null
 }
 
 /** The install id and CLI version to report analytics under, when the CLI allows it. */

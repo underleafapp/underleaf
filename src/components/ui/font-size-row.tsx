@@ -1,5 +1,3 @@
-'use client';
-
 import * as React from 'react';
 
 import { FontSizePlugin } from '@platejs/basic-styles/react';

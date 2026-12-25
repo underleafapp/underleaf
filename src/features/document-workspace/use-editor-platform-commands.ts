@@ -31,7 +31,7 @@ export function useEditorPlatformCommands({ editor, saveNow, setExportOpen, setV
         execute: () => {
           // Edits save as you type; Save makes a version and says so, so the key never feels dead.
           if (isLocked()) return true;
-          void saveNow({ manualSnapshot: true }).then(() => toast.success("All changes saved", { id: "manual-save", duration: 1500 }));
+          void saveNow().then(() => toast.success("All changes saved", { id: "manual-save", duration: 1500 }));
           return true;
         },
       }),

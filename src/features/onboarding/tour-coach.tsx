@@ -7,7 +7,7 @@ import { ConfettiIcon, LeafIcon, LightbulbIcon, MinusIcon, SkipForwardIcon, XIco
 
 import { Button } from '@/components/ui/button';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
-import { useOptionalCommandMenu, useRegisterCommands, type Command } from '@/components/command-menu-context';
+import { useCommandMenu, useRegisterCommands, type Command } from '@/components/command-menu-context';
 import { useDocumentStore } from '@/editor/document/store';
 import { Chipi } from '@/features/chipi/chipi';
 import { firstName, useChipiStore } from '@/features/chipi/chipi-store';
@@ -44,7 +44,7 @@ export interface TourCoachProps {
  */
 export function TourCoach({ surface, panelOpen, panelTab, exportOpen }: TourCoachProps) {
   const editor = useEditorRef();
-  const commandMenu = useOptionalCommandMenu();
+  const commandMenu = useCommandMenu();
   const status = useTourStore((state) => state.status);
   const finished = useTourStore((state) => state.finished);
   const run = useTourStore((state) => state.run);
@@ -224,9 +224,9 @@ export function TourCoach({ surface, panelOpen, panelTab, exportOpen }: TourCoac
               <TipRow keys={['/']}>Insert anything: tables, charts, diagrams, citations</TipRow>
               <TipRow keys={['⌘', 'Enter']}>Start a new page right at the caret</TipRow>
               <TipRow keys={['⌘', '⇧', 'K']}>Every command, one search away</TipRow>
-              {surface === 'app' ? <TipRow keys={['Agent']}>Find me there whenever you want a hand</TipRow> : null}
+              {surface === 'app' ? <TipRow keys={['Chipi']}>Find me there whenever you want a hand</TipRow> : null}
             </ul>
-            <p className="mt-3 text-xs text-muted-foreground">Replay the tour anytime from the ⋯ menu or the command palette.</p>
+            <p className="mt-3 text-xs text-muted-foreground">Replay the tour anytime from {surface === 'app' ? 'the Help menu or ' : ''}the command palette.</p>
             <div className="mt-4 flex justify-end">
               <Button variant="brand" size="sm" onClick={complete}>Start writing</Button>
             </div>

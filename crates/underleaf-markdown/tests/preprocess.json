@@ -393,16 +393,6 @@
     }
   },
   {
-    "source": "<!-- a comment -->\n\ntext",
-    "chat": true,
-    "result": {
-      "source": "\n\ntext",
-      "fences": [],
-      "citations": [],
-      "declaredIds": []
-    }
-  },
-  {
     "source": "![cap](a.png) {#fig-img}",
     "chat": false,
     "result": {

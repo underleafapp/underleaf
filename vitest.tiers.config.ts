@@ -1,13 +1,7 @@
 import { configDefaults, defineConfig } from "vitest/config"
 import react from "@vitejs/plugin-react"
-import path from "node:path"
+import { alias, browser as jsdom, nodeDeps } from "./vitest.config"
 import DurationShardSequencer from "./scripts/vitest-shard-sequencer.mjs"
-
-// A custom `exclude` replaces Vitest's defaults, which keep node_modules out;
-// Bun 1.4 links workspace dependencies into packages/*/node_modules.
-const alias = [
-  { find: "@", replacement: path.resolve(import.meta.dirname, "./src") },
-]
 
 // Two workers by default for the 8 GB dev machine; CI runners raise it with VITEST_MAX_WORKERS.
 const maxWorkers = Number(process.env.VITEST_MAX_WORKERS) || 2
@@ -21,23 +15,16 @@ const shared = {
   testTimeout: 15_000,
 }
 
-const browser = {
-  ...shared,
-  environment: "jsdom" as const,
-  setupFiles: ["./src/test/setup.ts"],
-  server: {
-    deps: {
-      inline: [/@platejs\/docx-io/, /@platejs\/math/, /virtual-dom/, /html-to-vdom/],
-    },
-  },
-}
+const browser = { ...shared, ...jsdom }
 
 const node = {
   ...shared,
   environment: "node" as const,
-  server: { deps: { inline: [/@platejs\/docx-io/, /virtual-dom/, /html-to-vdom/] } },
+  server: { deps: nodeDeps },
 }
 
+// A custom `exclude` replaces Vitest's defaults, which keep node_modules out;
+// Bun 1.4 links workspace dependencies into packages/*/node_modules.
 export default defineConfig({
   test: {
     // With --shard, pack files by recorded run time instead of by path hash.

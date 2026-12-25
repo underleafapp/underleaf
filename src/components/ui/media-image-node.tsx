@@ -1,5 +1,3 @@
-'use client';
-
 
 import type { TImageElement } from 'platejs';
 import type { PlateElementProps } from 'platejs/react';
@@ -105,7 +103,7 @@ export const ImageElement = withHOC(
                 />
               )}
               <div>
-                {onWeb ? <div role="status" className="rounded-md border bg-muted p-4 text-sm" data-print-problem="This image is on the web; PDFs are printed offline, so it shows \u201cImage unavailable\u201d. Save the picture and add it from the file.">Image unavailable: this picture is on the web. Save it and add it from the file.</div> : failed ? <div role="status" className="rounded-md border bg-muted p-4 text-sm" data-print-problem="This image could not be loaded, so the PDF shows \u201cImage unavailable\u201d. Put the picture beside the document (underleaf_asset add) or fix its address.">Image unavailable{alt ? `: ${alt}` : ''}</div> : cropping && natural ? (
+                {onWeb ? <div role="status" className="rounded-md border bg-muted p-4 text-sm" data-print-problem="This image is on the web; PDFs are printed offline, so it shows “Image unavailable”. Save the picture and add it from the file.">Image unavailable: this picture is on the web. Save it and add it from the file.</div> : failed ? <div role="status" className="rounded-md border bg-muted p-4 text-sm" data-print-problem="This image could not be loaded, so the PDF shows “Image unavailable”. Put the picture beside the document (underleaf_asset add) or fix its address.">Image unavailable{alt ? `: ${alt}` : ''}</div> : cropping && natural ? (
                   <ImageCropper
                     src={src}
                     alt={alt}
@@ -166,9 +164,6 @@ export const ImageElement = withHOC(
               <CaptionTextarea
                 readOnly={readOnly}
                 label={figureLabel}
-                onFocus={(e) => {
-                  e.preventDefault();
-                }}
                 placeholder="Write a caption…"
               />
             </Caption>

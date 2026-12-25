@@ -1,12 +1,10 @@
-'use client'
-
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Value } from 'platejs'
 import { Plate, type PlateEditor } from 'platejs/react'
 import { toast } from 'sonner'
 
 import { DocumentEditorCanvas } from '@/components/document-editor-canvas'
-import { HEADER_PX } from '@/components/progressive-fade'
+import { HEADER_PX } from '@/components/header-height'
 import { Button } from '@/components/ui/button'
 import { useUnderleafEditor } from '@/editor/create-editor'
 import { restoreSnapshot, RestoreSnapshotError } from '@/editor/document/restore-snapshot'

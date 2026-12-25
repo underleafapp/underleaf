@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Plate } from 'platejs/react';
 import { LinkIcon, SpinnerGapIcon } from '@underleaf/document-export/product-icons';
 import type { Value } from 'platejs';
@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils';
 import { useUnderleafEditor } from '@/editor/create-editor';
 import { resetDocumentStore, useDocumentStore } from '@/editor/document/store';
 import { UNDERLEAF_DOCUMENT_SCHEMA } from '@/editor/document/schema';
-import { HEADER_PX } from '@/components/progressive-fade';
+import { HEADER_PX } from '@/components/header-height';
 import { fetchShare, type SharedDocument } from './share-api';
 
 
@@ -81,7 +81,7 @@ export function SharedDocumentPage({ shareId }: { shareId: string }) {
 function SharedDocumentView({ share, content }: { share: SharedDocument; content: Value }) {
   const editor = useUnderleafEditor({ value: content });
   const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const setScrollContainerRef = useCallback((node: HTMLDivElement | null) => { scrollContainerRef.current = node; }, []);
+  const setScrollContainerRef = (node: HTMLDivElement | null) => { scrollContainerRef.current = node; };
   const [copied, setCopied] = useState(false);
   const copyLink = () => {
     void navigator.clipboard?.writeText(share.url || window.location.href).then(() => {
@@ -92,47 +92,45 @@ function SharedDocumentView({ share, content }: { share: SharedDocument; content
   const updated = formatUpdated(share.updatedAt);
 
   return (
-    <>
-      <TooltipProvider>
-        <PlateDndProvider>
-          <div className="flex h-dvh flex-col overflow-clip bg-desk">
-            <header
-              className="absolute inset-x-0 top-0 z-40 flex items-center gap-3 bg-desk/80 px-3 backdrop-blur sm:px-4"
-              style={{ height: HEADER_PX }}
-            >
-              <a href="/" className="flex shrink-0 items-center gap-2 rounded-md text-ui text-muted-foreground hover:text-foreground" aria-label="Underleaf home">
-                <img src="/underleaf-app-icon.svg?v=2" alt="" className="size-6" />
-                <span className="hidden sm:inline">Underleaf</span>
-              </a>
-              <div className="min-w-0 flex-1 text-center">
-                <h1 className="truncate font-title text-base text-foreground">{share.title || 'Untitled document'}</h1>
-                <p className="truncate text-2xs text-muted-foreground">
-                  {[share.ownerName ? `Shared by ${share.ownerName}` : 'Shared', updated && `updated ${updated}`].filter(Boolean).join(' · ')}
-                </p>
-              </div>
-              <Button variant="ghost" size="sm" onClick={copyLink} className="shrink-0" aria-label="Copy link">
-                <LinkIcon className="size-4" />
-                <span className="hidden sm:inline">{copied ? 'Copied' : 'Copy link'}</span>
-              </Button>
-              <a href="/" className={cn(buttonVariants({ size: 'sm' }), 'hidden shrink-0 sm:inline-flex')}>Get Underleaf</a>
-            </header>
-            <main className="relative min-h-0 flex-1">
-              <Plate editor={editor} readOnly>
-                <DocumentEditorCanvas
-                  editor={editor}
-                  scrollContainerRef={scrollContainerRef}
-                  setScrollContainerRef={setScrollContainerRef}
-                  onEditorPaste={() => undefined}
-                  readOnly
-                  continuous
-                  hideViewControls
-                />
-              </Plate>
-            </main>
-          </div>
-        </PlateDndProvider>
-      </TooltipProvider>
-    </>
+    <TooltipProvider>
+      <PlateDndProvider>
+        <div className="flex h-dvh flex-col overflow-clip bg-desk">
+          <header
+            className="absolute inset-x-0 top-0 z-40 flex items-center gap-3 bg-desk/80 px-3 backdrop-blur sm:px-4"
+            style={{ height: HEADER_PX }}
+          >
+            <a href="/" className="flex shrink-0 items-center gap-2 rounded-md text-ui text-muted-foreground hover:text-foreground" aria-label="Underleaf home">
+              <img src="/underleaf-app-icon.svg?v=2" alt="" className="size-6" />
+              <span className="hidden sm:inline">Underleaf</span>
+            </a>
+            <div className="min-w-0 flex-1 text-center">
+              <h1 className="truncate font-title text-base text-foreground">{share.title || 'Untitled document'}</h1>
+              <p className="truncate text-2xs text-muted-foreground">
+                {[share.ownerName ? `Shared by ${share.ownerName}` : 'Shared', updated && `updated ${updated}`].filter(Boolean).join(' · ')}
+              </p>
+            </div>
+            <Button variant="ghost" size="sm" onClick={copyLink} className="shrink-0" aria-label="Copy link">
+              <LinkIcon className="size-4" />
+              <span className="hidden sm:inline">{copied ? 'Copied' : 'Copy link'}</span>
+            </Button>
+            <a href="/" className={cn(buttonVariants({ size: 'sm' }), 'hidden shrink-0 sm:inline-flex')}>Get Underleaf</a>
+          </header>
+          <main className="relative min-h-0 flex-1">
+            <Plate editor={editor} readOnly>
+              <DocumentEditorCanvas
+                editor={editor}
+                scrollContainerRef={scrollContainerRef}
+                setScrollContainerRef={setScrollContainerRef}
+                onEditorPaste={() => undefined}
+                readOnly
+                continuous
+                hideViewControls
+              />
+            </Plate>
+          </main>
+        </div>
+      </PlateDndProvider>
+    </TooltipProvider>
   );
 }
 

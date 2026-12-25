@@ -1,5 +1,3 @@
-'use client';
-
 import { diagramMaxWidth, isNarrowDiagram } from '@/components/ui/mermaid-size';
 import * as React from 'react';
 import { PlateElement, useEditorRef, useReadOnly, withHOC } from 'platejs/react';
@@ -142,10 +140,9 @@ function MermaidElementBase({
     }
   };
 
-  const shownSvg = svgHtml;
 
   const sized = element.width !== undefined && element.width !== null && element.width !== '';
-  const maxWidth = shownSvg ? diagramMaxWidth(shownSvg) : undefined;
+  const maxWidth = svgHtml ? diagramMaxWidth(svgHtml) : undefined;
   // An unsized diagram is drawn at its natural size inside a full-width frame: a resize starts from the drawing's width.
   const shownWidth = () => {
     if (sized) return undefined;
@@ -219,7 +216,7 @@ function MermaidElementBase({
                   <AlertTriangle className="size-5" />
                   <p className="text-xs font-medium">{renderError}</p>
                 </div>
-              ) : shownSvg ? (
+              ) : svgHtml ? (
                 <div
                   className={cn(
                     'ul-diagram-drawing w-full flex justify-center [&>svg]:max-w-full [&>svg]:h-auto',
@@ -235,7 +232,7 @@ function MermaidElementBase({
                         : '[&>svg]:w-[min(100%,var(--ul-diagram-max))] [&>svg]:max-h-[calc(var(--ul-content-h,100vh)-5rem)]',
                   )}
                   style={!sized && maxWidth !== undefined ? ({ '--ul-diagram-max': `${maxWidth}px` } as React.CSSProperties) : undefined}
-                  dangerouslySetInnerHTML={{ __html: shownSvg }}
+                  dangerouslySetInnerHTML={{ __html: svgHtml }}
                 />
               ) : (
                 <div className="text-xs text-muted-foreground">Rendering diagram…</div>

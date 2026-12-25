@@ -73,6 +73,12 @@ export function frontMatterFromDraft(draft: FrontMatterDraft): FrontMatter | und
   return parsed.success && Object.keys(parsed.data).length > 0 ? parsed.data : undefined
 }
 
+/** Publishing settings with this front matter, or none of it when there is nothing to print. */
+export function withFrontMatter<T extends { frontMatter?: unknown }>(publishing: T, frontMatter: FrontMatter | undefined): T {
+  const { frontMatter: _previous, ...rest } = publishing
+  return (frontMatter ? { ...rest, frontMatter } : rest) as T
+}
+
 /** Removing an affiliation shifts every later index down, so marks stay attached to the right line. */
 export function removeAffiliation(draft: FrontMatterDraft, index: number): FrontMatterDraft {
   return {

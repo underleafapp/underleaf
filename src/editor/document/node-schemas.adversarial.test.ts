@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { findNodeSchemaIssues } from "./node-schemas"
+import { findNodeSchemaIssues } from "./schema"
 
 describe("node-specific persistence schemas", () => {
   it("preserves the stable equation error and path", () => {

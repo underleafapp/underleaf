@@ -1,5 +1,3 @@
-'use client';
-
 import * as React from 'react';
 import { PlusIcon, TrashIcon } from '@underleaf/document-export/product-icons';
 
@@ -18,6 +16,7 @@ import {
   removeAffiliation,
   toggleAffiliation,
   type FrontMatterDraft,
+  withFrontMatter,
 } from './front-matter-form';
 
 interface FrontMatterDialogProps {
@@ -48,10 +47,7 @@ export function FrontMatterDialog({ open, onOpenChange }: FrontMatterDialogProps
     const next = update(draft);
     setDraft(next);
     const frontMatter = frontMatterFromDraft(next);
-    setPublishing((prev) => {
-      const { frontMatter: _previous, ...rest } = prev;
-      return frontMatter ? { ...rest, frontMatter } : rest;
-    });
+    setPublishing((prev) => withFrontMatter(prev, frontMatter));
   };
 
   return (

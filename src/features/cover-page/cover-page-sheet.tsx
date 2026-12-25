@@ -1,22 +1,13 @@
-'use client';
-
 import * as React from 'react';
 import type { CSSProperties } from 'react';
-import { toast } from 'sonner';
 import { COVER_FIELD_PLACEHOLDERS, type CoverField } from '@underleaf/document-export/print/print-front';
 import { bindEditableField, keepEditorFocus } from '@/components/ui/edit-in-place';
 import { Segmented } from '@/components/ui/segmented';
 import { useDocumentStore } from '@/editor/document/store';
-import { readCoverPage, type CoverPageForm } from './cover-page-form';
-import { coverLogoFromFile, pickCoverLogoFile } from './cover-logo';
+import { COVER_LAYOUTS, readCoverPage, type CoverPageForm } from './cover-page-form';
+import { chooseCoverLogo } from './cover-logo';
 
 const CoverPageDialog = React.lazy(() => import('./cover-page-dialog').then((module) => ({ default: module.CoverPageDialog })));
-
-const LAYOUTS = [
-  { value: 'centered', label: 'Centered' },
-  { value: 'minimal', label: 'Minimal' },
-  { value: 'academic', label: 'Academic' },
-] as const;
 
 const isCoverField = (value: string | undefined): value is CoverField => !!value && value in COVER_FIELD_PLACEHOLDERS;
 
@@ -41,13 +32,8 @@ export function CoverPageSheet({ html, editable, style }: { html: string; editab
   }, [setPublishing]);
 
   const chooseLogo = React.useCallback(async () => {
-    const file = await pickCoverLogoFile();
-    if (!file) return;
-    try {
-      updateCover({ logo: await coverLogoFromFile(file) });
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'That image could not be used as a logo.');
-    }
+    const logo = await chooseCoverLogo();
+    if (logo) updateCover({ logo });
   }, [updateCover]);
 
   // Each render of the cover markup gets its fields wired up again.
@@ -90,7 +76,7 @@ export function CoverPageSheet({ html, editable, style }: { html: string; editab
           data-plate-prevent-deselect
           className="native-toolbar absolute top-3 right-3 z-10 flex items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover/cover:opacity-100 max-md:opacity-100"
         >
-          <Segmented label="Cover layout" value={variant} options={LAYOUTS} onChange={(next) => updateCover({ variant: next })} className="w-60" />
+          <Segmented label="Cover layout" value={variant} options={COVER_LAYOUTS} onChange={(next) => updateCover({ variant: next })} className="w-60" />
           <span aria-hidden className="mx-1 h-4 w-px bg-line" />
           {hasLogo
             ? <button type="button" onMouseDown={keepEditorFocus} onClick={() => updateCover({ logo: undefined })}>Remove logo</button>

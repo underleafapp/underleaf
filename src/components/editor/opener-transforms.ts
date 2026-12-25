@@ -70,10 +70,7 @@ export function insertCoverBlock(editor: PlateEditor): void {
   const first = editor.children[0];
   const beforeId = nodeId(first);
   const here = editor.selection?.anchor.path[0];
-  const inserted = beforeId
-    ? insertDocumentNodes(editor, [node, ...after], { select: true, beforeId })
-    : insertDocumentNodes(editor, [node, ...after], { select: true });
-  if (!inserted) return;
+  if (!insertDocumentNodes(editor, [node, ...after], { select: true, beforeId })) return;
   if (beforeId && here !== undefined) editor.tf.select(editor.api.start([here + 1 + after.length])!);
   if (legacy || publishing.frontMatter !== undefined) store.setPublishing((prev) => withoutFrontMatter(withoutLegacyCover(prev)));
 }
@@ -89,7 +86,7 @@ export function moveTitleBlockIntoCover(editor: PlateEditor, options: { overwrit
   if (index < 0) return false;
   const cover = editor.children[index] as Record<string, unknown>;
   const frontMatter = store.publishing.frontMatter;
-  const filled = fillCover(cover, { ...coverFieldsFromFrontMatter(frontMatter) }, false);
+  const filled = fillCover(cover, { ...coverFieldsFromFrontMatter(frontMatter) });
   // A paste's own fields replace the cover's; the rest of the title block only fills what the cover lacks.
   if (options.overwrite) Object.assign(filled, fillCover(cover, { ...coverFieldsFromFrontMatter(options.frontMatter) }, true));
   editor.tf.withoutNormalizing(() => {

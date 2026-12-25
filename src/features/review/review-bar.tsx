@@ -1,5 +1,3 @@
-'use client';
-
 import type { Ref, CSSProperties } from 'react';
 import { CaretLeftIcon, CaretRightIcon, XIcon } from '@underleaf/document-export/product-icons';
 

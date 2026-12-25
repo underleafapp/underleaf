@@ -67,15 +67,9 @@ const at = (size: number) => png.get(size)!
 const files: Record<string, Buffer> = {
   "icon.png": at(512),
   "icon-dark.png": await draw(dark, 512),
-  "32x32.png": at(32),
-  "64x64.png": at(64),
-  "128x128.png": at(128),
-  "128x128@2x.png": at(256),
   "icon.icns": icns([["ic11", at(32)], ["ic12", at(64)], ["ic07", at(128)], ["ic08", at(256)], ["ic13", at(512)], ["ic09", at(512)], ["ic14", at(1024)], ["ic10", at(1024)]]),
   "icon.ico": ico([16, 24, 32, 48, 64, 128, 256].map((size) => [size, at(size)])),
 }
-for (const size of [30, 44, 71, 89, 107, 142, 150, 284, 310]) files[`Square${size}x${size}Logo.png`] = await draw(light, size)
-files["StoreLogo.png"] = await draw(light, 50)
 for (const [name, data] of Object.entries(files)) await writeFile(path.join(icons, name), data)
 await writeFile(path.join(root, "public/underleaf-app-icon-512.png"), at(512))
 await writeFile(path.join(root, "public/underleaf-app-icon-dark-512.png"), await draw(dark, 512))

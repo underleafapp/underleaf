@@ -1,7 +1,5 @@
 import { useEffect, type ReactNode } from "react"
-import { useThemeStore } from "./theme-store"
-
-type Theme = "light" | "dark" | "system"
+import { useThemeStore, type Theme } from "./theme-store"
 
 type ThemeProviderProps = {
   children: ReactNode

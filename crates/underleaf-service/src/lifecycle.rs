@@ -1,6 +1,5 @@
 //! Whole-document lifecycle over local files: list, create, rename, duplicate,
-//! star, trash, restore and delete (`createDocumentLifecycleService` and
-//! `LocalLifecycle`). Flags live beside the file (`.<name>.state.json`) and
+//! star, trash, restore and delete. Flags live beside the file (`.<name>.state.json`) and
 //! never enter document content. Every mutation is bound to its operation ID
 //! and recorded in a journal, so a retry answers with the first result.
 
@@ -601,9 +600,8 @@ impl<'a> Lifecycle<'a> {
         self.finish(&file, &operation_id, &intent).map_err(|_| AgentError::new("COMMIT_UNKNOWN", "The lifecycle change was written, but its receipt could not be confirmed. Retry the same operation ID."))?;
         if change == Change::Delete {
             // Of a deleted document only the delete's own small receipt stays, so retrying it answers the same; its
-            // write receipts and flag lock go.
+            // flag lock goes too.
             let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            let _ = fs::remove_dir_all(file.with_file_name(format!(".{name}.operations")));
             let _ = fs::remove_file(file.with_file_name(format!("..{name}.state.json.lock")));
         }
         Ok(result)
@@ -614,26 +612,18 @@ impl<'a> Lifecycle<'a> {
     pub fn discard_created(&self, path: &str) {
         let Ok(file) = self.repository.resolve(path, true) else { return };
         let Ok(lock) = FileLock::acquire(&file) else { return };
-        self.discard_under_lock(&file);
-        drop(lock);
-        let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let _ = fs::remove_file(file.with_file_name(format!(".{name}.lock")));
-    }
-
-    fn discard_under_lock(&self, file: &Path) {
-        let file = file.to_path_buf();
         underleaf_store::library::remove_document_files(&file);
         let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let prefix = format!(".{name}.");
-        let Some(folder) = file.parent() else { return };
-        let Ok(entries) = fs::read_dir(folder) else { return };
-        for entry in entries.flatten() {
+        for entry in file.parent().and_then(|folder| fs::read_dir(folder).ok()).into_iter().flatten().flatten() {
             let entry_name = entry.file_name().to_string_lossy().into_owned();
             if entry_name.starts_with(&prefix) && !entry_name.ends_with(".lock") {
                 let path = entry.path();
                 let _ = if path.is_dir() { fs::remove_dir_all(&path) } else { fs::remove_file(&path) };
             }
         }
+        drop(lock);
+        let _ = fs::remove_file(file.with_file_name(format!(".{name}.lock")));
     }
 
     /// The receipt of an earlier lifecycle change, if this operation ID made one.

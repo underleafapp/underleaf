@@ -123,7 +123,7 @@ const BARS = [8, 9, 11, 14, 19, 27, 40, 61]
 
 /** A chart, a table and a caption. */
 export function ResultsPage({ className }: { className?: string }) {
-  const max = maxOf(BARS)
+  const max = Math.max(...BARS)
   return (
     <Sheet className={className} head={["Sorting under noise", "Results"]} page={5}>
       <h3 className="pp-h2"><span>4</span> Results</h3>
@@ -153,8 +153,4 @@ export function ResultsPage({ className }: { className?: string }) {
       <p className="pp-note"><sup>1</sup> Mean over 200 runs per row.</p>
     </Sheet>
   )
-}
-
-function maxOf(values: number[]): number {
-  return values.reduce((a, b) => (b > a ? b : a), 0)
 }

@@ -163,15 +163,9 @@ fn call(method: &str, path: &str, token: Option<&str>, body: Option<&Value>) -> 
     let url = format!("{}{path}", server());
     let agent = agent();
     let mut response = match (method, body) {
-        ("GET", _) => {
-            let mut request = agent.get(&url).header("User-Agent", "underleaf-app");
-            if let Some(token) = token {
-                request = request.header("Authorization", &format!("Bearer {token}"));
-            }
-            request.call()
-        }
-        ("DELETE", _) => {
-            let mut request = agent.delete(&url).header("User-Agent", "underleaf-app");
+        ("GET" | "DELETE", _) => {
+            let request = if method == "GET" { agent.get(&url) } else { agent.delete(&url) };
+            let mut request = request.header("User-Agent", "underleaf-app");
             if let Some(token) = token {
                 request = request.header("Authorization", &format!("Bearer {token}"));
             }
@@ -244,7 +238,7 @@ fn answer_callback(mut stream: TcpStream, state: &str) -> Option<Result<String, 
     let query = target.strip_prefix("/callback?")?;
     let params: BTreeMap<String, String> = query.split('&').filter_map(|pair| {
         let (key, value) = pair.split_once('=')?;
-        Some((percent_decode(key), percent_decode(value)))
+        Some((query_decode(key), query_decode(value)))
     }).collect();
     if params.get("state").map(String::as_str) != Some(state) {
         let _ = reply(&mut stream, "This sign-in link is not the one Underleaf is waiting for.");
@@ -265,27 +259,9 @@ fn reply(stream: &mut TcpStream, message: &str) -> std::io::Result<()> {
     write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n{body}", body.len())
 }
 
-fn percent_decode(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        match bytes[index] {
-            b'+' => out.push(b' '),
-            b'%' if index + 2 < bytes.len() => {
-                match u8::from_str_radix(std::str::from_utf8(&bytes[index + 1..index + 3]).unwrap_or(""), 16) {
-                    Ok(byte) => {
-                        out.push(byte);
-                        index += 2;
-                    }
-                    Err(_) => out.push(b'%'),
-                }
-            }
-            byte => out.push(byte),
-        }
-        index += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
+/// A value in a query string, where `+` stands for a space.
+fn query_decode(text: &str) -> String {
+    underleaf_document::percent_decode(&text.replace('+', " "))
 }
 
 /// Signs out here and turns the token off on the server.
@@ -434,7 +410,7 @@ fn local_picture(folder: &Path, url: &str) -> Option<PathBuf> {
     if url.is_empty() || url.contains("://") || url.starts_with("data:") || url.starts_with('/') || url.starts_with('\\') || url.starts_with('#') || url.contains(':') {
         return None;
     }
-    let decoded = percent_decode(url.split(['?', '#']).next().unwrap_or(""));
+    let decoded = underleaf_document::percent_decode(url.split(['?', '#']).next().unwrap_or(""));
     let relative = Path::new(&decoded);
     if relative.components().any(|c| !matches!(c, std::path::Component::Normal(_))) {
         return None;
@@ -523,8 +499,8 @@ mod tests {
 
     #[test]
     fn the_callback_is_decoded() {
-        assert_eq!(percent_decode("a%20b+c%2Fd"), "a b c/d");
-        assert_eq!(percent_decode("bad%zz"), "bad%zz");
-        assert_eq!(percent_decode("end%2"), "end%2");
+        assert_eq!(query_decode("a%20b+c%2Fd"), "a b c/d");
+        assert_eq!(query_decode("bad%zz"), "bad%zz");
+        assert_eq!(query_decode("end%2"), "end%2");
     }
 }

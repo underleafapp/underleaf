@@ -7,10 +7,6 @@ import {
   fontFacesForFamily,
   DEFAULT_FONT_FAMILY,
   catalogFontUrls,
-  cssFontStack,
-  fontDisplayLabel,
-  fontIdForStoredValue,
-  isKnownFont,
   resolveFontFamily,
 } from "@/lib/fonts"
 
@@ -118,44 +114,6 @@ describe("resolveFontFamily", () => {
 
   it("trims surrounding whitespace from stored values", () => {
     expect(resolveFontFamily("  lora  ")).toBe("Lora")
-  })
-
-  it("isKnownFont agrees with resolveFontFamily", () => {
-    expect(isKnownFont("lora")).toBe(true)
-    expect(isKnownFont("Lora")).toBe(true)
-    expect(isKnownFont("")).toBe(false)
-    expect(isKnownFont(undefined)).toBe(false)
-    expect(isKnownFont("Garamond Pro")).toBe(false)
-  })
-
-  it("cssFontStack mirrors resolved families and returns undefined otherwise", () => {
-    expect(cssFontStack("lora")).toBe("Lora")
-    expect(cssFontStack("Source Serif 4")).toBe("Source Serif 4")
-    expect(cssFontStack("")).toBeUndefined()
-    expect(cssFontStack(undefined)).toBeUndefined()
-    expect(cssFontStack("Helvetica")).toBeUndefined()
-  })
-
-  it("fontIdForStoredValue maps ids and legacy family names to catalog ids", () => {
-    expect(fontIdForStoredValue("lora")).toBe("lora")
-    expect(fontIdForStoredValue("Lora")).toBe("lora")
-    expect(fontIdForStoredValue("Source Serif 4")).toBe("source-serif-4")
-    expect(fontIdForStoredValue("  IBM Plex Mono  ")).toBe("ibm-plex-mono")
-  })
-
-  it("fontIdForStoredValue returns undefined for unset and unknown values", () => {
-    expect(fontIdForStoredValue(undefined)).toBeUndefined()
-    expect(fontIdForStoredValue(null)).toBeUndefined()
-    expect(fontIdForStoredValue("")).toBeUndefined()
-    expect(fontIdForStoredValue("   ")).toBeUndefined()
-    expect(fontIdForStoredValue("Times New Roman")).toBeUndefined()
-  })
-
-  it("fontDisplayLabel renders pretty family names for pickers", () => {
-    expect(fontDisplayLabel("lora")).toBe("Lora")
-    expect(fontDisplayLabel("Source Serif 4")).toBe("Source Serif 4")
-    expect(fontDisplayLabel(undefined)).toBe("")
-    expect(fontDisplayLabel("Times New Roman")).toBe("")
   })
 })
 

@@ -1,11 +1,12 @@
-//! `replaceText {find, replace, all?, nodeId?}` (`replace-text.ts`,
-//! `replace-markdown-match.ts`): plain find-and-replace for agents, the same
+//! `replaceText {find, replace, all?, nodeId?}`: plain find-and-replace for agents, the same
 //! contract as an editor's Edit tool. It expands into native `setText` operations
 //! on the text leaves that contain the match (and `setPublishing` for front-matter
 //! text). Text that is not plain text but occurs in the compact Markdown (a table
 //! row, a chart's JSON, `@thm-main`, a `:::` fence) rewrites the blocks that
 //! contain it from their Markdown with `replaceWithMarkdown`.
 
+use underleaf_document::extended::find_node;
+use crate::shared::{SUPPLEMENT_WORDS, plain_text};
 use std::sync::LazyLock;
 
 use fancy_regex::Regex as Fancy;
@@ -15,7 +16,7 @@ use underleaf_document::DocumentState;
 
 use crate::codec::{SerializeOptions, serialize_blocks};
 use crate::expand::OpRequest;
-use crate::front_matter::{Split, cover_field_in_yaml, front_matter_yaml, parse_front_matter, split_front_matter};
+use crate::front_matter::{Split, cover_field_in_yaml, parse_front_matter, publishing_yaml, split_front_matter};
 use crate::preprocess::PANDOC_INFO_ATTRIBUTES;
 use crate::shared::{js_trim, utf16_len};
 
@@ -30,9 +31,7 @@ pub struct ReplaceTextArgs {
 
 static ID_ANNOTATION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[ \t]*\{#[^\s{}]+\}|[ \t]+#[^\s{}]+").unwrap());
 static DIV_NAME_BEFORE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\{\.[A-Za-z][A-Za-z0-9_-]*$").unwrap());
-static SUPPLEMENT_BEFORE_REF: LazyLock<Fancy> = LazyLock::new(|| {
-    Fancy::new(r"(?i)(^|[\s(])(?:figures?|figs?\.|tables?|tabs?\.|sections?|secs?\.|§|equations?|eqs?\.|eqns?\.|theorems?|thms?\.|lemmas?|definitions?|defs?\.|corollar(?:y|ies)|propositions?|props?\.|remarks?|examples?|appendix|appendices|algorithms?|alg\.)[ \t\u{00a0}~]+(?=@[A-Za-z])").unwrap()
-});
+static SUPPLEMENT_BEFORE_REF: LazyLock<Fancy> = LazyLock::new(|| Fancy::new(&format!(r"(?i)(^|[\s(]){SUPPLEMENT_WORDS}[ \t\u{{00a0}}~]+(?=@[A-Za-z])")).unwrap());
 static TYPED_QED: LazyLock<Fancy> = LazyLock::new(|| Fancy::new(r"[ \t]*(?:∎|□|■|◻|◼|\(QED\)|Q\.E\.D\.|QED\.?)[ \t]*(?=\n|$)").unwrap());
 static KEEP_IDS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\{#|\{\.[A-Za-z][A-Za-z0-9_-]*[^}\n]*#").unwrap());
 const LOOSE: &str = "[]{},:";
@@ -46,10 +45,6 @@ pub struct MarkdownMatch {
 
 fn is_word(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
-}
-
-fn escape(c: char) -> String {
-    if ".*+?^${}()|[]\\".contains(c) { format!("\\{c}") } else { c.to_string() }
 }
 
 fn pattern(find: &str) -> Fancy {
@@ -78,7 +73,7 @@ fn pattern(find: &str) -> Fancy {
         if ESCAPABLE.contains(c) && previous != Some('\\') {
             source.push_str(r"(?:\\)?");
         }
-        source.push_str(&escape(c));
+        source.push_str(&fancy_regex::escape(&c.to_string()));
         index += 1;
     }
     Fancy::new(&source).unwrap_or_else(|_| Fancy::new("$^").unwrap())
@@ -219,29 +214,6 @@ fn collect_leaves(nodes: &[Value], out: &mut Vec<LeafMatch>, find: &str, owner: 
     }
 }
 
-fn plain_text(node: &Value) -> String {
-    match node {
-        Value::Object(m) => match (m.get("text"), m.get("children")) {
-            (Some(Value::String(t)), _) => t.clone(),
-            (_, Some(Value::Array(c))) => c.iter().map(plain_text).collect(),
-            _ => String::new(),
-        },
-        _ => String::new(),
-    }
-}
-
-fn find_by_id<'a>(nodes: &'a [Value], id: &str) -> Option<&'a Value> {
-    for node in nodes {
-        if node.get("id").and_then(Value::as_str) == Some(id) {
-            return Some(node);
-        }
-        if let Some(found) = node.get("children").and_then(Value::as_array).and_then(|c| find_by_id(c, id)) {
-            return Some(found);
-        }
-    }
-    None
-}
-
 fn clip_text(text: &str, max: usize) -> String {
     static WS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+").unwrap());
     let single = js_trim(&WS.replace_all(text, " ")).to_string();
@@ -344,29 +316,18 @@ fn markdown_matches(state: &DocumentState, find: &str, node_id: Option<&str>) ->
     (source, spans, found)
 }
 
-enum ViaMarkdown {
-    Ops { operations: Vec<OpRequest>, count: usize },
-}
-
-fn markdown_replacement(state: &DocumentState, args: &ReplaceTextArgs) -> Result<Option<ViaMarkdown>, String> {
+fn markdown_replacement(state: &DocumentState, args: &ReplaceTextArgs) -> Result<Option<(Vec<OpRequest>, usize)>, String> {
     let (source, spans, matches) = markdown_matches(state, &args.find, args.node_id.as_deref());
     if matches.is_empty() {
         return Ok(None);
     }
     if matches.len() > 1 && !args.all {
-        let mut ids: Vec<String> = Vec::new();
-        for m in &matches {
-            let id = spans[m.first].id.clone().unwrap_or_else(|| "?".into());
-            if !ids.contains(&id) {
-                ids.push(id);
-            }
-        }
-        let listed: Vec<String> = ids.iter().map(|i| format!("\"{i}\"")).collect();
+        let ids = matches.iter().map(|m| spans[m.first].id.clone().unwrap_or_else(|| "?".into()));
         return Err(format!(
             "\"{}\" matches {} times in the document Markdown (in {}). Add surrounding text so it matches once, pass nodeId, or set all: true.",
             args.find,
             matches.len(),
-            listed.join(", ")
+            quoted_list(ids)
         ));
     }
     let mut runs: Vec<(usize, usize)> = Vec::new();
@@ -421,10 +382,9 @@ fn markdown_replacement(state: &DocumentState, args: &ReplaceTextArgs) -> Result
             operations.push(OpRequest::new("replaceWithMarkdown", json!({ "nodeIds": ids, "markdown": text })));
         }
     }
-    Ok(Some(ViaMarkdown::Ops { operations, count: matches.len() }))
+    Ok(Some((operations, matches.len())))
 }
 
-static MARKDOWN_SYNTAX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)\[@|(?:^|[\s(\[])@[A-Za-z]|\$|\*\*|`|\n|\{#|^:::").unwrap());
 static MARKDOWN_TOKENS: LazyLock<Vec<Regex>> = LazyLock::new(|| {
     [r"\[@", r"(?:^|[\s(\[])@[A-Za-z]", r"\$", r"\*\*", r"`", r"\n", r"\{#", r"(?m)^:::", r"\[\^"].iter().map(|p| Regex::new(p).unwrap()).collect()
 });
@@ -435,13 +395,35 @@ fn adds_markdown(find: &str, replace: &str) -> bool {
 
 const FRONT_MATTER_TEXT: [&str; 3] = ["title", "subtitle", "abstract"];
 
+/// `setPublishing` with `find` replaced in the title block's `fields`.
+fn set_front_fields(state: &DocumentState, front: &Map<String, Value>, fields: &[&str], find: &str, replace: &str) -> OpRequest {
+    let mut updated = front.clone();
+    for k in fields {
+        updated.insert((*k).into(), Value::String(front[*k].as_str().unwrap().replace(find, replace)));
+    }
+    let mut publishing = state.publishing.clone();
+    publishing.insert("frontMatter".into(), Value::Object(updated));
+    OpRequest::new("setPublishing", json!({ "publishing": publishing }))
+}
+
+/// The IDs named in an error, each once and in order: `"a", "b"`.
+fn quoted_list(ids: impl Iterator<Item = String>) -> String {
+    let mut unique: Vec<String> = Vec::new();
+    for id in ids {
+        let id = format!("\"{id}\"");
+        if !unique.contains(&id) {
+            unique.push(id);
+        }
+    }
+    unique.join(", ")
+}
+
 /// Expands a `replaceText` into native operations (`setText`, `setPublishing`, or `replaceWithMarkdown`).
-/// A match inside the front matter's YAML spelling (`subtitle: Q3`, `number-sections: true`) is not read yet.
 pub fn expand_replace_text(state: &DocumentState, args: &ReplaceTextArgs) -> Result<Vec<OpRequest>, String> {
     let (find, replace) = (&args.find, &args.replace);
     let mut scope: Vec<Value> = state.content.clone();
     if let Some(id) = &args.node_id {
-        let Some(root) = find_by_id(&state.content, id) else { return Err(format!("Node \"{id}\" was not found.")) };
+        let Some(root) = find_node(&state.content, id) else { return Err(format!("Node \"{id}\" was not found.")) };
         scope = vec![root.clone()];
     }
     let mut leaves = Vec::new();
@@ -451,21 +433,15 @@ pub fn expand_replace_text(state: &DocumentState, args: &ReplaceTextArgs) -> Res
     let leaf_total: usize = leaves.iter().map(|l| l.count).sum();
     let total = leaf_total + front.map_or(0, |f| front_fields.iter().map(|k| count_of(f[*k].as_str().unwrap(), find)).sum());
 
-    let writes_markdown = MARKDOWN_SYNTAX.is_match(replace) && adds_markdown(find, replace);
-    if let Some(ViaMarkdown::Ops { operations, count }) = markdown_replacement(state, args)? {
+    let writes_markdown = adds_markdown(find, replace);
+    if let Some((operations, count)) = markdown_replacement(state, args)? {
         if count > leaf_total || (writes_markdown && count == leaf_total) {
             if !front_fields.is_empty() && !args.all {
                 return Err(format!("\"{find}\" matches in the document and in the front matter; add surrounding text so it matches once, or set all: true."));
             }
             let mut all = operations;
             if let (false, Some(front)) = (front_fields.is_empty(), front) {
-                let mut updated = front.clone();
-                for k in &front_fields {
-                    updated.insert((*k).into(), Value::String(front[*k].as_str().unwrap().replace(find.as_str(), replace)));
-                }
-                let mut publishing = state.publishing.clone();
-                publishing.insert("frontMatter".into(), Value::Object(updated));
-                all.push(OpRequest::new("setPublishing", json!({ "publishing": publishing })));
+                all.push(set_front_fields(state, front, &front_fields, find, replace));
             }
             return Ok(all);
         }
@@ -478,31 +454,16 @@ pub fn expand_replace_text(state: &DocumentState, args: &ReplaceTextArgs) -> Res
         return Err(if blocks.is_empty() {
             not_found(find, &scope)
         } else {
-            let listed: Vec<String> = blocks.iter().map(|i| format!("\"{i}\"")).collect();
-            format!("\"{find}\" spans formatting, a citation or a reference in {}; replace a shorter run of plain text, or that block with replaceWithMarkdown.", listed.join(", "))
+            format!("\"{find}\" spans formatting, a citation or a reference in {}; replace a shorter run of plain text, or that block with replaceWithMarkdown.", quoted_list(blocks.into_iter()))
         });
     }
     if total > 1 && !args.all {
-        let mut where_: Vec<String> = leaves.iter().map(|l| l.node_id.clone()).collect();
-        where_.extend(front_fields.iter().map(|f| format!("frontMatter.{f}")));
-        let mut unique: Vec<String> = Vec::new();
-        for w in where_ {
-            if !unique.contains(&w) {
-                unique.push(w);
-            }
-        }
-        let listed: Vec<String> = unique.iter().map(|i| format!("\"{i}\"")).collect();
-        return Err(format!("\"{find}\" matches {total} times (in {}). Add surrounding words so it matches once, pass nodeId, or set all: true.", listed.join(", ")));
+        let places = leaves.iter().map(|l| l.node_id.clone()).chain(front_fields.iter().map(|f| format!("frontMatter.{f}")));
+        return Err(format!("\"{find}\" matches {total} times (in {}). Add surrounding words so it matches once, pass nodeId, or set all: true.", quoted_list(places)));
     }
     let mut operations: Vec<OpRequest> = leaves.iter().map(|l| OpRequest::new("setText", json!({ "nodeId": l.node_id, "path": l.path, "text": l.text.replace(find.as_str(), replace) }))).collect();
     if let (false, Some(front)) = (front_fields.is_empty(), front) {
-        let mut updated = front.clone();
-        for k in &front_fields {
-            updated.insert((*k).into(), Value::String(front[*k].as_str().unwrap().replace(find.as_str(), replace)));
-        }
-        let mut publishing = state.publishing.clone();
-        publishing.insert("frontMatter".into(), Value::Object(updated));
-        operations.push(OpRequest::new("setPublishing", json!({ "publishing": publishing })));
+        operations.push(set_front_fields(state, front, &front_fields, find, replace));
     }
     Ok(operations)
 }
@@ -516,16 +477,15 @@ fn front_matter_replacement(state: &DocumentState, args: &ReplaceTextArgs) -> Op
     }
     let publishing = &state.publishing;
     let numbered = publishing.get("headingNumbering").and_then(Value::as_str).is_some_and(|s| !s.is_empty());
-    let stored = parse_front_matter(publishing.get("frontMatter"));
     // The read shows plain YAML; agents that quote every value (as older reads did) match the quoted form.
-    let forms: Vec<String> = [false, true].iter().map(|quoted| front_matter_yaml(stored.as_ref(), numbered.then_some(true), publishing.get("coverPage"), publishing.get("maxPages"), *quoted)).collect();
+    let forms = [false, true].map(|quoted| publishing_yaml(publishing, quoted));
     if forms[0].is_empty() {
         return None;
     }
     let (yaml, matches) = forms.iter().map(|yaml| (yaml.clone(), find_in_markdown(yaml, &args.find))).find(|(_, m)| !m.is_empty())?;
     // Only edit through YAML that reads back to exactly the stored title block; anything else could lose a field.
     let echo = split_front_matter(&format!("{yaml}\n"));
-    let stored_map = stored.unwrap_or_default();
+    let stored_map = parse_front_matter(publishing.get("frontMatter")).unwrap_or_default();
     let reads_back = matches!(&echo, Split::Ok { front_matter, .. } if underleaf_document::canonical::canonical_json(&Value::Object(front_matter.clone())) == underleaf_document::canonical::canonical_json(&Value::Object(stored_map.clone())));
     if !reads_back {
         return Some(Err("This title block has details the front-matter YAML cannot show exactly (such as an affiliation no author uses), so it was not edited as text. Change it with updatePublishing {frontMatter: {...}}, which merges field by field.".into()));

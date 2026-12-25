@@ -50,13 +50,13 @@ interface Applied {
   lines?: { width: number; height: number; bottoms: readonly number[] | undefined }
 }
 
-/** Kinds measured and split by rows rather than lines. */
 /** Sent on window to have the pages measured again from scratch. */
 export const RELAYOUT_EVENT = "underleaf:relayout"
 
 const MAX_PASSES = 4
 /** How many frames in a row the layout may go on moving before it waits for the next change. */
 const MAX_UNSETTLED_FRAMES = 30
+/** Kinds measured and split by rows rather than lines. */
 const isRowKind = (kind: BlockKind) => kind === "keep" || kind === "rows"
 
 function sameSplits(a: readonly BlockSplit[], b: readonly BlockSplit[]): boolean {

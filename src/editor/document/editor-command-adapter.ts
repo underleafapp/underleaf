@@ -1,7 +1,6 @@
 import type { Value } from "platejs"
 
-import { createDocumentCommand, DOCUMENT_ACTIONS } from "@/editor/action-registry"
-import { applyDocumentCommand, type ApplyDocumentCommandOptions } from "./commands"
+import { collectDocumentNodeIds, ensureDocumentNodeIds, type DocumentNodeIdFactory } from "./node-identity"
 import { CONTENT_SCHEMA } from "./schema"
 
 export interface DocumentCommandEditorPort {
@@ -11,47 +10,37 @@ export interface DocumentCommandEditorPort {
   }
 }
 
-export interface InsertDocumentNodesOptions extends ApplyDocumentCommandOptions {
+export interface InsertDocumentNodesOptions {
+  createId?: DocumentNodeIdFactory
   beforeId?: string
   afterId?: string
   select?: boolean
 }
 
 /**
- * Execute an insertion through the document/action boundary, then commit only
- * the command-produced nodes through Plate's native transform. Keeping the
- * commit small preserves Plate's undo and normalization behavior while making
- * ID allocation and persistence validation shared with non-editor callers.
+ * Gives the new nodes their IDs, checks the resulting document against V2, then
+ * inserts them through Plate's own transform, which keeps its undo and
+ * normalization. Returns false when the editor's value is not V2 to begin with.
  */
 export function insertDocumentNodes(
   editor: DocumentCommandEditorPort,
   nodes: unknown[],
-  options: InsertDocumentNodesOptions = {},
+  { beforeId, afterId, select, createId }: InsertDocumentNodesOptions = {},
 ): boolean {
   const parsed = CONTENT_SCHEMA.safeParse(editor.children)
-  if (!parsed.success) return false
+  if (!parsed.success || nodes.length === 0) return false
+  if (beforeId && afterId) throw new Error("Provide beforeId or afterId, not both")
 
-  const existingIds = new Set(parsed.data.map((node) => node.id))
-  const command = createDocumentCommand(DOCUMENT_ACTIONS.insertNodes, {
-    nodes,
-    ...(options.beforeId ? { beforeId: options.beforeId } : {}),
-    ...(options.afterId ? { afterId: options.afterId } : {}),
-    ...(options.select !== undefined ? { select: options.select } : {}),
-  })
-  const next = applyDocumentCommand(
-    { content: parsed.data, selection: null },
-    command,
-    options,
-  )
-  const inserted = next.content.filter((node) => !existingIds.has(node.id))
-  if (inserted.length === 0) return false
+  const content = parsed.data
+  const inserted = CONTENT_SCHEMA.parse(ensureDocumentNodeIds(nodes, {
+    reservedIds: collectDocumentNodeIds(content),
+    ...(createId ? { createId } : {}),
+  }))
+  const targetId = beforeId ?? afterId
+  const target = content.findIndex((node) => node.id === targetId)
+  if (targetId && target < 0) throw new Error("Insertion target node was not found")
+  const index = targetId ? target + (beforeId ? 0 : 1) : content.length
 
-  const insertionIndex = next.content.findIndex((node) => node.id === inserted[0]?.id)
-  if (insertionIndex < 0) return false
-
-  editor.tf.insertNodes(inserted as Value, {
-    at: [insertionIndex],
-    ...(options.select !== undefined ? { select: options.select } : {}),
-  })
+  editor.tf.insertNodes(inserted as Value, { at: [index], ...(select !== undefined ? { select } : {}) })
   return true
 }

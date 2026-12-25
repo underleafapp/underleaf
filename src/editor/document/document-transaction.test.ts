@@ -30,7 +30,7 @@ describe("document transaction with metadata undo/redo", () => {
       variables: [{ name: "author", value: "Bob" }],
     }
 
-    applyAgentSnapshot(editor, snapshot, { cloudVersion: 5 })
+    applyAgentSnapshot(editor, snapshot)
 
     // Editor content mutated
     expect(editor.children).toEqual(snapshot.content)
@@ -39,7 +39,6 @@ describe("document transaction with metadata undo/redo", () => {
     expect(useDocumentStore.getState().title).toBe("Agent Updated Title")
     expect(useDocumentStore.getState().publishing).toEqual({ fontSize: "12pt" })
     expect(useDocumentStore.getState().variables).toEqual([{ name: "author", value: "Bob" }])
-    expect(useDocumentStore.getState().cloudVersion).toBe(5)
 
     // History contains single batch with metadata
     const history = editor.history

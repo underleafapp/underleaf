@@ -1,23 +1,15 @@
-'use client';
-
 import * as React from 'react';
 
 import { PlaceholderPlugin, UploadErrorCode } from '@platejs/media/react';
 import { usePluginOption } from 'platejs/react';
 import { toast } from 'sonner';
 
-export function MediaUploadToast() {
-  useUploadErrorToast();
-
-  return null;
-}
-
 function names(files: readonly { name: string }[]): string {
   const list = files.map((f) => `“${f.name}”`);
   return list.length > 3 ? `${list.slice(0, 3).join(', ')} and ${list.length - 3} more` : list.join(', ') || 'The file';
 }
 
-const useUploadErrorToast = () => {
+export function MediaUploadToast() {
   const uploadError = usePluginOption(PlaceholderPlugin, 'error');
 
   React.useEffect(() => {
@@ -61,4 +53,6 @@ const useUploadErrorToast = () => {
       }
     }
   }, [uploadError]);
-};
+
+  return null;
+}

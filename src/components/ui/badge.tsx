@@ -16,9 +16,6 @@ const badgeVariants = cva(
           "bg-destructive/10 text-destructive focus-visible:ring-destructive/30 dark:bg-destructive/20 dark:focus-visible:ring-destructive/40 [a]:hover:bg-destructive/20",
         outline:
           "bg-secondary/70 text-secondary-foreground [a]:hover:bg-secondary",
-        ghost:
-          "text-foreground hover:bg-fill-hover [a]:hover:bg-fill-hover dark:hover:bg-foreground/10",
-        link: "text-foreground underline-offset-4 hover:underline",
       },
     },
     defaultVariants: {
@@ -49,4 +46,4 @@ function Badge({
   })
 }
 
-export { Badge, badgeVariants }
+export { Badge }

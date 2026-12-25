@@ -1,5 +1,3 @@
-'use client'
-
 import { withTriggerCombobox } from '@platejs/combobox'
 import { createTSlatePlugin, KEYS, type SlateEditor, type TElement } from 'platejs'
 import { createPlatePlugin, toPlatePlugin } from 'platejs/react'

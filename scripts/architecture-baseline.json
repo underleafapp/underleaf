@@ -64,10 +64,6 @@
     "src/components/ui/toc-node-static.tsx": {
       "design-raw-palette-color": 1
     },
-    "src/editor/ai/transforms.ts": {
-      "browser-get-api-url": 1,
-      "browser-raw-fetch": 1
-    },
     "src/features/help/help-blocks.tsx": {
       "design-arbitrary-font-size": 4
     },

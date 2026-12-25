@@ -18,7 +18,6 @@ export interface CommandRegistration<TPayload = unknown> {
 export interface CommandBus {
   register(registration: CommandRegistration): () => void
   execute(id: CommandId, payload?: unknown): boolean
-  has(id: CommandId): boolean
 }
 
 export function createCommandBus(): CommandBus {
@@ -40,11 +39,10 @@ export function createCommandBus(): CommandBus {
       if (!registration || registration.canExecute?.() === false) return false
       return registration.execute(payload) !== false
     },
-    has: (id) => registrations.has(id),
   }
 }
 
-/** Canonical IDs for commands whose native menu labels use legacy short IDs. */
+/** Canonical command IDs. */
 export const PLATFORM_COMMAND_IDS = {
   save: "editor.save",
   undo: "editor.undo",

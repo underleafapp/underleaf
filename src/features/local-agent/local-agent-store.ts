@@ -455,7 +455,7 @@ export const useLocalAgentStore = create<LocalAgentState>((set, get) => ({
     set({
       agent: chat.agent, resume: chat.foreign ? undefined : chat.resume, turns: chat.turns, chatId: chat.id, chatCreatedAt: chat.createdAt, restored: true, foreign: Boolean(chat.foreign),
       queue: [], queuePaused: false,
-      chats: newestFirst([...archived(state), ].filter((other) => other.id !== chat.id)),
+      chats: archived(state).filter((other) => other.id !== chat.id),
     });
   },
   deleteChat(id) {

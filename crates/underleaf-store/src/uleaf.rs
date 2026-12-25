@@ -2,7 +2,7 @@
 //! `uleaf.json` (format marker), `document.json` (the V2 document) and
 //! `assets/` (its images). Inside a library a document is a `.underleaf` file
 //! with its images in `<name>.assets/` beside it; packing and unpacking
-//! rewrite the image paths between the two layouts (`library/uleaf.ts`).
+//! rewrite the image paths between the two layouts.
 
 use std::collections::BTreeMap;
 use std::io::{Cursor, Read, Write};

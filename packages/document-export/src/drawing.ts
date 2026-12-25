@@ -94,15 +94,6 @@ export function advanceStrokeIdCounter(strokes: unknown): void {
   }
 }
 
-// Eraser passes are rendered as SVG <mask>s (and multiply-blend layers for
-// some pens), which non-browser SVG renderers do not fully support — such
-// drawings are rasterized to PNG instead. Detected here so both compile and
-// export share one definition.
-export function hasEraseStrokes(strokes: unknown): boolean {
-  if (!Array.isArray(strokes)) return false
-  return strokes.some((s) => typeof s === "object" && s !== null && (s as { erase?: unknown }).erase === true)
-}
-
 export interface DrawingRenderResult {
   svg: string
   viewBox: { width: number; height: number }

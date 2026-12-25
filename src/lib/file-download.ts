@@ -1,5 +1,8 @@
-import { createDownloadPort } from "@/lib/browser-ports"
-
 export function downloadBlob(blob: Blob, filename: string): void {
-  createDownloadPort().downloadBlob(blob, filename)
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement("a")
+  anchor.href = url
+  anchor.download = filename
+  anchor.click()
+  globalThis.setTimeout(() => URL.revokeObjectURL(url), 0)
 }

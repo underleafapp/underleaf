@@ -61,7 +61,6 @@ it('B01: deferred shell providers preserve the mounted route and its input state
   fireEvent.change(screen.getByTestId('route-state'), { target: { value: 'unsaved editor state' } })
   await act(async () => {
     window.dispatchEvent(new Event('underleaf:command-menu-open'))
-    window.dispatchEvent(new Event('underleaf:analytics-consent'))
     await vi.dynamicImportSettled()
   })
   expect(screen.getByTestId('route-state')).toHaveValue('unsaved editor state')

@@ -1,6 +1,5 @@
 //! What the editor needs from disk: open a file, save its state without clobbering an outside change,
-//! and notice when the file changed under it. Replaces the live room (`packages/live-room`) and its
-//! file bridge: the file stays the stored copy, edits are saved through here, and outside writes
+//! and notice when the file changed under it. The file stays the stored copy, edits are saved through here, and outside writes
 //! (agents, git, other editors) are merged into what the editor shows.
 
 pub mod versions;

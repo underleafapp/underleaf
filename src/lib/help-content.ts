@@ -3,9 +3,7 @@ export type ContentBlock =
   | { type: "ul"; items: string[] }
   | { type: "kbd-list"; items: { key: string; desc: string }[] }
   | { type: "badges"; items: string[] }
-  | { type: "separator" }
   | { type: "callout"; text: string; variant?: "tip" | "warning" | "info" }
-  | { type: "shortcut-table"; shortcuts: { keys: string; action: string; context?: string }[] }
   /** Terminal commands, shown monospaced. One command per line; lines starting with # are comments. */
   | { type: "code"; text: string }
 
@@ -342,8 +340,8 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
             { key: "Cmd+Shift+M", desc: "Strikethrough" },
             { key: "Cmd+E", desc: "Inline code" },
             { key: "Cmd+Shift+H", desc: "Highlight" },
-            { key: "Cmd+,", desc: "Subscript" },
-            { key: "Cmd+.", desc: "Superscript" },
+            { key: "Cmd+Shift+,", desc: "Subscript" },
+            { key: "Cmd+Shift+.", desc: "Superscript" },
             { key: "Cmd+Z", desc: "Undo" },
             { key: "Cmd+Shift+Z", desc: "Redo" },
           ] },
@@ -405,7 +403,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         heading: "Your data",
         content: [
           { type: "ul", items: [
-            "There are no accounts and no Underleaf servers for documents. Your files stay on your computer",
+            "Your files stay on your computer, and writing needs no account. Only a share link, which needs a Google sign-in, uploads a copy of that document to underleaf.xyz",
             "Your AI assistant runs under your own account with its own provider, and reads only what Underleaf's tools give it",
             "The app and website send anonymous usage events, which you can turn off in Settings, General",
           ] },

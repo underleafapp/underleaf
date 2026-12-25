@@ -1,5 +1,3 @@
-'use client';
-
 import LiteYouTubeEmbed from 'react-lite-youtube-embed';
 import { lazy, Suspense } from 'react';
 
@@ -102,7 +100,7 @@ export const MediaEmbedElement = withHOC(
                     <iframe
                       className={cn(
                         'absolute top-0 left-0 size-full rounded-sm',
-                        isVideo && 'border-0',
+                        'border-0',
                         focused && selected && 'ring-2 ring-ring ring-offset-2'
                       )}
                       title="embed"

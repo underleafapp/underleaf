@@ -1,5 +1,5 @@
 //! Pandoc-style YAML front matter at the very top of a Markdown write sets the
-//! title block (`underleaf-md-front-matter.ts`). Only a small YAML subset is read
+//! title block. Only a small YAML subset is read
 //! (scalars, quoted strings, `|` and `>` blocks, lists, lists of maps), and the
 //! result is validated like any other write.
 
@@ -128,7 +128,7 @@ fn block(lines: &[Line], start: usize, indent: usize) -> Result<(Yaml, usize), S
             let base = body.iter().filter(|l| !l.text.is_empty()).map(|l| l.indent).min().unwrap_or(0);
             let rows: Vec<String> = body.iter().map(|l| if l.text.is_empty() { String::new() } else { format!("{}{}", " ".repeat(l.indent - base), l.text) }).collect();
             let joined = js_trim(&rows.join("\n")).to_string();
-            if value.starts_with('|') {
+            Yaml::Str(if value.starts_with('|') {
                 joined
             } else {
                 // Folded: single newlines become spaces, blank lines stay.
@@ -139,8 +139,7 @@ fn block(lines: &[Line], start: usize, indent: usize) -> Result<(Yaml, usize), S
                     folded.push(if single { ' ' } else { *c });
                 }
                 folded
-            }
-            .into()
+            })
         } else if value.is_empty() {
             if index < lines.len() && lines[index].indent > indent {
                 let (nested, next) = block(lines, index, lines[index].indent)?;
@@ -162,12 +161,6 @@ fn block(lines: &[Line], start: usize, indent: usize) -> Result<(Yaml, usize), S
         }
     }
     Ok((Yaml::Map(map), index))
-}
-
-impl From<String> for Yaml {
-    fn from(s: String) -> Self {
-        Yaml::Str(s)
-    }
 }
 
 fn get<'a>(map: &'a [(String, Yaml)], key: &str) -> Option<&'a Yaml> {
@@ -202,11 +195,7 @@ fn entry_name(value: &Yaml) -> String {
 fn to_front_matter(yaml: &[(String, Yaml)]) -> Json {
     let mut affiliations: Vec<String> = list(get(yaml, "affiliations").or_else(|| get(yaml, "affiliation")))
         .iter()
-        .map(|item| match item {
-            Yaml::Str(s) => s.clone(),
-            Yaml::Map(m) => text(get(m, "name")).unwrap_or_default(),
-            Yaml::List(_) => String::new(),
-        })
+        .map(entry_name)
         .filter(|s| !s.is_empty())
         .collect();
     // An author's `affiliation: 2` is the second of the listed affiliations, as in pandoc.
@@ -431,15 +420,13 @@ pub enum Split {
     Invalid { message: String, rest: String },
 }
 
-/// Splits leading `---` YAML front matter off a Markdown write.
 static VALUE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*(?:-\s+)?(?:[A-Za-z][\w-]*\s*:\s*)?(.*)$").unwrap());
-static COMMENT_TAIL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+#.*$").unwrap());
 
 /// A value that opens a quote, list or map it never closes on its line, named by its line.
 fn unclosed_value(yaml_text: &str) -> Option<String> {
     for (index, line) in yaml_text.split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l)).enumerate() {
         let value = VALUE.captures(line).map(|c| c[1].to_string()).unwrap_or_default();
-        let value = COMMENT_TAIL.replace(&value, "").trim().to_string();
+        let value = TRAILING_COMMENT.replace(&value, "").trim().to_string();
         let Some(first) = value.chars().next() else { continue };
         let closer = match first {
             '"' => '"',
@@ -455,6 +442,7 @@ fn unclosed_value(yaml_text: &str) -> Option<String> {
     None
 }
 
+/// Splits leading `---` YAML front matter off a Markdown write.
 pub fn split_front_matter(markdown: &str) -> Split {
     let source = markdown.strip_prefix('\u{feff}').unwrap_or(markdown);
     let Some(open) = OPEN.find(source) else { return Split::None };
@@ -491,16 +479,14 @@ pub fn split_front_matter(markdown: &str) -> Split {
     if let Some(unclosed) = unclosed_value(yaml_text) {
         return invalid(format!("The front matter could not be read ({unclosed}); it was not applied."));
     }
-    let kept: Vec<Line> = lines.iter().enumerate().filter(|(i, l)| !l.text.is_empty() || *i > 0).map(|(_, l)| Line { indent: l.indent, text: l.text.clone() }).collect();
     let indent = lines.first().map_or(0, |l| l.indent);
-    let yaml = match block(&kept, 0, indent) {
+    let yaml = match block(&lines, 0, indent) {
         Ok((Yaml::Map(m), _)) => m,
         Ok(_) => return invalid("The front matter must be key: value lines.".into()),
         Err(e) => return invalid(format!("The front matter could not be read ({e}); it was not applied.")),
     };
     let front = to_front_matter(&yaml);
     if let Some((path, message)) = validate(&front) {
-        let path = if path.is_empty() { "frontMatter".to_string() } else { path };
         return invalid(format!("The front matter is invalid ({path}: {message}); it was not applied."));
     }
     let numbering = get(&yaml, "number-sections").or_else(|| get(&yaml, "numbersections"));
@@ -585,6 +571,16 @@ pub fn parse_front_matter(value: Option<&Value>) -> Option<Map<String, Value>> {
         out.insert(key.clone(), normalized);
     }
     Some(out)
+}
+
+/// The `publishing` settings the front matter spells out.
+pub const YAML_SETTINGS: [&str; 4] = ["frontMatter", "headingNumbering", "coverPage", "maxPages"];
+
+/// The YAML front matter a read shows for a document's `publishing`.
+pub fn publishing_yaml(publishing: &Map<String, Value>, quoted: bool) -> String {
+    let numbered = publishing.get("headingNumbering").and_then(Value::as_str).is_some_and(|s| !s.is_empty());
+    let front = parse_front_matter(publishing.get("frontMatter"));
+    front_matter_yaml(front.as_ref(), numbered.then_some(true), publishing.get("coverPage"), publishing.get("maxPages"), quoted)
 }
 
 /// The title block as the YAML front matter agents write, so a compact read shows it in the form a write accepts.

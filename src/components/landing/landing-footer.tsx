@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router"
-import { TwitterLogo, GithubLogo, InstagramLogo } from "@underleaf/document-export/product-icons"
+import { TwitterLogo, GithubLogoIcon, InstagramLogo } from "@underleaf/document-export/product-icons"
+import { GITHUB_URL } from "@/components/landing/github-link"
 import { FluidGradientText } from "@/components/fluid-gradient-text"
 
 const FOOTER_COLUMNS = [
@@ -15,7 +16,7 @@ const FOOTER_COLUMNS = [
     title: "Resources",
     links: [
       { label: "Help Center", to: "/help" },
-      { label: "Releases", href: "https://github.com/underleafapp/underleaf/releases" },
+      { label: "Releases", href: `${GITHUB_URL}/releases` },
     ],
   },
   {
@@ -36,7 +37,7 @@ const FOOTER_COLUMNS = [
 
 const SOCIAL = [
   { label: "Twitter", href: "https://x.com/underleafapp", icon: TwitterLogo },
-  { label: "GitHub", href: "https://github.com/underleafapp/underleaf", icon: GithubLogo },
+  { label: "GitHub", href: GITHUB_URL, icon: GithubLogoIcon },
   { label: "Instagram", href: "https://instagram.com/underleafapp", icon: InstagramLogo },
 ]
 

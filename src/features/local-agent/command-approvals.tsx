@@ -1,8 +1,7 @@
-import { Button } from '@/components/ui/button';
 import { LightningIcon, ShieldCheckIcon } from '@underleaf/document-export/product-icons';
 import { useEffect, useState } from 'react';
 
-import { InputGroupButton } from '@/components/ui/input-group';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { answerCommand, useCommandPermission, type CommandMode } from './command-permission';
 
@@ -18,17 +17,19 @@ export function CommandModeToggle({ disabled }: { disabled?: boolean }) {
   const next: CommandMode = mode === 'ask' ? 'turbo' : 'ask';
   const Icon = mode === 'ask' ? ShieldCheckIcon : LightningIcon;
   return (
-    <InputGroupButton
+    <Button
+      type="button"
+      variant="ghost"
       size="xs"
       disabled={disabled}
-      className={cn('gap-1 text-muted-foreground hover:text-foreground', mode === 'turbo' && 'text-brand hover:text-brand')}
+      className={cn('flex h-6 items-center gap-1 px-1.5 shadow-none [&>svg:not([class*=\'size-\'])]:size-3.5 text-muted-foreground hover:text-foreground', mode === 'turbo' && 'text-brand hover:text-brand')}
       aria-label={`Commands: ${MODES[mode].label}. Switch to ${MODES[next].label}`}
       title={`${MODES[mode].hint}. Click for ${MODES[next].label}.`}
       onClick={() => setMode(next)}
     >
       <Icon className="size-3.5" strokeWidth={mode === 'turbo' ? 2.4 : 1.75} />
       <span className="text-2xs">{MODES[mode].label}</span>
-    </InputGroupButton>
+    </Button>
   );
 }
 

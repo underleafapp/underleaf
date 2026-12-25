@@ -21,15 +21,6 @@ describe("useDocumentStore", () => {
     expect(useDocumentStore.getState().savedRevision).toBe(dirty.globalRevision)
   })
 
-  it("preserves the server version separately from local dirty state", () => {
-    useDocumentStore.getState().setCloudVersion(12)
-    useDocumentStore.getState().setTitle("Changed")
-
-    expect(useDocumentStore.getState().cloudVersion).toBe(12)
-    expect(useDocumentStore.getState().globalRevision).toBe(1)
-    expect(useDocumentStore.getState().savedRevision).toBe(0)
-  })
-
   it("exercises the complete metadata action boundary", () => {
     const actions = useDocumentStore.getState()
 

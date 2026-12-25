@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { SpinnerGapIcon } from '@underleaf/document-export/product-icons';
 
-import { HEADER_PX } from '@/components/progressive-fade';
+import { HEADER_PX } from '@/components/header-height';
 import { servedConnection, type ServedConnection } from '@/lib/served-app';
 
 /** A hand-over between two Underleaf processes takes a moment: no notice for gaps shorter than this. */

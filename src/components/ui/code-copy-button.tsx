@@ -3,7 +3,7 @@ import { CheckIcon, CopyIcon } from './icons'
 import { Button } from './button'
 import { copyText } from '@/lib/clipboard'
 
-export function CodeCopyButton({ value, ...props }: { value: string | (() => string) } & Omit<ComponentProps<typeof Button>, 'value' | 'onClick'>) {
+export function CodeCopyButton({ value, ...props }: { value: string } & Omit<ComponentProps<typeof Button>, 'value' | 'onClick'>) {
   const [copyVersion, setCopyVersion] = useState(0)
   const mounted = useRef(true)
   useEffect(() => {
@@ -20,7 +20,7 @@ export function CodeCopyButton({ value, ...props }: { value: string | (() => str
       {...props}
       title={copyVersion ? 'Copied' : 'Copy code'}
       onClick={() => {
-        void copyText(typeof value === 'function' ? value() : value).then(success => {
+        void copyText(value).then(success => {
           if (success && mounted.current) setCopyVersion(version => version + 1)
         })
       }}

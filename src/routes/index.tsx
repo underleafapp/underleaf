@@ -1,10 +1,10 @@
 import { Link, createFileRoute } from "@tanstack/react-router"
 import { trackEvent } from "@/lib/analytics"
-import { Suspense, type CSSProperties } from "react"
+import { Suspense, type CSSProperties, lazy } from "react"
 import { isLocalMode } from "@/lib/product-mode"
 import { LocalHome } from "@/features/local/local-home"
 
-import { FeatureLoading, lazyFeature } from "@/components/feature-boundary"
+import { FeatureLoading } from "@/components/feature-boundary"
 import { LandingNav } from "@/components/landing/landing-nav"
 import { LandingHero } from "@/components/landing/landing-hero"
 import { HeroScene } from "@/components/landing/hero-scene"
@@ -14,7 +14,7 @@ import { InstallDialog } from "@/components/landing/install-dialog"
 import { GithubLink } from "@/components/landing/github-link"
 import { LandingFooter } from "@/components/landing/landing-footer"
 
-const LandingSections = lazyFeature(() => import("@/components/landing/landing-sections").then((module) => ({ default: module.LandingSections })))
+const LandingSections = lazy(() => import("@/components/landing/landing-sections").then((module) => ({ default: module.LandingSections })))
 
 export const Route = createFileRoute("/")({
   component: Home,

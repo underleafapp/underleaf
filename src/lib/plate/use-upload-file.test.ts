@@ -21,7 +21,7 @@ describe("useUploadFile", () => {
       resolveUpload = resolve
     })
 
-    vi.spyOn(uploadService, "uploadWithRetry").mockImplementation(() => uploadPromise)
+    vi.spyOn(uploadService, "uploadBlob").mockImplementation(() => uploadPromise)
 
     const file = new File(["test data"], "test.png", { type: "image/png" })
     const { result } = renderHook(() => useUploadFile("test-key"))
@@ -57,7 +57,7 @@ describe("useUploadFile", () => {
       rejectUpload = reject
     })
 
-    vi.spyOn(uploadService, "uploadWithRetry").mockImplementation((_key, _file, options) => {
+    vi.spyOn(uploadService, "uploadBlob").mockImplementation((_key, _file, options) => {
       options?.signal?.addEventListener("abort", () => {
         rejectUpload(new DOMException("Upload aborted", "AbortError"))
       })
@@ -108,7 +108,7 @@ describe("useUploadFile", () => {
     let oldProgress: UploadOptions["onProgress"]
     const first = new Promise<UploadResult>((_, reject) => { rejectFirst = reject })
     const second = new Promise<UploadResult>((resolve) => { resolveSecond = resolve })
-    vi.spyOn(uploadService, "uploadWithRetry")
+    vi.spyOn(uploadService, "uploadBlob")
       .mockImplementationOnce((_key, _file, options) => { oldProgress = options.onProgress; return first })
       .mockImplementationOnce(() => second)
     const { result } = renderHook(() => useUploadFile("test-key"))
@@ -130,7 +130,7 @@ describe("useUploadFile", () => {
   })
 
   it("does not expose upload service error details", async () => {
-    vi.spyOn(uploadService, "uploadWithRetry").mockRejectedValueOnce(new uploadService.UploadError("internal /private/path", 500))
+    vi.spyOn(uploadService, "uploadBlob").mockRejectedValueOnce(new uploadService.UploadError("internal /private/path", 500))
     const { result } = renderHook(() => useUploadFile("test-key"))
     act(() => result.current.uploadFile(new File(["image"], "test.png", { type: "image/png" })))
 

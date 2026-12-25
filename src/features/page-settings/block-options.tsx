@@ -10,7 +10,7 @@ import {
   dividerColor,
   dividerVariant,
   dividerWidth,
-} from '@/components/ui/divider-style';
+} from '@underleaf/document-export/divider-style';
 import { ChoiceField, useBlockSetter, type Fields } from './block-fields';
 import { FIGURES, FigureOptions } from './block-options-figures';
 import {

@@ -3,23 +3,21 @@ import type { TCaptionElement, TResizableProps, TVideoElement } from 'platejs';
 import type { SlateElementProps } from 'platejs/static';
 
 import { SlateElement } from 'platejs/static';
-import { createMediaNodeAdapter, MediaNodeShell } from './media-node-shell';
-
-const videoNodeAdapter = createMediaNodeAdapter<TVideoElement>();
+import { mediaCaptionText, safeMediaUrl } from '@/lib/media-policy';
 
 export function VideoElementStatic(
   props: SlateElementProps<TVideoElement & TCaptionElement & TResizableProps>
 ) {
   const { align = 'center', width } = props.element;
-  const { caption, url } = videoNodeAdapter(props.element);
+  const caption = mediaCaptionText(props.element.caption);
+  const url = safeMediaUrl(props.element.url);
 
   return (
     <SlateElement className="py-2.5" {...props}>
       <div style={{ textAlign: align }}>
-        <MediaNodeShell
+        <figure
           className="group relative m-0 inline-block cursor-default"
           style={{ width }}
-          caption={caption && <figcaption>{caption}</figcaption>}
         >
           <div>
             <video
@@ -28,7 +26,8 @@ export function VideoElementStatic(
               controls
             />
           </div>
-        </MediaNodeShell>
+          {caption && <figcaption>{caption}</figcaption>}
+        </figure>
       </div>
       {props.children}
     </SlateElement>

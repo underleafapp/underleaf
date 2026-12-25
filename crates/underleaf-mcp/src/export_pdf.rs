@@ -7,6 +7,7 @@
 //! this program ships inside, the installed app, or a copy of this version's app downloaded once into
 //! the cache folder (for machines that have only the command line).
 
+use crate::VERSION;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -17,10 +18,6 @@ use sha2::{Digest, Sha256};
 use underleaf_service::contracts::AgentError;
 use underleaf_service::repository::LocalRepository;
 
-const VERSION: &str = match option_env!("UNDERLEAF_VERSION") {
-    Some(version) => version,
-    None => env!("CARGO_PKG_VERSION"),
-};
 const RELEASES: &str = "https://github.com/underleafapp/underleaf/releases";
 /// How long a print may take: three minutes, and four more for each MiB of document (a 240-page paragraph of a
 /// million characters takes several), up to twenty.
@@ -63,15 +60,11 @@ pub fn print(document: &Path, output: &Path, log: &dyn Fn(&str)) -> Result<Print
     };
     let snapshot = LocalRepository::new(&folder).read(&name)?.ok_or_else(|| AgentError::new("TARGET_NOT_FOUND", format!("There is no document at {}.", document.display())))?;
     let value = serde_json::to_value(&snapshot.document).map_err(|e| failed(e.to_string()))?;
-    print_value(&snapshot.document.title, value, &document, &output, log)
+    render(&snapshot.document.title, value, &document, &output, None, log)
 }
 
 /// Prints `value`, a document as the engine reads it, that is stored at `document` (its images resolve
-/// beside it), to `output`. `underleaf open` prints what the editor shows, which may be ahead of the file.
-pub fn print_value(title: &str, value: Value, document: &Path, output: &Path, log: &dyn Fn(&str)) -> Result<Printed, AgentError> {
-    render(title, value, document, output, None, log)
-}
-
+/// beside it), to `output`.
 pub(crate) fn render(title: &str, mut value: Value, document: &Path, output: &Path, preview_page: Option<u64>, log: &dyn Fn(&str)) -> Result<Printed, AgentError> {
     let document = std::path::absolute(document).map_err(|e| failed(e.to_string()))?;
     let output = std::path::absolute(output).map_err(|e| failed(e.to_string()))?;

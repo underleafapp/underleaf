@@ -1,5 +1,3 @@
-'use client';
-
 import * as React from 'react';
 import type { PlateEditor, PlateElementProps } from 'platejs/react';
 import {
@@ -19,16 +17,16 @@ import {
   ListIcon,
   Link2Icon,
   ListOrdered,
-  Minus,
+  MinusIcon,
   PenTool,
   TerminalSquare,
   PilcrowIcon,
   Quote,
   RadicalIcon,
-  Scissors,
+  ScissorsIcon,
   SigmaIcon,
   SuperscriptIcon,
-  Table,
+  TableIcon,
   TableOfContentsIcon,
 } from "@/components/ui/icons";
 import { type TComboboxInputElement, KEYS } from 'platejs';
@@ -62,6 +60,13 @@ type SlashItemSet = {
     focusEditor?: boolean;
     onSelect: (editor: PlateEditor, value: string) => void;
   }[];
+};
+
+const upsert = (editor: PlateEditor, value: string) => {
+  insertBlock(editor, value, { upsert: true });
+};
+const insertInline = (editor: PlateEditor, value: string) => {
+  insertInlineElement(editor, value);
 };
 
 const itemSets: SlashItemSet[] = [
@@ -111,7 +116,7 @@ const itemSets: SlashItemSet[] = [
         value: KEYS.blockquote,
       },
       {
-        icon: <Minus className="size-4" />,
+        icon: <MinusIcon className="size-4" />,
         keywords: ['divider', 'line', 'separator', '---', 'hr'],
         label: 'Divider',
         value: KEYS.hr,
@@ -122,12 +127,7 @@ const itemSets: SlashItemSet[] = [
         label: 'Callout',
         value: KEYS.callout,
       },
-    ].map((item) => ({
-      ...item,
-      onSelect: (editor, value) => {
-        insertBlock(editor, value, { upsert: true });
-      },
-    })),
+    ].map((item) => ({ ...item, onSelect: upsert })),
   },
   {
     group: 'Media',
@@ -139,7 +139,7 @@ const itemSets: SlashItemSet[] = [
         value: KEYS.codeBlock,
       },
       {
-        icon: <Table className="size-4" />,
+        icon: <TableIcon className="size-4" />,
         keywords: ['table', 'grid', 'rows', 'columns'],
         label: 'Table',
         value: KEYS.table,
@@ -180,12 +180,7 @@ const itemSets: SlashItemSet[] = [
         label: 'Drawing',
         value: 'drawing',
       },
-    ].map((item) => ({
-      ...item,
-      onSelect: (editor, value) => {
-        insertBlock(editor, value, { upsert: true });
-      },
-    })),
+    ].map((item) => ({ ...item, onSelect: upsert })),
   },
   ...([['Components', ENTRY_COMPONENT_ORDER], ['Pages', ENTRY_PAGE_ORDER]] as const).map(([group, kinds]) => ({
     group,
@@ -194,9 +189,7 @@ const itemSets: SlashItemSet[] = [
       keywords: ENTRY_INSERT_KEYWORDS[kind],
       label: ENTRY_KIND_DEFINITIONS[kind].name,
       value: `entry:${kind}`,
-      onSelect: (editor: PlateEditor, value: string) => {
-        insertBlock(editor, value, { upsert: true });
-      },
+      onSelect: upsert,
     })),
   })),
   {
@@ -221,12 +214,7 @@ const itemSets: SlashItemSet[] = [
         label: THEOREM_NAMES[kind],
         value: `theorem:${kind}`,
       })),
-    ].map((item) => ({
-      ...item,
-      onSelect: (editor, value) => {
-        insertBlock(editor, value, { upsert: true });
-      },
-    })),
+    ].map((item) => ({ ...item, onSelect: upsert })),
   },
   {
     group: 'Layout',
@@ -244,17 +232,12 @@ const itemSets: SlashItemSet[] = [
         value: KEYS.toc,
       },
       {
-        icon: <Scissors className="size-4" />,
+        icon: <ScissorsIcon className="size-4" />,
         keywords: ['pagebreak', 'break', 'page', 'newpage', 'new page'],
         label: 'New page',
         value: 'pagebreak',
       },
-    ].map((item) => ({
-      ...item,
-      onSelect: (editor, value) => {
-        insertBlock(editor, value, { upsert: true });
-      },
-    })),
+    ].map((item) => ({ ...item, onSelect: upsert })),
   },
   {
     group: 'Inline',
@@ -294,12 +277,7 @@ const itemSets: SlashItemSet[] = [
         label: 'Footnote',
         value: 'action_footnote',
       },
-    ].map((item) => ({
-      ...item,
-      onSelect: (editor, value) => {
-        insertInlineElement(editor, value);
-      },
-    })),
+    ].map((item) => ({ ...item, onSelect: insertInline })),
   },
 ];
 

@@ -101,12 +101,6 @@ export function openingParagraphs(value: unknown): OpeningParagraph[] {
   return out
 }
 
-/** True when the document has a cover: a cover block among its top-level blocks, or the older `coverPage` setting on. */
-export function documentHasCover(content: readonly unknown[], publishing: { coverPage?: unknown } | undefined): boolean {
-  const legacy = publishing?.coverPage as { enabled?: unknown } | undefined
-  return legacy?.enabled === true || content.some(isCoverBlock)
-}
-
 export function isCoverBlock(node: unknown): boolean {
   const element = node as { type?: unknown; kind?: unknown } | null
   return element?.type === "entry" && element.kind === "cover"

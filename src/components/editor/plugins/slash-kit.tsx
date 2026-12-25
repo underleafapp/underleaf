@@ -1,5 +1,3 @@
-'use client';
-
 import { SlashInputPlugin, SlashPlugin } from '@platejs/slash-command/react';
 import type { FunctionComponent } from 'react';
 import { type SlateEditor, type TComboboxInputElement, KEYS } from 'platejs';

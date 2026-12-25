@@ -9,11 +9,11 @@ describe("served-app", () => {
   it("sends the editor's commands to the server with its key and returns the answer", async () => {
     const fetchImpl = vi.fn(async () => jsonResponse({ ok: { fileDigest: "d1" } }))
     const app = createServedApp({ key: "k" }, fetchImpl as unknown as typeof fetch)
-    await expect(app.editor!.save("/a.underleaf", { content: [] , title: "", publishing: {}, variables: [] }, "d0")).resolves.toEqual({ fileDigest: "d1" })
+    await expect(app.editor!.saveDelta("/a.underleaf", { updated: [] }, "d0")).resolves.toEqual({ fileDigest: "d1" })
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit]
-    expect(url).toBe("/api/call/editor_save")
+    expect(url).toBe("/api/call/editor_save_delta")
     expect((init.headers as Record<string, string>)["x-underleaf-key"]).toBe("k")
-    expect(JSON.parse(String(init.body))).toEqual({ path: "/a.underleaf", state: { content: [], title: "", publishing: {}, variables: [] }, baseDigest: "d0" })
+    expect(JSON.parse(String(init.body))).toEqual({ path: "/a.underleaf", delta: { updated: [] }, baseDigest: "d0" })
   })
 
   it("rejects with the engine's error", async () => {
@@ -40,7 +40,7 @@ describe("served-app", () => {
     const changes: unknown[] = []
     app.editor!.onChanged((change) => changes.push(change))
     up = false
-    const saved = app.editor!.save("/a.underleaf", { content: [], title: "", publishing: {}, variables: [] }, "d4")
+    const saved = app.editor!.saveDelta("/a.underleaf", { updated: [] }, "d4")
     await vi.waitFor(() => expect(app.connection.get().state).toBe("reconnecting"))
     up = true
     await vi.waitFor(() => expect(app.connection.get().state).toBe("missing"), { timeout: 3000 })
@@ -49,7 +49,7 @@ describe("served-app", () => {
     expect(states).toEqual(["reconnecting", "missing", "connected"])
     expect(changes).toContainEqual({ path: "/a.underleaf", fileDigest: "d5", document: { title: "A" } })
     // The file was read again before the waiting save went out.
-    expect(calls.lastIndexOf("/api/call/editor_open")).toBeLessThan(calls.lastIndexOf("/api/call/editor_save"))
+    expect(calls.lastIndexOf("/api/call/editor_open")).toBeLessThan(calls.lastIndexOf("/api/call/editor_save_delta"))
   })
 
   it("keeps asking when the server goes away again while the files are read, and counts events from its hello", async () => {
@@ -78,7 +78,7 @@ describe("served-app", () => {
     const stop = app.editor!.onChanged(() => undefined)
     await vi.waitFor(() => expect(app.connection.get().state).toBe("reconnecting"))
     up = true
-    const saved = app.editor!.save("/a.underleaf", { content: [], title: "", publishing: {}, variables: [] }, "d0")
+    const saved = app.editor!.saveDelta("/a.underleaf", { updated: [] }, "d0")
     await expect(saved).resolves.toEqual({ fileDigest: "d2" })
     expect(app.connection.get().state).toBe("connected")
     await vi.waitFor(() => expect(asked).toContain("/api/events?after=12"))

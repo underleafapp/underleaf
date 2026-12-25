@@ -1,5 +1,5 @@
 //! Source-level checks and one pandoc form, run before parsing
-//! (`underleaf-md-lint.ts`). Each names the cause of a problem on the line where it is.
+//!. Each names the cause of a problem on the line where it is.
 
 use std::sync::LazyLock;
 
@@ -22,29 +22,31 @@ fn div_classes() -> Vec<&'static str> {
     all
 }
 
+/// Follows the code fences line by line, `fence` holding the open one (its character, length and line).
+/// True when the line at `index` opens a fence or is inside one, its closer included.
+fn in_fence(fence: &mut Option<(char, usize, usize)>, index: usize, line: &str) -> bool {
+    let found = FENCE.captures(line);
+    if let Some((ch, length, _)) = *fence {
+        if let Some(m) = &found {
+            let run = &m[1];
+            let rest = INFO_ID.replace(&m[2], "");
+            if run.starts_with(ch) && run.len() >= length && rest.trim().is_empty() {
+                *fence = None;
+            }
+        }
+        return true;
+    }
+    if let Some(m) = found {
+        *fence = Some((m[1].chars().next().unwrap(), m[1].len(), index));
+        return true;
+    }
+    false
+}
+
 /// Indexes of the lines outside code fences.
 fn prose_lines(lines: &[&str]) -> Vec<usize> {
-    let mut out = vec![];
-    let mut fence: Option<(char, usize)> = None;
-    for (index, line) in lines.iter().enumerate() {
-        let found = FENCE.captures(line);
-        if let Some((ch, length)) = fence {
-            if let Some(m) = &found {
-                let run = &m[1];
-                let rest = INFO_ID.replace(&m[2], "");
-                if run.starts_with(ch) && run.len() >= length && rest.trim().is_empty() {
-                    fence = None;
-                }
-            }
-            continue;
-        }
-        if let Some(m) = found {
-            fence = Some((m[1].chars().next().unwrap(), m[1].len()));
-            continue;
-        }
-        out.push(index);
-    }
-    out
+    let mut fence = None;
+    (0..lines.len()).filter(|&index| !in_fence(&mut fence, index, lines[index])).collect()
 }
 
 /// Pandoc's figure div around one figure fence, `::: {.figure #fig-a caption="…"}` … `:::`:
@@ -181,22 +183,10 @@ fn ragged_tables(lines: &[&str]) -> Vec<Diagnostic> {
 /// A code fence or div still open at the end: everything after its opener became its content.
 fn unclosed_blocks(lines: &[&str]) -> Vec<Diagnostic> {
     let mut out = vec![];
-    let mut fence: Option<(char, usize, usize)> = None;
+    let mut fence = None;
     let mut divs: Vec<usize> = vec![];
     for (index, line) in lines.iter().enumerate() {
-        let found = FENCE.captures(line);
-        if let Some((ch, length, _)) = fence {
-            if let Some(m) = &found {
-                let run = &m[1];
-                let rest = INFO_ID.replace(&m[2], "");
-                if run.starts_with(ch) && run.len() >= length && rest.trim().is_empty() {
-                    fence = None;
-                }
-            }
-            continue;
-        }
-        if let Some(m) = found {
-            fence = Some((m[1].chars().next().unwrap(), m[1].len(), index));
+        if in_fence(&mut fence, index, line) {
             continue;
         }
         if DIV_OPENER.is_match(line) {

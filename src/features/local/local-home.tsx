@@ -1,27 +1,19 @@
-import { Spinner } from "@/components/ui/spinner"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useNavigate } from "@tanstack/react-router"
-import { FileTextIcon, LeafIcon, ListIcon, SquaresFourIcon, TrashIcon, TrayArrowDownIcon, XIcon } from "@underleaf/document-export/product-icons"
 import { toast } from "sonner"
-
-import { Button } from "@/components/ui/button"
-import { cn } from "@/lib/utils"
 import {
   createLocalDocument, deleteLocalDocument, IMPORTABLE, isImportable, listLocalTemplates, exportLocalDocument, importLocalDocument, inDesktopApp, listLocalDocuments,
   duplicateLocalDocument, openLocalDocument, renameLocalDocument, restoreLocalDocument, trashLocalDocument, type LocalDocument, type LocalDocumentList, type LocalTemplate,
 } from "./local-home-client"
-import { DocumentCard, DocumentRow, type DocumentActions } from "./local-document-card"
-import { NewDocumentButton } from "./new-document-button"
+import type { DocumentActions } from "./local-document-card"
 import { LocalLauncher, type LauncherView } from "./local-launcher"
 import { desktopApp } from "@/lib/desktop-app"
 import { localTelemetry } from "@/lib/product-mode"
 import { WelcomeFlow } from "@/features/onboarding/welcome-flow"
 import { useWelcomeStore } from "@/features/onboarding/welcome-store"
-import { HomeWelcome, TOUR_DOCUMENT_TITLE, beginTour } from "@/features/onboarding/home-welcome"
+import { TOUR_DOCUMENT_TITLE, beginTour } from "@/features/onboarding/home-welcome"
 import { errorText } from "@/lib/error-text"
 import { confirmAction } from "@/lib/native-ui"
-
-const message = errorText
 
 /**
  * The app's home screen: every document in the library, newest first, plus
@@ -35,9 +27,6 @@ export function LocalHome() {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
-  const [layout, setLayout] = useState<"cards" | "list">(() => (typeof localStorage !== "undefined" && localStorage.getItem("underleaf-home-layout") === "list" ? "list" : "cards"))
-  const cards = layout === "cards"
-  const chooseLayout = (next: "cards" | "list") => { setLayout(next); try { localStorage.setItem("underleaf-home-layout", next) } catch { /* private mode */ } }
   const [renaming, setRenaming] = useState<string | null>(null)
   const picker = useRef<HTMLInputElement>(null)
   const app = inDesktopApp()
@@ -49,10 +38,12 @@ export function LocalHome() {
   const trashed = view === "trash"
   const refresh = useCallback(async (signal?: AbortSignal) => {
     try {
-      setList(await listLocalDocuments({ trashed, ...(signal ? { signal } : {}) }))
+      const next = await listLocalDocuments({ trashed })
+      if (signal?.aborted) return
+      setList(next)
       setError(null)
     } catch (caught) {
-      if (!signal?.aborted) setError(message(caught))
+      if (!signal?.aborted) setError(errorText(caught))
     }
   }, [trashed])
 
@@ -68,20 +59,20 @@ export function LocalHome() {
 
   useEffect(() => {
     if (view !== "templates" || templates) return
-    const controller = new AbortController()
-    listLocalTemplates(controller.signal).then(setTemplates, (caught: unknown) => { if (!controller.signal.aborted) toast.error(message(caught)) })
-    return () => controller.abort()
+    let current = true
+    listLocalTemplates().then((next) => { if (current) setTemplates(next) }, (caught: unknown) => { if (current) toast.error(errorText(caught)) })
+    return () => { current = false }
   }, [view, templates])
 
   const go = (url: string) => {
     const bridge = desktopApp()
-    if (bridge?.openEditor) bridge.openEditor(new URL(url, window.location.origin).href).catch((caught: unknown) => toast.error(typeof caught === "string" ? caught : message(caught)))
+    if (bridge?.openEditor) bridge.openEditor(new URL(url, window.location.origin).href).catch((caught: unknown) => toast.error(typeof caught === "string" ? caught : errorText(caught)))
     else void navigate({ to: url })
   }
   const run = async (key: string, action: () => Promise<void>) => {
     setBusy(key)
     try { await action() }
-    catch (caught) { toast.error(message(caught)) }
+    catch (caught) { toast.error(errorText(caught)) }
     finally { setBusy(null) }
   }
   /**
@@ -157,9 +148,8 @@ export function LocalHome() {
     return () => { delete target.underleafHome }
   })
 
-  const trashView = view === "trash"
   const actionsFor = (document: LocalDocument): DocumentActions => ({
-    trashView, busy: busy !== null, loading: busy === document.path, showPath: !app,
+    trashView: trashed, busy: busy !== null, loading: busy === document.path, showPath: !app,
     renaming: renaming === document.path,
     onOpen: () => { void open(document) },
     onStartRename: () => setRenaming(document.path),
@@ -187,77 +177,13 @@ export function LocalHome() {
       }} />
     )
   }
-  if (launcher) {
-    return (
-      <LocalLauncher
-        version={localTelemetry()?.version}
-        view={view} list={list} error={error} busy={busy} dragging={dragging} dropHandlers={dropHandlers} picker={picked}
-        actionsFor={actionsFor} templates={templates} onUseTemplate={(template) => { void useTemplate(template) }}
-        onCreate={() => { void create() }} onImport={() => picker.current?.click()} onEmptyTrash={() => { void emptyTrash() }}
-        onChangeView={setView} onRetry={() => { void refresh() }}
-      />
-    )
-  }
   return (
-    <main
-      className="min-h-screen bg-desk text-foreground"
-      {...dropHandlers}
-    >
-      {app ? <div data-app-drag aria-hidden="true" className="fixed inset-x-0 top-0 h-13" /> : null}
-      {picked}
-      <div className="mx-auto w-full max-w-5xl px-6 pb-16 pt-14">
-        <header className="mb-8 flex items-end justify-between gap-4">
-          <div className="min-w-0">
-            <h1 className="font-title text-2xl font-normal">{trashView ? "Trash" : "Your documents"}</h1>
-            {!app && list && !trashView ? <p className="mt-1 truncate text-ui text-muted-foreground">{list.folder}</p> : null}
-          </div>
-          {trashView ? (
-            <Button variant="secondary" onClick={() => setView("recents")}><XIcon className="size-4" />Close trash</Button>
-          ) : (
-            <div className="flex items-center gap-2">
-              <div className="flex items-center gap-0.5 rounded-md bg-fill-hover p-0.5">
-                <Button variant="ghost" size="icon-sm" aria-label="Card view" aria-pressed={cards} className={cn(cards && "bg-background shadow-xs hover:bg-background")} onClick={() => chooseLayout("cards")}><SquaresFourIcon className="size-4" /></Button>
-                <Button variant="ghost" size="icon-sm" aria-label="List view" aria-pressed={!cards} className={cn(!cards && "bg-background shadow-xs hover:bg-background")} onClick={() => chooseLayout("list")}><ListIcon className="size-4" /></Button>
-              </div>
-              <Button variant="ghost" size="icon-sm" title="Take the tour" aria-label="Take the tour" onClick={() => { void startTour() }} disabled={busy !== null}><LeafIcon className="size-4" /></Button>
-              <Button variant="ghost" size="icon-sm" title="Trash" aria-label="Trash" onClick={() => setView("trash")}><TrashIcon className="size-4" /></Button>
-              <Button variant="secondary" onClick={() => picker.current?.click()} disabled={busy !== null}>
-                {busy === "import" ? <Spinner size="sm" aria-hidden /> : <TrayArrowDownIcon className="size-4" />}
-                Import
-              </Button>
-              <NewDocumentButton busy={busy === "new"} disabled={busy !== null} onCreate={() => { void create() }} />
-            </div>
-          )}
-        </header>
-
-        {!trashView ? <HomeWelcome busy={busy === "tour"} onStart={() => { void startTour() }} /> : null}
-
-        {error ? (
-          <div className="surface-panel p-6 text-ui">
-            <p className="font-medium">The documents could not be listed.</p>
-            <p className="mt-1 text-muted-foreground">{error}</p>
-            <Button className="mt-4" variant="secondary" onClick={() => { void refresh() }}>Try again</Button>
-          </div>
-        ) : !list ? (
-          <div className="flex justify-center py-16 text-muted-foreground"><Spinner size="md" aria-label="Loading documents" /></div>
-        ) : list.files.length === 0 ? (
-          <div className={cn("surface-panel flex flex-col items-center px-6 py-14 text-center", dragging && "ring-2 ring-brand")}>
-            {trashView ? <TrashIcon className="size-8 text-muted-foreground" /> : <FileTextIcon className="size-8 text-muted-foreground" />}
-            <p className="mt-3 font-medium">{trashView ? "The trash is empty" : "No documents yet"}</p>
-            {!trashView ? <p className="mt-1 max-w-sm text-ui text-muted-foreground">Start a new document, import a Markdown or Word file, or ask Claude or Codex to write one for you.</p> : null}
-          </div>
-        ) : (
-          <ul
-            className={cn(cards ? "grid grid-cols-2 gap-x-5 gap-y-7 sm:grid-cols-3 lg:grid-cols-4" : "surface-panel divide-y divide-line overflow-hidden", dragging && "rounded-xl ring-2 ring-brand")}
-            aria-label={trashView ? "Trash" : "Documents"}
-          >
-            {list.files.map((document) => cards
-              ? <DocumentCard key={document.path} document={document} actions={actionsFor(document)} />
-              : <DocumentRow key={document.path} document={document} actions={actionsFor(document)} />)}
-          </ul>
-        )}
-        {list?.truncated ? <p className="mt-3 text-xs text-muted-foreground">Showing the 500 most recent documents.</p> : null}
-      </div>
-    </main>
+    <LocalLauncher
+      version={localTelemetry()?.version}
+      view={view} list={list} error={error} busy={busy} dragging={dragging} dropHandlers={dropHandlers} picker={picked}
+      actionsFor={actionsFor} templates={templates} onUseTemplate={(template) => { void useTemplate(template) }}
+      onCreate={() => { void create() }} onImport={() => picker.current?.click()} onEmptyTrash={() => { void emptyTrash() }}
+      onChangeView={setView} onRetry={() => { void refresh() }}
+    />
   )
 }

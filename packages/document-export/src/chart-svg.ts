@@ -1,5 +1,5 @@
 import type { ResolvedTheme } from "@underleaf/document-core/theme"
-import { CHART_TYPES, DEFAULT_CHART_PALETTE, chartColor, normalizeChartData, type ChartModel, type ChartType } from "./chart-model"
+import { DEFAULT_CHART_PALETTE, chartColor, normalizeChartData, type ChartModel, type ChartType } from "./chart-model"
 
 /**
  * The one chart renderer. The editor preview, the PDF (the print view embeds the SVG)
@@ -56,7 +56,7 @@ const GRID = (): string => T.grid
 const AXIS = (): string => T.axis
 const cornerScale = (): number => T.radius / DEFAULT_CHART_THEME.radius
 
-function escapeXml(value: string): string {
+export function escapeXml(value: string): string {
   return value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&apos;" })[char] ?? char)
     // XML 1.0 forbids most control characters, even escaped.
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "")
@@ -182,8 +182,9 @@ function plotFrame(model: ChartModel, legendRows: number, horizontal: boolean, l
   return { left, top, right: CHART_VIEWBOX.width - PAD - 6, bottom }
 }
 
-function drawLegend(svg: Svg, entries: Array<{ label: string; color: string }>, top: number): void {
-  if (!entries.length) return
+/** Draws the legend and returns how many rows it took. */
+function drawLegend(svg: Svg, entries: Array<{ label: string; color: string }>, top: number): number {
+  if (!entries.length) return 0
   // Left-aligned rows of legend dots that wrap at the chart width.
   const rows: Array<Array<{ label: string; color: string; width: number }>> = [[]]
   let rowWidth = 0
@@ -203,18 +204,7 @@ function drawLegend(svg: Svg, entries: Array<{ label: string; color: string }>, 
       x += item.width
     }
   })
-}
-
-export function legendRowCount(entries: number, labels: string[]): number {
-  if (entries <= 0) return 0
-  let rows = 1
-  let width = 0
-  for (const label of labels) {
-    const w = 14 + Math.min(label.length, 28) * 5.8 + 16
-    if (width + w > CHART_VIEWBOX.width - PAD * 2 && width > 0) { rows += 1; width = 0 }
-    width += w
-  }
-  return rows
+  return rows.length
 }
 
 function axisTitles(svg: Svg, model: ChartModel, frame: Frame): void {
@@ -257,13 +247,9 @@ function categoryLabels(svg: Svg, labels: string[], frame: Frame, horizontal: bo
   })
 }
 
-function lastPositive(datasets: ChartModel["datasets"], index: number): number {
-  for (let i = datasets.length - 1; i >= 0; i--) if ((datasets[i]!.data[index] ?? 0) > 0) return i
-  return -1
-}
-
-function lastNegative(datasets: ChartModel["datasets"], index: number): number {
-  for (let i = datasets.length - 1; i >= 0; i--) if ((datasets[i]!.data[index] ?? 0) < 0) return i
+/** The last series with a value on this side of zero: the outer end of a stack. */
+function lastOfSign(datasets: ChartModel["datasets"], index: number, sign: 1 | -1): number {
+  for (let i = datasets.length - 1; i >= 0; i--) if ((datasets[i]!.data[index] ?? 0) * sign > 0) return i
   return -1
 }
 
@@ -309,7 +295,7 @@ function barChart(svg: Svg, model: ChartModel, frame: Frame, colors: string[], h
       const offset = stacked ? 0 : series * (slot + gap)
       const thickness = slot
       // Stacked segments are square except the outermost one, so the stack reads as one rounded bar.
-      const outer = !stacked || (value >= 0 ? series === lastPositive(datasets, index) : series === lastNegative(datasets, index))
+      const outer = !stacked || series === lastOfSign(datasets, index, value >= 0 ? 1 : -1)
       if (horizontal) svg.bar(Math.min(a, b), bandStart + offset, Math.abs(b - a), thickness, colors[series]!, radius, !outer ? "none" : value >= 0 ? "right" : "left")
       else svg.bar(bandStart + offset, Math.min(a, b), thickness, Math.abs(b - a), colors[series]!, radius, !outer ? "none" : value >= 0 ? "top" : "bottom")
       if (model.showValues && value !== 0) {
@@ -464,8 +450,7 @@ export function renderChartSvg(element: Record<string, unknown>, options: ChartS
       ? model.labels.map((label, index) => ({ label, color: pieColor(model, index) }))
       : model.showLegend ? model.datasets.map((dataset, index) => ({ label: dataset.label ?? "Series", color: colors[index]! })) : []
     const legendTop = model.title ? 50 : 20
-    drawLegend(svg, legend, legendTop)
-    const rows = legendRowCount(legend.length, legend.map((entry) => entry.label))
+    const rows = drawLegend(svg, legend, legendTop)
     if (pie) {
       pieChart(svg, model, legendTop + (rows ? rows * 20 - 4 : -10), type === "donut")
     } else {
@@ -487,5 +472,3 @@ export function renderChartSvg(element: Record<string, unknown>, options: ChartS
     description,
   }
 }
-
-export { CHART_TYPES }

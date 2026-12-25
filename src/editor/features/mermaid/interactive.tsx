@@ -1,5 +1,3 @@
-'use client'
-
 import { createPlatePlugin } from 'platejs/react'
 
 import { MermaidElement } from '@/components/ui/mermaid-node'

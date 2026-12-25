@@ -2,6 +2,7 @@
 //! code, tables with merged cells, pictures, equations, footnotes and page breaks. Tracked deletions are left out and
 //! tracked insertions kept, as Word shows a document with its changes accepted.
 
+use underleaf_document::node_text;
 use std::collections::{BTreeMap, HashMap};
 use std::io::{Cursor, Read};
 
@@ -189,7 +190,7 @@ pub fn read_docx(bytes: &[u8]) -> Result<Docx, String> {
     let mut content = vec![];
     reader.blocks(body, &mut content, 0);
     reader.append_footnotes(&mut content);
-    let title = reader.title.take().or_else(|| content.first().filter(|n| n["type"] == "h1").map(plain_text)).map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
+    let title = reader.title.take().or_else(|| content.first().filter(|n| n["type"] == "h1").map(node_text)).map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
     if content.is_empty() {
         content.push(paragraph("p", vec![]));
     }
@@ -200,13 +201,6 @@ fn relationships(zip: &mut Zip, name: &str) -> HashMap<String, String> {
     let Some(source) = xml_part(zip, name) else { return HashMap::new() };
     let Ok(xml) = Xml::parse(&source) else { return HashMap::new() };
     xml.root_element().children().filter_map(|r| Some((attribute(r, "Id")?.to_string(), attribute(r, "Target")?.to_string()))).collect()
-}
-
-pub(crate) fn plain_text(node: &Value) -> String {
-    if let Some(text) = node["text"].as_str() {
-        return text.to_string();
-    }
-    node["children"].as_array().map(|c| c.iter().map(plain_text).collect()).unwrap_or_default()
 }
 
 fn paragraph(kind: &str, mut children: Vec<Value>) -> Value {
@@ -378,7 +372,7 @@ impl Reader<'_> {
         let mut text: Vec<Value> = vec![];
         let mut wrote = false;
         let mut finish = |reader: &mut Self, text: &mut Vec<Value>, out: &mut Vec<Value>| {
-            let written: String = text.iter().map(plain_text).collect();
+            let written: String = text.iter().map(node_text).collect();
             let has_content = !written.trim().is_empty() || text.iter().any(|n| n.get("type").is_some());
             let children = std::mem::take(text);
             if !has_content {

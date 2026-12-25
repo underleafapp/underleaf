@@ -8,6 +8,15 @@ import { cn } from "@/lib/utils"
 type SelectEvent = Parameters<NonNullable<React.ComponentProps<typeof MenuPrimitive.Item>["onClick"]>>[0]
 type SelectHandler = (event: SelectEvent) => void
 
+/** `onSelect` is the menu's older name for a click on an item; both run. */
+function mergeSelect(onClick: MenuPrimitive.Item.Props["onClick"], onSelect?: SelectHandler) {
+  if (!onSelect && !onClick) return undefined
+  return (event: SelectEvent) => {
+    onClick?.(event)
+    onSelect?.(event)
+  }
+}
+
 type TriggerProps = MenuPrimitive.Trigger.Props & { asChild?: boolean }
 
 function DropdownMenuTrigger({ asChild, children, ...props }: TriggerProps) {
@@ -74,13 +83,6 @@ function DropdownMenuItem({
   onClick,
   ...props
 }: MenuPrimitive.Item.Props & { variant?: "default" | "destructive"; inset?: boolean; onSelect?: SelectHandler }) {
-  const handleClick = onSelect || onClick
-    ? (event: SelectEvent) => {
-        onClick?.(event)
-        onSelect?.(event)
-      }
-    : undefined
-
   return (
     <MenuPrimitive.Item
       data-slot="dropdown-menu-item"
@@ -90,7 +92,7 @@ function DropdownMenuItem({
         "group/dropdown-menu-item whitespace-nowrap data-[variant=destructive]:not-data-highlighted:text-destructive relative flex cursor-default items-center native-menu-row outline-hidden select-none data-inset:pl-7 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className,
       )}
-      onClick={handleClick}
+      onClick={mergeSelect(onClick, onSelect)}
       {...props}
     />
   )
@@ -148,13 +150,6 @@ function DropdownMenuCheckboxItem({
   onClick,
   ...props
 }: MenuPrimitive.CheckboxItem.Props & { inset?: boolean; onSelect?: SelectHandler }) {
-  const handleClick = onSelect || onClick
-    ? (event: SelectEvent) => {
-        onClick?.(event)
-        onSelect?.(event)
-      }
-    : undefined
-
   return (
     <MenuPrimitive.CheckboxItem
       data-slot="dropdown-menu-checkbox-item"
@@ -164,7 +159,7 @@ function DropdownMenuCheckboxItem({
         className,
       )}
       checked={checked}
-      onClick={handleClick}
+      onClick={mergeSelect(onClick, onSelect)}
       {...props}
     >
       <span className="pointer-events-none absolute right-2 flex items-center justify-center">
@@ -185,13 +180,6 @@ function DropdownMenuRadioItem({
   onClick,
   ...props
 }: MenuPrimitive.RadioItem.Props & { inset?: boolean; onSelect?: SelectHandler }) {
-  const handleClick = onSelect || onClick
-    ? (event: SelectEvent) => {
-        onClick?.(event)
-        onSelect?.(event)
-      }
-    : undefined
-
   return (
     <MenuPrimitive.RadioItem
       data-slot="dropdown-menu-radio-item"
@@ -200,7 +188,7 @@ function DropdownMenuRadioItem({
         "relative flex cursor-default items-center native-menu-row pr-8 outline-hidden select-none data-inset:pl-7 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className,
       )}
-      onClick={handleClick}
+      onClick={mergeSelect(onClick, onSelect)}
       {...props}
     >
       <span className="pointer-events-none absolute right-2 flex items-center justify-center">

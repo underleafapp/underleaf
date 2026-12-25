@@ -1,11 +1,11 @@
 import type { AnyPluginConfig, Value } from "platejs"
 
 import { deserializeHtml } from "@platejs/core"
-import { PlateStatic } from "platejs/static"
+import { createStaticEditor, PlateStatic } from "platejs/static"
 import { createElement } from 'react'
 
-import { isNodeRecord, nodeId, nodeType, uniqueNodeId } from "./node-utils"
-import { createEditorCodecContext } from "./editor-codec-context"
+import { freshenFragmentIds, isNodeRecord, nodeId, nodeType } from "./node-utils"
+import { ensureContentIds } from "@underleaf/document-core/identity"
 import { canonicalizeForCodec } from "./document-ir"
 import { DEFAULT_FONT_FAMILY, resolveFontFamily } from "./fonts"
 import { applyVariablesToValue } from "./variables"
@@ -112,10 +112,6 @@ function prepareClipboardMathHtml(html: string): { html: string; markers: Map<st
   return markers.size > 0 ? { html: parsed.body.innerHTML, markers } : null
 }
 
-function makeFreshId(usedIds: Set<string>): string {
-  return uniqueNodeId(usedIds)
-}
-
 function restoreClipboardMath(value: Value, markers: Map<string, ClipboardMathMarker>): Value {
   const markerPattern = new RegExp([...markers.keys()].map((token) => token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "g")
 
@@ -179,24 +175,6 @@ function restoreClipboardMath(value: Value, markers: Map<string, ClipboardMathMa
   return restore(value) as Value
 }
 
-function freshenElementIds(value: Value, existingIds: Iterable<string>): Value {
-  const usedIds = new Set(existingIds)
-  const visit = (node: unknown): unknown => {
-    if (Array.isArray(node)) return node.map(visit)
-    if (!isNodeRecord(node)) return node
-    if (!nodeType(node) || !Array.isArray(node.children)) return node
-    const children = node.children.map(visit)
-    const id = makeFreshId(usedIds)
-    usedIds.add(id)
-    return { ...node, id, children }
-  }
-  return visit(value) as Value
-}
-
-function createHtmlEditor(value: Value | undefined, plugins: readonly AnyPluginConfig[]) {
-  return createEditorCodecContext(value, plugins).editor
-}
-
 export interface PlateToHtmlOptions {
   variables?: Array<{ key: string; value: string }>
   includeNodeMetadata?: boolean
@@ -215,7 +193,7 @@ export async function plateToHtml(value: Value, options: PlateToHtmlOptions | un
     const family = typeof node.fontFamily === 'string' ? resolveFontFamily(node.fontFamily) : undefined
     return { ...node, ...(family ? { fontFamily: `"${family}"` } : {}), ...(Array.isArray(node.children) ? { children: node.children.map(resolveFonts) } : {}) }
   }
-  const editor = createHtmlEditor(resolveFonts(canonical) as Value, plugins)
+  const editor = createStaticEditor({ plugins: [...plugins], value: resolveFonts(canonical) as Value })
   // Plate's serializer globally decodes React's escaped markup. That turns
   // literal source into HTML and breaks quoted attributes before stripping.
   const { renderStaticHtml } = await import('./react-server')
@@ -226,8 +204,6 @@ export async function plateToHtml(value: Value, options: PlateToHtmlOptions | un
   }).replace(/<([a-z][\w-]*)([^>]*\sdata-block-id="([^"]*)"[^>]*)>/gi, (tag, name, attrs, id) => /\sid=/.test(attrs) ? tag : `<${name} id="block-${id}"${attrs}>`).replace(/ data-(?:slate-[a-z-]+|testid)="[^"]*"/g, '')
   return options?.includeNodeMetadata === false ? markup : addHtmlNodeMetadata(markup, canonical)
 }
-
-import { ensureContentIds } from "@underleaf/document-core/identity"
 
 export interface PlateToHtmlDocumentOptions {
   title?: string
@@ -298,7 +274,7 @@ ${bodyHtml}
 export function htmlToPlateValue(html: string, plugins: readonly AnyPluginConfig[]): Value {
   const restored = readHtmlNodeMetadata(html, plugins)
   if (restored) return restored
-  const editor = createHtmlEditor(undefined, plugins)
+  const editor = createStaticEditor({ plugins: [...plugins] })
   // Static blocks inside a list item must become its inline content rather
   // than a second paragraph nested inside Plate's paragraph list node.
   const parsed = new DOMParser().parseFromString(html, 'text/html')
@@ -331,17 +307,16 @@ export function htmlToPlateValue(html: string, plugins: readonly AnyPluginConfig
  */
 export function htmlToPlateClipboardValue(html: string, existingIds: Iterable<string>, plugins: readonly AnyPluginConfig[]): Value | null {
   const restored = readHtmlNodeMetadata(html, plugins)
-  if (restored) return freshenElementIds(restored, existingIds)
+  if (restored) return freshenFragmentIds(restored, existingIds)
   const prepared = prepareClipboardMathHtml(html)
   if (!prepared) return null
   try {
     const parsed = htmlToPlateValue(prepared.html, plugins)
-    return freshenElementIds(restoreClipboardMath(parsed, prepared.markers), existingIds)
+    return freshenFragmentIds(restoreClipboardMath(parsed, prepared.markers), existingIds)
   } catch {
     return null
   }
 }
-
 
 export interface HtmlCodecRuntime {
   plugins: readonly AnyPluginConfig[]

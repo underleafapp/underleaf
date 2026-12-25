@@ -49,7 +49,6 @@ describe("runtime-neutral contract boundaries", () => {
       "src/hooks",
       "src/editor",
       "src/lib",
-      "src/types",
     ])
   })
 })
@@ -71,7 +70,7 @@ describe("source glue policies", () => {
 
   it("allows approved browser adapters and excludes generated sources", () => {
     const browserSource = "const value = fetch(getApiUrl('/api'))"
-    assert.deepEqual(scanSourcePolicyViolations("src/lib/api-client.ts", browserSource), [])
+    assert.deepEqual(scanSourcePolicyViolations("src/lib/served-app.ts", browserSource), [])
     assert.deepEqual(scanSourcePolicyViolations("src/routeTree.gen.ts", browserSource), [])
     assert.deepEqual(scanSourcePolicyViolations("src/test/settings-test-harness.tsx", browserSource), [])
   })

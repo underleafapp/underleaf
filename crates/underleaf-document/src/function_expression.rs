@@ -361,15 +361,14 @@ pub fn strip_function_prefix(source: &str) -> String {
     let s = source.trim_start();
     let rest = s.strip_prefix(['y', 'Y']).filter(|r| r.trim_start().starts_with('=')).or_else(|| {
         let mut chars = s.chars();
-        let first = chars.next().filter(char::is_ascii_alphabetic)?;
-        let _ = first;
+        chars.next().filter(char::is_ascii_alphabetic)?;
         let after = chars.as_str().trim_start().strip_prefix('(')?.trim_start();
         let after = after.strip_prefix(['x', 'X'])?.trim_start().strip_prefix(')')?;
         after.trim_start().starts_with('=').then_some(after)
     });
     match rest {
         Some(r) => r.trim_start().strip_prefix('=').unwrap_or(r).trim().to_string(),
-        None => s.trim_end_matches(|c: char| c.is_whitespace() || c == '\u{feff}').trim_start_matches('\u{feff}').to_string(),
+        None => crate::js::js_trim(s).to_string(),
     }
 }
 

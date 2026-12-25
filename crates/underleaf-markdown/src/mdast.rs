@@ -37,7 +37,7 @@ fn is_inline_type(kind: &str) -> bool {
 type Deco = Json;
 
 /// Appends a text leaf, joining it to the previous one when they carry the same marks.
-fn push_leaf(out: &mut Vec<Value>, leaf: Value) {
+pub(crate) fn push_leaf(out: &mut Vec<Value>, leaf: Value) {
     if let (Some(Value::Object(last)), Value::Object(new)) = (out.last_mut(), &leaf) {
         let plain = |m: &Json| m.get("text").is_some_and(Value::is_string) && !m.contains_key("type");
         if plain(last) && plain(new) && last.len() == new.len() && last.iter().all(|(k, v)| k == "text" || new.get(k) == Some(v)) {
@@ -223,10 +223,6 @@ fn blocks<'a>(parent: &'a AstNode<'a>) -> Vec<Value> {
     parent.children().flat_map(block).collect()
 }
 
-fn code_lines(value: &str) -> Vec<Value> {
-    value.split('\n').map(|line| json!({ "children": [{ "text": line }], "type": "code_line" })).collect()
-}
-
 fn list_items<'a>(list: &'a AstNode<'a>, indent: i64) -> Vec<Value> {
     let (ordered, start) = match &list.data.borrow().value {
         NodeValue::List(l) => (l.list_type == ListType::Ordered, l.start as i64),
@@ -246,15 +242,8 @@ fn list_items<'a>(list: &'a AstNode<'a>, indent: i64) -> Vec<Value> {
                 continue;
             }
             for candidate in block(child) {
-                let mut map = match candidate {
-                    Value::Object(m) => m,
-                    other => {
-                        let mut m = Json::new();
-                        m.insert("type".into(), "p".into());
-                        m.insert("children".into(), Value::Array(vec![other]));
-                        m
-                    }
-                };
+                // `block` only makes elements.
+                let Value::Object(mut map) = candidate else { continue };
                 if child_index != 0 {
                     map.insert("indent".into(), (indent + 1).into());
                     out.push(node(map));
@@ -300,7 +289,7 @@ fn table<'a>(n: &'a AstNode<'a>, alignments: &[TableAlignment]) -> Value {
             let mut grouped: Vec<Value> = vec![];
             let mut run: Vec<Value> = vec![];
             for child in content {
-                if kind_of(&child).is_none_or(is_inline_type) || kind_of(&child) == Some("inline_equation") {
+                if kind_of(&child).is_none_or(is_inline_type) {
                     run.push(child);
                 } else {
                     if !run.is_empty() {
@@ -336,7 +325,7 @@ fn block<'a>(n: &'a AstNode<'a>) -> Vec<Value> {
         NodeValue::ThematicBreak(_) => vec![json!({ "children": [{ "text": "" }], "type": "hr" })],
         // Indented code is code, as in CommonMark, with no language.
         NodeValue::CodeBlock(code) if !code.fenced => {
-            vec![json!({ "children": code_lines(code.literal.trim_end_matches('\n')), "type": "code_block" })]
+            vec![json!({ "children": crate::shared::code_lines(code.literal.trim_end_matches('\n')), "type": "code_block" })]
         }
         NodeValue::CodeBlock(code) => {
             let literal = code.literal.strip_suffix('\n').unwrap_or(&code.literal);
@@ -348,7 +337,7 @@ fn block<'a>(n: &'a AstNode<'a>) -> Vec<Value> {
                 None => (info, ""),
             };
             let mut map = Json::new();
-            map.insert("children".into(), Value::Array(code_lines(literal)));
+            map.insert("children".into(), Value::Array(crate::shared::code_lines(literal)));
             if !lang.is_empty() {
                 map.insert("lang".into(), Value::String(lang.to_string()));
             }
@@ -363,13 +352,20 @@ fn block<'a>(n: &'a AstNode<'a>) -> Vec<Value> {
         NodeValue::List(_) => list_items(n, 1),
         NodeValue::Table(t) => vec![table(n, &t.alignments)],
         NodeValue::FootnoteDefinition(def) => {
-            let kids: Vec<Value> = blocks(n).into_iter().map(|c| if kind_of(&c) == Some("p") { c } else { json!({ "children": [c], "type": "p" }) }).collect();
-            let kids = if kids.is_empty() { vec![json!({ "children": [{ "text": "" }], "type": "p" })] } else { kids };
-            vec![json!({ "children": kids, "identifier": def.name.to_lowercase(), "type": "footnoteDefinition" })]
+            vec![footnote_definition(blocks(n), &def.name.to_lowercase())]
         }
         NodeValue::Document | NodeValue::Item(_) | NodeValue::TaskItem(_) => blocks(n),
         _ => vec![],
     }
+}
+
+/// A footnote definition holds paragraphs: anything else is wrapped in one, and an empty note has an empty one.
+fn footnote_definition(blocks: Vec<Value>, identifier: &str) -> Value {
+    let mut kids: Vec<Value> = blocks.into_iter().map(|c| if kind_of(&c) == Some("p") { c } else { json!({ "children": [c], "type": "p" }) }).collect();
+    if kids.is_empty() {
+        kids.push(json!({ "children": [{ "text": "" }], "type": "p" }));
+    }
+    json!({ "children": kids, "identifier": identifier, "type": "footnoteDefinition" })
 }
 
 /// A top-level footnote definition found in the source: where it starts and its text.
@@ -473,23 +469,15 @@ pub fn deserialize(markdown: &str) -> Vec<Value> {
                 Segment::Text(_) => {}
                 Segment::Definition(i) => {
                     let d = &definitions[*i];
-                    let kids: Vec<Value> = parse_blocks(&d.body).into_iter().map(|c| if kind_of(&c) == Some("p") { c } else { json!({ "children": [c], "type": "p" }) }).collect();
-                    let kids = if kids.is_empty() { vec![json!({ "children": [{ "text": "" }], "type": "p" })] } else { kids };
-                    out.push(json!({ "children": kids, "identifier": d.label, "type": "footnoteDefinition" }));
+                    out.push(footnote_definition(parse_blocks(&d.body), &d.label));
                 }
             }
-        }
-    }
-    for item in &mut out {
-        if item.get("text").is_some() {
-            *item = json!({ "type": "p", "children": [item.clone()] });
         }
     }
     canonicalize(out)
 }
 
-/// The IR round trip (`canonicalizeForCodec`): empty children become one empty
-/// leaf, and a blockquote's inline children are wrapped in identified paragraphs.
+/// The IR round trip (`canonicalizeForCodec`): empty children become one empty leaf.
 fn canonicalize(nodes: Vec<Value>) -> Vec<Value> {
     nodes.into_iter().map(canonical_node).collect()
 }

@@ -1,5 +1,5 @@
 //! Setting an agent up from the app: installing its command-line tool with the vendor's own installer,
-//! and signing in through the tool's own browser flow (`agent-host/agent-setup.ts`). Underleaf never
+//! and signing in through the tool's own browser flow. Underleaf never
 //! sees a credential; it only starts the vendor's commands and relays what they print.
 
 use std::path::PathBuf;

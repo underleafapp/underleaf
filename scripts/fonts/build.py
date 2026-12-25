@@ -155,19 +155,13 @@ def main() -> None:
             src = Path(instance["source"])
             dest = out / FILE_NAMES[name]
             try:
-                staged = None
+                staged = out / f".stage-{name}.ttf"
                 if is_variable(src):
-                    staged = out / f".stage-{name}.ttf"
                     instantiate(src, weight, staged)
-                    inst = staged
-                else:
-                    inst = src
-                normalize_font = TTFont(str(inst))
+                    src = staged
+                normalize_font = TTFont(str(src))
                 normalize_names(normalize_font, family["family"], name)
-                staged_named = out / f".stage-{name}.ttf"
-                normalize_font.save(str(staged_named))
-                if staged is None:
-                    staged = staged_named
+                normalize_font.save(str(staged))
                 subset(staged, dest)
                 staged.unlink()
                 verify(dest, family["family"], weight, italic)

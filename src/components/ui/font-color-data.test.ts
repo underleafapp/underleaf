@@ -7,11 +7,9 @@ import {
   isValidHexColor,
   normalizeColor,
 } from "./font-color-data"
-import { DEFAULT_COLORS as ToolbarColors } from "./font-color-toolbar-button"
 
 describe("font color data", () => {
-  it("keeps palette data separate while preserving the toolbar export contract", () => {
-    expect(ToolbarColors).toBe(DEFAULT_COLORS)
+  it("keeps the palette sizes", () => {
     expect(DEFAULT_COLORS).toHaveLength(80)
     expect(DEFAULT_CUSTOM_COLORS).toHaveLength(5)
   })

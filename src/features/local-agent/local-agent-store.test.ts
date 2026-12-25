@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { agentStepLabel } from './agent-step-label';
-import { createLineSplitter } from './local-agent-client';
 import { applyAgentEvent, type AgentTurn } from './local-agent-store';
 
 const turn: AgentTurn = { id: 't', agent: 'claude', prompt: 'Fix it', items: [], status: 'running' };
@@ -27,17 +26,6 @@ describe('applyAgentEvent', () => {
     expect(failedStep.items[0]).toEqual({ kind: 'step', step: { id: 'a', name: 'underleaf_apply', status: 'failed', error: 'STALE_REVISION' } });
     expect(applyAgentEvent(turn, { type: 'done', ok: false, error: 'Not signed in' })).toMatchObject({ status: 'failed', error: 'Not signed in' });
     expect(applyAgentEvent(turn, { type: 'done', ok: false, cancelled: true }).status).toBe('cancelled');
-  });
-});
-
-describe('createLineSplitter', () => {
-  it('holds a partial line until the rest arrives', () => {
-    const lines = createLineSplitter();
-    expect(lines.push('{"type":"text"')).toEqual([]);
-    expect(lines.push(',"text":"a"}\n{"type":"done"')).toEqual(['{"type":"text","text":"a"}']);
-    expect(lines.push(',"ok":true}\n\n')).toEqual(['{"type":"done","ok":true}']);
-    expect(lines.push('{"tail":1}')).toEqual([]);
-    expect(lines.end()).toEqual(['{"tail":1}']);
   });
 });
 

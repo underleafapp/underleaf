@@ -8,10 +8,6 @@ interface ErrorReport {
   componentStack?: string
 }
 
-export function generateClientTraceId(): string {
-  return crypto.randomUUID()
-}
-
 /** Serialize an Error.cause into a compact, JSON-safe string. */
 export function formatCause(cause: unknown): string | undefined {
   if (cause === undefined || cause === null) return undefined

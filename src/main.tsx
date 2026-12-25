@@ -45,19 +45,6 @@ window.addEventListener("error", (event) => {
 installGlobalErrorHandlers()
 installDesktopAppChrome()
 installWindowLook()
-const startMeasureCleanup = () => {
-  // Preview revisions can be frequent; clear their measures once recorded so
-  // the Performance Timeline does not grow for a whole editing session.
-  void import("@/lib/performance").then(({ observePerformanceMeasures }) => {
-    observePerformanceMeasures(() => {})
-  })
-}
-if ("requestIdleCallback" in window) {
-  window.requestIdleCallback(startMeasureCleanup, { timeout: 3000 })
-} else {
-  globalThis.setTimeout(startMeasureCleanup, 1500)
-}
-
 
 // Crossfade between pages, never on search-param or hash updates (typing
 // in a URL-backed field), and never on the first load: there is no page to

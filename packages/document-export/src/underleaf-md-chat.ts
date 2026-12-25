@@ -4,16 +4,12 @@ import { maskMarkdownCode } from "./markdown-syntax"
  * Normalizations for Markdown written by chat tools and Claude Docs rather
  * than by an Underleaf agent.
  *
- * - HTML comments are dropped (the Markdown parser would otherwise show
- *   them as a stray paragraph of text). Opt-in (`chatExport` parse option).
  * - `\( ... \)` becomes inline math `$...$` and `\[ ... \]` becomes display
  *   math `$$ ... $$`, the delimiters chat tools and agents emit for LaTeX.
- *   Always on.
  *
  * Code spans, code fences and math that is already delimited are left alone.
  */
 
-const HTML_COMMENT = /<!--[\s\S]*?-->/g
 const DISPLAY_MATH = /\\\[([\s\S]{1,5000}?)\\\]/g
 const INLINE_MATH = /\\\(([^\n]{1,2000}?)\\\)/g
 
@@ -83,10 +79,4 @@ export function normalizeTexMathDelimiters(markdown: string): string {
   if (!markdown.includes("\\[") && !markdown.includes("\\(")) return markdown
   const display = replaceInProse(markdown, DISPLAY_MATH, displayMath)
   return replaceInProse(display, INLINE_MATH, inlineMath)
-}
-
-/** Rewrite chat-tool Markdown conventions into the dialect the Underleaf parser reads. */
-export function normalizeChatMarkdown(markdown: string): string {
-  const withoutComments = markdown.includes("<!--") ? replaceInProse(markdown, HTML_COMMENT, () => "") : markdown
-  return normalizeTexMathDelimiters(withoutComments)
 }

@@ -8,11 +8,7 @@ const MAX_MARKS = 28;
 /** The card stays this long after the pointer leaves, so crossing the gap to it does not close it. */
 const CLOSE_DELAY_MS = 220;
 
-/**
- * Clean outline-only notch ruler matching Claude Docs: delicate horizontal marks
- * hugging the desk edge (wider & darker on the active section). Hovering or
- * clicking opens a translucent rounded card listing the document headings.
- */
+/** Marks along the desk's edge, one per heading; hovering or clicking them opens the list in a card. */
 export function OutlineHover({
   side,
   scrollContainerRef,

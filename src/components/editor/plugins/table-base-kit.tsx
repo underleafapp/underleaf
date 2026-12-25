@@ -11,7 +11,7 @@ import {
   TableCellHeaderElementStatic,
   TableElementStatic,
   TableRowElementStatic,
-} from '@/components/ui/table-node-static';
+} from '@underleaf/document-export/table-elements-static';
 
 export const BaseTableKit = [
   BaseTablePlugin.configure({ parsers: { html: { deserializer: { parse: ({ element }) => htmlTableProperties(element) } } } }).withComponent(TableElementStatic),

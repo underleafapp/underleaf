@@ -1,5 +1,3 @@
-'use client';
-
 import * as React from 'react';
 import { canUndoRedo } from '@/editor/undo-availability';
 
@@ -39,8 +37,9 @@ import {
 } from './semantic-icons';
 import { ToolbarButton } from './toolbar';
 import { hasNativeMenus, shortcutAccelerator, showNativeMenu, type NativeMenuEntry } from '@/lib/native-ui';
+import { isMac } from '@/lib/platform';
 
-const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+';
+const MOD = isMac() ? '⌘' : 'Ctrl+';
 
 const ALIGNMENTS = [
   { value: 'left', label: 'Align left', icon: <AlignTextLeftIcon /> },
@@ -58,11 +57,16 @@ export function DockMoreToolbarButton({ inText }: { inText: boolean }) {
   return hasNativeMenus() ? <NativeDockMoreButton inText={inText} /> : <PageDockMoreButton inText={inText} />;
 }
 
+/** The caret's alignment, with the logical `start` and `end` read as left and right. */
+function useAlignValue() {
+  const raw = useSelectionProp({ defaultValue: 'left', getProp: (node) => node.align }) ?? 'left';
+  return raw === 'start' ? 'left' : raw === 'end' ? 'right' : raw;
+}
+
 /** The same menu as a system menu, in the app. */
 function NativeDockMoreButton({ inText }: { inText: boolean }) {
   const { editor, tf } = useEditorPlugin(TextAlignPlugin);
-  const raw = useSelectionProp({ defaultValue: 'left', getProp: (node) => node.align }) ?? 'left';
-  const align = raw === 'start' ? 'left' : raw === 'end' ? 'right' : raw;
+  const align = useAlignValue();
   const indent = useIndentButton().props;
   const outdent = useOutdentButton().props;
   const act = (run: () => void) => () => { run(); editor.tf.focus(); };
@@ -151,8 +155,7 @@ function PageDockMoreButton({ inText }: { inText: boolean }) {
 
 function AlignmentSubmenu() {
   const { editor, tf } = useEditorPlugin(TextAlignPlugin);
-  const raw = useSelectionProp({ defaultValue: 'left', getProp: (node) => node.align }) ?? 'left';
-  const value = raw === 'start' ? 'left' : raw === 'end' ? 'right' : raw;
+  const value = useAlignValue();
   const current = ALIGNMENTS.find((item) => item.value === value) ?? ALIGNMENTS[0];
   return (
     <DropdownMenuSub>

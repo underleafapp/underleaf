@@ -1,13 +1,11 @@
 import { z } from "zod"
 import { DRAWING_SHAPES_SCHEMA } from "./drawing-shapes"
-import { CALLOUT_VARIANT_IDS } from "./callout"
-import { RETIRED_ELEMENT_TYPES, nodeExample, nodeNote } from "./node-examples"
 import { DOCUMENT_POLICY } from "@underleaf/contracts/config/policy"
 import { documentIntegrityIssues } from "@underleaf/contracts/document-integrity"
 import { FRONT_MATTER_SCHEMA } from "./front-matter"
 import { STYLE_OVERRIDES_SCHEMA, STYLE_REF_SCHEMA, THEME_ID_SCHEMA } from "./theme"
 import { THEOREM_NODE_DATA_SCHEMA } from "./theorem"
-import { ENTRY_FIELD_SCHEMAS, ENTRY_NODE_DATA_SCHEMA } from "./entry"
+import { ENTRY_NODE_DATA_SCHEMA } from "./entry"
 import { BIBLIOGRAPHY_NODE_DATA_SCHEMA, CITE_NODE_DATA_SCHEMA, REF_NODE_DATA_SCHEMA } from "./references"
 
 /** Runtime-neutral native V2 document schema and validation helpers. */
@@ -275,106 +273,6 @@ export const PLATE_NODE_SCHEMA: z.ZodType<unknown> = z.lazy(() => z.union([
   z.object({ text: z.string() }).passthrough(),
   z.object({ id: z.string().min(1).optional(), type: ELEMENT_TYPE_SCHEMA, children: z.array(PLATE_NODE_SCHEMA) }).passthrough(),
 ]))
-
-const PROPERTY_ALIGN_SCHEMA = z.enum(["left", "right", "center", "justify", "start", "end"])
-const PROPERTY_POSITIVE_NUMBER_SCHEMA = z.number().finite().positive()
-const PROPERTY_SHORT_STRING_SCHEMA = z.string().max(4096)
-const PROPERTY_WIDTH_SCHEMA = z.union([PROPERTY_POSITIVE_NUMBER_SCHEMA, z.string().trim().min(1).max(128)])
-const PROPERTY_CROP_SCHEMA = z.object({
-  x: z.number().finite().min(0),
-  y: z.number().finite().min(0),
-  width: PROPERTY_POSITIVE_NUMBER_SCHEMA,
-  height: PROPERTY_POSITIVE_NUMBER_SCHEMA,
-}).strict()
-const PROPERTY_CAPTION_SCHEMA = z.union([z.string(), z.array(z.unknown())])
-
-/** Field schemas used by both native operation validation and agent discovery. */
-export const NATIVE_ELEMENT_EDITABLE_PROPERTY_SCHEMAS: Readonly<Record<string, Readonly<Record<string, z.ZodType>>>> = Object.freeze({
-  p: { align: PROPERTY_ALIGN_SCHEMA, indent: z.number().int().min(0).max(100), listStyleType: PROPERTY_SHORT_STRING_SCHEMA, listStart: z.number().int().positive(), listRestart: z.number().int().positive(), checked: z.boolean(), fontFamily: PROPERTY_SHORT_STRING_SCHEMA, fontSize: PROPERTY_POSITIVE_NUMBER_SCHEMA, lineSpacing: PROPERTY_POSITIVE_NUMBER_SCHEMA },
-  h1: { align: PROPERTY_ALIGN_SCHEMA, fontFamily: PROPERTY_SHORT_STRING_SCHEMA, fontSize: PROPERTY_POSITIVE_NUMBER_SCHEMA, lineSpacing: PROPERTY_POSITIVE_NUMBER_SCHEMA },
-  h2: { align: PROPERTY_ALIGN_SCHEMA, fontFamily: PROPERTY_SHORT_STRING_SCHEMA, fontSize: PROPERTY_POSITIVE_NUMBER_SCHEMA, lineSpacing: PROPERTY_POSITIVE_NUMBER_SCHEMA },
-  h3: { align: PROPERTY_ALIGN_SCHEMA, fontFamily: PROPERTY_SHORT_STRING_SCHEMA, fontSize: PROPERTY_POSITIVE_NUMBER_SCHEMA, lineSpacing: PROPERTY_POSITIVE_NUMBER_SCHEMA },
-  h4: { align: PROPERTY_ALIGN_SCHEMA, fontFamily: PROPERTY_SHORT_STRING_SCHEMA, fontSize: PROPERTY_POSITIVE_NUMBER_SCHEMA, lineSpacing: PROPERTY_POSITIVE_NUMBER_SCHEMA },
-  h5: { align: PROPERTY_ALIGN_SCHEMA, fontFamily: PROPERTY_SHORT_STRING_SCHEMA, fontSize: PROPERTY_POSITIVE_NUMBER_SCHEMA, lineSpacing: PROPERTY_POSITIVE_NUMBER_SCHEMA },
-  h6: { align: PROPERTY_ALIGN_SCHEMA, fontFamily: PROPERTY_SHORT_STRING_SCHEMA, fontSize: PROPERTY_POSITIVE_NUMBER_SCHEMA, lineSpacing: PROPERTY_POSITIVE_NUMBER_SCHEMA },
-  blockquote: { align: PROPERTY_ALIGN_SCHEMA, fontFamily: PROPERTY_SHORT_STRING_SCHEMA, fontSize: PROPERTY_POSITIVE_NUMBER_SCHEMA },
-  li: { checked: z.boolean(), indent: z.number().int().min(0).max(100), listStyleType: PROPERTY_SHORT_STRING_SCHEMA, listStart: z.number().int().positive(), listRestart: z.number().int().positive() },
-  lic: { checked: z.boolean(), indent: z.number().int().min(0).max(100), listStyleType: PROPERTY_SHORT_STRING_SCHEMA, listStart: z.number().int().positive(), listRestart: z.number().int().positive() },
-  a: { url: PROPERTY_SHORT_STRING_SCHEMA, href: PROPERTY_SHORT_STRING_SCHEMA, target: z.enum(["_self", "_blank"]), title: PROPERTY_SHORT_STRING_SCHEMA },
-  table: { caption: PROPERTY_CAPTION_SCHEMA, columnWidths: z.array(z.union([z.string(), z.number()])), align: PROPERTY_ALIGN_SCHEMA },
-  tr: { align: PROPERTY_ALIGN_SCHEMA },
-  table_row: { align: PROPERTY_ALIGN_SCHEMA },
-  td: { align: PROPERTY_ALIGN_SCHEMA, verticalAlign: z.enum(["top", "middle", "bottom"]), colSpan: z.number().int().positive(), rowSpan: z.number().int().positive() },
-  th: { align: PROPERTY_ALIGN_SCHEMA, verticalAlign: z.enum(["top", "middle", "bottom"]), colSpan: z.number().int().positive(), rowSpan: z.number().int().positive() },
-  table_cell: { align: PROPERTY_ALIGN_SCHEMA, verticalAlign: z.enum(["top", "middle", "bottom"]), colSpan: z.number().int().positive(), rowSpan: z.number().int().positive() },
-  table_header_cell: { align: PROPERTY_ALIGN_SCHEMA, verticalAlign: z.enum(["top", "middle", "bottom"]), colSpan: z.number().int().positive(), rowSpan: z.number().int().positive() },
-  hr: {
-    variant: z.enum(["solid", "thick", "double", "dashed", "dotted", "space"]),
-    color: z.enum(["rule", "ink", "accent"]),
-    width: z.enum(["full", "short"]),
-  },
-  code_block: { lang: PROPERTY_SHORT_STRING_SCHEMA, highlight: z.boolean() },
-  code_syntax: { lang: PROPERTY_SHORT_STRING_SCHEMA },
-  equation: { texExpression: PROPERTY_SHORT_STRING_SCHEMA, caption: PROPERTY_CAPTION_SCHEMA },
-  inline_equation: { texExpression: PROPERTY_SHORT_STRING_SCHEMA },
-  callout: { variant: z.enum(CALLOUT_VARIANT_IDS), icon: PROPERTY_SHORT_STRING_SCHEMA, title: PROPERTY_SHORT_STRING_SCHEMA },
-  img: { url: PROPERTY_SHORT_STRING_SCHEMA, imageUrl: PROPERTY_SHORT_STRING_SCHEMA, width: PROPERTY_WIDTH_SCHEMA, height: PROPERTY_WIDTH_SCHEMA, align: PROPERTY_ALIGN_SCHEMA, caption: PROPERTY_CAPTION_SCHEMA, crop: PROPERTY_CROP_SCHEMA, alt: PROPERTY_SHORT_STRING_SCHEMA, title: PROPERTY_SHORT_STRING_SCHEMA },
-  file: { url: PROPERTY_SHORT_STRING_SCHEMA, name: PROPERTY_SHORT_STRING_SCHEMA, align: PROPERTY_ALIGN_SCHEMA, caption: PROPERTY_CAPTION_SCHEMA, title: PROPERTY_SHORT_STRING_SCHEMA },
-  mermaid: { source: PROPERTY_SHORT_STRING_SCHEMA, theme: z.enum(["default", "neutral", "forest", "dark"]), caption: PROPERTY_CAPTION_SCHEMA, width: PROPERTY_WIDTH_SCHEMA, align: PROPERTY_ALIGN_SCHEMA },
-  terminal: { source: TERMINAL_NODE_DATA_SCHEMA.shape.source, title: TERMINAL_NODE_DATA_SCHEMA.shape.title.unwrap(), theme: z.enum(["dark", "light"]), chrome: z.enum(["mac", "plain", "none"]), caption: PROPERTY_CAPTION_SCHEMA, width: PROPERTY_WIDTH_SCHEMA, align: PROPERTY_ALIGN_SCHEMA },
-  drawing: { strokes: DRAWING_NODE_DATA_SCHEMA.shape.strokes, shapes: DRAWING_SHAPES_SCHEMA, caption: PROPERTY_CAPTION_SCHEMA, width: PROPERTY_WIDTH_SCHEMA, align: PROPERTY_ALIGN_SCHEMA },
-  barchart: {
-    chartType: CHART_TYPE_SCHEMA, title: PROPERTY_SHORT_STRING_SCHEMA, labels: BARCHART_NODE_DATA_SCHEMA.shape.labels, datasets: BARCHART_NODE_DATA_SCHEMA.shape.datasets, caption: PROPERTY_CAPTION_SCHEMA,
-    xAxisLabel: PROPERTY_SHORT_STRING_SCHEMA, yAxisLabel: PROPERTY_SHORT_STRING_SCHEMA, showValues: z.boolean(), showLegend: z.boolean(), showGrid: z.boolean(), beginAtZero: z.boolean(),
-    barRadius: z.number().min(0).max(20), width: PROPERTY_WIDTH_SCHEMA, align: PROPERTY_ALIGN_SCHEMA,
-  },
-  plot: {
-    functions: PLOT_NODE_DATA_SCHEMA.shape.functions, xMin: z.number().finite(), xMax: z.number().finite(), yMin: z.number().finite(), yMax: z.number().finite(),
-    title: PROPERTY_SHORT_STRING_SCHEMA, caption: PROPERTY_CAPTION_SCHEMA, xAxisLabel: PROPERTY_SHORT_STRING_SCHEMA, yAxisLabel: PROPERTY_SHORT_STRING_SCHEMA,
-    showGrid: z.boolean(), showLegend: z.boolean(), width: PROPERTY_WIDTH_SCHEMA, align: PROPERTY_ALIGN_SCHEMA,
-  },
-  column: { width: PROPERTY_WIDTH_SCHEMA },
-  date: { date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "A date is YYYY-MM-DD") },
-  footnoteDefinition: { identifier: PROPERTY_SHORT_STRING_SCHEMA },
-  footnoteReference: { identifier: PROPERTY_SHORT_STRING_SCHEMA },
-  footnoteInput: { identifier: PROPERTY_SHORT_STRING_SCHEMA },
-  footnote: { identifier: PROPERTY_SHORT_STRING_SCHEMA },
-  ref: { target: REF_NODE_DATA_SCHEMA.shape.target, form: REF_NODE_DATA_SCHEMA.shape.form.unwrap() },
-  cite: { keys: CITE_NODE_DATA_SCHEMA.shape.keys, locator: CITE_NODE_DATA_SCHEMA.shape.locator.unwrap(), form: CITE_NODE_DATA_SCHEMA.shape.form.unwrap() },
-  theorem: { kind: THEOREM_NODE_DATA_SCHEMA.shape.kind, title: THEOREM_NODE_DATA_SCHEMA.shape.title.unwrap() },
-  entry: ENTRY_FIELD_SCHEMAS,
-  bibliography: { entries: BIBLIOGRAPHY_NODE_DATA_SCHEMA.shape.entries, style: BIBLIOGRAPHY_NODE_DATA_SCHEMA.shape.style.unwrap(), title: BIBLIOGRAPHY_NODE_DATA_SCHEMA.shape.title.unwrap() },
-})
-
-export interface NativeElementSchemaDescription {
-  schema: Readonly<Record<string, unknown>>
-  example: Readonly<Record<string, unknown>>
-  /** How to write this block, Markdown first. */
-  note?: string
-  editableProperties: Readonly<Record<string, unknown>>
-}
-
-/** Describe the canonical node shape plus the exact allowlisted editable properties. */
-export function nativeElementSchemaDescription(type: string): NativeElementSchemaDescription | null {
-  const parsedType = ELEMENT_TYPE_SCHEMA.safeParse(type)
-  if (!parsedType.success || RETIRED_ELEMENT_TYPES.has(type)) return null
-  const specific = NODE_SPECIFIC_SCHEMAS[type]
-  const specificShape = specific instanceof z.ZodObject ? specific.shape : {}
-  const nodeSchema = z.object({
-    id: z.string().min(1),
-    type: z.literal(type),
-    children: z.array(PLATE_NODE_SCHEMA),
-    ...specificShape,
-  }).passthrough()
-  const properties = NATIVE_ELEMENT_EDITABLE_PROPERTY_SCHEMAS[type] ?? {}
-  const optionalProperties = Object.fromEntries(Object.entries(properties).map(([key, schema]) => [key, schema.optional()]))
-  return {
-    schema: z.toJSONSchema(nodeSchema),
-    example: nodeExample(type),
-    ...(nodeNote(type) ? { note: nodeNote(type) } : {}),
-    editableProperties: z.toJSONSchema(z.object(optionalProperties).strict()).properties as Readonly<Record<string, unknown>>,
-  }
-}
 
 export const CONTENT_ELEMENT_SCHEMA = z.object({
   id: z.string().min(1),

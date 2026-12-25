@@ -1,13 +1,9 @@
 //! Resolving a path the page or an agent names to a real file inside the
-//! library root, refusing anything that escapes it, symlinks included (`files/paths.ts`).
+//! library root, refusing anything that escapes it, symlinks included.
 
 use std::path::{Component, Path, PathBuf};
 
 use crate::{Result, StoreError};
-
-fn contained(root: &Path, candidate: &Path) -> bool {
-    candidate.starts_with(root)
-}
 
 /// Lexical normalisation: no `.` or `..` left, no filesystem access.
 fn normalize(path: &Path) -> PathBuf {
@@ -46,7 +42,7 @@ pub fn resolve_project_path(root: &Path, input: &str, allow_missing: bool) -> Re
         walked.push(component);
     }
     let candidate = normalize(&joined);
-    if !contained(&lexical_root, &candidate) && !contained(&canonical_root, &candidate) {
+    if !candidate.starts_with(&lexical_root) && !candidate.starts_with(&canonical_root) {
         return Err(StoreError::Forbidden(format!("The path is outside the configured project root ({}). Use a path inside it.", lexical_root.display())));
     }
     let mut ancestor = candidate.clone();
@@ -54,15 +50,12 @@ pub fn resolve_project_path(root: &Path, input: &str, allow_missing: bool) -> Re
     loop {
         match dunce::canonicalize(&ancestor) {
             Ok(resolved) => {
-                if !contained(&canonical_root, &resolved) {
+                if !resolved.starts_with(&canonical_root) {
                     return Err(StoreError::Forbidden("The path is outside the configured project root.".into()));
                 }
                 let mut result = resolved;
                 for part in missing.iter().rev() {
                     result.push(part);
-                }
-                if !contained(&canonical_root, &result) {
-                    return Err(StoreError::Forbidden("The path is outside the configured project root.".into()));
                 }
                 if !allow_missing && !missing.is_empty() {
                     return Err(StoreError::NotFound("The requested file does not exist.".into()));

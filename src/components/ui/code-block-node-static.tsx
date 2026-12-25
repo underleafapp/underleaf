@@ -9,14 +9,7 @@ import {
 } from 'platejs/static';
 import { getCodeBlockLanguageLabel } from '@/components/ui/code-block-languages';
 
-type CodeBlockElementStaticProps = SlateElementProps<TCodeBlockElement> & {
-  showLanguageLabel?: boolean;
-};
-
-export function CodeBlockElementStatic({
-  showLanguageLabel = true,
-  ...props
-}: CodeBlockElementStaticProps) {
+export function CodeBlockElementStatic(props: SlateElementProps<TCodeBlockElement>) {
   const languageLabel = getCodeBlockLanguageLabel(props.element.lang?.trim() || 'auto');
 
   return (
@@ -26,7 +19,7 @@ export function CodeBlockElementStatic({
       attributes={{ ...props.attributes, ...((props.element as { highlight?: unknown }).highlight === false ? { 'data-highlight': 'off' } : {}) }}
     >
       <div className="relative rounded-md bg-muted/50">
-        {showLanguageLabel && languageLabel && (
+        {languageLabel && (
           <div
             className="absolute top-1 right-1 z-10 flex h-6 select-none items-center px-2 text-muted-foreground text-xs"
             contentEditable={false}

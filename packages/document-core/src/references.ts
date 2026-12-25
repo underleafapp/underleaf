@@ -109,8 +109,6 @@ export interface ReferenceIndex {
   types: ReadonlyMap<string, string>
   /** IDs of referenceable nodes that at least one valid ref points at. */
   referenced: ReadonlySet<string>
-  /** Plain-text titles of headings, for refs to unnumbered headings. */
-  headingText: ReadonlyMap<string, string>
   /** Keys defined by the (first) bibliography block. */
   citationKeys: ReadonlySet<string>
   /** Keys actually cited somewhere in valid citations. */
@@ -122,14 +120,6 @@ export interface ReferenceIndex {
    * and LaTeX habits write it: the block then prints no title of its own, so it is not printed twice.
    */
   bibliographyHeaded?: boolean
-}
-
-export interface ReferenceIssue {
-  code: "reference-unresolved" | "reference-unsupported-target" | "citation-unknown-key" | "citation-without-bibliography" | "bibliography-duplicate" | "bibliography-unused-entries"
-  severity: "error" | "warning" | "info"
-  message: string
-  /** ID of the top-level block that contains the problem. */
-  blockId?: string
 }
 
 interface Visit {
@@ -177,72 +167,33 @@ function walk(content: unknown): Visit[] {
   return visits
 }
 
-function analyze(content: unknown): { index: ReferenceIndex; issues: ReferenceIssue[] } {
+/** Resolve every ref and citation once, for renderers. */
+export function buildReferenceIndex(content: unknown): ReferenceIndex {
   const visits = walk(content)
   const types = new Map<string, string>()
-  const headingText = new Map<string, string>()
-  const bibliographies: Visit[] = []
   for (const { node } of visits) {
     if (typeof node.id === "string" && typeof node.type === "string") types.set(node.id, referenceTypeOf(node) ?? node.type)
-    if (typeof node.id === "string" && typeof node.type === "string" && REFERENCE_TARGET_KINDS[node.type] === "heading") headingText.set(node.id, plainText(node).trim())
   }
-  for (const visit of visits) if (visit.node.type === "bibliography") bibliographies.push(visit)
 
-  const issues: ReferenceIssue[] = []
-  const primary = bibliographies[0]
+  // Only the first bibliography block renders.
+  const primary = visits.find((visit) => visit.node.type === "bibliography")
   const parsedBibliography = primary ? BIBLIOGRAPHY_NODE_DATA_SCHEMA.safeParse(primary.node) : undefined
   const citationKeys = new Set(parsedBibliography?.success ? parsedBibliography.data.entries.map((entry) => entry.key) : [])
-  for (const extra of bibliographies.slice(1)) {
-    issues.push({ code: "bibliography-duplicate", severity: "error", message: "Only one bibliography block is supported; this one is not rendered. Merge its entries into the first bibliography.", blockId: extra.topId })
-  }
 
   const referenced = new Set<string>()
   const citedKeys = new Set<string>()
-  for (const { node, topId } of visits) {
-    if (node.type === "ref") {
-      const target = typeof node.target === "string" ? node.target : ""
-      const targetType = types.get(target)
-      if (!targetType) {
-        issues.push({ code: "reference-unresolved", severity: "error", message: `Reference points at ${target ? `node ${target}, which does not exist` : "no target"}.`, blockId: topId })
-      } else if (!REFERENCE_TARGET_KINDS[targetType]) {
-        issues.push({ code: "reference-unsupported-target", severity: "error", message: `Reference points at a ${targetType} node; only headings, equations, figures (images, diagrams, drawings), tables and numbered theorem-like blocks (not proofs) can be referenced.`, blockId: topId })
-      } else {
-        referenced.add(target)
-      }
+  for (const { node } of visits) {
+    if (node.type === "ref" && typeof node.target === "string") {
+      const targetType = types.get(node.target)
+      if (targetType && REFERENCE_TARGET_KINDS[targetType]) referenced.add(node.target)
     }
-    if (node.type === "cite") {
-      const keys = Array.isArray(node.keys) ? node.keys.filter((key): key is string => typeof key === "string") : []
-      if (!primary) {
-        issues.push({ code: "citation-without-bibliography", severity: "error", message: "Citation has no bibliography to resolve against; add a bibliography block with these entries.", blockId: topId })
-        continue
-      }
-      const unknown = keys.filter((key) => !citationKeys.has(key))
-      if (unknown.length > 0) {
-        issues.push({ code: "citation-unknown-key", severity: "error", message: `Citation key${unknown.length === 1 ? "" : "s"} ${unknown.join(", ")} ${unknown.length === 1 ? "is" : "are"} not in the bibliography${unknown.some((key) => types.has(key)) ? "" : `, and no block has ${unknown.length === 1 ? "that ID" : "those IDs"}: add the entry to the bibliography, or give the figure, table or section that ID ({#${unknown[0]}}) and cite it as @${unknown[0]} to make it a cross-reference`}.`, blockId: topId })
-      }
-      for (const key of keys) if (citationKeys.has(key)) citedKeys.add(key)
+    if (node.type === "cite" && Array.isArray(node.keys)) {
+      for (const key of node.keys) if (typeof key === "string" && citationKeys.has(key)) citedKeys.add(key)
     }
-  }
-  const unused = [...citationKeys].filter((key) => !citedKeys.has(key))
-  if (primary && unused.length > 0) {
-    issues.push({ code: "bibliography-unused-entries", severity: "info", message: `${unused.length} bibliography entr${unused.length === 1 ? "y is" : "ies are"} never cited and will not be listed: ${unused.slice(0, 10).join(", ")}${unused.length > 10 ? ", …" : ""}.`, blockId: primary.topId })
   }
   const position = Array.isArray(content) && primary ? content.indexOf(primary.node) : -1
   const before = position > 0 ? (content as unknown[])[position - 1] : undefined
   const headed = isRecord(before) && typeof before.type === "string" && REFERENCE_TARGET_KINDS[before.type] === "heading"
     && /^\s*(?:\d+(?:\.\d+)*\.?\s+)?(?:references|bibliography|works cited|literature)\s*$/i.test(plainText(before))
-  return {
-    index: { types, referenced, headingText, citationKeys, citedKeys, ...(typeof primary?.node.id === "string" ? { bibliographyId: primary.node.id } : {}), ...(headed ? { bibliographyHeaded: true } : {}) },
-    issues,
-  }
-}
-
-/** Resolve every ref and citation once, for renderers. */
-export function buildReferenceIndex(content: unknown): ReferenceIndex {
-  return analyze(content).index
-}
-
-/** Static integrity problems agents can fix before rendering. */
-export function referenceIssues(content: unknown): ReferenceIssue[] {
-  return analyze(content).issues
+  return { types, referenced, citationKeys, citedKeys, ...(typeof primary?.node.id === "string" ? { bibliographyId: primary.node.id } : {}), ...(headed ? { bibliographyHeaded: true } : {}) }
 }

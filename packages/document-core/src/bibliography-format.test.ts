@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { bibliographyRunsText, formatBibliography } from "./bibliography-format"
+import { formatBibliography } from "./bibliography-format"
+import type { BibliographyRun } from "./bibliography-runs"
 import { CITATION_STYLES, type BibliographyEntry } from "./references"
 
 const entries: BibliographyEntry[] = [
@@ -8,6 +9,7 @@ const entries: BibliographyEntry[] = [
   { key: "he", type: "inproceedings", title: "Deep residual learning", authors: ["He, Kaiming", "Zhang, Xiangyu"], year: 2016, venue: "CVPR", pages: "770-778" },
   { key: "typst", type: "web", title: "Typst documentation", year: 2024, venue: "typst.app", url: "https://typst.app/docs", accessed: "2026-01-02" },
 ]
+const bibliographyRunsText = (runs: readonly BibliographyRun[]) => runs.map((run) => run.text).join("")
 const byKey = new Map(entries.map((entry) => [entry.key, entry]))
 const order = ["vaswani", "knuth", "he", "typst"]
 

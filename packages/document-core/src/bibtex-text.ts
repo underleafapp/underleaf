@@ -68,7 +68,7 @@ export function cleanLatex(raw: string): CleanResult {
   return { text: text.replace(/\s+/g, " ").trim(), unknownCommands }
 }
 
-/** Split on `separator` tokens that sit outside braces; words are whitespace-delimited. */
+/** Whitespace-delimited words; whitespace inside braces does not split. */
 function topLevelWords(value: string): string[] {
   const words: string[] = []
   let depth = 0
@@ -85,6 +85,7 @@ function topLevelWords(value: string): string[] {
   return words
 }
 
+/** Split on `separator` tokens that sit outside braces. */
 function splitTopLevel(value: string, separator: string): string[] {
   const parts: string[] = []
   let depth = 0

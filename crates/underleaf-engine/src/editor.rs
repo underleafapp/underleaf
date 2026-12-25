@@ -1,6 +1,5 @@
 //! The open document, in Rust: the page opens a file, saves its state and hears about outside changes
-//! through these commands, replacing the local server's live session (`/api/live/sessions`) and the
-//! Yjs room. The file stays the stored copy; saves go through `underleaf-editor`, which merges an
+//! through these commands. The file stays the stored copy; saves go through `underleaf-editor`, which merges an
 //! outside change (an agent, git, another editor) by block instead of overwriting it.
 
 use std::collections::HashMap;
@@ -10,7 +9,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
-use rustc_hash::FxHashMap;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use underleaf_document::delta::{BlockPatch, DeltaDocument, DocumentDelta};
@@ -32,7 +30,7 @@ struct Watch {
 #[derive(Default)]
 pub struct Sessions {
     watches: Mutex<HashMap<String, Watch>>,
-    live: parking_lot::Mutex<FxHashMap<String, Arc<parking_lot::Mutex<DeltaDocument>>>>,
+    live: parking_lot::Mutex<HashMap<String, Arc<parking_lot::Mutex<DeltaDocument>>>>,
 }
 
 impl Sessions {
@@ -109,18 +107,15 @@ pub fn open(sessions: &Sessions, path: String) -> Result<Value, String> {
         let editor = Editor::new(directory);
         loop {
             // Wait for an event, or poll when none comes; stop when the session closes.
-            let triggered = match changes.recv_timeout(POLL) {
-                Ok(()) => {
-                    while changes.recv_timeout(SETTLE).is_ok() {}
-                    true
-                }
-                Err(RecvTimeoutError::Timeout) => false,
-                Err(RecvTimeoutError::Disconnected) => true,
-            };
+            match changes.recv_timeout(POLL) {
+                Ok(()) => while changes.recv_timeout(SETTLE).is_ok() {},
+                // There is no watcher on this system: poll.
+                Err(RecvTimeoutError::Disconnected) => std::thread::sleep(POLL),
+                Err(RecvTimeoutError::Timeout) => {}
+            }
             if !matches!(stopped.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)) {
                 return;
             }
-            let _ = triggered;
             // Held while the file is read: a save holds it from its write until it records the new digest, so the
             // editor's own write is never read in between and sent back to the page as an outside change.
             let Ok(mut known) = thread_known.lock() else { continue };
@@ -153,7 +148,7 @@ pub struct SaveDeltaRequest {
     pub summary: Option<String>,
 }
 
-fn sync_live_after_save(live: &mut DeltaDocument, saved: &underleaf_editor::Saved, fallback: Option<&Value>) {
+fn sync_live_after_save(live: &mut DeltaDocument, saved: &underleaf_editor::Saved) {
     if let Some(merged) = saved.merged.as_ref() {
         live.replace_from_value(json!({
             "title": merged["title"],
@@ -161,8 +156,6 @@ fn sync_live_after_save(live: &mut DeltaDocument, saved: &underleaf_editor::Save
             "publishing": merged["publishing"],
             "variables": merged["variables"],
         }));
-    } else if let Some(state) = fallback {
-        live.replace_from_value(state.clone());
     }
 }
 
@@ -171,25 +164,10 @@ fn known_digest(sessions: &Sessions, path: &str) -> Result<Option<Arc<Mutex<Stri
     Ok(sessions.watches.lock().map_err(|e| e.to_string())?.get(path).map(|watch| watch.known.clone()))
 }
 
-pub fn save(sessions: &Sessions, path: String, state: Value, base_digest: String) -> Result<Value, String> {
-    let (editor, name) = editor_for(&path)?;
-    let live_slot = sessions.live_doc(&path);
-    // Held from the write until the new digest is recorded: what was just written is not an outside change.
-    let known = known_digest(sessions, &path)?;
-    let mut known = known.as_ref().and_then(|known| known.lock().ok());
-    let saved = editor.save(&name, &state, &base_digest).map_err(error)?;
-    if let Some(known) = known.as_mut() {
-        **known = saved.file_digest.clone();
-    }
-    drop(known);
-    sync_live_after_save(&mut live_slot.lock(), &saved, Some(&state));
-    Ok(Editor::result_json(&saved))
-}
-
 pub fn save_delta(sessions: &Sessions, path: String, delta: SaveDeltaRequest, base_digest: String) -> Result<Value, String> {
     let (editor, name) = editor_for(&path)?;
     let live_slot = sessions.live_doc(&path);
-    // As in `save`: the watcher must not read the file between the write and the new digest.
+    // Held from the write until the new digest is recorded: what was just written is not an outside change.
     let known = known_digest(sessions, &path)?;
     let mut known = known.as_ref().and_then(|known| known.lock().ok());
     let saved = (|| {
@@ -205,7 +183,7 @@ pub fn save_delta(sessions: &Sessions, path: String, delta: SaveDeltaRequest, ba
         .map_err(|e| e.to_string())?;
         match editor.save_as(&name, &live.value, &base_digest, delta.summary.as_deref()) {
             Ok(saved) => {
-                sync_live_after_save(&mut live, &saved, None);
+                sync_live_after_save(&mut live, &saved);
                 Ok(saved)
             }
             Err(err) => {
@@ -238,12 +216,6 @@ pub fn version(path: String, version: u64) -> Result<Value, String> {
     editor.version(&name, version).map_err(error)
 }
 
-
-/// Parses clipboard Underleaf Markdown into Plate nodes + BibTeX imports off the UI thread
-/// (`underleaf_markdown::paste`, the same parser the browser editor runs as WebAssembly).
-pub fn parse_paste(request: Value) -> Result<Value, String> {
-    Ok(underleaf_markdown::paste::parse_paste(&request))
-}
 
 /// Records the file as it is now as a labelled version.
 pub fn checkpoint(path: String, label: String) -> Result<(), String> {
@@ -371,9 +343,6 @@ pub(crate) mod chats_seal {
 use underleaf_store::uleaf::IMAGE_TYPES;
 use underleaf_store::uleaf::MAX_IMAGE_BYTES;
 
-/// `<name>.assets/` beside the document holds the images added in the editor, referenced by relative path
-/// (which the renderer resolves too). Nothing is uploaded anywhere. The body is the image; headers `path`
-/// (the document, URL-encoded), `key` and `x-content-type`.
 /// Files the person may attach to an Agent message: images, PDFs, Word files and text of any kind.
 const ATTACHABLE: [&str; 34] = [
     "png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff", "svg", "avif", "heic", "pdf", "docx", "txt", "md", "markdown", "csv", "tsv", "json", "yaml", "yml", "toml",

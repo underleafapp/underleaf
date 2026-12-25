@@ -56,10 +56,6 @@ impl DeltaDocument {
             .unwrap_or(&[])
     }
 
-    pub fn publishing_map(&self) -> Option<&Map<String, Value>> {
-        self.value.get("publishing").and_then(Value::as_object)
-    }
-
     pub fn replace_from_value(&mut self, value: Value) {
         self.value = value;
         self.initialized = true;
@@ -76,29 +72,20 @@ impl DeltaDocument {
             return Err("RESET_REQUIRED");
         };
 
-        if delta.reset {
-            root.insert("title".into(), Value::String(delta.title.unwrap_or_default()));
-            root.insert("publishing".into(), Value::Object(delta.publishing.unwrap_or_default()));
-            let vars = delta.variables.unwrap_or_default();
-            root.insert(
-                "variables".into(),
-                serde_json::to_value(vars).unwrap_or_else(|_| Value::Array(vec![])),
-            );
-            root.insert("content".into(), Value::Array(vec![]));
+        // A reset starts from nothing: whatever the delta leaves out is empty.
+        let reset = delta.reset;
+        if reset {
+            root.insert("content".into(), json!([]));
             self.initialized = true;
-        } else {
-            if let Some(title) = delta.title {
-                root.insert("title".into(), Value::String(title));
-            }
-            if let Some(publishing) = delta.publishing {
-                root.insert("publishing".into(), Value::Object(publishing));
-            }
-            if let Some(variables) = delta.variables {
-                root.insert(
-                    "variables".into(),
-                    serde_json::to_value(variables).unwrap_or_else(|_| Value::Array(vec![])),
-                );
-            }
+        }
+        if let Some(title) = delta.title.or_else(|| reset.then(String::new)) {
+            root.insert("title".into(), Value::String(title));
+        }
+        if let Some(publishing) = delta.publishing.or_else(|| reset.then(Map::new)) {
+            root.insert("publishing".into(), Value::Object(publishing));
+        }
+        if let Some(variables) = delta.variables.or_else(|| reset.then(Vec::new)) {
+            root.insert("variables".into(), json!(variables));
         }
 
         let Some(Value::Array(content)) = root.get_mut("content") else {

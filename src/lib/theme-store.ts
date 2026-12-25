@@ -2,7 +2,7 @@ import { create } from "zustand"
 import { persist } from "zustand/middleware"
 import { Analytics } from "@/lib/analytics"
 
-type Theme = "light" | "dark" | "system"
+export type Theme = "light" | "dark" | "system"
 
 interface ThemeState {
   theme: Theme
@@ -15,7 +15,7 @@ function getSystemTheme(): "light" | "dark" {
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
 }
 
-function applyTheme(_theme: Theme, resolvedTheme: "light" | "dark") {
+function applyTheme(resolvedTheme: "light" | "dark") {
   if (typeof document === "undefined") return
   document.documentElement.classList.toggle("dark", resolvedTheme === "dark")
 }
@@ -28,7 +28,7 @@ export const useThemeStore = create<ThemeState>()(
 
       setTheme: (theme: Theme) => {
         const resolvedTheme = theme === "system" ? getSystemTheme() : theme
-        applyTheme(theme, resolvedTheme)
+        applyTheme(resolvedTheme)
         Analytics.themeChanged(theme)
         set({ theme, resolvedTheme })
       },
@@ -54,7 +54,7 @@ if (mediaQuery) {
     const { theme } = useThemeStore.getState()
     if (theme === "system") {
       const resolvedTheme = getSystemTheme()
-      applyTheme(theme, resolvedTheme)
+      applyTheme(resolvedTheme)
       useThemeStore.setState({ resolvedTheme })
     }
   })

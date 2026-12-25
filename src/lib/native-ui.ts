@@ -17,7 +17,7 @@ export type NativeMenuItem =
     disabled?: boolean
     /** Draws a check mark beside the row (true) or leaves room for one (false). */
     checked?: boolean
-    /** Shown at the end of the row, in Tauri's form ("CmdOrCtrl+D"); see `shortcutAccelerator`. */
+    /** Shown at the end of the row, in accelerator form ("CmdOrCtrl+D"); see `shortcutAccelerator`. */
     accelerator?: string
     /** A non-empty list makes the row a submenu. */
     items?: NativeMenuItem[]

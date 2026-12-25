@@ -3,7 +3,6 @@ import {
   MermaidRenderError,
   renderMermaid,
   getSvgViewBox,
-  isMermaidTheme,
 } from "./mermaid"
 
 // jsdom has no canvas; Pele then measures text with its built-in metrics.
@@ -55,16 +54,5 @@ describe("getSvgViewBox", () => {
     expect(getSvgViewBox('<svg viewBox="0 0 0 0"></svg>')).toBeNull()
     expect(getSvgViewBox('<svg viewBox="0 0 -5 -5"></svg>')).toBeNull()
     expect(getSvgViewBox("not an svg")).toBeNull()
-  })
-})
-
-describe("isMermaidTheme", () => {
-  it("accepts only known themes", () => {
-    for (const theme of ["default", "neutral", "forest", "dark"]) {
-      expect(isMermaidTheme(theme)).toBe(true)
-    }
-    expect(isMermaidTheme("banana")).toBe(false)
-    expect(isMermaidTheme(undefined)).toBe(false)
-    expect(isMermaidTheme(42)).toBe(false)
   })
 })

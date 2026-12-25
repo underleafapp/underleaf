@@ -1,11 +1,9 @@
-'use client';
-
 import * as React from 'react';
 import { PlateElement, useEditorRef, useReadOnly, withHOC } from 'platejs/react';
 import { ResizableProvider } from '@platejs/resizable';
 import { normalizePlotData, plotFunctionErrors, type PlotFunction } from '@underleaf/document-export/function-plot-svg';
 import { DEFAULT_CHART_PALETTE, chartColor } from '@/lib/chart-model';
-import { FunctionGraph, Plus, Trash2 } from '@/components/ui/icons';
+import { FunctionGraph, PlusIcon, Trash2 } from '@/components/ui/icons';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { AgentEditingVeil } from './agent-editing-veil';
@@ -156,7 +154,7 @@ function PlotElementBase({
                 ))}
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                   <Button variant="outline" size="sm" onClick={addFunction} disabled={functions.length >= MAX_FUNCTIONS} className="gap-1">
-                    <Plus className="size-3" />Add function
+                    <PlusIcon className="size-3" />Add function
                   </Button>
                   <label className="flex items-center gap-1.5 text-muted-foreground">
                     x from

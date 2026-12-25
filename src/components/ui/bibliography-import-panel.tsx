@@ -1,5 +1,3 @@
-'use client';
-
 import * as React from 'react';
 import { mergeBibliographyEntries, parseBibtex } from '@underleaf/document-core/bibtex';
 import { BIBLIOGRAPHY_NODE_DATA_SCHEMA, type BibliographyEntry } from '@underleaf/document-core/references';

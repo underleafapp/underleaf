@@ -38,7 +38,8 @@ function kept(subject: Subject): Buffer | null {
   }
 }
 
-function forget(key: string): void {
+/** Drops a picture; the document it shows is deleted for good. */
+export function forgetPicture(key: string): void {
   const prefix = `${hash(key)}-`
   for (const name of names()) if (name.startsWith(prefix)) rmSync(path.join(folder(), name), { force: true })
 }
@@ -53,7 +54,7 @@ function names(): string[] {
 
 function keep(subject: Subject, bytes: Buffer): void {
   mkdirSync(folder(), { recursive: true })
-  forget(subject.key)
+  forgetPicture(subject.key)
   writeFileSync(fileFor(subject), bytes)
   const all = names()
   if (all.length <= MAX_KEPT) return
@@ -113,6 +114,3 @@ export function templatePicture(id: string, made: { title: string; document: Rec
     read: async () => ({ ...made, documentPath: path.join(folder(), "template.underleaf") }),
   }, wanted)
 }
-
-/** The document is deleted for good: so is its picture. */
-export const forgetPicture = (file: string): void => forget(file)

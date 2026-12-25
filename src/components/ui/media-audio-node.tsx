@@ -1,5 +1,3 @@
-'use client';
-
 
 import type { TAudioElement } from 'platejs';
 import type { PlateElementProps } from 'platejs/react';
@@ -12,7 +10,6 @@ import { cn } from '@/lib/utils';
 import { safeMediaUrl } from '@/lib/media-policy';
 
 import { Caption, CaptionTextarea } from './caption';
-import { MediaNodeShell } from './media-node-shell';
 
 export const AudioElement = withHOC(
   ResizableProvider,
@@ -22,7 +19,7 @@ export const AudioElement = withHOC(
 
     return (
       <PlateElement {...props} className="mb-1">
-        <MediaNodeShell
+        <figure
           className="group relative cursor-default"
           contentEditable={false}
         >
@@ -37,7 +34,7 @@ export const AudioElement = withHOC(
               placeholder="Write a caption…"
             />
           </Caption>
-        </MediaNodeShell>
+        </figure>
         {props.children}
       </PlateElement>
     );

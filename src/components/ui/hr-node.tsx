@@ -1,5 +1,3 @@
-'use client';
-
 import * as React from 'react';
 
 import type { PlateElementProps } from 'platejs/react';
@@ -22,7 +20,7 @@ import {
   dividerStyle,
   dividerVariant,
   dividerWidth,
-} from './divider-style';
+} from '@underleaf/document-export/divider-style';
 import { DeleteIcon } from './semantic-icons';
 
 type Fields = Record<string, unknown>;

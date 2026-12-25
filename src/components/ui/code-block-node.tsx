@@ -1,9 +1,7 @@
-'use client';
-
 import * as React from 'react';
 
 import { formatCodeBlock, isLangSupported } from '@platejs/code-block';
-import { BracesIcon, Check } from "@/components/ui/icons";
+import { BracesIcon, CheckIcon } from "@/components/ui/icons";
 import { type TCodeBlockElement, type TCodeSyntaxLeaf } from 'platejs';
 import {
   type PlateElementProps,
@@ -39,14 +37,7 @@ import { useCodeHighlighting } from './code-highlighting';
 import { codeBlockContent, codeBlockLanguage } from './code-block-content';
 import { detectCodeLanguage } from '@underleaf/document-core/code-language';
 
-type CodeBlockElementProps = PlateElementProps<TCodeBlockElement> & {
-  showLanguageLabel?: boolean;
-};
-
-export function CodeBlockElement({
-  showLanguageLabel = true,
-  ...props
-}: CodeBlockElementProps) {
+export function CodeBlockElement(props: PlateElementProps<TCodeBlockElement>) {
   const { editor, element } = props;
   const readOnly = useReadOnly();
   useCodeHighlighting(editor);
@@ -78,7 +69,7 @@ export function CodeBlockElement({
             </Button>
           )}
 
-          <CodeBlockCombobox showLanguageLabel={showLanguageLabel} />
+          <CodeBlockCombobox />
 
           <CodeCopyButton
             size="icon"
@@ -96,11 +87,7 @@ export function CodeBlockElement({
   );
 }
 
-function CodeBlockCombobox({
-  showLanguageLabel,
-}: {
-  showLanguageLabel: boolean;
-}) {
+function CodeBlockCombobox() {
   const [open, setOpen] = React.useState(false);
   const readOnly = useReadOnly();
   const editor = useEditorRef();
@@ -123,8 +110,6 @@ function CodeBlockCombobox({
   );
 
   if (readOnly) {
-    if (!showLanguageLabel) return null;
-
     return <CodeBlockLanguageLabel lang={detected ?? value} />;
   }
 
@@ -171,7 +156,7 @@ function CodeBlockCombobox({
                     setOpen(false);
                   }}
                 >
-                  <Check
+                  <CheckIcon
                     className={cn(
                       value === language.value ? 'opacity-100' : 'opacity-0'
                     )}

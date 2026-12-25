@@ -89,27 +89,23 @@ pub fn contrast_ratio(a: &str, b: &str) -> f64 {
 
 static HEX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^#(?:[0-9a-f]{3}|[0-9a-f]{6})$").unwrap());
 
-fn enum_of(options: &'static [&'static str]) -> S {
-    S::Enum(options)
-}
-
 /// The schema of one style token, or `None` for a name that is not a token.
 pub fn token_schema(name: &str) -> Option<S> {
     Some(match name {
-        "surface" => enum_of(SURFACE_IDS),
+        "surface" => S::Enum(SURFACE_IDS),
         "accent" => S::Trimmed { min: None, max: None, pattern: Some((&HEX, "accent must be a hex color like #1d4ed8")) },
-        "bodyFont" => enum_of(THEME_TEXT_FONTS),
-        "headingFont" => enum_of(THEME_TEXT_FONTS),
-        "monoFont" => enum_of(THEME_MONO_FONTS),
-        "typeScale" => enum_of(&["compact", "standard", "expressive"]),
-        "headingWeight" => enum_of(&["regular", "bold"]),
-        "headingColor" => enum_of(&["ink", "accent"]),
-        "headingStyle" => enum_of(&["plain", "rule", "bar"]),
-        "spacing" => enum_of(&["tight", "normal", "airy"]),
-        "corners" => enum_of(&["square", "soft", "round"]),
-        "tableStyle" => enum_of(&["minimal", "lined", "striped", "grid"]),
-        "paragraphStyle" => enum_of(&["spaced", "indented"]),
-        "headingCase" => enum_of(&["normal", "small-caps"]),
+        "bodyFont" => S::Enum(THEME_TEXT_FONTS),
+        "headingFont" => S::Enum(THEME_TEXT_FONTS),
+        "monoFont" => S::Enum(THEME_MONO_FONTS),
+        "typeScale" => S::Enum(&["compact", "standard", "expressive"]),
+        "headingWeight" => S::Enum(&["regular", "bold"]),
+        "headingColor" => S::Enum(&["ink", "accent"]),
+        "headingStyle" => S::Enum(&["plain", "rule", "bar"]),
+        "spacing" => S::Enum(&["tight", "normal", "airy"]),
+        "corners" => S::Enum(&["square", "soft", "round"]),
+        "tableStyle" => S::Enum(&["minimal", "lined", "striped", "grid"]),
+        "paragraphStyle" => S::Enum(&["spaced", "indented"]),
+        "headingCase" => S::Enum(&["normal", "small-caps"]),
         _ => return None,
     })
 }
@@ -146,7 +142,7 @@ fn overrides_schema() -> S {
             .map(|name| {
                 let schema = match *name {
                     // The refine on bodyFont is checked apart from the enum.
-                    "bodyFont" => enum_of(BODY_FONTS),
+                    "bodyFont" => S::Enum(BODY_FONTS),
                     other => token_schema(other).unwrap(),
                 };
                 (*name, schema, true)
@@ -250,7 +246,7 @@ pub fn sanitize_style_overrides(style: Option<&Value>) -> Map<String, Value> {
             continue;
         }
         // Zod hands back the parsed value: accents are trimmed.
-        let parsed = if token == "accent" { value.as_str().map_or_else(|| value.clone(), |s| json!(s.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}'))) } else { value.clone() };
+        let parsed = if token == "accent" { value.as_str().map_or_else(|| value.clone(), |s| json!(crate::js::js_trim(s))) } else { value.clone() };
         out.insert(token.clone(), parsed);
     }
     out
@@ -337,10 +333,4 @@ pub fn apply_builtin_style(publishing: &Map<String, Value>, theme_id: &str) -> O
     next.insert("lineSpacing".into(), number(preset.line_spacing));
     next.insert("styleRef".into(), json!({ "id": format!("builtin:{}", preset.id), "name": preset.label }));
     Some(next)
-}
-
-/// The id of a built-in style named by a plain id (`report`) or a `builtin:` id.
-pub fn builtin_theme_id(id: &str) -> Option<&'static str> {
-    let plain = id.strip_prefix("builtin:").unwrap_or(id);
-    PRESETS.iter().find(|p| p.id == plain).map(|p| p.id)
 }

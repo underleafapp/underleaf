@@ -1,8 +1,5 @@
-'use client';
-
 import React from 'react';
 
-import { useComposedRef } from '@udecode/cn';
 import {
   type PlateEditor,
   useEditorRef,
@@ -33,7 +30,7 @@ import {
   normalizeColor,
   type TColor,
 } from './font-color-data';
-import { AddIcon, CheckmarkIcon, ClearFormattingIcon } from './font-color-icons';
+import { CheckIcon, EraserIcon, PlusIcon } from './icons';
 import { ToolbarButton, ToolbarMenuGroup } from './toolbar';
 
 function getEditorColorMarks(editor: PlateEditor, nodeType: string): string[] {
@@ -192,7 +189,7 @@ export function FontColorToolbarButton({ children, nodeType, clears = nodeType, 
   );
 }
 
-function PureColorPicker({
+function ColorPicker({
   className,
   clearColor,
   color,
@@ -241,7 +238,7 @@ function PureColorPicker({
       {color && (
         <ToolbarMenuGroup>
           <DropdownMenuItem className="p-2" onClick={clearColor}>
-            <ClearFormattingIcon />
+            <EraserIcon />
             <span>Clear</span>
           </DropdownMenuItem>
         </ToolbarMenuGroup>
@@ -249,16 +246,6 @@ function PureColorPicker({
     </div>
   );
 }
-
-const ColorPicker = React.memo(
-  PureColorPicker,
-  (prev, next) =>
-    prev.color === next.color &&
-    prev.colors === next.colors &&
-    prev.colorsQueue === next.colorsQueue &&
-    prev.customColors === next.customColors &&
-    prev.updatedColor === next.updatedColor
-);
 
 function ColorCustom({
   className,
@@ -282,17 +269,12 @@ function ColorCustom({
   updatedColor?: string;
 } & React.ComponentPropsWithoutRef<'div'>) {
   const [value, setValue] = React.useState<string>(color || '#000000');
+  const inputRef = React.useRef<HTMLInputElement>(null);
 
   const fullCustomColors = React.useMemo(
     () =>
       colorsQueue
         .filter((c) => normalizeColor(c) !== normalizeColor(updatedColor || ''))
-        .filter(
-          (c) =>
-            !DEFAULT_COLORS.some(
-              (dc) => normalizeColor(dc.value) === normalizeColor(c)
-            )
-        )
         .filter(
           (c) =>
             !DEFAULT_CUSTOM_COLORS.some(
@@ -370,14 +352,7 @@ function ColorCustom({
           recordColorUsage(normalizeColor(c));
         }}
       >
-        <ColorInput
-          className="col-start-10"
-          onChange={(e) => {
-            setValue(e.target.value);
-            updateCustomColorDebounced(e.target.value);
-          }}
-          value={value}
-        >
+        <div className="col-start-10 flex flex-col items-center">
           <DropdownMenuItem
             className={cn(
               buttonVariants({
@@ -386,48 +361,26 @@ function ColorCustom({
               }),
               'flex size-8 items-center justify-center rounded-full'
             )}
+            onClick={() => inputRef.current?.click()}
             onSelect={(e) => {
               e.preventDefault();
             }}
           >
             <span className="sr-only">Custom</span>
-            <AddIcon />
+            <PlusIcon />
           </DropdownMenuItem>
-        </ColorInput>
+          <input
+            className="size-0 overflow-hidden border-0 p-0"
+            ref={inputRef}
+            type="color"
+            value={value}
+            onChange={(e) => {
+              setValue(e.target.value);
+              updateCustomColorDebounced(e.target.value);
+            }}
+          />
+        </div>
       </ColorDropdownMenuItems>
-    </div>
-  );
-}
-
-function ColorInput({
-  children,
-  className,
-  value = '#000000',
-  ...props
-}: React.ComponentProps<'input'> & { className?: string }) {
-  const inputRef = React.useRef<HTMLInputElement | null>(null);
-
-  return (
-    <div className={cn('flex flex-col items-center', className)}>
-      {React.Children.map(children, (child) => {
-        if (!child) return child;
-
-        return React.cloneElement(
-          child as React.ReactElement<{
-            onClick: () => void;
-          }>,
-          {
-            onClick: () => inputRef.current?.click(),
-          }
-        );
-      })}
-      <input
-        {...props}
-        className="size-0 overflow-hidden border-0 p-0"
-        ref={useComposedRef(props.ref, inputRef)}
-        type="color"
-        value={value}
-      />
     </div>
   );
 }
@@ -445,7 +398,7 @@ function ColorDropdownMenuItem({
   isSelected: boolean;
   value: string;
   updateColor: (color: string) => void;
-  name?: string;
+  name: string;
 } & React.ComponentProps<typeof DropdownMenuItem>) {
   const content = (
     <DropdownMenuItem
@@ -459,24 +412,22 @@ function ColorDropdownMenuItem({
         className
       )}
       style={{ backgroundColor: value }}
-      aria-label={name || value}
+      aria-label={name}
       onSelect={(e) => {
         e.preventDefault();
         updateColor(value);
       }}
       {...props}
     >
-      {isSelected ? <CheckmarkIcon className="!size-3" strokeWidth={3} /> : null}
+      {isSelected ? <CheckIcon className="!size-3" strokeWidth={3} /> : null}
     </DropdownMenuItem>
   );
 
-  return name ? (
+  return (
     <Tooltip>
       <TooltipTrigger asChild>{content}</TooltipTrigger>
       <TooltipContent className="mb-1 capitalize">{name}</TooltipContent>
     </Tooltip>
-  ) : (
-    content
   );
 }
 
@@ -503,7 +454,7 @@ export function ColorDropdownMenuItems({
         {colors.map(({ isBrightColor, name, value }) => (
           <ColorDropdownMenuItem
             name={name}
-            key={name ?? value}
+            key={name}
             value={value}
             isBrightColor={isBrightColor}
             isSelected={
@@ -517,5 +468,3 @@ export function ColorDropdownMenuItems({
     </div>
   );
 }
-
-export { DEFAULT_COLORS } from './font-color-data';

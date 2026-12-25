@@ -79,7 +79,7 @@ export function InsertToolbarButton() {
     <PanelTile
       key={value}
       icon={icon}
-      label={label ?? value}
+      label={label}
       onSelect={() => {
         if (drag.wasDragged()) return;
         insertAtCaret(onSelect, value);
@@ -87,7 +87,7 @@ export function InsertToolbarButton() {
       onPointerDown={
         draggable
           ? (event) =>
-              drag.onPointerDown(event, label ?? value, () => {
+              drag.onPointerDown(event, label, () => {
                 onSelect(editor, value);
                 editor.tf.focus();
                 selectInsertedBlock(editor, value);

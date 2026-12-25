@@ -1,5 +1,3 @@
-'use client'
-
 import * as React from 'react'
 import { createPortal } from 'react-dom'
 import { PaletteIcon } from '@underleaf/document-export/product-icons'
@@ -51,20 +49,6 @@ import { EDITOR_ACTIONS } from '@/editor/action-registry'
 import { hasNativeMenus, showNativeMenu } from '@/lib/native-ui'
 import { alignmentActions, nativeBlockMenu, openColorPicker, typeActions, type MenuAction } from './block-menu-native'
 
-function idsOf(entries: Array<[object, unknown]>): string[] {
-  return entries.map(([node]) => (node as { id?: unknown }).id).filter((id): id is string => typeof id === 'string')
-}
-
-function emitBlockAction(action: string, ids: string[]) {
-  if (typeof window === 'undefined') return
-
-  window.dispatchEvent(
-    new CustomEvent('underleaf:block-action', {
-      detail: { action, ids },
-    }),
-  )
-}
-
 function BlockMenuItem({
   action,
   destructive = false,
@@ -102,7 +86,6 @@ export function BlockMenu() {
   const openId = usePluginOption(BlockMenuPlugin, 'openId')
   const position = usePluginOption(BlockMenuPlugin, 'position')
   const selectedIdsOption = usePluginOption(BlockSelectionPlugin, 'selectedIds')
-  const menuRef = React.useRef<HTMLDivElement>(null)
   const returnFocusRef = React.useRef<HTMLElement | null>(null)
   const wasOpenRef = React.useRef(false)
   const isOpen = Boolean(openId)
@@ -160,8 +143,6 @@ export function BlockMenu() {
       editor.tf.setNodes({ variant }, { at: path })
       editor.tf.unsetNodes('backgroundColor', { at: path })
     }
-
-    emitBlockAction(`callout-color:${variant}`, idsOf(entries))
     close()
   }
 
@@ -170,8 +151,6 @@ export function BlockMenu() {
     for (const [, path] of entries) {
       editor.tf.setNodes({ backgroundColor }, { at: path })
     }
-
-    emitBlockAction('callout-color:custom', idsOf(entries))
     close()
   }
 
@@ -180,16 +159,23 @@ export function BlockMenu() {
     for (const [, path] of entries) {
       editor.tf.setNodes({ theme }, { at: path })
     }
-
-    emitBlockAction(`mermaid-theme:${theme}`, idsOf(entries))
     close()
   }
 
-  const run = (action: string, callback: () => void) => {
+  const run = (callback: () => void) => {
     callback()
-    emitBlockAction(action, selectedIds)
     close()
   }
+
+  const align = (value: string) =>
+    run(() => editor.getTransforms(BlockSelectionPlugin).blockSelection.setNodes({ align: value }))
+
+  const isCalloutVariantSelected = (id: CalloutVariant) => selectedCalloutEntries.every(([node]) =>
+    normalizeCalloutVariant(node.variant) === id &&
+    !(typeof node.backgroundColor === 'string' && node.backgroundColor.trim()),
+  )
+  const isMermaidThemeSelected = (id: MermaidTheme) =>
+    selectedMermaidEntries.every(([node]) => (node.theme || 'default') === id)
 
   const primaryActions: MenuAction[] = [
     {
@@ -197,7 +183,7 @@ export function BlockMenu() {
       icon: CopyIcon,
       shortcut: EDITOR_ACTIONS.duplicateBlocks.shortcut,
       onSelect: () =>
-        run('duplicate', () =>
+        run(() =>
           editor.getTransforms(BlockSelectionPlugin).blockSelection.duplicate(),
         ),
     },
@@ -211,7 +197,6 @@ export function BlockMenu() {
             `${window.location.href.split('#')[0]}#block-${id}`,
           )
         }
-        emitBlockAction('copy-link', selectedIds)
         close()
       },
     },
@@ -224,7 +209,7 @@ export function BlockMenu() {
       shortcut: EDITOR_ACTIONS.moveBlockUp.shortcut,
       disabled: isOpen && !canMoveSelectedBlocks(editor, 'up'),
       onSelect: () =>
-        run('move-up', () => moveSelectedBlocks(editor, 'up')),
+        run(() => moveSelectedBlocks(editor, 'up')),
     },
     {
       label: EDITOR_ACTIONS.moveBlockDown.label,
@@ -232,7 +217,7 @@ export function BlockMenu() {
       shortcut: EDITOR_ACTIONS.moveBlockDown.shortcut,
       disabled: isOpen && !canMoveSelectedBlocks(editor, 'down'),
       onSelect: () =>
-        run('move-down', () => moveSelectedBlocks(editor, 'down')),
+        run(() => moveSelectedBlocks(editor, 'down')),
     },
   ]
 
@@ -241,7 +226,7 @@ export function BlockMenu() {
       label: 'Indent',
       icon: IncreaseIndentIcon,
       onSelect: () =>
-        run('indent', () =>
+        run(() =>
           editor.getTransforms(BlockSelectionPlugin).blockSelection.setIndent(1),
         ),
     },
@@ -249,7 +234,7 @@ export function BlockMenu() {
       label: 'Outdent',
       icon: DecreaseIndentIcon,
       onSelect: () =>
-        run('outdent', () =>
+        run(() =>
           editor.getTransforms(BlockSelectionPlugin).blockSelection.setIndent(-1),
         ),
     },
@@ -260,7 +245,7 @@ export function BlockMenu() {
     icon: Trash2Icon,
     shortcut: '⌫',
     onSelect: () =>
-      run('delete', () =>
+      run(() =>
         editor.getTransforms(BlockSelectionPlugin).blockSelection.removeNodes(),
       ),
   }
@@ -271,15 +256,10 @@ export function BlockMenu() {
   const calloutColorIdsRef = React.useRef<string[]>([])
   const buildNativeMenu = () => nativeBlockMenu({
     rows: { primary: primaryActions, format: formatActions, move: moveActions, remove: deleteAction },
-    turnInto: (type) => run(`turn-into:${type}`, () => setBlockType(editor, type)),
-    align: (value) => run(`align:${value}`, () =>
-      editor.getTransforms(BlockSelectionPlugin).blockSelection.setNodes({ align: value }),
-    ),
+    turnInto: (type) => run(() => setBlockType(editor, type)),
+    align,
     callouts: selectedCalloutEntries.length === 0 ? null : {
-      isSelected: (id) => selectedCalloutEntries.every(([node]) =>
-        normalizeCalloutVariant(node.variant) === id &&
-        !(typeof node.backgroundColor === 'string' && node.backgroundColor.trim()),
-      ),
+      isSelected: isCalloutVariantSelected,
       apply: applyCalloutVariant,
       custom: () => {
         calloutColorIdsRef.current = selectedIds
@@ -287,7 +267,7 @@ export function BlockMenu() {
       },
     },
     diagrams: selectedMermaidEntries.length === 0 ? null : {
-      isSelected: (id) => selectedMermaidEntries.every(([node]) => (node.theme || 'default') === id),
+      isSelected: isMermaidThemeSelected,
       apply: applyMermaidTheme,
     },
   })
@@ -338,7 +318,6 @@ export function BlockMenu() {
       />, document.body)}
 
       <DropdownMenuContent
-        ref={menuRef}
         aria-label="Block actions"
         finalFocus={() => {
           const target = returnFocusRef.current
@@ -383,7 +362,7 @@ export function BlockMenu() {
                 data-plate-prevent-deselect
                 data-plate-prevent-unselect
                 onClick={() =>
-                  run(`turn-into:${type}`, () => setBlockType(editor, type))
+                  run(() => setBlockType(editor, type))
                 }
                 className="gap-2 px-2 py-1.5 text-ui"
               >
@@ -408,10 +387,6 @@ export function BlockMenu() {
               <DropdownMenuSubContent className="w-48 min-w-48 p-1.5">
                 {CALLOUT_VARIANT_OPTIONS.map(({ id, label }) => {
                   const palette = CALLOUT_VARIANTS[id]
-                  const isSelected = selectedCalloutEntries.every(([node]) =>
-                    normalizeCalloutVariant(node.variant) === id &&
-                    !(typeof node.backgroundColor === 'string' && node.backgroundColor.trim()),
-                  )
 
                   return (
                     <DropdownMenuItem
@@ -427,7 +402,7 @@ export function BlockMenu() {
                         style={{ backgroundColor: palette.fill, borderColor: palette.accent }}
                       />
                       <span className="flex-1">{label}</span>
-                      {isSelected && <CheckIcon className="size-3.5" />}
+                      {isCalloutVariantSelected(id) && <CheckIcon className="size-3.5" />}
                     </DropdownMenuItem>
                   )
                 })}
@@ -463,8 +438,6 @@ export function BlockMenu() {
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent className="w-48 min-w-48 p-1.5">
                 {MERMAID_THEME_OPTIONS.map(({ id, label }) => {
-                  const isSelected = selectedMermaidEntries.every(([node]) => (node.theme || 'default') === id)
-
                   return (
                     <DropdownMenuItem
                       key={id}
@@ -474,7 +447,7 @@ export function BlockMenu() {
                       className="gap-2 px-2 py-1.5 text-ui"
                     >
                       <span className="flex-1">{label}</span>
-                      {isSelected && <CheckIcon className="size-3.5" />}
+                      {isMermaidThemeSelected(id) && <CheckIcon className="size-3.5" />}
                     </DropdownMenuItem>
                   )
                 })}
@@ -494,11 +467,7 @@ export function BlockMenu() {
               key={value}
               data-plate-prevent-deselect
               data-plate-prevent-unselect
-              onClick={() =>
-                run(`align:${value}`, () =>
-                  editor.getTransforms(BlockSelectionPlugin).blockSelection.setNodes({ align: value }),
-                )
-              }
+              onClick={() => align(value)}
               className="gap-1.5 px-2 py-1.5 text-xs"
             >
               <Icon className="size-3.5 shrink-0 opacity-70" />

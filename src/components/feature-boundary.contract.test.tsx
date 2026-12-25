@@ -11,4 +11,5 @@ describe("feature boundary surfaces", () => {
     expect(loading).toHaveClass("min-h-12")
     expect(loading).toHaveAttribute("aria-live", "polite")
   })
+
 })
