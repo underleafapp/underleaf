@@ -29,7 +29,48 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo test --workspace --locked
 
+  # The app's pages, built once for the end-to-end shards and every platform's app.
+  pages:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - run: bun run build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pages
+          path: dist
+          retention-days: 1
+
+  # The debug engine for the end-to-end shards. It packs no pages: the tests point at them with UNDERLEAF_PAGES.
+  e2e-engine:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: e2e
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo build -p underleaf-mcp --bin underleaf-mcp --locked
+      - uses: actions/upload-artifact@v7
+        with:
+          name: e2e-engine
+          path: target/debug/underleaf-mcp
+          retention-days: 1
+
   e2e:
+    needs: [pages, e2e-engine]
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -40,34 +81,36 @@ jobs:
         with:
           node-version: 24.21.0
       - run: bun install --frozen-lockfile
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/download-artifact@v8
         with:
-          targets: wasm32-unknown-unknown
-      - uses: Swatinem/rust-cache@v2
+          name: pages
+          path: dist
+      - uses: actions/download-artifact@v8
         with:
-          key: e2e
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          name: e2e-engine
+          path: target/debug
+      # One program under both names, as installed.
+      - run: chmod +x target/debug/underleaf-mcp && cp target/debug/underleaf-mcp target/debug/underleaf
       - run: bash scripts/ci/install-display.sh poppler-utils
-      - run: bun run build
-      - run: cargo build -p underleaf-mcp --locked
       - run: bun apps/desktop/build.ts
       # `underleaf open` is checked in a plain browser (e2e/tests/served.spec.ts).
       - run: bunx playwright install chromium
         working-directory: e2e
-      - name: Editor end to end, in the app
+      - name: Editor end to end, in the app (shard ${{ matrix.shard }} of 6)
         working-directory: e2e
         env:
           CI: '1'
           E2E_WORKERS: '2'
-        run: xvfb-run -a -s "-screen 0 1920x1080x24" bunx playwright test
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" bunx playwright test --shard=${{ matrix.shard }}/6
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: e2e-report
+          name: e2e-report-${{ matrix.shard }}
           path: test-results/
           retention-days: 7
 
   app:
+    needs: pages
     strategy:
       fail-fast: false
       matrix:
@@ -91,8 +134,10 @@ jobs:
           node-version: 24.21.0
       - run: bun install --frozen-lockfile
       - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/download-artifact@v8
         with:
-          targets: wasm32-unknown-unknown
+          name: pages
+          path: dist
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
@@ -102,7 +147,7 @@ jobs:
         run: bash scripts/ci/install-display.sh
       - name: Build the desktop app
         shell: bash
-        run: bun scripts/build-desktop-app.ts --out desktop
+        run: bun scripts/build-desktop-app.ts --skip-pages --out desktop
       - name: Launch the app
         shell: bash
         run: |
