@@ -30,7 +30,6 @@ export async function handleApi(request: Request, env: Env, network: Network = {
       const { limited } = await isRateLimited(env.DB, ip, 30, 60, "auth")
       if (limited) throw new ApiError(429, "rate_limited", "Too many sign-in attempts. Wait a minute and try again.", { "Retry-After": "60" })
     }
-    if (path === "/api/health") return json({ ok: true })
     if (path === "/api/auth/google" && method === "GET") return await startGoogleSignIn(request, env)
     if (path === "/api/auth/callback" && method === "GET") return await finishGoogleSignIn(request, env, network)
     if (path === "/api/auth/me" && method === "GET") return json({ user: publicUser((await requireUser(request, env)).user) })
