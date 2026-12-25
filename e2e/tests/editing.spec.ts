@@ -143,8 +143,8 @@ test("copy and paste duplicates text", async ({ app, page, electron }) => {
   await expect.poll(() => electron.app.evaluate(({ clipboard }) => clipboard.readText())).toBe("copy me")
   await app.clickEndOf(ids[1])
   await page.keyboard.press(`${mod}+v`)
-  const saved = await app.saved()
-  expect(texts(saved).map(([, text]) => text)).toEqual(["copy me", "copy me"])
+  // The first paste loads its parser, which can take longer than the page stays quiet.
+  await expect.poll(async () => texts(await app.saved()).map(([, text]) => text)).toEqual(["copy me", "copy me"])
 })
 
 test("pasted Markdown becomes blocks", async ({ app, page }) => {
@@ -218,7 +218,7 @@ for (const [name, node] of TEXT_BLOCKS) {
     expect(all.join("|")).toContain("!")
     expect(all.join("|")).not.toContain("next")
     // Undo takes every step back.
-    for (let i = 0; i < 20 && JSON.stringify(texts(await app.saved())) !== JSON.stringify(texts(before)); i++) await page.keyboard.press(`${mod}+z`)
+    await app.pressTimes(`${mod}+z`, 20)
     expect(texts(await app.saved())).toEqual(texts(before))
   })
 }

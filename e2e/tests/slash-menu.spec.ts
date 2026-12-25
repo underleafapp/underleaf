@@ -97,22 +97,13 @@ for (const item of ITEMS) {
       await app.expectCaretVisible("after typing")
     }
 
-    // Undo takes it all back, redo brings it again.
+    // Undo takes it all back, redo brings it again. Presses past either end of the history do nothing.
     const after = await app.saved()
-    for (let i = 0; i < 8; i++) {
-      const now = await app.saved()
-      if (JSON.stringify(now.content.map(textOf)) === JSON.stringify(before.content.map(textOf)) && now.content.every((b) => b.type === "p" && !b.listStyleType)) break
-      await page.keyboard.press("ControlOrMeta+z")
-    }
+    await app.pressTimes("ControlOrMeta+z", 8)
     const undone = await app.saved()
     expect(undone.content.map((b) => b.type), "undo returns to three paragraphs").toEqual(["p", "p", "p"])
     expect(undone.content.map(textOf)).toEqual(["Before", "", "After"])
-    for (let i = 0; i < 8; i++) {
-      const now = await app.saved()
-      const shape = (doc: SavedDocument) => JSON.stringify(doc.content.map((b) => [b.type, textOf(b)]))
-      if (shape(now) === shape(after)) break
-      await page.keyboard.press("ControlOrMeta+Shift+z")
-    }
+    await app.pressTimes("ControlOrMeta+Shift+z", 8)
     const redone = await app.saved()
     expect(redone.content.map((b) => b.type), "redo brings the block back").toEqual(after.content.map((b) => b.type))
   })

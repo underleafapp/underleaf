@@ -260,6 +260,14 @@ export class App {
   }
 
   /** Opens the slash menu at the caret, filters it and picks the first match. */
+  /** Presses a key many times over, such as Undo past the start of the history, where the extra presses do nothing. */
+  async pressTimes(key: string, times: number): Promise<void> {
+    for (let i = 0; i < times; i++) {
+      await this.page.keyboard.press(key)
+      await this.page.waitForTimeout(30)
+    }
+  }
+
   async slash(filter: string): Promise<void> {
     await this.page.keyboard.type("/")
     await this.page.keyboard.type(filter, { delay: 10 })
@@ -273,47 +281,73 @@ export class App {
   }
 }
 
+/** A page that has opened this many documents has grown by hundreds of megabytes and slows down. */
+const TESTS_PER_APP = 30
+
+interface Running { app: ElectronApplication; page: Page; pdfDir: string; close: () => Promise<void> }
+
+async function launch(): Promise<Running> {
+  const userData = mkdtempSync(path.join(tmpdir(), "underleaf-e2e-"))
+  const seed = path.join(userData, "seed.underleaf")
+  const pdfDir = path.join(userData, "pdfs")
+  mkdirSync(pdfDir)
+  writeFileSync(seed, JSON.stringify({ version: 2, schemaRevision: 2, id: crypto.randomUUID(), title: "Seed", content: [{ id: "seed", type: "p", children: [{ text: "" }] }], variables: [], publishing: {}, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }))
+  const app = await _electron.launch({
+    executablePath: electronPath,
+    args: [path.join(root, "apps/desktop")],
+    env: {
+      ...process.env,
+      // A stand-in `claude` (support/bin) comes first on PATH, so the agent tests run a whole turn without an account.
+      PATH: `${path.join(root, "e2e/support/bin")}${path.delimiter}${process.env.PATH ?? ""}`,
+      UNDERLEAF_PAGES: process.env.E2E_PAGES ?? path.join(root, "dist"),
+      UNDERLEAF_ENGINE: enginePath,
+      UNDERLEAF_USER_DATA: userData,
+      UNDERLEAF_OPEN: seed,
+      UNDERLEAF_NO_MARKETPLACE: "1",
+      UNDERLEAF_NO_AUTO_UPDATE: "1",
+      DO_NOT_TRACK: "1",
+      UNDERLEAF_SAVE_DIR: pdfDir,
+    },
+  })
+  const page = await app.firstWindow()
+  await page.waitForLoadState("domcontentloaded")
+  // No tour card over the page, as for someone who has seen it.
+  await page.evaluate(() => localStorage.setItem("underleaf-onboarding", JSON.stringify({ status: "dismissed", finished: [] })))
+  const close = async () => {
+    // Closing must not hang the run; if the app does not quit in time, end its process.
+    const closed = await Promise.race([app.close().then(() => true, () => true), new Promise<boolean>((done) => setTimeout(() => done(false), 15_000))])
+    if (!closed) app.process().kill("SIGKILL")
+    rmSync(userData, { recursive: true, force: true })
+  }
+  return { app, page, pdfDir, close }
+}
+
 /**
- * One Underleaf app per worker, launched as people run it (the built pages from `dist`, the engine
- * beside it); each test opens its own document in the app's editor window.
+ * One Underleaf app per worker (started again every TESTS_PER_APP tests), launched as people run it (the built pages from `dist`,
+ * the engine beside it); each test opens its own document in the app's editor window.
  */
-export const test = base.extend<{ app: App; page: Page }, { electron: { app: ElectronApplication; page: Page; pdfDir: string } }>({
-  electron: [
+export const test = base.extend<{ electron: Running; app: App; page: Page }, { apps: { next: () => Promise<Running> } }>({
+  apps: [
     async ({}, use) => {
-      const userData = mkdtempSync(path.join(tmpdir(), "underleaf-e2e-"))
-      const seed = path.join(userData, "seed.underleaf")
-      const pdfDir = path.join(userData, "pdfs")
-      mkdirSync(pdfDir)
-      writeFileSync(seed, JSON.stringify({ version: 2, schemaRevision: 2, id: crypto.randomUUID(), title: "Seed", content: [{ id: "seed", type: "p", children: [{ text: "" }] }], variables: [], publishing: {}, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }))
-      const app = await _electron.launch({
-        executablePath: electronPath,
-        args: [path.join(root, "apps/desktop")],
-        env: {
-          ...process.env,
-          // A stand-in `claude` (support/bin) comes first on PATH, so the agent tests run a whole turn without an account.
-          PATH: `${path.join(root, "e2e/support/bin")}${path.delimiter}${process.env.PATH ?? ""}`,
-          UNDERLEAF_PAGES: process.env.E2E_PAGES ?? path.join(root, "dist"),
-          UNDERLEAF_ENGINE: enginePath,
-          UNDERLEAF_USER_DATA: userData,
-          UNDERLEAF_OPEN: seed,
-          UNDERLEAF_NO_MARKETPLACE: "1",
-          UNDERLEAF_NO_AUTO_UPDATE: "1",
-          DO_NOT_TRACK: "1",
-          UNDERLEAF_SAVE_DIR: pdfDir,
+      let running: Running | undefined
+      let tests = 0
+      await use({
+        next: async () => {
+          if (running && ++tests > TESTS_PER_APP) {
+            await running.close()
+            running = undefined
+          }
+          if (!running) { running = await launch(); tests = 1 }
+          return running
         },
       })
-      const page = await app.firstWindow()
-      await page.waitForLoadState("domcontentloaded")
-      // No tour card over the page, as for someone who has seen it.
-      await page.evaluate(() => localStorage.setItem("underleaf-onboarding", JSON.stringify({ status: "dismissed", finished: [] })))
-      await use({ app, page, pdfDir })
-      // Closing must not hang the run; if the app does not quit in time, end its process.
-      const closed = await Promise.race([app.close().then(() => true, () => true), new Promise<boolean>((done) => setTimeout(() => done(false), 15_000))])
-      if (!closed) app.process().kill("SIGKILL")
-      rmSync(userData, { recursive: true, force: true })
+      await running?.close()
     },
     { scope: "worker" },
   ],
+  electron: async ({ apps }, use) => {
+    await use(await apps.next())
+  },
   page: async ({ electron }, use) => {
     await use(electron.page)
   },
