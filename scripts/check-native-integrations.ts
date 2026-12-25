@@ -31,9 +31,9 @@ const check = (ok: boolean, what: string) => {
   if (!ok) failures.push(what)
 }
 const note = (what: string) => process.stdout.write(`note  ${what}\n`)
-const output = async (command: string, args: string[]) => {
+const output = async (command: string, args: string[], timeout = 120_000) => {
   try {
-    const { stdout, stderr } = await run(command, args, { maxBuffer: 20_000_000, timeout: 120_000 })
+    const { stdout, stderr } = await run(command, args, { maxBuffer: 20_000_000, timeout })
     return { ok: true, text: `${stdout}${stderr}` }
   } catch (error) {
     const failed = error as { stdout?: string; stderr?: string; message?: string }
@@ -107,7 +107,7 @@ if (process.platform === "darwin") {
   const imported = await output("mdimport", ["-t", "-d3", fixture])
   note(`Spotlight's test import: ${imported.text.includes(TITLE) ? "title and text found" : imported.text.trim().split("\n").slice(0, 6).join(" | ")}`)
 
-  // Quick Look itself, where the machine allows it.
+  // Quick Look itself, where the machine allows it. On CI `qlmanage` hangs until it is stopped, so it gets little time.
   await output("pluginkit", ["-a", preview])
   await output("pluginkit", ["-a", thumbnail])
   const registered = await output("pluginkit", ["-m", "-v", "-p", "com.apple.quicklook.preview"])
@@ -115,7 +115,7 @@ if (process.platform === "darwin") {
   const thumbs = path.join(scratch, "thumbs")
   await mkdir(thumbs)
   await output("qlmanage", ["-r"])
-  const ql = await output("qlmanage", ["-t", "-s", "256", "-o", thumbs, fixture])
+  const ql = await output("qlmanage", ["-t", "-s", "256", "-o", thumbs, fixture], 10_000)
   const pictures = await readdir(thumbs)
   note(`qlmanage thumbnail: ${pictures.length ? pictures.join(", ") : `none (${ql.text.trim().split("\n").slice(-2).join(" ")})`}`)
 }
