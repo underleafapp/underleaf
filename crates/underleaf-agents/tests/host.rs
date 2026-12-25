@@ -23,6 +23,12 @@ fn host(dir: &Path) -> Host {
     Host::new(McpCommand { command: "/bin/underleaf-mcp".into(), args: vec!["--root".into(), "/lib".into()] }).with_environment(env, Env { home: Some(dir.into()), ..Default::default() })
 }
 
+/// The search also covers the system-wide install folders, which a test can't empty: an agent
+/// installed there is found, and would really be run.
+fn installed_system_wide(agents: &[Agent]) -> bool {
+    ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"].iter().any(|folder| agents.iter().any(|a| Path::new(folder).join(a.command()).exists()))
+}
+
 fn request(agent: Agent, file: &Path) -> RunRequest {
     RunRequest { agent, file: file.into(), prompt: "Shorten the intro".into(), model: None, effort: None, resume: None, selection: None }
 }
@@ -51,6 +57,9 @@ echo '{"type":"result","is_error":false}'"#,
 
 #[test]
 fn a_missing_agent_says_so() {
+    if installed_system_wide(&[Agent::Codex]) {
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
     let mut events = Vec::new();
     host(dir.path()).run(request(Agent::Codex, &dir.path().join("a.underleaf")), &mut |e| events.push(e), &Cancel::new());
@@ -88,6 +97,9 @@ fn a_completion_returns_the_agents_answer() {
     let dir = tempfile::tempdir().unwrap();
     script(dir.path(), "claude", r#"cat >/dev/null; echo '{"type":"result","result":"Hello"}'"#);
     assert_eq!(host(dir.path()).complete(Some(Agent::Claude), "Say hi", &Cancel::new()).unwrap(), "Hello");
+    if installed_system_wide(&Agent::ALL) {
+        return;
+    }
     let none = tempfile::tempdir().unwrap();
     assert!(host(none.path()).complete(None, "Say hi", &Cancel::new()).unwrap_err().starts_with("AI needs Claude, Codex, Antigravity or OpenCode"));
 }
