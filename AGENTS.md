@@ -85,6 +85,6 @@ No linter config exists; TS strict mode catches most issues.
 ## Testing
 
 - Vitest + jsdom + globals. Setup: `src/test/setup.ts` (mocks crypto, localStorage, matchMedia, ResizeObserver, IntersectionObserver, clipboard).
-- Test discovery: `src/**/*.test.{ts,tsx}` and `packages/**/*.test.{ts,tsx}`. Adversarial migration/regression tests live beside the document code and in `src/editor/adversarial/`.
+- Test discovery: `src/**/*.test.{ts,tsx}` and `packages/**/*.test.{ts,tsx}`. Adversarial migration/regression tests (`*.adversarial.test.*`) live beside the document code.
 - **Memory constraint**: This repo is developed on an 8 GB M1 Mac. Avoid spawning multiple `bun run test:run` processes or highly parallel Vitest workers. The standard configuration and `test:run` already cap Vitest at two workers.
 - The Markdown codec's tests are Rust (`cargo test -p underleaf-markdown`); the paste tests (`src/editor/markdown-paste.test.ts`) run the WebAssembly build, so run `bun run build:wasm` first.
