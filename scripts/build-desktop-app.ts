@@ -1,11 +1,13 @@
 #!/usr/bin/env bun
 /**
  * Builds the desktop app for this computer: the pages (`vite build`), the engine and command line
- * (`cargo build -p underleaf-mcp`), the app's main process (apps/desktop), then packs them with
+ * (`cargo build -p underleaf-mcp --bin underleaf-mcp`), the app's main process (apps/desktop), then packs them with
  * Electron into `Underleaf.app` (macOS, ad-hoc signed) or an `Underleaf` folder, and archives it
  * as the release asset `underleaf-desktop-<os>-<cpu>.tar.gz` (`.zip` on Windows).
  *
- *   bun scripts/build-desktop-app.ts [--version 1.2.3] [--out dist-desktop] [--skip-pages] [--skip-engine]
+ *   bun scripts/build-desktop-app.ts [--version 1.2.3] [--out dist-desktop] [--arch x64] [--skip-pages] [--skip-engine]
+ *
+ * `--arch x64` on an Apple silicon Mac cross-builds the Intel app.
  */
 import { execFile } from "node:child_process"
 import { chmod, copyFile, cp, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises"
@@ -17,11 +19,15 @@ import { buildWindowsThumbnails } from "./build-windows-thumbnails"
 
 const run = promisify(execFile)
 const root = path.resolve(import.meta.dir, "..")
-const { values } = parseArgs({ options: { version: { type: "string" }, out: { type: "string" }, "skip-pages": { type: "boolean" }, "skip-engine": { type: "boolean" } } })
+const { values } = parseArgs({ options: { version: { type: "string" }, out: { type: "string" }, "skip-pages": { type: "boolean" }, "skip-engine": { type: "boolean" }, arch: { type: "string" } } })
 
 const platform = process.platform as "darwin" | "linux" | "win32"
-const arch = process.arch as "x64" | "arm64"
+const arch = (values.arch ?? process.arch) as "x64" | "arm64"
 if (!["darwin", "linux", "win32"].includes(platform)) throw new Error(`No desktop app for ${platform}.`)
+if (arch !== process.arch && !(platform === "darwin" && arch === "x64")) throw new Error(`Cannot build ${platform}-${arch} on ${platform}-${process.arch}.`)
+// Cargo's own folder for this computer, or one per target when cross-building.
+const rustTarget = arch === process.arch ? undefined : "x86_64-apple-darwin"
+const release = path.join(root, "target", rustTarget ?? "", "release")
 const manifest = JSON.parse(await readFile(path.join(root, "package.json"), "utf8")) as { version: string }
 const version = values.version ?? manifest.version
 if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) throw new Error(`Not a semver version: ${version}`)
@@ -34,7 +40,7 @@ async function step(command: string[], env: Record<string, string> = {}): Promis
 
 if (!values["skip-pages"]) await step([process.execPath, "run", "build"])
 const mcpName = platform === "win32" ? "underleaf-mcp.exe" : "underleaf-mcp"
-if (!values["skip-engine"]) await step([process.env.CARGO ?? "cargo", "build", "--release", "-p", "underleaf-mcp"], { UNDERLEAF_VERSION: version })
+if (!values["skip-engine"]) await step([process.env.CARGO ?? "cargo", "build", "--release", "-p", "underleaf-mcp", "--bin", "underleaf-mcp", ...(rustTarget ? ["--target", rustTarget] : [])], { UNDERLEAF_VERSION: version })
 await step([process.execPath, "apps/desktop/build.ts"])
 
 // What goes inside the app: the main process, the preload and the pages.
@@ -113,7 +119,7 @@ await rm(path.join(out, ".packager"), { recursive: true, force: true })
 
 // The engine, which is also the MCP server the agents are given, sits beside the app's executable.
 const beside = platform === "darwin" ? path.join(bundle, "Contents", "MacOS") : bundle
-await copyFile(path.join(root, "target/release", mcpName), path.join(beside, mcpName))
+await copyFile(path.join(release, mcpName), path.join(beside, mcpName))
 await chmod(path.join(beside, mcpName), 0o755)
 if (platform === "linux") {
   await copyFile(path.join(icons, "icon.png"), path.join(bundle, "resources", "icon.png"))
