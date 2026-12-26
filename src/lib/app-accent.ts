@@ -8,7 +8,7 @@ import { useSyncExternalStore } from "react"
  */
 export const ACCENTS = [
   // The system's accent (macOS, Windows, and Linux through its desktop portal), `--os-accent` on <html>.
-  { id: "system", label: "System", swatch: "var(--os-accent, oklch(0.58 0.19 255))" },
+  { id: "system", label: "System", swatch: "linear-gradient(135deg, var(--os-accent, oklch(0.58 0.19 255)) 50%, color-mix(in oklab, var(--os-accent, oklch(0.58 0.19 255)) 35%, white) 50%)" },
   { id: "orange", label: "Orange", swatch: "oklch(0.64 0.19 45)" },
   { id: "red", label: "Red", swatch: "oklch(0.6 0.2 25)" },
   { id: "pink", label: "Pink", swatch: "oklch(0.62 0.2 355)" },

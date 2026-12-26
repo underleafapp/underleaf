@@ -8,7 +8,7 @@ export const Route = createFileRoute("/blog/")({
 
 function BlogIndex() {
   return (
-    <div className="pt-8 pb-4 px-6">
+    <div className="mx-auto w-full max-w-3xl px-6 pt-8 pb-4">
       <div className="mb-6">
         <h1 className="text-lg font-medium tracking-tight">Blog</h1>
         <p className="mt-1 text-sm text-muted-foreground">

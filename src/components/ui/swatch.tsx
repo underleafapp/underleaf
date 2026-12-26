@@ -6,7 +6,7 @@ export const swatchStyle = 'ui-swatch grid size-4 shrink-0 cursor-default place-
 
 export function Swatch({ color, className, ...props }: ComponentProps<'button'> & { color: string; 'aria-label': string }) {
   return (
-    <button type="button" role="radio" style={{ backgroundColor: color }}
+    <button type="button" role="radio" style={{ background: color }}
       className={cn(swatchStyle, 'aria-checked:outline-1 aria-checked:outline-solid aria-checked:outline-foreground aria-checked:hover:scale-100', className)}
       {...props} />
   );

@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 export function PanelHeader({ title, children, className }: { title: string; children?: ReactNode; className?: string }) {
   return (
     <div className={cn('flex min-w-0 shrink-0 items-center gap-3 px-4 py-3', className)}>
-      <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</h2>
+      <h2 className="min-w-fit flex-1 truncate text-sm font-semibold">{title}</h2>
       {children}
     </div>
   );

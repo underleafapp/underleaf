@@ -39,7 +39,7 @@ function Essentials() {
         {INKED.slice(0, 3).map((item, index) => (
           <Fragment key={item.label}><span className="whitespace-nowrap"><Inked {...item} />{index < 2 ? "," : ""}</span>{" "}</Fragment>
         ))}
-        and <Inked {...INKED[3]!} />. Underleaf sets the page.
+        and <span className="whitespace-nowrap"><Inked {...INKED[3]!} />.</span> Underleaf sets the page.
       </Reveal>
       <div className="mt-12 grid gap-8 md:mt-16 md:grid-cols-3 md:gap-10">
         {PROMISES.map((promise) => (
