@@ -34,6 +34,18 @@ static DIV_NAME_BEFORE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\{\.[A-Z
 static SUPPLEMENT_BEFORE_REF: LazyLock<Fancy> = LazyLock::new(|| Fancy::new(&format!(r"(?i)(^|[\s(]){SUPPLEMENT_WORDS}[ \t\u{{00a0}}~]+(?=@[A-Za-z])")).unwrap());
 static TYPED_QED: LazyLock<Fancy> = LazyLock::new(|| Fancy::new(r"[ \t]*(?:∎|□|■|◻|◼|\(QED\)|Q\.E\.D\.|QED\.?)[ \t]*(?=\n|$)").unwrap());
 static KEEP_IDS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\{#|\{\.[A-Za-z][A-Za-z0-9_-]*[^}\n]*#").unwrap());
+// The names a write is made of rather than what it says: a fence's language, a div's class and variant,
+// the `Table:` before a caption and the key in `@key`.
+static SYNTAX_NAMES: LazyLock<[Regex; 4]> = LazyLock::new(|| {
+    [
+        r"(?m)^[ \t>]*(?:`{3,}|~{3,})[ \t]*([^\s{`]+)",
+        r"(?m)^[ \t>]*:{3,}[^\n]*?\{(\.[A-Za-z][A-Za-z0-9_-]*)",
+        r#"(?m)^[ \t>]*:{3,}[^\n]*?\bvariant="([^"\n]*)""#,
+        r"(?m)(?:^|[\s(\[])@([A-Za-z][A-Za-z0-9_:.-]*[A-Za-z0-9_])",
+    ]
+    .map(|p| Regex::new(p).unwrap())
+});
+static CAPTION_KEYWORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^[ \t>]*(Table:)").unwrap());
 const LOOSE: &str = "[]{},:";
 const ESCAPABLE: &str = "\\`*_{}[]()#+-.!|<>~$@^";
 
@@ -313,6 +325,15 @@ fn markdown_matches(state: &DocumentState, find: &str, node_id: Option<&str>) ->
         }
         found.push(Found { first, last, m });
     }
+    // "Replace every chart with graph" renames the words, not the ```chart fence: a match wholly inside
+    // a syntax name counts only when the find is nowhere else. `Table:` is never renamed this way.
+    let within = |re: &Regex, m: &MarkdownMatch| re.captures_iter(&source).filter_map(|c| c.get(1)).any(|g| g.start() <= m.start && m.end <= g.end());
+    found.retain(|f| !within(&CAPTION_KEYWORD, &f.m));
+    let in_syntax: Vec<bool> = found.iter().map(|f| SYNTAX_NAMES.iter().any(|re| within(re, &f.m))).collect();
+    if in_syntax.iter().any(|s| !s) {
+        let mut syntax = in_syntax.into_iter();
+        found.retain(|_| !syntax.next().unwrap());
+    }
     (source, spans, found)
 }
 
@@ -367,6 +388,11 @@ fn markdown_replacement(state: &DocumentState, args: &ReplaceTextArgs) -> Result
             let broken = |d: &&crate::shared::Diagnostic| d.severity == "error" && d.code.contains("fence-invalid");
             if let Some(problem) = after.diagnostics.iter().find(broken).filter(|_| !before.diagnostics.iter().any(|d| broken(&d))) {
                 return Err(format!("Replacing \"{}\" would break {}: {} Nothing was changed; edit that block's source with replaceWithMarkdown or setElementProperties.", clip_text(&args.find, 120), ids.iter().map(|i| format!("\"{i}\"")).collect::<Vec<_>>().join(", "), problem.message));
+            }
+            // A div or fence that no longer parses would print its own source as a paragraph.
+            let literal = |content: &[Value]| content.iter().filter(|b| b.get("type").and_then(Value::as_str) == Some("p") && plain_text(b).starts_with(":::")).count();
+            if literal(&after.content) > literal(&before.content) {
+                return Err(format!("Replacing \"{}\" would turn {} into its own source text. Nothing was changed; edit that block's source with replaceWithMarkdown or setElementProperties.", clip_text(&args.find, 120), ids.iter().map(|i| format!("\"{i}\"")).collect::<Vec<_>>().join(", ")));
             }
             // A find that runs across blocks can merge a heading into the text around it: refuse rather than lose it.
             let kinds = |content: &[Value]| -> Vec<(String, String)> {

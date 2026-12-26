@@ -50,3 +50,27 @@ fn expander_matches_the_typescript_engine() {
     }
     assert!(failures.is_empty(), "{} of {} differ\n{}", failures.len(), cases.len(), failures.join("\n"));
 }
+
+#[test]
+fn replace_text_renames_words_not_markdown_syntax() {
+    let md = "A tip about the chart and theorem, see @intro. {#p}\n\n::: {.callout variant=\"tip\"}\nHere.\n:::\n\n```chart\n{\"type\":\"bar\",\"title\":\"Sales chart\",\"data\":[{\"name\":\"a\",\"value\":1}]}\n```\n\nTable: Totals\n\n| a |\n|---|\n| 1 |\n";
+    let state: DocumentState = serde_json::from_value(json!({
+        "title": "T", "publishing": {}, "variables": [],
+        "content": underleaf_markdown::parse::parse_underleaf_markdown(md, &Default::default()).content,
+    }))
+    .unwrap();
+    let run = |find: &str, replace: &str| {
+        let op = OpRequest::new("replaceText", json!({ "find": find, "replace": replace, "all": true }));
+        match expand_markdown_operations(&state, &[op], "op") {
+            Expanded::Ok { operations, .. } => Ok(operations.iter().map(|o| serde_json::to_string(&o.args).unwrap()).collect::<String>()),
+            Expanded::Err { error, .. } => Err(error),
+        }
+    };
+    let tip = run("tip", "hint").unwrap();
+    assert!(tip.contains("hint") && !tip.contains(":::"), "{tip}");
+    let chart = run("chart", "graph").unwrap();
+    assert!(chart.contains("Sales graph") && !chart.contains("code_block"), "{chart}");
+    // Only in syntax: what would print as raw source is refused.
+    assert!(run("callout", "box").is_err());
+    assert!(run("Table", "Tab.").is_err());
+}
