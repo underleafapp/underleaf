@@ -74,3 +74,10 @@ fn replace_text_renames_words_not_markdown_syntax() {
     assert!(run("callout", "box").is_err());
     assert!(run("Table", "Tab.").is_err());
 }
+
+#[test]
+fn update_publishing_refuses_unknown_settings_inside_a_publishing_wrapper() {
+    let state: DocumentState = serde_json::from_value(json!({ "title": "T", "publishing": {}, "variables": [], "content": [] })).unwrap();
+    let op = OpRequest::new("updatePublishing", json!({ "publishing": { "fontsize": 12 } }));
+    assert!(matches!(expand_markdown_operations(&state, &[op], "op"), Expanded::Err { .. }));
+}

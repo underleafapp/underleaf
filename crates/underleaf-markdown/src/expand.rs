@@ -223,7 +223,9 @@ pub fn validate_arguments(name: &str, args: &Map<String, Value>) -> Result<(), S
                 "pageNumbers", "pageNumberStart", "pageNumberOffset", "header", "footer", "headerText", "headerSection", "footerText", "watermark", "coverFullBleed", "coverBackground", "margin", "paperSize",
                 "fontSize", "lineSpacing", "justify", "headingNumbering", "equationNumbering", "coverPage", "columns", "maxPages", "chapterBreaks", "frontMatter", "theme", "style", "styleRef",
             ];
-            if let Some(unknown) = args.keys().find(|key| !KNOWN.contains(&key.as_str()) && !(args.len() == 1 && key.as_str() == "publishing")) {
+            // `{publishing: {...}}` is read as the settings inside it, so those are what is checked.
+            let settings = args.get("publishing").filter(|_| args.len() == 1).and_then(Value::as_object).unwrap_or(args);
+            if let Some(unknown) = settings.keys().find(|key| !KNOWN.contains(&key.as_str())) {
                 return Err(format!("\"{unknown}\" is not a publishing setting. Settings: {}", KNOWN.join(", ")));
             }
             Ok(())
