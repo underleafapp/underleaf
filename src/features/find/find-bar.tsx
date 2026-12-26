@@ -147,8 +147,8 @@ function FindBarBody() {
           <Input ref={input} className={cn("h-7 w-full px-2", status && "pr-[4.75rem]")} placeholder={byMeaning ? "Describe what to find" : "Find"} aria-label="Find" value={query} onChange={(event) => { store.getState().setQuery(event.target.value); if (byMeaning) meaning.reset() }} />
           <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-2xs tabular-nums text-muted-foreground" aria-live="polite">{status}</span>
         </div>
-        <IconButton size="xs" type="button" aria-label="Find by meaning" aria-pressed={byMeaning} tooltip="Find by meaning" onClick={() => { store.getState().setMode(byMeaning ? "text" : "meaning"); meaning.reset(); editor.api.redecorate() }}><SparkleIcon /></IconButton>
-        <IconButton size="xs" type="button" aria-label="Match case" className="text-xs" aria-pressed={caseSensitive} tooltip="Match case" onClick={() => store.getState().toggleCase()}>Aa</IconButton>
+        <IconButton size="xs" type="button" aria-label="Find by meaning" aria-pressed={byMeaning} tooltip="Find by meaning" onClick={() => { store.getState().setMode(byMeaning ? "text" : "meaning"); meaning.reset(); editor.api.redecorate(); input.current?.focus() }}><SparkleIcon /></IconButton>
+        <IconButton size="xs" type="button" aria-label="Match case" className="text-xs" aria-pressed={caseSensitive} tooltip="Match case" onClick={() => { store.getState().toggleCase(); input.current?.focus() }}>Aa</IconButton>
         <IconButton size="xs" type="button" aria-label="Previous match" tooltip="Previous match (Shift+Enter)" disabled={total === 0} onClick={() => go(-1)}><ArrowUpIcon /></IconButton>
         <IconButton size="xs" type="button" aria-label="Next match" tooltip="Next match (Enter)" disabled={total === 0} onClick={() => go(1)}><ArrowDownIcon /></IconButton>
         <IconButton size="xs" type="button" aria-label="Close find" tooltip="Close (Escape)" onClick={() => { store.getState().close(); editor.tf.focus() }}><XIcon /></IconButton>
