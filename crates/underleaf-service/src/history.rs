@@ -229,24 +229,21 @@ impl<'a> History<'a> {
         let captured = self.capture(path)?;
         let request_hash = digest(&json!({ "documentId": captured.document.id, "expectedRevision": expected, "reason": reason.unwrap_or("") }));
         let existing = |list: &[Value]| list.iter().find(|c| c["id"].as_str() == Some(&id)).cloned();
-        if let Some(found) = existing(&self.checkpoints(path)?) {
+        let file = self.repository.resolve(path, false)?;
+        let _lock = FileLock::acquire(&file).map_err(AgentError::from)?;
+        let mut list = self.checkpoints(path)?;
+        if let Some(found) = existing(&list) {
             if found["requestHash"].as_str().is_some_and(|h| h != request_hash) {
                 return Err(AgentError::new("OPERATION_ID_REUSED", "This snapshot operation ID was used with different arguments."));
             }
             return Ok(self.checkpoint_summary(&found, path).value);
         }
-        let file = self.repository.resolve(path, false)?;
-        let _lock = FileLock::acquire(&file).map_err(AgentError::from)?;
         let current = self.capture(path)?;
         // Either name of what the agent read will do: the fileDigest, or the revision that read and apply return.
         let digest_matches = expected.get("fileDigest").and_then(Value::as_str) == Some(current.file_digest.as_str());
         let revision_matches = expected.get("revision").and_then(Value::as_str) == Some(revision_of(&current.document.state()).as_str());
         if !digest_matches && !revision_matches {
             return Err(AgentError::new("STALE_REVISION", "The document changed before this snapshot was requested.").recovery("Read the document again and pass its fileDigest or revision."));
-        }
-        let mut list = self.checkpoints(path)?;
-        if let Some(found) = existing(&list) {
-            return Ok(self.checkpoint_summary(&found, path).value);
         }
         let mut snapshot = Map::new();
         snapshot.insert("id".into(), json!(id));

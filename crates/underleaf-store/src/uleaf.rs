@@ -175,8 +175,8 @@ pub fn unpack_uleaf(bytes: &[u8]) -> Result<Imported> {
         let mut read = |name: &str| -> Option<Vec<u8>> {
             let mut file = zip.by_name(name).ok()?;
             let mut out = Vec::new();
-            file.read_to_end(&mut out).ok()?;
-            Some(out)
+            (&mut file).take(MAX_UNPACKED_BYTES as u64 + 1).read_to_end(&mut out).ok()?;
+            (out.len() <= MAX_UNPACKED_BYTES).then_some(out)
         };
         let (Some(marker), Some(body)) = (read("uleaf.json"), read("document.json")) else { return Err(not_underleaf()) };
         let marker: Value = serde_json::from_slice(&marker).map_err(|_| not_underleaf())?;
@@ -197,7 +197,8 @@ pub fn unpack_uleaf(bytes: &[u8]) -> Result<Imported> {
                 continue;
             }
             let mut data = Vec::new();
-            entry.read_to_end(&mut data)?;
+            // Read no further than the total still allows: an entry can inflate to far more than it claims.
+            (&mut entry).take((MAX_UNPACKED_BYTES - total) as u64 + 1).read_to_end(&mut data)?;
             total += data.len();
             if total > MAX_UNPACKED_BYTES {
                 return Err(invalid("This document's images are too large."));

@@ -9,7 +9,7 @@
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::schema::{
@@ -34,8 +34,6 @@ const ERROR_TEXT_MAX: usize = 500;
 pub struct AcpOptions {
     /// The program (before `acp`).
     pub command: PathBuf,
-    /// Extra arguments after `acp`.
-    pub args: Vec<String>,
     pub cwd: PathBuf,
     pub env: Environment,
     /// Shown in errors: "Antigravity".
@@ -53,6 +51,8 @@ pub struct AcpOptions {
     /// A thinking level the agent lists for that model; left out, the agent keeps its own.
     pub effort: Option<String>,
     pub cancel: Cancel,
+    /// The longest the whole run may take; left out, it lasts until it ends or is cancelled.
+    pub timeout: Option<Duration>,
 }
 
 /// One value a session option takes (a model, a thinking level).
@@ -350,10 +350,10 @@ pub fn run(options: AcpOptions, emit: impl FnMut(AgentEvent) + Send + 'static) -
 async fn run_async(options: AcpOptions, emit: Emit) -> AcpResult {
     let reporter = Arc::new(Reporter { shared: Mutex::new(Shared::default()), emit: Mutex::new(emit) });
     let name = options.name.clone();
-    let agent = AcpAgent::new(AcpAgentConfig::new(&options.command).arg("acp").args(options.args.clone()).envs(options.env.clone()));
+    let agent = AcpAgent::new(AcpAgentConfig::new(&options.command).arg("acp").envs(options.env.clone()));
     let on_update = reporter.clone();
     let deny_all = options.deny_all;
-    let outcome = agent_client_protocol::Client
+    let connected = agent_client_protocol::Client
         .v1()
         .on_receive_notification(
             async move |notification: SessionNotification, _cx| {
@@ -376,16 +376,35 @@ async fn run_async(options: AcpOptions, emit: Emit) -> AcpResult {
             let reporter = reporter.clone();
             let options = &options;
             move |connection: ConnectionTo<Agent>| async move { conversation(connection, reporter, options).await }
-        })
-        .await;
+        });
+    // A hung agent answers nothing, so cancel and the deadline are watched over the whole run; dropping
+    // the connection kills its process.
+    let stopped = async {
+        let started = Instant::now();
+        let mut cancelled_at: Option<Instant> = None;
+        loop {
+            async_io::Timer::after(Duration::from_millis(100)).await;
+            if options.timeout.is_some_and(|limit| started.elapsed() >= limit) {
+                break;
+            }
+            // Longer than the grace a running turn gets to end itself.
+            if options.cancel.is_cancelled() && cancelled_at.get_or_insert_with(Instant::now).elapsed() >= Duration::from_secs(3) {
+                break;
+            }
+        }
+    };
+    futures::pin_mut!(connected, stopped);
+    let outcome = match select(connected, stopped).await {
+        Either::Left((outcome, _)) => Some(outcome),
+        Either::Right(_) => None,
+    };
     reporter.flush();
     let text = reporter.answer();
     match outcome {
-        Ok(result) => AcpResult { text, ..result },
-        Err(_) if options.cancel.is_cancelled() => {
-            AcpResult { cancelled: true, text, ..Default::default() }
-        }
-        Err(error) => failure(&name, &error, text),
+        Some(Ok(result)) => AcpResult { text, ..result },
+        _ if options.cancel.is_cancelled() => AcpResult { cancelled: true, text, ..Default::default() },
+        Some(Err(error)) => failure(&name, &error, text),
+        None => AcpResult { ok: false, error: Some(format!("{name} did not answer in time.")), text, ..Default::default() },
     }
 }
 

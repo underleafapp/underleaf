@@ -136,17 +136,6 @@ fn validate_image(bytes: &[u8], mime: &str) -> Result<(), AgentError> {
         return Err(invalid("Images must contain between one byte and 25 MiB."));
     }
     let svg = if mime == "image/svg+xml" { Some(String::from_utf8(bytes.to_vec()).map_err(|_| invalid("SVG images must contain valid UTF-8 text."))?) } else { None };
-    let valid = match mime {
-        "image/png" => bytes.starts_with(&[137, 80, 78, 71, 13, 10, 26, 10]),
-        "image/jpeg" | "image/jpg" => bytes.starts_with(&[255, 216, 255]),
-        "image/gif" => bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a"),
-        "image/webp" => bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP",
-        "image/svg+xml" => Regex::new(r"(?i)^\s*(?:<\?xml[^>]*>\s*)?<svg[\s>]").unwrap().is_match(svg.as_deref().unwrap_or_default()),
-        _ => false,
-    };
-    if !valid {
-        return Err(invalid("The image bytes do not match the declared MIME type."));
-    }
     if let Some(source) = svg {
         let unsafe_message = "SVG images must not execute code or load external files.";
         if Regex::new(r"(?i)<!DOCTYPE|<!ENTITY|<\s*script\b|<\s*foreignObject\b|\son[a-z]+\s*=|@import").unwrap().is_match(&source) {
