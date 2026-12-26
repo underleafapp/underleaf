@@ -187,9 +187,13 @@ function makeWindow(options: BrowserWindowConstructorOptions, overlayHeight = TI
     else openOutside(url)
     return { action: "deny" }
   })
-  // A page's beforeunload guard would silently keep the window (and the app) from closing: Electron
-  // shows no prompt. The editor writes pending edits on pagehide, so let the window go.
-  contents.on("will-prevent-unload", (event) => event.preventDefault())
+  // Electron shows no prompt for a page's beforeunload guard, which the editor raises only for edits it
+  // can't save (the others it writes on pagehide): ask, rather than losing them or keeping the window open.
+  contents.on("will-prevent-unload", (event) => {
+    if (trashing.has(window) || closeUnsaved(window)) return event.preventDefault()
+    quitting = false
+    restarting = false
+  })
   contents.on("context-menu", (_event, params) => textContextMenu(window, params))
   if (overlayTitleBar) watchAltKey(window)
   window.on("focus", () => {
@@ -620,11 +624,26 @@ async function pickAttachments(window: BrowserWindow | null, documentPath: strin
   return attached
 }
 
+/** Windows closed because their document is going to the trash: nothing to ask about. */
+const trashing = new WeakSet<BrowserWindow>()
+
+function closeUnsaved(window: BrowserWindow): boolean {
+  return dialog.showMessageBoxSync(window, {
+    type: "warning",
+    message: "Your latest changes aren’t saved",
+    detail: "Underleaf couldn’t write them to the file. Closing now loses them.",
+    buttons: ["Cancel", "Close Without Saving"],
+    defaultId: 0,
+    cancelId: 0,
+  }) === 1
+}
+
 /** Closes the document's window, if it has one, and waits for the last edits it writes as it goes. */
 async function closeEditorOf(file: string): Promise<void> {
   const window = editors.get(documentKey(documentUrl(file)))
   if (!window || window.isDestroyed()) return
   const closed = new Promise<void>((resolve) => window.once("closed", () => resolve()))
+  trashing.add(window)
   window.close()
   await closed
   // The save it sent on the way out reaches the app's process just after.
@@ -921,9 +940,9 @@ if (exportRequest) {
     // Remember the documents open now, before their windows close one by one.
     saveSession()
     quitting = true
-    updater.applyOnQuit(restarting)
   })
   app.on("will-quit", () => {
+    updater.applyOnQuit(restarting)
     stopWatchingSystemColors()
     engine.stop()
   })

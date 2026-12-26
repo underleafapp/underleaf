@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process"
+import { readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { test, expect, p, textOf } from "../support/app"
@@ -122,4 +123,28 @@ test("an agent's change to another paragraph leaves an open slash menu and its t
   expect(texts[0]).toBe("Agent line, edited")
   expect(texts[1].trim()).toBe("Body")
   expect(texts.join("|")).toContain("Note text")
+})
+
+test("closing a window whose edits can't be saved asks first", async ({ app, electron, page }) => {
+  await app.open([p("Kept")])
+  const good = readFileSync(app.path, "utf8")
+  await electron.app.evaluate(({ dialog }) => {
+    const g = globalThis as unknown as { asked: number; showSync: typeof dialog.showMessageBoxSync }
+    g.asked = 0
+    g.showSync = dialog.showMessageBoxSync
+    dialog.showMessageBoxSync = (() => { g.asked++; return 0 }) as typeof dialog.showMessageBoxSync
+  })
+  writeFileSync(app.path, "{ not a document")
+  await app.editor.getByText("Kept").click()
+  await page.keyboard.press("End")
+  await page.keyboard.type(" typed")
+  await expect(page.getByRole("button", { name: "Try Again" })).toBeVisible()
+  await electron.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().forEach((w) => w.close()))
+  await expect.poll(() => electron.app.evaluate(() => (globalThis as unknown as { asked: number }).asked)).toBe(1)
+  await expect(app.editor).toContainText("Kept typed")
+  writeFileSync(app.path, good)
+  await page.getByRole("button", { name: "Try Again" }).click()
+  await expect.poll(() => readFileSync(app.path, "utf8")).toContain("Kept typed")
+  await electron.app.evaluate(({ dialog }) => { dialog.showMessageBoxSync = (globalThis as unknown as { showSync: typeof dialog.showMessageBoxSync }).showSync })
+  app.errors.length = 0
 })

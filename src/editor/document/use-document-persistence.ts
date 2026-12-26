@@ -13,8 +13,8 @@ const ROOM_SAVE_WAIT_MS = 200
 
 function hasUnsavedEdits(): boolean {
   const state = useDocumentStore.getState()
-  // A connected file room saves every edit a moment later, and on `pagehide`.
-  if (state.liveMode === "live" && state.live.message !== "disconnected") return false
+  // A connected file room saves every edit a moment later, and on `pagehide`, unless saving is failing.
+  if (state.liveMode === "live" && state.live.message !== "disconnected" && state.saveError === null) return false
   return state.globalRevision !== state.savedRevision
 }
 
