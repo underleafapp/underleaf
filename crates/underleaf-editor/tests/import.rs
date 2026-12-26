@@ -191,3 +191,13 @@ fn importing_beside_pictures_adds_nothing_to_texts() {
     let document = import(dir.path(), b"# Title\n\nSome **bold** text.\n", "notes.md", Some(dir.path()));
     assert!(!document.to_string().contains(r#""children":null"#), "{document}");
 }
+
+#[test]
+fn front_matter_that_cannot_be_read_stays_on_the_page() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = b"---\ntitle: Paper\nauthors:\n  - name: Ada\n    email: ada\n---\n\nText";
+    let document = import(dir.path(), source, "paper.md", None);
+    assert_eq!(kinds(&document), ["code_block", "p"]);
+    assert_eq!(text(&document["content"][0]["children"][1]), "title: Paper");
+    assert_eq!(text(&document["content"][0]["children"][4]), "    email: ada");
+}

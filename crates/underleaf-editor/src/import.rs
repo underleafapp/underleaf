@@ -7,6 +7,7 @@ use serde_json::{json, Map, Value};
 use time::OffsetDateTime;
 use underleaf_document::state::create_blank_document;
 use underleaf_document::UnderleafDocument;
+use underleaf_markdown::front_matter::{split_front_matter, Split};
 use underleaf_markdown::parse::{parse_underleaf_markdown, ParseContext};
 use underleaf_store::history::iso;
 use underleaf_store::library::{import_document, write_unique};
@@ -50,7 +51,12 @@ fn from_markdown(bytes: &[u8], stem: &str, folder: Option<&Path>) -> Result<Impo
         return Err("This Markdown file is larger than 2 MB, or its lists or quotes are nested too deeply.".into());
     }
     let mut parsed = parse_underleaf_markdown(text, &ParseContext { regenerate_conflicts: true, ..Default::default() });
-    if parsed.content.is_empty() {
+    // Front matter that can't be read sets no title block, so its lines stay on the page rather than being lost.
+    let unread = match split_front_matter(text) {
+        Split::Invalid { rest, .. } => text.strip_suffix(rest.as_str()).map(str::trim_end).filter(|head| head.lines().count() > 1),
+        _ => None,
+    };
+    if parsed.content.is_empty() && unread.is_none() {
         parsed.content.push(json!({ "type": "p", "id": uuid::Uuid::new_v4().to_string(), "children": [{ "text": "" }] }));
     }
     let front_title = parsed.front_matter.as_ref().and_then(|f| f.get("title")).and_then(Value::as_str).map(str::to_string);
@@ -59,6 +65,10 @@ fn from_markdown(bytes: &[u8], stem: &str, folder: Option<&Path>) -> Result<Impo
         .map(|t| t.trim().to_string())
         .filter(|t| !t.is_empty())
         .unwrap_or_else(|| stem.to_string());
+    if let Some(head) = unread {
+        let lines: Vec<Value> = head.lines().map(|line| json!({ "type": "code_line", "id": uuid::Uuid::new_v4().to_string(), "children": [{ "text": line }] })).collect();
+        parsed.content.insert(0, json!({ "type": "code_block", "id": uuid::Uuid::new_v4().to_string(), "lang": "yaml", "children": lines }));
+    }
     let mut publishing = Map::new();
     if let Some(front) = parsed.front_matter {
         publishing.insert("frontMatter".into(), Value::Object(front));
