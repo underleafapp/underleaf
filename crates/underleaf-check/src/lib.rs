@@ -267,10 +267,10 @@ const MERMAID_KINDS: &[&str] = &[
     "architecture", "radar", "treemap", "info", "agentflow", "usecase", "railroad", "treeview", "venn", "cynefin", "wardley", "swimlane", "ishikawa", "eventmodeling",
 ];
 
-/// Why a Mermaid source can't be drawn, when that is plain without drawing it: empty, or not a diagram kind.
-pub fn mermaid_problem(source: &str) -> Option<String> {
+/// A Mermaid source's lines without blanks, `%%` comments and the `---` front matter block (title,
+/// config) that may come before the diagram's keyword.
+fn diagram_lines(source: &str) -> impl Iterator<Item = &str> {
     let mut lines = source.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("%%")).peekable();
-    // A `---` front matter block (title, config) comes before the diagram's keyword.
     if lines.peek() == Some(&"---") {
         lines.next();
         for line in lines.by_ref() {
@@ -279,7 +279,12 @@ pub fn mermaid_problem(source: &str) -> Option<String> {
             }
         }
     }
-    let Some(first) = lines.next() else {
+    lines
+}
+
+/// Why a Mermaid source can't be drawn, when that is plain without drawing it: empty, or not a diagram kind.
+pub fn mermaid_problem(source: &str) -> Option<String> {
+    let Some(first) = diagram_lines(source).next() else {
         return Some("This Mermaid diagram has no source, so it prints as an empty placeholder. Write the diagram (for example `flowchart TD` and its steps) or remove it.".into());
     };
     let word = first.split(|c: char| c.is_whitespace() || c == ':' || c == ';').next().unwrap_or("").to_lowercase();
@@ -491,9 +496,10 @@ fn validation_issues(content: &[Value], publishing: Option<&Map<String, Value>>)
             continue;
         }
         let source = node.get("source").and_then(Value::as_str).unwrap_or("");
-        let first = source.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with("%%")).unwrap_or("").to_lowercase();
+        let body = diagram_lines(source).collect::<Vec<_>>().join("\n");
+        let first = body.split(['\n', ';']).next().unwrap_or("").to_lowercase();
         let sideways = first.split_whitespace().next().is_some_and(|w| matches!(w, "flowchart" | "graph")) && first.split_whitespace().nth(1).is_some_and(|d| matches!(d, "lr" | "rl"));
-        let steps = source.matches("-->").count() + source.matches("---").count() + source.matches("==>").count();
+        let steps = body.matches("-->").count() + body.matches("---").count() + body.matches("==>").count();
         if sideways && steps >= 6 {
             add_once(&mut issues, Diagnostic {
                 code: "diagram-too-wide".into(),

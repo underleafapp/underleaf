@@ -129,7 +129,7 @@ impl Host {
         let cancel = Cancel::new();
         if agent.uses_acp() {
             let result = acp::run(
-                AcpOptions { command: executable, args: vec![], cwd: scratch.path().into(), env, name: agent.name().into(), mcp: None, resume: None, prompt: None, deny_all: true, model: None, effort: None, cancel: cancel.clone() },
+                AcpOptions { command: executable, cwd: scratch.path().into(), env, name: agent.name().into(), mcp: None, resume: None, prompt: None, deny_all: true, model: None, effort: None, cancel: cancel.clone(), timeout: Some(STATUS_TIMEOUT) },
                 |_| {},
             );
             // OpenCode answers without a sign-in (it ships free models), so it is never "signed out".
@@ -182,7 +182,7 @@ impl Host {
             let (model, effort) = acp_pick(&self.models(request.agent, &selects), request.model.as_deref(), request.effort.as_deref());
             // The ACP client reports through a `Send` closure; events are collected over a channel.
             let (tx, rx) = std::sync::mpsc::channel::<AgentEvent>();
-            let options = AcpOptions { command: executable, args: vec![], cwd: folder, env: self.env.clone(), name: name.into(), mcp: Some(self.mcp.clone()), resume: request.resume.clone(), prompt: Some(prompt), deny_all: false, model, effort, cancel: cancel.clone() };
+            let options = AcpOptions { command: executable, cwd: folder, env: self.env.clone(), name: name.into(), mcp: Some(self.mcp.clone()), resume: request.resume.clone(), prompt: Some(prompt), deny_all: false, model, effort, cancel: cancel.clone(), timeout: None };
             let result = std::thread::scope(|scope| {
                 let worker = scope.spawn(move || acp::run(options, move |event| {
                     let _ = tx.send(event);
@@ -230,7 +230,7 @@ impl Host {
         let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
         if agent.uses_acp() {
             let result = acp::run(
-                AcpOptions { command: executable, args: vec![], cwd: scratch.path().into(), env: self.env.clone(), name: agent.name().into(), mcp: None, resume: None, prompt: Some(prompt.into()), deny_all: true, model: None, effort: None, cancel: cancel.clone() },
+                AcpOptions { command: executable, cwd: scratch.path().into(), env: self.env.clone(), name: agent.name().into(), mcp: None, resume: None, prompt: Some(prompt.into()), deny_all: true, model: None, effort: None, cancel: cancel.clone(), timeout: Some(COMPLETION_TIMEOUT) },
                 |_| {},
             );
             if !result.ok {

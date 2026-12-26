@@ -439,18 +439,8 @@ impl<'a> Lifecycle<'a> {
             "expectedRevision": { "fileDigest": digest },
             "operations": [{ "name": "setTitle", "args": { "title": title } }],
         });
-        let result = OperationService::new(self.repository).apply(&envelope, actor);
-        if result["ok"] == true {
-            Ok(result)
-        } else {
-            let error = &result["error"];
-            let code = error["code"].as_str().unwrap_or("INTERNAL");
-            let mut failure = AgentError::new(static_code(code), error["message"].as_str().unwrap_or("The rename failed."));
-            if error["retryable"] == true {
-                failure = failure.retryable();
-            }
-            Err(failure)
-        }
+        // A refusal keeps its details and recovery advice: the result is flagged `ok: false`.
+        Ok(OperationService::new(self.repository).apply(&envelope, actor))
     }
 
     pub fn duplicate(&self, raw: &Value, _actor: &Actor) -> Result<Value, AgentError> {
@@ -652,13 +642,4 @@ fn decode_cursor(text: &str, scope_digest: &str) -> Result<String, AgentError> {
         return Err(bad());
     }
     value["lastName"].as_str().filter(|n| !n.is_empty() && n.len() <= 255).map(String::from).ok_or_else(bad)
-}
-
-/// Maps an error code from a service result back to the static code the error type carries.
-fn static_code(code: &str) -> &'static str {
-    const CODES: &[&str] = &[
-        "INVALID_INPUT", "TARGET_NOT_FOUND", "STALE_REVISION", "OPERATION_ID_REUSED", "COMMIT_UNKNOWN", "STORAGE_UNAVAILABLE", "DOCUMENT_INVALID", "WRONG_TARGET",
-        "FORBIDDEN", "CONFLICT", "CANCELLED", "CAPABILITY_UNAVAILABLE", "INTERNAL", "REBASE_CONFLICT",
-    ];
-    CODES.iter().copied().find(|c| *c == code).unwrap_or("INTERNAL")
 }
