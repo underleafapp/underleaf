@@ -81,7 +81,12 @@ export async function updateShare(request: Request, env: Env, id: string, now = 
   await limitWrites(env, signed)
   const { title, payload, bytes } = await readPublish(request)
   await env.SHARES.put(objectKey(id), payload, { httpMetadata: { contentType: "application/json" } })
-  await env.DB.prepare("UPDATE shares SET title = ?, bytes = ?, updated_at = ? WHERE id = ?").bind(title, bytes, now, id).run()
+  const changed = await env.DB.prepare("UPDATE shares SET title = ?, bytes = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL").bind(title, bytes, now, id).run()
+  // Turned off while this copy was uploading: it must not stay behind on the server.
+  if (!changed.meta.changes) {
+    await env.SHARES.delete(objectKey(id))
+    throw new ApiError(404, "not_found", "No such share link.")
+  }
   return json({ share: describe(request, { ...row, title, bytes, updated_at: now }) })
 }
 

@@ -110,6 +110,23 @@ describe.skipIf(!sqlite)("accounts and share links API", () => {
     expect((await call("/api/auth/me", { headers: auth })).status).toBe(401)
   })
 
+  it("keeps a dollar in a shared title, and leaves no copy of a link turned off while it was being updated", async () => {
+    const token = await signInApp()
+    const auth = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }
+    const created = await call("/api/shares", { method: "POST", headers: auth, body: JSON.stringify({ document: doc("Raising $1M for $& and $' ") }) })
+    const { share } = await created.json() as { share: { id: string } }
+    const page = await sharePage(new Request(`${ORIGIN}/s/${share.id}`), env, '<html><head lang="en"></head><body></body></html>', share.id)
+    expect(await page.text()).toContain("<title>Raising $1M for $&amp; and $&#39; · Underleaf</title>")
+    const put = env.SHARES.put
+    env.SHARES.put = async (key, value) => {
+      await call(`/api/shares/${share.id}`, { method: "DELETE", headers: auth })
+      await put(key, value)
+    }
+    expect((await call(`/api/shares/${share.id}`, { method: "PUT", headers: auth, body: JSON.stringify({ document: doc("Later") }) })).status).toBe(404)
+    expect(env.SHARES.objects.size).toBe(0)
+    expect((await call("/api/shares/%E0%A4%A")).status).toBe(404)
+  })
+
   it("publishes, reads without sign-in, republishes behind the same link, and turns it off", async () => {
     const token = await signInApp()
     const auth = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }

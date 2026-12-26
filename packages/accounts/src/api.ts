@@ -51,7 +51,8 @@ export async function handleApi(request: Request, env: Env, network: Network = {
     }
     const match = /^\/api\/shares\/([^/]+)$/.exec(path)
     if (match) {
-      const id = decodeURIComponent(match[1]!)
+      // Ids are letters and digits: nothing to decode, and a stray "%" is simply not found.
+      const id = match[1]!
       if (method === "GET") return await readShare(request, env, id)
       if (method === "PUT") return await updateShare(request, env, id)
       if (method === "DELETE") return await deleteShare(request, env, id)

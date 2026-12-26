@@ -186,7 +186,12 @@ export async function finishGoogleSignIn(request: Request, env: Env, network: Ne
   const google = await userResponse.json() as GoogleUser
   if (!google.id || !google.email || google.verified_email === false) return fail("provider")
 
-  const userId = await upsertUser(env.DB, google, now)
+  // The address can already belong to another account (e-mail is unique): say so where the person is waiting.
+  const userId = await upsertUser(env.DB, google, now).catch((error: unknown) => {
+    console.error("[auth]", error)
+    return null
+  })
+  if (!userId) return fail("account_conflict")
   if (pending.app_port) return toApp({ token: await createAppToken(env.DB, userId, now) })
   const session = await createSession(env.DB, userId, now)
   return redirect(pending.return_to ?? "/", [serializeCookie(SESSION_COOKIE, session, SESSION_TTL_MS / 1000, url.protocol === "https:")])

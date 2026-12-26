@@ -28,7 +28,8 @@ export async function sharePage(request: Request, env: Env, shell: string, id: s
     .replace(/<title>[\s\S]*?<\/title>/i, "")
     .replace(/<meta\s+(?:name|property)="(?:description|robots|og:[^"]*|twitter:[^"]*)"[^>]*>\s*/gi, "")
     .replace(/<link\s+rel="canonical"[^>]*>\s*/gi, "")
-    .replace(/<head([^>]*)>/i, `<head$1>\n    ${tags}`)
+    // A function, so "$1" or "$&" in a title is text and not a replacement pattern.
+    .replace(/<head[^>]*>/i, (head) => `${head}\n    ${tags}`)
   return new Response(html, {
     status: meta ? 200 : 404,
     headers: {

@@ -21,7 +21,7 @@ export default {
       const moved = shell.headers.get("Location")
       if (shell.status >= 300 && shell.status < 400 && moved) shell = await env.ASSETS.fetch(new URL(moved, request.url).toString())
       if (!shell.ok) return shell
-      return sharePage(request, env, await shell.text(), decodeURIComponent(share[1]!))
+      return sharePage(request, env, await shell.text(), share[1]!)
     }
     return env.ASSETS.fetch(request)
   },
