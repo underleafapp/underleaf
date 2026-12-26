@@ -158,10 +158,10 @@ pub fn overrides_issue(style: &Value) -> Option<crate::schema::Issue> {
 
 /// The first issue in a `publishing.theme` value.
 pub fn theme_issue(theme: &Value) -> Option<crate::schema::Issue> {
-    check(&S::Enum(THEME_ID_LIST), theme)
+    check(&S::Enum(&THEME_IDS), theme)
 }
 
-const THEME_ID_LIST: &[&str] = &["classic", "humanities", "report", "memo", "spec", "editorial"];
+static THEME_IDS: std::sync::LazyLock<Vec<&str>> = std::sync::LazyLock::new(theme_ids);
 
 // ---------------------------------------------------------------------------
 // Validation of stored and requested values.

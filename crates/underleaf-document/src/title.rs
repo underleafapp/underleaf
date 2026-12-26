@@ -1,5 +1,5 @@
 //! A document has two titles, its name and the printed front-matter title; a
-//! change to one carries to the other (`title-sync.ts`).
+//! change to one carries to the other.
 
 use serde_json::Value;
 

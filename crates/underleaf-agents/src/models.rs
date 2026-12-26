@@ -236,10 +236,9 @@ fn codex_models(env: &Env) -> Vec<Model> {
     let configured_effort = toml_string(&config, "model_reasoning_effort");
     let current = configured_model.as_ref().and_then(|m| models.iter().find(|model| model.choice.id == *m));
     let name = current.map(|c| c.choice.label.clone()).or(configured_model);
-    let default_efforts: Vec<Choice> = match current {
+    let default_efforts: Vec<Choice> = match current.or(models.first()) {
         Some(model) => model.efforts.as_ref().map(|e| e[1..].to_vec()).unwrap_or_default(),
-        None if models.is_empty() => vec![choice("low", "Low", "Answers fastest"), choice("medium", "Medium", "A middle ground"), choice("high", "High", "Thinks longer before it edits")],
-        None => models.first().and_then(|m| m.efforts.as_ref()).map(|e| e[1..].to_vec()).unwrap_or_default(),
+        None => vec![choice("low", "Low", "Answers fastest"), choice("medium", "Medium", "A middle ground"), choice("high", "High", "Thinks longer before it edits")],
     };
     let effort_name = configured_effort.map(|e| effort_label(&e));
     let mut all = vec![Model {

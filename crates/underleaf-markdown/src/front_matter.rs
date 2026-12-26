@@ -6,9 +6,11 @@
 use std::sync::LazyLock;
 
 use regex::Regex;
+use underleaf_document::publishing::front_matter_schema;
+use underleaf_document::schema::{Issue, check};
 use serde_json::{Map, Value, json};
 
-use crate::shared::{Json, js_trim, utf16_len};
+use crate::shared::{Json, js_trim};
 
 #[derive(Clone, Debug, PartialEq)]
 enum Yaml {
@@ -27,8 +29,6 @@ static KEY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^([A-Za-z][\w-]*)\s*
 static CLOSE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^(?:---|\.\.\.)[ \t]*\r?$").unwrap());
 static FIRST_KEY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*([A-Za-z][\w-]*)\s*:").unwrap());
 static TRAILING_COMMENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+#.*$").unwrap());
-static ORCID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$").unwrap());
-static EMAIL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"^[^\s@<>(){}\\"]+@[^\s@<>(){}\\"]+\.[^\s@<>(){}\\"]+$"#).unwrap());
 
 const KNOWN: [&str; 14] = ["title", "subtitle", "author", "authors", "affiliation", "affiliations", "abstract", "keywords", "date", "number-sections", "numbersections", "cover", "max-pages", "maxpages"];
 
@@ -266,77 +266,6 @@ fn to_front_matter(yaml: &[(String, Yaml)]) -> Json {
     out
 }
 
-/// Zod-style first issue of the front-matter schema: `(path, message)`.
-fn validate(front: &Json) -> Option<(String, String)> {
-    let too_big = |n: usize| format!("Too big: expected string to have <={n} characters");
-    let check = |path: &str, value: Option<&Value>, max: usize| -> Option<(String, String)> {
-        let s = value?.as_str()?;
-        (utf16_len(js_trim(s)) > max).then(|| (path.to_string(), too_big(max)))
-    };
-    for (key, max) in [("title", 500), ("subtitle", 500), ("date", 100)] {
-        if let Some(issue) = check(key, front.get(key), max) {
-            return Some(issue);
-        }
-    }
-    if let Some(Value::Array(authors)) = front.get("authors") {
-        if authors.len() > 100 {
-            return Some(("authors".into(), "Too big: expected array to have <=100 items".into()));
-        }
-        for (i, author) in authors.iter().enumerate() {
-            let a = author.as_object()?;
-            let name = a.get("name").and_then(Value::as_str).unwrap_or("");
-            if name.is_empty() {
-                return Some((format!("authors.{i}.name"), "Too small: expected string to have >=1 characters".into()));
-            }
-            if utf16_len(name) > 200 {
-                return Some((format!("authors.{i}.name"), too_big(200)));
-            }
-            if let Some(email) = a.get("email").and_then(Value::as_str) {
-                if utf16_len(email) > 200 {
-                    return Some((format!("authors.{i}.email"), too_big(200)));
-                }
-                if !EMAIL.is_match(email) {
-                    return Some((format!("authors.{i}.email"), "Use an e-mail address such as jane@example.org".into()));
-                }
-            }
-            if let Some(orcid) = a.get("orcid").and_then(Value::as_str) {
-                if !ORCID.is_match(orcid) {
-                    return Some((format!("authors.{i}.orcid"), "Use an ORCID iD such as 0000-0002-1825-0097".into()));
-                }
-            }
-            if let Some(Value::Array(marks)) = a.get("affiliations") {
-                if marks.len() > 20 || marks.iter().any(|m| m.as_u64().is_none_or(|n| n > 99)) {
-                    return Some((format!("authors.{i}.affiliations"), "Too big: expected number to be <=99".into()));
-                }
-            }
-        }
-    }
-    if let Some(Value::Array(affiliations)) = front.get("affiliations") {
-        if affiliations.len() > 50 {
-            return Some(("affiliations".into(), "Too big: expected array to have <=50 items".into()));
-        }
-        for (i, a) in affiliations.iter().enumerate() {
-            if a.as_str().is_some_and(|s| utf16_len(js_trim(s)) > 500) {
-                return Some((format!("affiliations.{i}"), too_big(500)));
-            }
-        }
-    }
-    if front.get("abstract").and_then(Value::as_str).is_some_and(|s| utf16_len(s) > 20000) {
-        return Some(("abstract".into(), too_big(20000)));
-    }
-    if let Some(Value::Array(keywords)) = front.get("keywords") {
-        if keywords.len() > 40 {
-            return Some(("keywords".into(), "Too big: expected array to have <=40 items".into()));
-        }
-        for (i, k) in keywords.iter().enumerate() {
-            if k.as_str().is_some_and(|s| utf16_len(js_trim(s)) > 100) {
-                return Some((format!("keywords.{i}"), too_big(100)));
-            }
-        }
-    }
-    None
-}
-
 fn is_true(value: &str) -> bool {
     matches!(value.to_lowercase().as_str(), "true" | "yes" | "on")
 }
@@ -486,7 +415,8 @@ pub fn split_front_matter(markdown: &str) -> Split {
         Err(e) => return invalid(format!("The front matter could not be read ({e}); it was not applied.")),
     };
     let front = to_front_matter(&yaml);
-    if let Some((path, message)) = validate(&front) {
+    if let Some(Issue { path, message, .. }) = check(&front_matter_schema(), &Value::Object(front.clone())) {
+        let path = path.join(".");
         return invalid(format!("The front matter is invalid ({path}: {message}); it was not applied."));
     }
     let numbering = get(&yaml, "number-sections").or_else(|| get(&yaml, "numbersections"));

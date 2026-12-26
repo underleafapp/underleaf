@@ -45,18 +45,10 @@ fn clip(text: &str, max: usize) -> String {
 }
 
 pub fn failure(error: &AgentError) -> ToolOutput {
-    let message = if error.message.is_empty() { "The Underleaf tool could not complete the request.".to_string() } else { clip(&error.message, 2_000) };
-    let mut body = Map::new();
-    body.insert("code".into(), error.code.into());
-    body.insert("message".into(), message.clone().into());
-    body.insert("retryable".into(), error.retryable.into());
-    if let Some(action) = &error.recovery_action {
-        body.insert("recoveryAction".into(), clip(action, 1_000).into());
-    }
-    if let Some(details) = &error.details {
-        body.insert("details".into(), Value::Object(details.clone()));
-    }
-    let mut result = json!({ "apiVersion": 1, "ok": false, "error": Value::Object(body) });
+    let mut clipped = error.clone();
+    clipped.message = if error.message.is_empty() { "The Underleaf tool could not complete the request.".to_string() } else { clip(&error.message, 2_000) };
+    clipped.recovery_action = error.recovery_action.as_deref().map(|action| clip(action, 1_000));
+    let mut result = json!({ "apiVersion": 1, "ok": false, "error": clipped.to_json() });
     let mut text = result.to_string();
     if text.len() > MAX_STRUCTURED_RESULT_BYTES {
         result = json!({ "apiVersion": 1, "ok": false, "error": { "code": error.code, "message": "The tool failed, but its error details exceed the 2 MB MCP response limit.", "retryable": error.retryable } });

@@ -4,6 +4,7 @@
 use serde_json::{json, Map, Value};
 use underleaf_document::canonical::canonical_json;
 use underleaf_document::UnderleafDocument;
+use underleaf_markdown::expand::collect_element_ids;
 use underleaf_markdown::codec::{serialize_blocks, SerializeOptions};
 use underleaf_markdown::front_matter::{publishing_yaml, YAML_SETTINGS};
 
@@ -12,24 +13,6 @@ const MAX_CHARS: usize = 8_000;
 
 fn id_of(node: &Value) -> Option<&str> {
     node.get("id").and_then(Value::as_str)
-}
-
-fn all_ids(document: &UnderleafDocument) -> Vec<String> {
-    let mut ids = Vec::new();
-    fn visit(nodes: &[Value], ids: &mut Vec<String>) {
-        for node in nodes {
-            if let Some(id) = id_of(node) {
-                if !ids.iter().any(|existing| existing == id) {
-                    ids.push(id.to_string());
-                }
-            }
-            if let Some(children) = node.get("children").and_then(Value::as_array) {
-                visit(children, ids);
-            }
-        }
-    }
-    visit(&document.content, &mut ids);
-    ids
 }
 
 fn markdown_of(node: &Value, ids: &[String]) -> String {
@@ -55,7 +38,7 @@ pub fn edit_report(before: &UnderleafDocument, after: &UnderleafDocument) -> Opt
             }
         }
     }
-    let (ids_before, ids_after) = (all_ids(before), all_ids(after));
+    let (ids_before, ids_after) = (collect_element_ids(&before.content).into_iter().collect::<Vec<_>>(), collect_element_ids(&after.content).into_iter().collect::<Vec<_>>());
     let mut blocks = Vec::new();
     let mut chars = 0usize;
     for id in &changed {

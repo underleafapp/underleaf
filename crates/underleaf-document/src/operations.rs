@@ -1,4 +1,4 @@
-//! The native content and metadata operations (`operations.ts`): `insertNodes`,
+//! The native content and metadata operations: `insertNodes`,
 //! `replaceNode`, `replaceElement`, `removeNodes`, `removeElements`, `moveNodes`, `setTitle`, `setPublishing`,
 //! `setVariables` and `replaceDocumentState`. Text, link, element-property and
 //! table operations are in `extended.rs`, BibTeX import in `import_bibtex.rs`.
@@ -87,7 +87,7 @@ fn normalize_node(mut node: Value) -> Value {
     node
 }
 
-/// Parses one operation against the current state, like `generateNativeDocumentOperation`,
+/// Parses one operation against the current state,
 /// with the observations it reports (only `importBibtex` has any).
 pub fn generate_with_diagnostics(name: &str, args: &Map<String, Value>, state: &DocumentState) -> Result<(Operation, Vec<OperationDiagnostic>), String> {
     if name == "importBibtex" {

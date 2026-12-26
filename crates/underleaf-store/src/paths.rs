@@ -76,11 +76,6 @@ pub fn resolve_project_path(root: &Path, input: &str, allow_missing: bool) -> Re
     }
 }
 
-pub fn assert_regular_file(file: &Path) -> Result<()> {
-    let meta = std::fs::symlink_metadata(file)?;
-    if meta.is_file() { Ok(()) } else { Err(StoreError::InvalidInput("A regular file is required.".into())) }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

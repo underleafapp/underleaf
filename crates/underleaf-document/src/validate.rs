@@ -1,6 +1,5 @@
 //! Structural validation: what `CONTENT_SCHEMA` and `DOCUMENT_SNAPSHOT_DATA_SCHEMA`
-//! check before any block-specific data. Messages match the TypeScript ones so
-//! agents see the same errors from either engine.
+//! check before any block-specific data.
 
 use rustc_hash::FxHashSet;
 

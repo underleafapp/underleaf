@@ -73,7 +73,6 @@ fn expected(ty: &Ty) -> &'static str {
     }
 }
 
-/// Validates one value, returning the (possibly normalised) value or the problems found.
 /// Some models (Gemini through Antigravity, for one) send a nested object as its JSON text, or a document
 /// target as its bare path. Read those as what they plainly mean instead of refusing the call.
 pub fn coerce(ty: &Ty, value: Option<&Value>) -> Option<Value> {
@@ -82,22 +81,20 @@ pub fn coerce(ty: &Ty, value: Option<&Value>) -> Option<Value> {
     match ty {
         Ty::Obj => parsed.filter(Value::is_object),
         Ty::Arr { .. } => parsed.filter(Value::is_array),
-        Ty::Target => match parsed {
+        Ty::Target | Ty::Scope => match parsed {
             Some(Value::Object(map)) => Some(Value::Object(map)),
             Some(_) => None,
-            None if !text.is_empty() => Some(serde_json::json!({ "kind": "local", "path": text })),
-            None => None,
-        },
-        Ty::Scope => match parsed {
-            Some(Value::Object(map)) => Some(Value::Object(map)),
-            Some(_) => None,
-            None if !text.is_empty() => Some(serde_json::json!({ "kind": "local", "rootPath": text })),
+            None if !text.is_empty() => {
+                let key = if matches!(ty, Ty::Target) { "path" } else { "rootPath" };
+                Some(serde_json::json!({ "kind": "local", (key): text }))
+            }
             None => None,
         },
         _ => None,
     }
 }
 
+/// Validates one value, returning the (possibly normalised) value or the problems found.
 fn check(ty: &Ty, value: Option<&Value>, path: &str, issues: &mut Vec<String>) -> Option<Value> {
     let coerced = coerce(ty, value);
     let value = coerced.as_ref().or(value);
@@ -247,7 +244,7 @@ pub fn validate(fields: &[Field], input: &Map<String, Value>) -> Result<Map<Stri
                     check(&field.ty, None, field.name, &mut issues);
                 }
             }
-            // `undefined` and absent are the same to a JSON client that sends null for "not set" only where optional.
+            // Some clients send null for "not set": on an optional field that is the same as leaving it out.
             Some(Value::Null) if !field.required => {
                 if let Some(default) = &field.default {
                     out.insert(field.name.into(), default.clone());

@@ -29,7 +29,7 @@ fn toml(value: &str) -> String {
     serde_json::to_string(value).unwrap_or_default()
 }
 
-fn strings(items: &[&str]) -> Vec<String> {
+pub(crate) fn strings(items: &[&str]) -> Vec<String> {
     items.iter().map(|s| s.to_string()).collect()
 }
 

@@ -44,6 +44,16 @@ pub const IMAGE_TYPES: [(&str, &str); 10] = [
     ("image/heic", "heic"),
     ("image/heif", "heif"),
 ];
+/// The image type a file's extension says it is.
+pub fn image_mime(file: &Path) -> Option<&'static str> {
+    let extension = file.extension()?.to_string_lossy().to_ascii_lowercase();
+    let extension = match extension.as_str() {
+        "jpeg" => "jpg",
+        "tif" => "tiff",
+        other => other,
+    };
+    IMAGE_TYPES.iter().find(|(_, e)| *e == extension).map(|(t, _)| *t)
+}
 pub const MAX_IMAGE_BYTES: usize = 25 * 1024 * 1024;
 
 /// Saves an image in `<name>.assets/` beside the document and returns the path a node refers to it by (relative to

@@ -2,6 +2,7 @@
 //! Markdown does not parse back to the same node is kept as an `underleaf` JSON
 //! fence instead.
 
+use underleaf_document::canonical::canonical_json;
 use std::collections::HashMap;
 
 use serde_json::{Map, Value};
@@ -89,21 +90,9 @@ fn normalize(node: &Value, top: bool) -> Value {
     Value::Object(next)
 }
 
-fn sort_keys(value: &Value) -> Value {
-    match value {
-        Value::Array(a) => Value::Array(a.iter().map(sort_keys).collect()),
-        Value::Object(m) => {
-            let mut entries: Vec<_> = m.iter().collect();
-            entries.sort_by(|a, b| a.0.encode_utf16().cmp(b.0.encode_utf16()));
-            Value::Object(entries.into_iter().map(|(k, v)| (k.clone(), sort_keys(v))).collect())
-        }
-        o => o.clone(),
-    }
-}
-
 /// Canonical form used to decide whether a block survived Markdown unchanged.
 pub fn canonical_block(node: &Value) -> String {
-    sort_keys(&normalize(node, true)).to_string()
+    canonical_json(&normalize(node, true))
 }
 
 fn fix_joins(blocks: Vec<CompactBlock>) -> Vec<CompactBlock> {

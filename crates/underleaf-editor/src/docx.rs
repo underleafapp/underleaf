@@ -260,7 +260,7 @@ impl Line {
         self.pieces.push(Piece::Inline(leaf));
     }
 
-    /// The inline content on its own (inside a link), with anything that is a block left out.
+    /// Puts the collected words into a link to `url`.
     fn link(&mut self, url: &str, words: &mut Vec<Value>) {
         if !words.is_empty() {
             self.pieces.push(Piece::Inline(json!({ "type": "a", "url": url, "id": id(), "children": std::mem::take(words) })));

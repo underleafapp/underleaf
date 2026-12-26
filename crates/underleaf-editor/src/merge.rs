@@ -145,12 +145,11 @@ pub fn merge(base: &DocumentState, theirs: &DocumentState, mine: &DocumentState)
                 result.push(if mine_changed { (*mine_block).clone() } else { block.clone() });
             }
             None => {
-                // The editor removed it: gone unless the file changed it meanwhile.
-                if base_blocks.contains_key(block_id) && !theirs_changed {
-                    continue;
-                }
+                // The editor removed it: it stays gone, and is listed in `kept` if the file had changed it meanwhile.
                 if base_blocks.contains_key(block_id) {
-                    kept.push(block_id.to_string());
+                    if theirs_changed {
+                        kept.push(block_id.to_string());
+                    }
                     continue;
                 }
                 result.push(block.clone());

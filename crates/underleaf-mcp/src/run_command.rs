@@ -202,9 +202,10 @@ pub fn run(config: &CommandConfig, root: &Path, arguments: &Value) -> ToolOutput
         }
     };
     let timeout = Duration::from_secs(arguments.get("timeoutSeconds").and_then(Value::as_u64).unwrap_or(DEFAULT_TIMEOUT_SECONDS).clamp(1, MAX_TIMEOUT_SECONDS));
-    if config.mode == Mode::Ask || needs_approval_in_turbo(command).is_some() {
+    let needs_approval = needs_approval_in_turbo(command);
+    if config.mode == Mode::Ask || needs_approval.is_some() {
         if let Err(reason) = approved(config, command, &cwd) {
-            return failure(match needs_approval_in_turbo(command) {
+            return failure(match needs_approval {
                 Some(why) if config.mode == Mode::Turbo => format!("This command needs the person's approval even in Turbo mode, because {why}. {reason}"),
                 _ => reason,
             });
@@ -264,8 +265,7 @@ pub fn run(config: &CommandConfig, root: &Path, arguments: &Value) -> ToolOutput
     while let Some(left) = drain_until.checked_duration_since(Instant::now()) {
         match source.recv_timeout(left.min(Duration::from_millis(300))) {
             Ok(chunk) => output.push(&chunk),
-            Err(mpsc::RecvTimeoutError::Timeout) => break,
-            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            Err(_) => break,
         }
     }
     kill_tree(&mut child);

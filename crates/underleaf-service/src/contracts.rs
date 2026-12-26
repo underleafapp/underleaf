@@ -1,4 +1,4 @@
-//! The agent contract (`packages/contracts/src/agent`): error codes, results
+//! The agent contract: error codes, results
 //! and the operation envelope, as JSON the CLI and MCP hand to agents.
 
 use underleaf_document::js::js_trim;
@@ -162,19 +162,7 @@ impl RevisionExpectation {
     }
 }
 
-/// The expectation to hand back so an agent can retry or continue without another read.
-pub fn next_expectation(revision: &str, file_digest: Option<&str>) -> RevisionExpectation {
-    match file_digest {
-        Some(digest) => RevisionExpectation { revision: None, file_digest: Some(digest.to_string()) },
-        None => RevisionExpectation { revision: Some(revision.to_string()), file_digest: None },
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct OperationRequest {
-    pub name: String,
-    pub args: Map<String, Value>,
-}
+pub use underleaf_markdown::expand::OpRequest as OperationRequest;
 
 /// A validated operation envelope, with the strings Zod trims already trimmed.
 #[derive(Debug, Clone)]
@@ -225,7 +213,7 @@ fn envelope_schema() -> S {
     ])
 }
 
-/// `OPERATION_ENVELOPE_SCHEMA.safeParse`: the first problem, worded as Zod words it.
+/// Reads an operation envelope; the error is its first problem.
 pub fn parse_envelope(raw: &Value) -> Result<Envelope, String> {
     if let Some(issue) = check(&envelope_schema(), raw) {
         // Name where the problem is; an operation is {name, args}, which agents often write another way.

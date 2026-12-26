@@ -42,8 +42,8 @@ pub fn front_matter_schema() -> S {
 pub fn publishing_schema() -> S {
     object(vec![
         ("pageNumbers", S::Bool, true),
-        ("pageNumberStart", S::Int, true),
-        ("pageNumberOffset", S::Int, true),
+        ("pageNumberStart", S::IntRange { min: None, max: None }, true),
+        ("pageNumberOffset", S::IntRange { min: None, max: None }, true),
         ("header", S::Bool, true),
         ("footer", S::Bool, true),
         ("headerText", text(120), true),

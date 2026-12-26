@@ -1,10 +1,9 @@
 //! Bounded reads and atomic writes.
 
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-use fs4::fs_std::FileExt;
 use sha2::{Digest, Sha256};
 
 use crate::{Result, StoreError};
@@ -77,8 +76,10 @@ impl FileLock {
         loop {
             let file = OpenOptions::new().create(true).truncate(false).write(true).open(&path)?;
             loop {
-                if FileExt::try_lock_exclusive(&file)? {
-                    break;
+                match file.try_lock() {
+                    Ok(()) => break,
+                    Err(TryLockError::WouldBlock) => {}
+                    Err(TryLockError::Error(error)) => return Err(error.into()),
                 }
                 if started.elapsed() >= LOCK_WAIT {
                     return Err(StoreError::Storage(format!(
@@ -102,7 +103,7 @@ impl Drop for FileLock {
         // Removed while still held, so a process waiting on this file finds it gone and locks a new one.
         #[cfg(unix)]
         let _ = fs::remove_file(&self.path);
-        let _ = FileExt::unlock(&self.file);
+        let _ = self.file.unlock();
     }
 }
 

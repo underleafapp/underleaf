@@ -7,7 +7,7 @@ pub struct Variable {
     pub value: String,
 }
 
-/// Content and metadata an operation reads and writes (`NativeDocumentState` in TypeScript).
+/// Content and metadata an operation reads and writes.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DocumentState {
     pub content: Vec<Value>,
@@ -28,7 +28,7 @@ pub fn node_id(node: &Value) -> Option<&str> {
     node.get("id").and_then(Value::as_str)
 }
 
-/// Where a node sits: its type and the ids of the elements above it (`indexNativeElements`).
+/// Where a node sits: its type and the ids of the elements above it.
 pub struct ElementLocation {
     pub kind: String,
     pub ancestors: Vec<String>,

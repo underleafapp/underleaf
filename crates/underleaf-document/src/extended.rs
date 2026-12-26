@@ -645,8 +645,8 @@ fn unwrap_link(nodes: &mut Vec<Value>, id: &str) -> bool {
     false
 }
 
-fn table_rows_mut(table: &mut Value) -> Option<Vec<&mut Value>> {
-    Some(table.get_mut("children")?.as_array_mut()?.iter_mut().collect())
+fn table_rows_mut(table: &mut Value) -> Option<&mut Vec<Value>> {
+    table.get_mut("children")?.as_array_mut()
 }
 
 /// Applies one operation to a copy of the state; `None` when its target has gone.
@@ -733,7 +733,7 @@ pub fn apply(state: &DocumentState, operation: &Extended) -> Option<DocumentStat
         }
         Extended::SetTableCellContent { table_id, row_index, cell_index, content } => {
             let table = find_node_mut(&mut next.content, table_id)?;
-            let mut rows = table_rows_mut(table)?;
+            let rows = table_rows_mut(table)?;
             let cell = rows.get_mut(*row_index)?.get_mut("children")?.as_array_mut()?.get_mut(*cell_index)?;
             let kept = cell.get("children").and_then(|c| c.get(0)).filter(|p| p.get("type").and_then(Value::as_str) == Some("p")).and_then(|p| p.get("id")).cloned();
             cell["children"] = Value::Array(content.clone());
@@ -754,7 +754,7 @@ pub fn apply(state: &DocumentState, operation: &Extended) -> Option<DocumentStat
         }
         Extended::InsertTableColumn { table_id, index, cells } => {
             let table = find_node_mut(&mut next.content, table_id)?;
-            for (row, cell) in table_rows_mut(table)?.into_iter().zip(cells) {
+            for (row, cell) in table_rows_mut(table)?.iter_mut().zip(cells) {
                 let children = row.get_mut("children")?.as_array_mut()?;
                 let mut cell = cell.clone();
                 wrap_inline_cell(&mut cell, None);

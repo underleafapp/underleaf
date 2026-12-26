@@ -131,9 +131,6 @@ impl<'a> History<'a> {
     }
 
     pub fn list(&self, path: &str, cursor: Option<&str>, limit: u64) -> Result<Value, AgentError> {
-        if !(1..=100).contains(&limit) {
-            return Err(invalid("Choose a history page size from 1 to 100."));
-        }
         let all = self.all(path)?;
         let start = match cursor {
             Some(cursor) => all.iter().position(|s| s.id == cursor).map(|i| i + 1).ok_or_else(|| invalid("The history cursor no longer exists. Restart the list."))?,
@@ -172,9 +169,6 @@ impl<'a> History<'a> {
     }
 
     pub fn read(&self, path: &str, snapshot_id: &str, offset: u64, limit: u64, max_bytes: u64) -> Result<Value, AgentError> {
-        if !(1..=100).contains(&limit) || !(1024..=2_000_000).contains(&max_bytes) {
-            return Err(invalid("Choose valid history page and byte limits."));
-        }
         let (snapshot, document) = self.read_full(path, snapshot_id)?;
         let revision = snapshot["revision"].as_str().map(String::from).unwrap_or_else(|| revision_of(&document.state()));
         let total = document.content.len() as u64;
@@ -326,9 +320,6 @@ impl<'a> History<'a> {
     /// Undo goes back one version from the current one. A restore is a version like any other, so undoing
     /// right after one goes back to what was there before it; undoing again after an undo keeps walking back.
     pub fn undo(&self, path: &str, expected: &Value, steps: u64, operation_id: &str, actor: &Actor) -> Result<Value, AgentError> {
-        if !(1..=50).contains(&steps) {
-            return Err(invalid("Undo between 1 and 50 steps."));
-        }
         let versions: Vec<Summary> = self.all(path)?.into_iter().filter(|s| s.value["kind"] == "version").collect();
         let current_first = versions.first().is_some_and(|s| s.value["current"] == true);
         let mut earlier: Vec<&Summary> = if current_first { versions.iter().skip(1).collect() } else { versions.iter().collect() };

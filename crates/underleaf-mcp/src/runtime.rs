@@ -95,14 +95,15 @@ impl Runtime {
 
     /// Calls one tool: validates its input against the action's fields, runs it, shapes the answer.
     pub fn call(&self, tool: &str, arguments: &Value) -> ToolOutput {
-        match self.run(tool, arguments, false) {
-            Ok(value) => result::success(value),
-            Err(error) => result::failure(&error),
-        }
+        self.answer(tool, arguments, false)
     }
 
     pub(crate) fn call_mcp(&self, tool: &str, arguments: &Value) -> ToolOutput {
-        match self.run(tool, arguments, true) {
+        self.answer(tool, arguments, true)
+    }
+
+    fn answer(&self, tool: &str, arguments: &Value, mcp: bool) -> ToolOutput {
+        match self.run(tool, arguments, mcp) {
             Ok(value) => result::success(value),
             Err(error) => result::failure(&error),
         }
@@ -167,7 +168,7 @@ impl Runtime {
         {
             input.insert("expectedRevision".into(), json!({ "fileDigest": "0".repeat(64) }));
         }
-        let validated = validate(&definition.fields, &input).map_err(|issues| {
+        let mut validated = validate(&definition.fields, &input).map_err(|issues| {
             let issues = issues
                 .into_iter()
                 .map(|issue| {
@@ -181,7 +182,6 @@ impl Runtime {
             let hint = format!("Fields for action {}: {} (a name ending in ? is optional).", definition.name, self.signature(definition));
             self.input_error(issues, &hint)
         })?;
-        let mut validated = validated;
         if definition.name.starts_with("comment") || definition.name == "suggest_change" {
             validated.insert("action".into(), json!(definition.name));
         }

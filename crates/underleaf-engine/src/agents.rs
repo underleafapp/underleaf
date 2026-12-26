@@ -51,7 +51,7 @@ fn host_with(mcp: underleaf_agents::commands::McpCommand) -> Host {
 }
 
 fn agent_named(id: &str) -> Result<Agent, String> {
-    Agent::ALL.into_iter().find(|a| a.id() == id).ok_or_else(|| format!("Unknown agent \"{id}\"."))
+    Agent::parse(id).ok_or_else(|| format!("Unknown agent \"{id}\"."))
 }
 
 /// `file:<path>` is how the page names an open document.
@@ -132,8 +132,7 @@ impl Agents {
             }
             None => {
                 // A look may be under way (started at launch): wait for it rather than start another.
-                let _wait = locked(&self.looking);
-                drop(_wait);
+                drop(locked(&self.looking));
                 // Bound first: a guard in the match's own expression would be held into refresh_list.
                 let listed = locked(&self.listed).clone();
                 match listed {
@@ -292,7 +291,6 @@ impl Material {
     }
 
     fn add_to(&self, server: &mut underleaf_agents::commands::McpCommand, file: &std::path::Path) {
-        // The agent may change only this document (`underleaf-mcp --document`), whatever else is in the folder.
         let attached = !self.attachments.is_empty() || !self.folders.is_empty();
         let inbox = crate::editor::attachments_dir(file);
         // Earlier messages' attachments stay readable in later turns of the chat.
@@ -301,6 +299,7 @@ impl Material {
         for folder in folders {
             server.args.extend(["--sources".to_string(), folder.to_string_lossy().into_owned()]);
         }
+        // The agent may change only this document (`underleaf-mcp --document`), whatever else is in the folder.
         server.args.extend(["--document".to_string(), file.to_string_lossy().into_owned()]);
     }
 

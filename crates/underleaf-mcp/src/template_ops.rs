@@ -76,9 +76,6 @@ fn summary(template: &Value) -> Value {
 }
 
 pub fn list(query: Option<&str>, cursor: Option<&str>, limit: usize) -> Result<Value, AgentError> {
-    if !(1..=100).contains(&limit) {
-        return Err(invalid("Choose a template page size from 1 to 100."));
-    }
     let mut templates: Vec<Value> = all()?.into_iter().filter(|t| query.map_or(true, |q| t["name"].as_str().unwrap_or_default().to_lowercase().contains(&q.to_lowercase()))).collect();
     templates.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
     let start = match cursor {
@@ -114,9 +111,8 @@ pub fn read(id: &str) -> Result<Value, AgentError> {
 }
 
 pub fn save(template_id: Option<&str>, expected: Option<&str>, operation_id: &str, def: &Value) -> Result<Value, AgentError> {
-    if let Some(id) = template_id
-        && get(id)?.is_none()
-    {
+    let found = template_id.map(get).transpose()?;
+    if let (Some(id), Some(None)) = (template_id, &found) {
         return Err(AgentError::new("TARGET_NOT_FOUND", format!("There is no template {id} to update. To save a new template, leave out templateId and expectedRevision; template_list shows the existing ones.")));
     }
     if template_id.is_some() != expected.is_some() {
@@ -134,7 +130,10 @@ pub fn save(template_id: Option<&str>, expected: Option<&str>, operation_id: &st
     let state: DocumentState = serde_json::from_value(def["state"].clone()).map_err(|e| invalid(&format!("The template state is not valid: {e}")))?;
     validate_state(&state).map_err(|m| invalid(&format!("The template state is not valid: {m}")))?;
     let request_hash = digest(&json!({ "operationId": operation_id, "id": id, "definition": def, "expectedRevision": expected }));
-    let existing = get(&id)?;
+    let existing = match found {
+        Some(found) => found,
+        None => get(&id)?,
+    };
     if let Some(existing) = &existing {
         if existing["requestHash"].as_str() == Some(request_hash.as_str()) {
             return Ok(summary(existing));
@@ -144,8 +143,6 @@ pub fn save(template_id: Option<&str>, expected: Option<&str>, operation_id: &st
             Some(expected) if expected != revision(existing) => return Err(AgentError::new("STALE_REVISION", "The local template changed. Read it again before saving.")),
             _ => {}
         }
-    } else if expected.is_some() {
-        return Err(AgentError::new("TARGET_NOT_FOUND", "The local template does not exist."));
     }
     let saved = json!({
         "id": id, "name": def["title"], "description": def.get("description").cloned().unwrap_or(json!("")),

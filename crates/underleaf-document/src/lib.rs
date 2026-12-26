@@ -1,8 +1,7 @@
-//! The Underleaf V2 document model in Rust: what `packages/document-core`
-//! (schema, operations, digest) does in TypeScript. A document is a Plate
+//! The Underleaf V2 document model. A document is a Plate
 //! value (JSON nodes) plus a title, publishing settings and variables.
 //! Nodes stay `serde_json::Value`: the node types carry open-ended data
-//! (`passthrough` in the TypeScript schemas), so the model validates structure
+//!, so the model validates structure
 //! and identity and leaves block-specific data to the converters that read it.
 
 pub mod canonical;

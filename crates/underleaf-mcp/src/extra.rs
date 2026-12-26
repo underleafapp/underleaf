@@ -83,8 +83,8 @@ pub fn actions() -> Vec<ActionDef> {
             vec![req("target", TARGET), req("expectedRevision", Ty::Revision), opt("operationId", OPERATION_ID), req("assetId", Ty::Str { min: 1, max: 512 })],
             |rt, i| asset_ops::remove(rt, &path_of(&i), &i["expectedRevision"], &operation_id(&i), &string(&i, "assetId")),
         ),
-        def(READ, "template_list", vec![opt("source",Ty::Enum(&["personal","bundled"])),opt("starter", Ty::Str {min:1,max:80}),opt("query", Ty::Str { min: 0, max: 200 }), opt("cursor", Ty::Str { min: 0, max: 1024 }), with_default("limit", Ty::Int { min: 1, max: 100 }, json!(20))], |rt, i| {
-            if i.get("source").is_some_and(|v| v == "bundled") || i.contains_key("starter") { return crate::continuity::starters(rt,i); }
+        def(READ, "template_list", vec![opt("source",Ty::Enum(&["personal","bundled"])),opt("starter", Ty::Str {min:1,max:80}),opt("query", Ty::Str { min: 0, max: 200 }), opt("cursor", Ty::Str { min: 0, max: 1024 }), with_default("limit", Ty::Int { min: 1, max: 100 }, json!(20))], |_, i| {
+            if i.get("source").is_some_and(|v| v == "bundled") || i.contains_key("starter") { return crate::continuity::starters(i); }
             template_ops::list(i.get("query").and_then(Value::as_str).filter(|q| !q.is_empty()), i.get("cursor").and_then(Value::as_str), number(&i, "limit", 20) as usize)
         }),
         def(READ, "template_read", vec![req("templateId", Ty::Str { min: 1, max: 256 })], |_, i| template_ops::read(&string(&i, "templateId"))),

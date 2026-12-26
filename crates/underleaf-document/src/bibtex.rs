@@ -425,10 +425,6 @@ fn in_schema_order(candidate: &Map<String, Value>) -> Map<String, Value> {
     ORDER.iter().filter_map(|name| candidate.get(*name).map(|v| ((*name).to_string(), v.clone()))).collect()
 }
 
-fn syntax_error(diagnostics: &mut Vec<BibtexDiagnostic>, key: Option<String>, message: String) {
-    diagnostics.push(BibtexDiagnostic { code: "bibtex-syntax", key, severity: "error", message: format!("{message}; parsing stopped at this entry.") });
-}
-
 pub fn parse_bibtex(source: &str) -> BibtexParseResult {
     let mut entries = Vec::new();
     let mut diagnostics = Vec::new();
@@ -491,7 +487,7 @@ pub fn parse_bibtex(source: &str) -> BibtexParseResult {
         })();
         if let Err(message) = outcome {
             let key = context.key.clone();
-            syntax_error(&mut diagnostics, key, message);
+            diagnostics.push(BibtexDiagnostic { code: "bibtex-syntax", key, severity: "error", message: format!("{message}; parsing stopped at this entry.") });
             break;
         }
     }
@@ -617,12 +613,6 @@ pub fn serialize_bibtex(entries: &[Value]) -> String {
     blocks.join("\n\n")
 }
 
-fn sorted(entry: &Value) -> Vec<(String, Value)> {
-    let mut pairs: Vec<(String, Value)> = entry.as_object().map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect()).unwrap_or_default();
-    pairs.sort_by(|a, b| a.0.cmp(&b.0));
-    pairs
-}
-
 /// Serialized BibTeX that parses back to exactly `entries`, or `None`.
 pub fn serialize_bibtex_exact(entries: &[Value]) -> Option<String> {
     if entries.is_empty() {
@@ -633,5 +623,5 @@ pub fn serialize_bibtex_exact(entries: &[Value]) -> Option<String> {
     if parsed.diagnostics.iter().any(|d| d.severity == "error") {
         return None;
     }
-    (parsed.entries.len() == entries.len() && parsed.entries.iter().zip(entries).all(|(a, b)| sorted(a) == sorted(b))).then_some(text)
+    (parsed.entries == entries).then_some(text)
 }

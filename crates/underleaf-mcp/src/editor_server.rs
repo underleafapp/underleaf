@@ -259,7 +259,7 @@ pub fn open(document: &Path, port: u16) -> Result<Opened, String> {
     let path = plain_path(&document);
     // The page opens it the same way, so a file that is not a document fails here and not in the page.
     underleaf_engine::dispatch(&Value::Null, "editor_open", &json!({ "path": path }))?;
-    let editor = start(port)?;
+    let editor = start_with(port, false, None)?;
     let session_id = editor.documents.lock().map_err(|e| e.to_string())?
         .entry(path.clone()).or_insert_with(OpenDocument::new).session_id.clone();
     crate::editor_lasting::Kept::note(editor.port, std::slice::from_ref(&path));
@@ -308,10 +308,6 @@ fn listen(port: u16, key: &str, exact: bool) -> Result<(std::net::TcpListener, V
     }
     // Something else has the kept port now: take another and keep that one instead.
     Ok((any()?, vec![]))
-}
-
-fn start(port: u16) -> Result<Arc<Editor>, String> {
-    start_with(port, false, None)
 }
 
 /// A killed MCP process cannot hand off its listener. Recover a free port before the
@@ -446,7 +442,7 @@ fn type_of(name: &str) -> &'static str {
         "wasm" => "application/wasm",
         "txt" => "text/plain; charset=utf-8",
         "pdf" => "application/pdf",
-        _ => crate::asset_ops::mime_for_extension(Path::new(name)).unwrap_or("application/octet-stream"),
+        _ => underleaf_store::uleaf::image_mime(Path::new(name)).unwrap_or("application/octet-stream"),
     }
 }
 

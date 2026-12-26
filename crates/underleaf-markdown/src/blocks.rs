@@ -238,8 +238,8 @@ fn div_open(kind: &str, id: Option<&str>, values: &[(&str, Option<&str>)]) -> St
     if let Some(id) = id {
         parts.push(format!("#{id}"));
     }
-    for key in ["variant", "icon", "width", "title"] {
-        if let Some(Some(value)) = values.iter().find(|(k, _)| *k == key).map(|(_, v)| v) {
+    for (key, value) in values {
+        if let Some(value) = value {
             parts.push(format!("{key}={}", stringify(&Value::String((*value).to_string()))));
         }
     }

@@ -1,4 +1,4 @@
-//! Design guardrails for agent writes (`design-policy.ts`). Agents choose
+//! Design guardrails for agent writes. Agents choose
 //! structure (blocks, block kinds, chart types, callout variants) and the
 //! document theme; they do not hand-style runs or blocks. `enforce_agent_design_policy`
 //! strips hand styling an agent write added (styling a person already applied

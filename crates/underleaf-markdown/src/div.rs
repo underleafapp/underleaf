@@ -88,44 +88,8 @@ pub fn parse_div_attributes(text: &str) -> Option<DivAttributes> {
     Some(DivAttributes { kind, id, values })
 }
 
-/// Index of the line that closes the div whose body starts at `from`, or `None`.
-/// Code fences are skipped and nested openers must be closed first.
-pub fn find_div_close(lines: &[&str], from: usize) -> Option<usize> {
-    let mut depth = 0usize;
-    let mut fence: Option<(char, usize)> = None;
-    for (index, line) in lines.iter().enumerate().skip(from) {
-        if let Some((ch, length)) = fence {
-            if let Some(close) = FENCE_CLOSE.captures(line) {
-                let run = &close[1];
-                if run.starts_with(ch) && run.len() >= length {
-                    fence = None;
-                }
-            }
-            continue;
-        }
-        if let Some(open) = FENCE_OPEN.captures(line) {
-            let run = &open[1];
-            fence = Some((run.chars().next().unwrap(), run.len()));
-            continue;
-        }
-        if let Some(opener) = DIV_OPENER.captures(line) {
-            if parse_div_attributes(&opener[2]).is_some() {
-                depth += 1;
-                continue;
-            }
-        }
-        if DIV_CLOSER.is_match(line) {
-            if depth == 0 {
-                return Some(index);
-            }
-            depth -= 1;
-        }
-    }
-    None
-}
-
-/// For every div opener (outside code fences), the line that closes it, found in one pass by the same rules as
-/// [`find_div_close`]: scanning on from each opener took the square of the length when thousands were never closed.
+/// For every div opener (outside code fences), the line that closes it (nested openers close first), found in one
+/// pass: scanning on from each opener took the square of the length when thousands were never closed.
 pub fn div_closes(lines: &[&str]) -> std::collections::HashMap<usize, usize> {
     let mut closes = std::collections::HashMap::new();
     let mut open: Vec<usize> = vec![];

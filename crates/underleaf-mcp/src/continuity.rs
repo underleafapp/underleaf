@@ -17,7 +17,7 @@ pub fn starter(id: &str) -> Result<&'static Value, AgentError> {
         .ok_or_else(|| AgentError::new("INVALID_INPUT", "Choose a starter from template_list with source=bundled."))
 }
 
-pub fn starters(_: &Runtime, input: Map<String, Value>) -> Result<Value, AgentError> {
+pub fn starters(input: Map<String, Value>) -> Result<Value, AgentError> {
     if let Some(id) = input.get("starter").and_then(Value::as_str) {
         return starter(id).cloned();
     }

@@ -2,6 +2,7 @@
 
 use serde_json::{json, Map, Value};
 use underleaf_document::canonical::canonical_json;
+use underleaf_markdown::expand::collect_element_ids;
 use underleaf_markdown::codec::{serialize_blocks, SerializeOptions};
 
 use crate::contracts::AgentError;
@@ -85,23 +86,6 @@ fn parse_request(raw: &Value) -> Result<ReadRequest, AgentError> {
     })
 }
 
-fn collect_ids(nodes: &[Value]) -> Vec<String> {
-    let mut ids = Vec::new();
-    let mut pending: Vec<&Value> = nodes.iter().collect();
-    while let Some(node) = pending.pop() {
-        let Some(map) = node.as_object() else { continue };
-        if let Some(id) = map.get("id").and_then(Value::as_str) {
-            if !ids.iter().any(|existing| existing == id) {
-                ids.push(id.to_string());
-            }
-        }
-        if let Some(children) = map.get("children").and_then(Value::as_array) {
-            pending.extend(children.iter());
-        }
-    }
-    ids
-}
-
 /// A copy of `value` with every long `data:` URL string replaced by a marker.
 pub fn elide_data_urls(value: &Value) -> Value {
     match value {
@@ -141,7 +125,7 @@ pub fn read_document(repository: &LocalRepository, raw: &Value) -> Result<Value,
     let stop = total.min(start.saturating_add(request.limit));
     let publishing = if request.compact { elide_data_urls(&Value::Object(document.publishing.clone())) } else { Value::Object(document.publishing.clone()) };
     let window: &[Value] = if start >= stop { &[] } else { &document.content[start..stop] };
-    let blocks = if request.compact { serialize_blocks(window, &SerializeOptions { document_ids: collect_ids(&document.content) }) } else { vec![] };
+    let blocks = if request.compact { serialize_blocks(window, &SerializeOptions { document_ids: collect_element_ids(&document.content).into_iter().collect() }) } else { vec![] };
     let variables = serde_json::to_value(&document.variables).unwrap_or(json!([]));
 
     let make = |items: Vec<Value>, count: usize, too_large: bool| -> Value {

@@ -82,28 +82,10 @@ fn closest_command(word: &str) -> Option<&'static str> {
     let word = word.to_lowercase();
     COMMANDS
         .iter()
-        .map(|command| (typos(&word, command), *command))
+        .map(|command| (strsim::osa_distance(&word, command), *command))
         .filter(|(distance, command)| *distance <= 2 && *distance < command.len() - 1)
         .min()
         .map(|(_, command)| command)
-}
-
-/// Letters to add, drop, change or swap with the next one to turn `a` into `b`.
-fn typos(a: &str, b: &str) -> usize {
-    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
-    let mut rows = vec![(0..=b.len()).collect::<Vec<usize>>()];
-    for i in 1..=a.len() {
-        let mut row = vec![i];
-        for j in 1..=b.len() {
-            let mut best = (rows[i - 1][j] + 1).min(row[j - 1] + 1).min(rows[i - 1][j - 1] + usize::from(a[i - 1] != b[j - 1]));
-            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
-                best = best.min(rows[i - 2][j - 2] + 1);
-            }
-            row.push(best);
-        }
-        rows.push(row);
-    }
-    rows[a.len()][b.len()]
 }
 
 /// The usage line of one command, for a command typed without what it needs or with too much.

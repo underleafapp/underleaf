@@ -10,11 +10,11 @@ use time::OffsetDateTime;
 use underleaf_document::UnderleafDocument;
 use underleaf_document::canonical::document_revision;
 use underleaf_store::StoreError;
-use underleaf_store::history::{Author, AuthorKind, Previous, RecordInput, iso, read_object, record_version};
+use underleaf_store::history::{Author, AuthorKind, RecordInput, iso, read_object, record_version};
 use underleaf_store::io::{DEFAULT_FILE_LIMIT, FileLock, WriteOptions, file_digest, publish_under_lock, read_bounded, write_atomic};
 use underleaf_store::paths::resolve_project_path;
 
-use crate::contracts::{Actor, AgentError, RevisionExpectation, Source};
+use crate::contracts::{Actor, AgentError, Source};
 
 /// A document as read from disk.
 pub struct Snapshot {
@@ -42,7 +42,7 @@ pub enum CommitOutcome {
 
 pub struct CommitRequest<'a> {
     pub path: &'a str,
-    pub expected: &'a RevisionExpectation,
+    pub expected_digest: &'a str,
     pub operation_id: &'a str,
     pub request_hash: &'a str,
     pub intent_hash: &'a str,
@@ -154,10 +154,6 @@ impl LocalRepository {
         LocalRepository { root: root.into() }
     }
 
-    pub fn root(&self) -> &Path {
-        &self.root
-    }
-
     pub fn resolve(&self, path: &str, allow_missing: bool) -> Result<PathBuf, AgentError> {
         Ok(resolve_project_path(&self.root, path, allow_missing)?)
     }
@@ -267,7 +263,7 @@ impl LocalRepository {
                 summary: request.summary.to_string(),
                 operation_id: Some(request.operation_id.to_string()),
                 label: None,
-                previous: Some(Previous { bytes: previous, file_digest: file_digest(previous) }),
+                previous: Some(previous),
                 coalesce: false,
                 now: None,
             },
@@ -292,8 +288,7 @@ impl LocalRepository {
             }
         }
         let Some(current) = self.read_file(&file)? else { return Err(AgentError::new("TARGET_NOT_FOUND", "The local document no longer exists.")) };
-        let expected = request.expected;
-        if expected.file_digest.as_deref() != Some(current.file_digest.as_str()) || expected.revision.as_ref().is_some_and(|r| *r != current.revision) {
+        if request.expected_digest != current.file_digest {
             return Ok(CommitOutcome::Conflict { current_revision: current.revision });
         }
         let bytes = request.document.to_file_bytes();

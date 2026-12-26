@@ -7,14 +7,11 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::commands::strings;
 use crate::Agent;
 
 /// A command line: the program and its arguments.
 pub type CommandLine = Vec<String>;
-
-fn line(parts: &[&str]) -> CommandLine {
-    parts.iter().map(|s| s.to_string()).collect()
-}
 
 /// Folders the vendors' installers put commands in, which a desktop app's PATH often lacks.
 pub fn unix_extra_folders(home: Option<&str>) -> Vec<PathBuf> {
@@ -44,7 +41,7 @@ pub fn windows_extra_folders(var: impl Fn(&str) -> Option<String>) -> Vec<PathBu
 }
 
 fn shell(windows: bool, script: &str) -> CommandLine {
-    if windows { line(&["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script]) } else { line(&["bash", "-c", script]) }
+    if windows { strings(&["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script]) } else { strings(&["bash", "-c", script]) }
 }
 
 /// Codex's standalone build for this computer into `~/.local/bin`, where Underleaf looks for agents.
@@ -78,6 +75,21 @@ Move-Item -Force -Path (Join-Path $folder "codex-$target.exe") -Destination (Joi
 Remove-Item -Recurse -Force $folder
 & (Join-Path $bin 'codex.exe') --version"#;
 
+/// Installs an npm package's command: on unix into the person's own `~/.local`, so no administrator
+/// password is needed.
+fn npm_global(windows: bool, npm: String, home: Option<&str>, package: &str) -> CommandLine {
+    if windows {
+        return strings(&["cmd.exe", "/d", "/c", "npm", "install", "-g", package]);
+    }
+    let mut command = vec![npm, "install".to_string(), "-g".to_string()];
+    if let Some(home) = home {
+        command.push("--prefix".into());
+        command.push(PathBuf::from(home).join(".local").to_string_lossy().into_owned());
+    }
+    command.push(package.into());
+    command
+}
+
 /// The ways to install an agent, tried in order until one works. `find` says where a helper (npm,
 /// Homebrew) is. Empty when there is no way on this computer.
 pub fn install_commands(agent: Agent, windows: bool, home: Option<&str>, find: &dyn Fn(&str) -> Option<String>) -> Vec<CommandLine> {
@@ -91,19 +103,13 @@ pub fn install_commands(agent: Agent, windows: bool, home: Option<&str>, find: &
             let mut commands = Vec::new();
             if windows {
                 if find("npm").is_some() {
-                    commands.push(line(&["cmd.exe", "/d", "/c", "npm", "install", "-g", "opencode-ai"]));
+                    commands.push(npm_global(true, String::new(), home, "opencode-ai"));
                 }
             } else {
                 commands.push(shell(false, "curl -fsSL https://opencode.ai/v2/install | bash"));
                 commands.push(shell(false, "curl -fsSL https://opencode.ai/install | bash"));
                 if let Some(npm) = find("npm") {
-                    let mut command = vec![npm, "install".to_string(), "-g".to_string()];
-                    if let Some(home) = home {
-                        command.push("--prefix".into());
-                        command.push(PathBuf::from(home).join(".local").to_string_lossy().into_owned());
-                    }
-                    command.push("opencode-ai".into());
-                    commands.push(command);
+                    commands.push(npm_global(false, npm, home, "opencode-ai"));
                 }
             }
             commands
@@ -111,18 +117,7 @@ pub fn install_commands(agent: Agent, windows: bool, home: Option<&str>, find: &
         Agent::Codex => {
             let mut commands = Vec::new();
             if let Some(npm) = find("npm") {
-                if windows {
-                    commands.push(line(&["cmd.exe", "/d", "/c", "npm", "install", "-g", "@openai/codex"]));
-                } else {
-                    // Into the person's own folder, so no administrator password is needed.
-                    let mut command = vec![npm, "install".to_string(), "-g".to_string()];
-                    if let Some(home) = home {
-                        command.push("--prefix".into());
-                        command.push(PathBuf::from(home).join(".local").to_string_lossy().into_owned());
-                    }
-                    command.push("@openai/codex".into());
-                    commands.push(command);
-                }
+                commands.push(npm_global(windows, npm, home, "@openai/codex"));
             }
             if !windows {
                 if let Some(brew) = find("brew") {
@@ -139,10 +134,10 @@ pub fn install_commands(agent: Agent, windows: bool, home: Option<&str>, find: &
 /// The command that opens the agent's own sign-in (it opens the browser itself).
 pub fn login_command(agent: Agent, executable: &str) -> CommandLine {
     match agent {
-        Agent::Claude => line(&[executable, "auth", "login"]),
-        Agent::Codex => line(&[executable, "login"]),
-        Agent::Antigravity => line(&[executable, "acp", "--login"]),
-        Agent::OpenCode => line(&[executable, "auth", "login"]),
+        Agent::Claude => strings(&[executable, "auth", "login"]),
+        Agent::Codex => strings(&[executable, "login"]),
+        Agent::Antigravity => strings(&[executable, "acp", "--login"]),
+        Agent::OpenCode => strings(&[executable, "auth", "login"]),
     }
 }
 

@@ -1,5 +1,5 @@
-//! What a write changed, as block ids and metadata (`deriveDocumentChanges`),
-//! and the one line version history shows for it (`summarizeChange`).
+//! What a write changed, as block ids and metadata, and the one line version
+//! history shows for it.
 
 use std::collections::HashMap;
 

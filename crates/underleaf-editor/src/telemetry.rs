@@ -12,8 +12,6 @@ struct Settings {
     version: u32,
     enabled: bool,
     install_id: String,
-    #[serde(default)]
-    notice_shown: bool,
 }
 
 /// What is on disk: nothing yet, settings this version reads, or a file it can't trust to say "on".
@@ -71,7 +69,6 @@ fn read(directory: &Path) -> Found {
             version: value.get("version").and_then(|v| v.as_u64()).unwrap_or(1) as u32,
             enabled,
             install_id: id.to_string(),
-            notice_shown: value.get("noticeShown").and_then(|v| v.as_bool()).unwrap_or(false),
         }),
         _ => Found::Unreadable,
     }
@@ -94,21 +91,15 @@ fn write(directory: &Path, settings: &Settings) -> std::io::Result<()> {
 pub fn status(directory: &Path, env: &dyn Fn(&str) -> Option<String>) -> Status {
     let decided = from_environment(env);
     let settings = match read(directory) {
-        Found::Read(mut settings) => {
-            if !settings.notice_shown {
-                settings.notice_shown = true;
-                let _ = write(directory, &settings);
-            }
-            settings
-        }
+        Found::Read(settings) => settings,
         Found::Missing => {
-            let fresh = Settings { version: 1, enabled: true, install_id: uuid::Uuid::new_v4().to_string(), notice_shown: true };
+            let fresh = Settings { version: 1, enabled: true, install_id: uuid::Uuid::new_v4().to_string() };
             match write(directory, &fresh) {
                 Ok(()) => fresh,
                 Err(_) => Settings { enabled: false, ..fresh },
             }
         }
-        Found::Unreadable => Settings { version: 1, enabled: false, install_id: uuid::Uuid::new_v4().to_string(), notice_shown: true },
+        Found::Unreadable => Settings { version: 1, enabled: false, install_id: uuid::Uuid::new_v4().to_string() },
     };
     Status { enabled: decided.unwrap_or(settings.enabled), locked: decided.is_some(), install_id: settings.install_id }
 }
@@ -118,7 +109,7 @@ pub fn set_enabled(directory: &Path, enabled: bool, env: &dyn Fn(&str) -> Option
         Found::Read(settings) => settings.install_id,
         _ => uuid::Uuid::new_v4().to_string(),
     };
-    write(directory, &Settings { version: 1, enabled, install_id, notice_shown: true })?;
+    write(directory, &Settings { version: 1, enabled, install_id })?;
     Ok(status(directory, env))
 }
 

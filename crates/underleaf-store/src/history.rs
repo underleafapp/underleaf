@@ -137,11 +137,6 @@ pub fn iso(now: OffsetDateTime) -> String {
     format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z", now.year(), u8::from(now.month()), now.day(), now.hour(), now.minute(), now.second(), now.millisecond())
 }
 
-pub struct Previous<'a> {
-    pub bytes: &'a [u8],
-    pub file_digest: String,
-}
-
 pub struct RecordInput<'a> {
     /// The bytes now on disk.
     pub bytes: &'a [u8],
@@ -150,7 +145,7 @@ pub struct RecordInput<'a> {
     pub operation_id: Option<String>,
     pub label: Option<String>,
     /// The file's state just before this write, recorded first if history lacks it.
-    pub previous: Option<Previous<'a>>,
+    pub previous: Option<&'a [u8]>,
     /// Fold into the latest version when it is part of the same editor session.
     pub coalesce: bool,
     pub now: Option<OffsetDateTime>,
@@ -182,12 +177,13 @@ pub fn record_version(file: &Path, input: &RecordInput) -> Result<Entry> {
         session_started_at: None,
     };
 
-    if let Some(previous) = &input.previous
-        && entries.last().map(|e| e.file_digest.as_str()) != Some(previous.file_digest.as_str())
-    {
-        let summary = if entries.is_empty() { "Before the first tracked change" } else { "Changed outside Underleaf" };
-        let entry = blank(iso(now), previous.file_digest.clone(), Author { kind: AuthorKind::Unknown, name: None }, summary.into());
-        push(&mut entries, &mut appended, entry, previous.bytes)?;
+    if let Some(previous) = input.previous {
+        let digest = file_digest(previous);
+        if entries.last().map(|e| e.file_digest.as_str()) != Some(digest.as_str()) {
+            let summary = if entries.is_empty() { "Before the first tracked change" } else { "Changed outside Underleaf" };
+            let entry = blank(iso(now), digest, Author { kind: AuthorKind::Unknown, name: None }, summary.into());
+            push(&mut entries, &mut appended, entry, previous)?;
+        }
     }
     let digest = file_digest(input.bytes);
     if let Some(head) = entries.last()
@@ -363,7 +359,7 @@ mod tests {
         let file = dir.path().join("a.underleaf");
         record_version(&file, &input(b"A", "first")).unwrap();
         let mut next = input(b"C", "after");
-        next.previous = Some(Previous { bytes: b"B", file_digest: file_digest(b"B") });
+        next.previous = Some(b"B");
         record_version(&file, &next).unwrap();
         let summaries: Vec<_> = list_versions(&file).unwrap().into_iter().map(|e| e.summary).collect();
         assert_eq!(summaries, vec!["after", "Changed outside Underleaf", "first"]);

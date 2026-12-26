@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use regex::Regex;
+use underleaf_store::uleaf::image_mime;
 use serde_json::{json, Map, Value};
 use underleaf_document::canonical::digest_bytes;
 use underleaf_document::extended::find_node;
@@ -71,22 +72,6 @@ fn data_image(url: &str) -> Result<(Vec<u8>, String), AgentError> {
     Ok((bytes, found[1].to_string()))
 }
 
-pub(crate) fn mime_for_extension(file: &Path) -> Option<&'static str> {
-    Some(match file.extension()?.to_string_lossy().to_lowercase().as_str() {
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "svg" => "image/svg+xml",
-        "webp" => "image/webp",
-        "gif" => "image/gif",
-        "avif" => "image/avif",
-        "heic" => "image/heic",
-        "heif" => "image/heif",
-        "bmp" => "image/bmp",
-        "tif" | "tiff" => "image/tiff",
-        _ => return None,
-    })
-}
-
 /// One image's bytes and type, from a data URL or a file beside the document.
 fn image_bytes(runtime: &Runtime, directory: &Path, node_id: &str, url: &str) -> Result<(Vec<u8>, String), AgentError> {
     let scheme = Regex::new(r"(?i)^[a-z][a-z0-9+.-]*:|^//|^/api/").unwrap();
@@ -103,7 +88,7 @@ fn image_bytes(runtime: &Runtime, directory: &Path, node_id: &str, url: &str) ->
             e
         }
     })?;
-    let mime = mime_for_extension(&file).ok_or_else(|| missing("A local image has an unsupported file extension."))?;
+    let mime = image_mime(&file).ok_or_else(|| missing("A local image has an unsupported file extension."))?;
     let bytes = read_bounded(&file, MAX_ASSET_BYTES).map_err(|_| missing("A document image exceeds the 25 MiB limit."))?;
     Ok((bytes, mime.to_string()))
 }
@@ -157,7 +142,7 @@ fn validate_image(bytes: &[u8], mime: &str) -> Result<(), AgentError> {
 }
 
 pub fn infer_mime(path: &str) -> &'static str {
-    mime_for_extension(Path::new(path)).filter(|m| m.starts_with("image/")).unwrap_or("application/octet-stream")
+    image_mime(Path::new(path)).unwrap_or("application/octet-stream")
 }
 
 pub fn list(runtime: &Runtime, path: &str, cursor: Option<&str>, limit: usize) -> Result<Value, AgentError> {

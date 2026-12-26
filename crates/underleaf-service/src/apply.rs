@@ -9,11 +9,11 @@ use underleaf_document::canonical::{canonical_json, digest, document_revision};
 use underleaf_document::design_policy::{AGENT_AUTHORING_OPERATIONS, enforce_agent_design_policy};
 use underleaf_document::operations::apply_batch;
 use underleaf_document::{DocumentState, UnderleafDocument};
-use underleaf_markdown::expand::{Expanded, OpRequest, expand_markdown_operations};
+use underleaf_markdown::expand::{Expanded, expand_markdown_operations};
 use underleaf_store::history::iso;
 
 use crate::changes::{ChangeSet, derive_document_changes, state_changed, summarize_change};
-use crate::contracts::{AGENT_API_VERSION, Actor, AgentError, Envelope, OperationRequest, RevisionExpectation, diagnostic, failure_result, next_expectation, parse_envelope};
+use crate::contracts::{AGENT_API_VERSION, Actor, AgentError, Envelope, OperationRequest, RevisionExpectation, diagnostic, failure_result, parse_envelope};
 use crate::rebase::{Rebased, rebase_batch};
 use crate::repository::{CommitOutcome, CommitRequest, LocalRepository, Receipt, Snapshot};
 
@@ -44,8 +44,7 @@ pub fn native_batch(state: &DocumentState, operations: &[OperationRequest], oper
         let operations = operations.iter().map(|o| (o.name.clone(), o.args.clone())).collect();
         return Ok(NativeBatch { operations, diagnostics: Vec::new(), source_indexes: None });
     }
-    let requests: Vec<OpRequest> = operations.iter().map(|o| OpRequest { name: o.name.clone(), args: o.args.clone() }).collect();
-    match expand_markdown_operations(state, &requests, operation_id) {
+    match expand_markdown_operations(state, operations, operation_id) {
         Expanded::Ok { operations, diagnostics, source_indexes } => Ok(NativeBatch {
             operations: operations.into_iter().map(|o| (o.name, o.args)).collect(),
             diagnostics: diagnostics.iter().map(|d| diagnostic(&d.code, &d.severity, &d.message, d.path.as_deref())).collect(),
@@ -204,7 +203,7 @@ impl<'a> OperationService<'a> {
         if !expected_revision_matches(&envelope.expected, &current) {
             // Someone else wrote since the caller's revision. Apply only if provably what the caller meant.
             let stale = |message: String, conflicts: Option<(&[String], &[String])>| {
-                let mut details = json!({ "currentRevision": current.revision, "expectedRevision": next_expectation(&current.revision, Some(&current.file_digest)).to_json() });
+                let mut details = json!({ "currentRevision": current.revision, "expectedRevision": { "fileDigest": current.file_digest } });
                 if let Some((blocks, settings)) = conflicts {
                     details["conflictingBlocks"] = json!(blocks);
                     details["conflictingSettings"] = json!(settings);
@@ -226,9 +225,6 @@ impl<'a> OperationService<'a> {
                 }
             }
         }
-        // Commit against exactly what was read: for a local file matched by revision, that is its digest.
-        let commit_expectation = RevisionExpectation { revision: None, file_digest: Some(current.file_digest.clone()) };
-
         let before = current.document.state();
         let expanded = match native_batch(&before, &envelope.operations, &envelope.operation_id) {
             Ok(expanded) => expanded,
@@ -306,7 +302,8 @@ impl<'a> OperationService<'a> {
         let summary = summarize_change(&changes, envelope.reason.as_deref());
         let outcome = self.repository.commit_mutation(&CommitRequest {
             path: &envelope.path,
-            expected: &commit_expectation,
+            // Commit against exactly what was read, also when the caller matched by revision.
+            expected_digest: &current.file_digest,
             operation_id: &envelope.operation_id,
             request_hash: &hash,
             intent_hash: &intent,

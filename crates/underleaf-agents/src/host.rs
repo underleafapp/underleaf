@@ -326,7 +326,7 @@ fn run_step(command: &[String], env: &Environment, timeout: Duration, links: boo
             return;
         }
         last = text.clone();
-        emit(SetupEvent::Log { text: if text.chars().count() > 300 { format!("{}…", text.chars().take(299).collect::<String>()) } else { text.clone() } });
+        emit(SetupEvent::Log { text: clip(&text, 300) });
         if links {
             for url in links_in(&text) {
                 if !sent.contains(&url) {

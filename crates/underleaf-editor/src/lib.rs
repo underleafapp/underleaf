@@ -17,7 +17,7 @@ use underleaf_document::{DocumentState, UnderleafDocument};
 use underleaf_document::validate::validate_state;
 use underleaf_service::contracts::AgentError;
 use underleaf_service::repository::{LocalRepository, Snapshot};
-use underleaf_store::history::{iso, record_version, Author, AuthorKind, Previous, RecordInput};
+use underleaf_store::history::{iso, record_version, Author, AuthorKind, RecordInput};
 use underleaf_store::io::{file_digest, publish_under_lock, read_bounded, FileLock, WriteOptions};
 
 pub struct Opened {
@@ -161,7 +161,7 @@ impl Editor {
                 summary: summary.map(|s| s.chars().take(200).collect()).unwrap_or_else(|| "Edited in the editor".into()),
                 operation_id: None,
                 label: None,
-                previous: Some(Previous { bytes: &before, file_digest: file_digest(&before) }),
+                previous: Some(&before),
                 coalesce: summary.is_none(),
                 now: None,
             },

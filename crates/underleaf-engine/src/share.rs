@@ -459,18 +459,9 @@ pub fn shareable_document(path: &Path) -> Result<Value, String> {
     Ok(value)
 }
 
+/// The pictures a shared page can show.
 fn mime_for(path: &Path) -> Option<&'static str> {
-    let extension = path.extension()?.to_string_lossy().to_ascii_lowercase();
-    Some(match extension.as_str() {
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "gif" => "image/gif",
-        "webp" => "image/webp",
-        "svg" => "image/svg+xml",
-        "avif" => "image/avif",
-        "bmp" => "image/bmp",
-        _ => return None,
-    })
+    underleaf_store::uleaf::image_mime(path).filter(|m| !matches!(*m, "image/tiff" | "image/heic" | "image/heif"))
 }
 
 /// A path relative to the document's folder that stays inside it: `x.assets/a.png`, never `../a.png` or `/etc/a.png`.

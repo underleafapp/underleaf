@@ -4,7 +4,7 @@
 
 use regex::Regex;
 use serde_json::{Map, Number, Value};
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 pub const TEXT_MAX: usize = 50_000;
 const CONTEXTS: [&str; 6] = ["text", "code", "math", "table", "chart", "mermaid"];
@@ -69,28 +69,23 @@ fn context_instruction(context: &str) -> &'static str {
     }
 }
 
-fn re(cell: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex {
-    cell.get_or_init(|| Regex::new(pattern).expect("pattern"))
-}
+static FENCE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)^```[^\n]*\n(.*?)\n?```$").expect("pattern"));
+static MATH_LABEL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(?:latex|tex|typst|result|equation|math|answer|solution)\s*:\s*").expect("pattern"));
+static LABEL_PREFIX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(?:json|table|chart|data|output|result|answer|solution)\s*:\s*").expect("pattern"));
 
-fn fence_re() -> &'static Regex {
-    static R: OnceLock<Regex> = OnceLock::new();
-    re(&R, r"(?s)^```[^\n]*\n(.*?)\n?```$")
-}
-
-fn math_label_re() -> &'static Regex {
-    static R: OnceLock<Regex> = OnceLock::new();
-    re(&R, r"(?i)^(?:latex|tex|typst|result|equation|math|answer|solution)\s*:\s*")
-}
-
-pub fn sanitize_math_result(raw: &str) -> String {
-    let mut out = raw.trim().to_string();
-    if let Some(c) = fence_re().captures(&out) {
+/// Drops a ``` fence wrapped around the whole (trimmed) answer.
+fn unfence(mut out: String) -> String {
+    if let Some(c) = FENCE.captures(&out) {
         out = c[1].trim().to_string();
     } else if out.starts_with("```") && out.ends_with("```") && out.len() >= 6 {
         out = out[3..out.len() - 3].trim().to_string();
     }
-    out = math_label_re().replace(&out, "").trim().to_string();
+    out
+}
+
+pub fn sanitize_math_result(raw: &str) -> String {
+    let mut out = unfence(raw.trim().to_string());
+    out = MATH_LABEL.replace(&out, "").trim().to_string();
     let count = |s: &str, sub: &str| s.matches(sub).count();
     let strip = |s: &str, n: usize| s[n..s.len() - n].trim().to_string();
     if out.starts_with("$$") && out.ends_with("$$") && out.len() >= 4 && count(&out, "$") == 4 {
@@ -102,18 +97,16 @@ pub fn sanitize_math_result(raw: &str) -> String {
     } else if out.starts_with("\\(") && out.ends_with("\\)") && out.len() >= 4 && count(&out, "\\(") == 1 && count(&out, "\\)") == 1 {
         out = strip(&out, 2);
     }
-    math_label_re().replace(&out, "").trim().to_string()
+    MATH_LABEL.replace(&out, "").trim().to_string()
 }
 
 pub fn sanitize_mermaid_result(raw: &str) -> String {
-    static OPEN: OnceLock<Regex> = OnceLock::new();
-    static CLOSE: OnceLock<Regex> = OnceLock::new();
-    let open_re = re(&OPEN, r"^(`{3,}|~{3,}|`)[^\n]*\n");
-    let close_re = re(&CLOSE, r"(?m)^\s*(`{3,}|~{3,}|`)\s*$");
+    static OPEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(`{3,}|~{3,}|`)[^\n]*\n").expect("pattern"));
+    static CLOSE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^\s*(`{3,}|~{3,}|`)\s*$").expect("pattern"));
     let out = raw.trim();
-    let Some(open) = open_re.captures(out) else { return out.to_string() };
+    let Some(open) = OPEN.captures(out) else { return out.to_string() };
     let mut body = out[open.get(0).unwrap().end()..].to_string();
-    if let Some(close) = close_re.find(&body) {
+    if let Some(close) = CLOSE.find(&body) {
         body.truncate(close.start());
     } else {
         let marker = open.get(1).unwrap().as_str();
@@ -123,11 +116,6 @@ pub fn sanitize_mermaid_result(raw: &str) -> String {
         body = trailing.replace(&body, "").to_string();
     }
     body.trim().to_string()
-}
-
-fn label_prefix_re() -> &'static Regex {
-    static R: OnceLock<Regex> = OnceLock::new();
-    re(&R, r"(?i)^(?:json|table|chart|data|output|result|answer|solution)\s*:\s*")
 }
 
 fn try_parse(value: &str) -> Option<Value> {
@@ -143,14 +131,14 @@ pub fn extract_json(raw: &str) -> Option<Value> {
     if out.is_empty() {
         return None;
     }
-    if let Some(c) = fence_re().captures(&out) {
+    if let Some(c) = FENCE.captures(&out) {
         out = c[1].trim().to_string();
     } else if out.starts_with("```") && out.ends_with("```") && out.len() >= 6 {
         out = out[3..out.len() - 3].trim().to_string();
     }
     let mut guard = 0;
-    while label_prefix_re().is_match(&out) && guard < 5 {
-        out = label_prefix_re().replace(&out, "").to_string();
+    while LABEL_PREFIX.is_match(&out) && guard < 5 {
+        out = LABEL_PREFIX.replace(&out, "").to_string();
         guard += 1;
     }
     if let Some(v) = try_parse(&out) {
@@ -372,7 +360,7 @@ pub fn inline_ai_prompt(instructions: &str, content: &str) -> String {
 }
 
 fn strip_fence(raw: &str) -> String {
-    match fence_re().captures(raw.trim()) {
+    match FENCE.captures(raw.trim()) {
         Some(c) => c[1].to_string(),
         None => raw.to_string(),
     }

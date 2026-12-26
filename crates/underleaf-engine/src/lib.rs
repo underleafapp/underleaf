@@ -79,6 +79,10 @@ fn bytes(args: &Value) -> Result<Vec<u8>, String> {
     base64::engine::general_purpose::STANDARD.decode(text).map_err(|e| e.to_string())
 }
 
+fn telemetry_json(status: underleaf_editor::telemetry::Status) -> Value {
+    json!({ "enabled": status.enabled, "locked": status.locked, "installId": status.install_id })
+}
+
 /// Answers one command.
 pub fn dispatch(id: &Value, cmd: &str, args: &Value) -> Result<Value, String> {
     let e = engine();
@@ -87,12 +91,12 @@ pub fn dispatch(id: &Value, cmd: &str, args: &Value) -> Result<Value, String> {
         "ping" => Ok(json!("pong")),
         "telemetry_status" => {
             let status = underleaf_editor::telemetry::status(&locations::config_dir(), &|name| std::env::var(name).ok());
-            Ok(json!({ "enabled": status.enabled, "locked": status.locked, "installId": status.install_id }))
+            Ok(telemetry_json(status))
         }
         "telemetry_set" => {
             let enabled: bool = arg(args, "enabled")?;
             let status = underleaf_editor::telemetry::set_enabled(&locations::config_dir(), enabled, &|name| std::env::var(name).ok()).map_err(|e| e.to_string())?;
-            Ok(json!({ "enabled": status.enabled, "locked": status.locked, "installId": status.install_id }))
+            Ok(telemetry_json(status))
         }
         "editor_open" => editor::open(&e.sessions, arg(args, "path")?),
         "editor_save_delta" => editor::save_delta(&e.sessions, arg(args, "path")?, arg(args, "delta")?, arg(args, "baseDigest")?),

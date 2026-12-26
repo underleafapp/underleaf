@@ -24,22 +24,6 @@ pub struct UnderleafServer {
     sources: Arc<SourcesConfig>,
 }
 
-impl UnderleafServer {
-    pub fn new(runtime: Arc<Runtime>) -> UnderleafServer {
-        UnderleafServer { runtime, commands: None, sources: Arc::new(SourcesConfig::default()) }
-    }
-
-    pub fn with_sources(mut self, sources: SourcesConfig) -> UnderleafServer {
-        self.sources = Arc::new(sources);
-        self
-    }
-
-    pub fn with_commands(mut self, commands: Option<CommandConfig>) -> UnderleafServer {
-        self.commands = commands;
-        self
-    }
-}
-
 fn internal(message: impl Into<String>) -> McpError {
     McpError::internal_error(message.into(), None)
 }
@@ -135,8 +119,7 @@ impl ServerHandler for UnderleafServer {
 
 /// Runs the MCP server on stdin and stdout until the client disconnects, offering `underleaf_run` when
 /// `commands` is set and `underleaf_sources` over `sources` when it names any folder.
-pub async fn serve_stdio_full(root: impl Into<std::path::PathBuf>, commands: Option<CommandConfig>, sources: SourcesConfig) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let root: std::path::PathBuf = root.into();
+pub async fn serve_stdio_full(root: std::path::PathBuf, commands: Option<CommandConfig>, sources: SourcesConfig) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     // Said at start, not on the first call: a root that is not a folder makes every call fail.
     if !root.is_dir() {
         let what = if root.exists() { "is a file, not a folder" } else { "does not exist" };
@@ -144,9 +127,7 @@ pub async fn serve_stdio_full(root: impl Into<std::path::PathBuf>, commands: Opt
     }
     let runtime = Arc::new(Runtime::new(root).scoped(sources.document.clone()));
     crate::editor_server::resume(&runtime);
-    let service = UnderleafServer::new(runtime)
-        .with_commands(commands)
-        .with_sources(sources)
+    let service = UnderleafServer { runtime: runtime.clone(), commands, sources: Arc::new(sources) }
         .serve(crate::stdio_guard::guarded(tokio::io::stdin(), tokio::io::stdout()))
         .await
         .map_err(|error| -> Box<dyn std::error::Error + Send + Sync> {

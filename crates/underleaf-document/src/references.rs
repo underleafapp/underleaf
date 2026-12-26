@@ -74,10 +74,12 @@ pub fn reference_issues(content: &[Value]) -> Vec<ReferenceIssue> {
     let bibliographies: Vec<&Visit> = visits.iter().filter(|v| v.node.get("type").and_then(Value::as_str) == Some("bibliography")).collect();
     let mut issues = Vec::new();
     let primary = bibliographies.first();
-    let citation_keys: HashSet<String> = match primary {
-        Some(p) if node_data_issue(&Value::Object(p.node.clone())).is_none() => p.node.get("entries").and_then(Value::as_array).map(|e| e.iter().filter_map(|x| x.get("key").and_then(Value::as_str).map(str::to_string)).collect()).unwrap_or_default(),
-        _ => HashSet::new(),
+    // In the bibliography's order; an invalid bibliography has none.
+    let ordered: Vec<&str> = match primary {
+        Some(p) if node_data_issue(&Value::Object(p.node.clone())).is_none() => p.node.get("entries").and_then(Value::as_array).map(|e| e.iter().filter_map(|x| x.get("key").and_then(Value::as_str)).collect()).unwrap_or_default(),
+        _ => Vec::new(),
     };
+    let citation_keys: HashSet<&str> = ordered.iter().copied().collect();
     for extra in bibliographies.iter().skip(1) {
         issues.push(ReferenceIssue {
             code: "bibliography-duplicate",
@@ -147,10 +149,6 @@ pub fn reference_issues(content: &[Value]) -> Vec<ReferenceIssue> {
         }
     }
     if let Some(p) = primary {
-        let mut ordered: Vec<&str> = p.node.get("entries").and_then(Value::as_array).map(|e| e.iter().filter_map(|x| x.get("key").and_then(Value::as_str)).collect()).unwrap_or_default();
-        if node_data_issue(&Value::Object(p.node.clone())).is_some() {
-            ordered.clear();
-        }
         let unused: Vec<&str> = ordered.into_iter().filter(|k| !cited.contains(*k)).collect();
         if !unused.is_empty() {
             issues.push(ReferenceIssue {

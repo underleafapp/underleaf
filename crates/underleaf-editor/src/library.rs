@@ -84,10 +84,6 @@ impl Library {
         Library { root: root.canonicalize().unwrap_or(root) }
     }
 
-    pub fn root(&self) -> &Path {
-        &self.root
-    }
-
     /// The absolute path of a document named relative to the library folder.
     pub fn file(&self, path: &str) -> Result<PathBuf> {
         if !path.ends_with(".underleaf") {

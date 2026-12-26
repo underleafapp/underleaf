@@ -17,7 +17,6 @@ pub enum S {
     /// An integer in `[min, max]`.
     IntRange { min: Option<f64>, max: Option<f64> },
     Num { min: Option<f64>, exclusive_min: Option<f64>, max: Option<f64> },
-    Int,
     Bool,
     Enum(&'static [&'static str]),
     Literal(&'static str),
@@ -40,13 +39,6 @@ pub struct Issue {
     pub message: String,
     /// A failed check (a length or range) that Zod can carry on past; a type or shape failure is not.
     pub soft: bool,
-}
-
-impl Issue {
-    /// `path message` as the TypeScript fence errors print it (`a.0.b` then the message).
-    pub fn describe(&self) -> String {
-        format!("{} {}", self.path.join("."), self.message)
-    }
 }
 
 fn check_string(s: &str, min: Option<usize>, max: Option<usize>, pattern: Option<(&'static LazyLock<Regex>, &'static str)>, path: &[String]) -> Option<Issue> {
@@ -108,7 +100,7 @@ pub fn received(v: Option<&Value>) -> &'static str {
 fn expected(s: &S) -> &'static str {
     match s {
         S::Str { .. } | S::Trimmed { .. } | S::HttpUrl { .. } | S::Enum(_) | S::Literal(_) => "string",
-        S::Num { .. } | S::Int | S::IntRange { .. } | S::LitNum(_) => "number",
+        S::Num { .. } | S::IntRange { .. } | S::LitNum(_) => "number",
         S::Record => "record",
         S::Bool => "boolean",
         S::Arr { .. } => "array",
@@ -216,11 +208,6 @@ pub fn first_issue(schema: &S, value: Option<&Value>, path: &mut Vec<String>) ->
             }
             None
         }
-        S::Int => match value.and_then(Value::as_f64) {
-            None => type_error(path),
-            Some(n) if n.fract() != 0.0 => fail(path, "Invalid input: expected int, received number"),
-            Some(_) => None,
-        },
         S::Bool => matches!(value, Some(Value::Bool(_))).then_some(()).map_or_else(|| type_error(path), |_| None),
         S::LitNum(expected) => match value.and_then(Value::as_f64) {
             Some(n) if n == *expected => None,

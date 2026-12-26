@@ -56,10 +56,6 @@ pub fn parse_packed(bytes: &[u8]) -> Option<Value> {
     parse(bytes)
 }
 
-pub fn remove_chats(file: &Path) {
-    let _ = fs::remove_file(chats_file(file));
-}
-
 #[cfg(test)]
 mod tests {
     use serde_json::json;

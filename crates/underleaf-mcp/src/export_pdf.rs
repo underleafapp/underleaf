@@ -146,17 +146,13 @@ pub fn stop_on_ctrl_c() {
     });
 }
 
-/// Runs `f` when dropped.
-fn scopeguard(f: impl FnOnce()) -> impl Drop {
-    struct Guard<F: FnOnce()>(Option<F>);
-    impl<F: FnOnce()> Drop for Guard<F> {
-        fn drop(&mut self) {
-            if let Some(f) = self.0.take() {
-                f();
-            }
-        }
+/// Marks the print as over when dropped.
+struct Printing;
+
+impl Drop for Printing {
+    fn drop(&mut self) {
+        PRINTING.store(false, std::sync::atomic::Ordering::SeqCst);
     }
-    Guard(Some(f))
 }
 
 /// Removes work folders an export killed outright left in the temp folder (a print never runs an hour).
@@ -202,7 +198,7 @@ fn run_app(app: &Path, request: &Path, profile: &Path, limit: Duration) -> Resul
     let started = Instant::now();
     use std::sync::atomic::Ordering;
     PRINTING.store(true, Ordering::SeqCst);
-    let _printing = scopeguard(|| PRINTING.store(false, Ordering::SeqCst));
+    let _printing = Printing;
     loop {
         if INTERRUPTED.load(Ordering::SeqCst) {
             // The app heard Ctrl+C too and is quitting; give it a moment, then make sure.
