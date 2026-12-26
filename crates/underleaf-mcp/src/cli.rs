@@ -106,9 +106,14 @@ fn typos(a: &str, b: &str) -> usize {
     rows[a.len()][b.len()]
 }
 
-/// The usage line of one command, for a command typed without what it needs.
+/// The usage line of one command, for a command typed without what it needs or with too much.
 fn usage_of(command: &str) -> Option<&'static str> {
-    USAGE.lines().find(|line| line.split(' ').nth(1) == Some(command))
+    match command {
+        "version" => Some("underleaf version"),
+        "help" => Some("underleaf help"),
+        "logout" | "whoami" => USAGE.lines().find(|line| line.contains(command)),
+        _ => USAGE.lines().find(|line| line.split(' ').nth(1) == Some(command)),
+    }
 }
 
 /// The system's default browser, for a person at a terminal (`--browser`).
@@ -489,8 +494,8 @@ mod tests {
 
     #[test]
     fn a_command_without_its_file_shows_its_own_line() {
-        for command in ["tool", "read", "check", "export", "open", "share"] {
-            assert!(COMMANDS.contains(&command) && usage_of(command).unwrap().contains(command));
+        for command in COMMANDS {
+            assert!(usage_of(command).unwrap().contains(command), "{command}");
         }
     }
 }
