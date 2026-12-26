@@ -133,7 +133,7 @@ function ResumeEntry({ kit, path, entry, style }: { kit: EntryEditKit; path: Edi
         </div>
       ) : null}
       <Bullets kit={kit} path={[...path, "bullets"]} items={bullets} />
-      {kit.editing && bullets.length === 0 ? kit.add([...path, "bullets"], "", "Bullet") : null}
+      {kit.editing && bullets.length === 0 ? <div data-edit-row="">{kit.add([...path, "bullets"], "", "Bullet")}</div> : null}
     </div>
   )
 }
@@ -164,10 +164,13 @@ function ResumeSection({ kit, index, section }: { kit: EntryEditKit; index: numb
             ))}
           </div>
         ) : null}
+        {/* The page view hides the row while the block is not being edited: a `display` of its own would win over that. */}
         {kit.editing ? (
-          <div style={{ display: "flex", gap: "0.4em", marginTop: "0.25em" }}>
-            {lines.length === 0 ? kit.add([...path, "entries"], style === "experience" || style === "projects" ? { bullets: [""] } : {}, "Entry") : null}
-            {entries.length === 0 ? kit.add([...path, "lines"], {}, "Line") : null}
+          <div data-edit-row="">
+            <div style={{ display: "flex", gap: "0.4em", marginTop: "0.25em" }}>
+              {lines.length === 0 ? kit.add([...path, "entries"], style === "experience" || style === "projects" ? { bullets: [""] } : {}, "Entry") : null}
+              {entries.length === 0 ? kit.add([...path, "lines"], {}, "Line") : null}
+            </div>
           </div>
         ) : null}
       </div>

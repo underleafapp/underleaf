@@ -13,6 +13,9 @@ const FIGURE_TYPES = new Set(['img', 'barchart', 'plot', 'mermaid', 'drawing', '
 /** Blocks whose text is not prose: their words are not counted. */
 const NON_PROSE_TYPES = new Set(['code_block', 'bibliography']);
 
+/** A record block's fields that are not words on the page. */
+const ENTRY_SETTINGS = new Set(['type', 'id', 'kind', 'variant', 'children', 'align', 'width', 'currency']);
+
 interface NodeLike {
   type?: unknown;
   text?: unknown;
@@ -55,6 +58,17 @@ function blockStats(root: NodeLike): DocumentStats {
     return Array.isArray(node.children) ? node.children.map((child) => textOf(child as NodeLike)).join('') : '';
   };
 
+  /** Counts a text, or every text in a record field. */
+  const count = (value: unknown) => {
+    if (typeof value === 'string') {
+      if (value.startsWith('data:')) return;
+      stats.characters += value.length;
+      stats.words += value.split(/\s+/).filter((token) => /[\p{L}\p{N}]/u.test(token)).length;
+    } else if (typeof value === 'object' && value !== null) {
+      for (const [key, inner] of Object.entries(value)) if (key !== 'url') count(inner);
+    }
+  };
+
   const visit = (node: NodeLike) => {
     const type = typeof node.type === 'string' ? node.type : undefined;
     if (type && /^h[1-6]$/.test(type)) stats.headings += 1;
@@ -63,10 +77,13 @@ function blockStats(root: NodeLike): DocumentStats {
     else if (type && FIGURE_TYPES.has(type)) stats.figures += 1;
 
     if (type && NON_PROSE_TYPES.has(type)) return;
+    // A record block (résumé, invoice, cover…) keeps what it prints in fields, not in its children.
+    if (type === 'entry') {
+      for (const [key, value] of Object.entries(node)) if (!ENTRY_SETTINGS.has(key)) count(value);
+      return;
+    }
     if (isTextBlock(node)) {
-      const text = textOf(node);
-      stats.characters += text.length;
-      stats.words += text.split(/\s+/).filter((token) => /[\p{L}\p{N}]/u.test(token)).length;
+      count(textOf(node));
       return;
     }
     if (Array.isArray(node.children)) node.children.forEach((child) => visit(child as NodeLike));
