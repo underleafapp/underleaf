@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { chartHasData, chartThemeOf, renderChartSvg } from '@underleaf/document-export/chart-svg'
 import { resolveTheme } from '@underleaf/document-core/theme'
-import { useViewPublishing } from '@/features/page-view/view-publishing'
+import { useViewChartPalette, useViewPublishing } from '@/features/page-view/view-publishing'
 import { normalizeChartData, type ChartDataset } from '@/lib/chart-model'
 
 /** Keep the editable table and both renderer surfaces on the same data. */
@@ -18,7 +18,8 @@ export function readChartData(element: Record<string, unknown>): { labels: strin
 export function ChartPreview({ element }: { element: Record<string, unknown> }) {
   const publishing = useViewPublishing()
   // The document's chart colors (palette, surface, corners), as print draws them.
-  const theme = React.useMemo(() => chartThemeOf(resolveTheme(publishing)), [publishing])
+  const palette = useViewChartPalette(publishing)
+  const theme = React.useMemo(() => ({ ...chartThemeOf(resolveTheme(publishing)), palette }), [publishing, palette])
   // An empty chart prints one line; the page shows the same line (click the chart to add data).
   if (!chartHasData(normalizeChartData(element))) return <p>No chart data.</p>
   const { svg, description } = renderChartSvg(element, { fontFamily: 'inherit', theme })

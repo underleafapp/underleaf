@@ -186,12 +186,15 @@ export function DocumentEditorCanvas({
   // narrows to clear the panel only while the page fits beside it.
   const [fullDeskWidth, setFullDeskWidth] = useState(0);
   useEffect(() => {
-    const desk = scrollContainerRef.current?.parentElement;
-    if (!desk || typeof ResizeObserver === 'undefined') return;
-    const measure = () => setFullDeskWidth(desk.clientWidth);
+    const canvas = scrollContainerRef.current;
+    const desk = canvas?.parentElement;
+    if (!canvas || !desk || typeof ResizeObserver === 'undefined') return;
+    // Less the canvas's scrollbar, where scrollbars take room, or a page as wide as the desk also scrolls sideways.
+    const measure = () => setFullDeskWidth(desk.clientWidth - (canvas.offsetWidth - canvas.clientWidth));
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(desk);
+    observer.observe(canvas);
     return () => observer.disconnect();
   }, [scrollContainerRef]);
   const deskWidth = Math.max(0, fullDeskWidth - panelPx);

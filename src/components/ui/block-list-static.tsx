@@ -12,7 +12,7 @@ function List(props: SlateRenderElementProps) {
   const marginLeft = typeof indent === 'number' ? `${indent * 24}px` : undefined;
   if (listStyleType === 'todo') return <ul style={{ listStyle: 'none', margin: 0, padding: 0, marginLeft }}>
     <li data-list-style-type="todo" data-checked={checked ? 'true' : 'false'} style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
-      <span data-underleaf-ui role="img" aria-label={checked ? 'Completed task' : 'Incomplete task'}>{checked ? '☑' : '☐'}</span>
+      <span data-underleaf-ui style={{ flex: 'none', width: 16, marginLeft: -24 }} role="img" aria-label={checked ? 'Completed task' : 'Incomplete task'}>{checked ? '☑' : '☐'}</span>
       <div style={checked ? { textDecoration: 'line-through', color: '#737373' } : undefined}>{props.children}</div>
     </li>
   </ul>;

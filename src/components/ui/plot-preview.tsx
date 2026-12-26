@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { chartThemeOf } from '@underleaf/document-export/chart-svg'
 import { resolveTheme } from '@underleaf/document-core/theme'
-import { useViewPublishing } from '@/features/page-view/view-publishing'
+import { useViewChartPalette, useViewPublishing } from '@/features/page-view/view-publishing'
 import { renderPlotSvg } from '@underleaf/document-export/function-plot-svg'
 
 
@@ -9,7 +9,8 @@ import { renderPlotSvg } from '@underleaf/document-export/function-plot-svg'
 export function PlotPreview({ element }: { element: Record<string, unknown> }) {
   const publishing = useViewPublishing()
   // The document's chart colors (palette, surface, corners), as print draws them.
-  const theme = React.useMemo(() => chartThemeOf(resolveTheme(publishing)), [publishing])
+  const palette = useViewChartPalette(publishing)
+  const theme = React.useMemo(() => ({ ...chartThemeOf(resolveTheme(publishing)), palette }), [publishing, palette])
   const { svg, description } = renderPlotSvg(element, { fontFamily: 'inherit', theme })
   return (
     <div

@@ -35,7 +35,7 @@ function List(props: PlateElementProps) {
   );
 }
 
-/** Print draws the box as a glyph in the line ("☐ Task"), so the editor's box sits there too, as text. */
+/** The box is a glyph ("☐"), as text, so print draws the same one; it hangs in the marker column. */
 function TodoLi(props: PlateElementProps) {
   const state = useTodoListElementState({ element: props.element });
   const { checkboxProps } = useTodoListElement(state);
@@ -50,7 +50,8 @@ function TodoLi(props: PlateElementProps) {
         aria-checked={checked}
         aria-label={NodeApi.string(props.element).trim() || 'Task'}
         tabIndex={readOnly ? -1 : 0}
-        className={cn('select-none', !readOnly && 'cursor-pointer')}
+        // Hung where a bullet or number sits, so the text lines up with the other lists'.
+        className={cn('-ml-[1.5em] inline-block w-[1.5em] select-none', !readOnly && 'cursor-pointer')}
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => { if (!readOnly) checkboxProps.onCheckedChange?.(!checked); }}
         onKeyDown={(event) => {

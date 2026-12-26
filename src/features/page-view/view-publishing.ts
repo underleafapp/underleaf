@@ -19,6 +19,20 @@ export function useViewPublishing(): PublishingSettings {
 /** The dark surface a light page takes in a dark app: the app's own dark desk color, near enough. */
 const DARK_VIEW_SURFACE = 'charcoal';
 
+function lift(color: string, bg: string, ink: string): string {
+  let lifted = color;
+  for (let step = 1; step <= 10 && contrastRatio(lifted, bg) < 5; step++) lifted = mix(color, ink, step / 10);
+  return lifted;
+}
+
+/** Chart series on the screen's dark page: all lifted as the accent (the first series) is, or one stands out. */
+export function useViewChartPalette(publishing: PublishingSettings): readonly string[] {
+  const own = useDocumentStore((state) => state.publishing);
+  const theme = resolveTheme(publishing);
+  if (!theme.dark || resolveTheme(own).dark) return theme.chart;
+  return theme.chart.map((color) => lift(color, theme.bg, theme.ink));
+}
+
 /** `publishing` as drawn on a dark app: a light page gets the dark surface; a page already dark keeps its own. */
 export function darkViewPublishing(publishing: PublishingSettings): PublishingSettings {
   const theme = resolveTheme(publishing);
@@ -27,10 +41,7 @@ export function darkViewPublishing(publishing: PublishingSettings): PublishingSe
   // Keep the hue of links, diagram outlines and the first chart series when
   // the light page's accent would otherwise fall back to near-white ink.
   const { bg, ink } = SURFACES[DARK_VIEW_SURFACE];
-  let accent = theme.accent;
-  for (let step = 1; step <= 10 && contrastRatio(accent, bg) < 5; step++) {
-    accent = mix(theme.accent, ink, step / 10);
-  }
+  const accent = lift(theme.accent, bg, ink);
   return { ...publishing, style: { ...style, surface: DARK_VIEW_SURFACE, accent } } as PublishingSettings;
 }
 
