@@ -117,7 +117,9 @@ export function WelcomeFlow({ onDone }: { onDone: (next: 'blank' | 'tour' | 'hom
     const frame = requestAnimationFrame(() => {
       if (document.activeElement && document.activeElement !== document.body) return;
       const main = mainRef.current;
-      const target = main?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"], [data-name-field], footer button:last-of-type, main button');
+      // One selector at a time: in a list of them the first match in the page wins, which is "Skip setup".
+      const target = ['[role="radio"][aria-checked="true"]', '[data-name-field]', 'footer [data-primary]', 'main button']
+        .reduce<HTMLElement | null>((found, selector) => found ?? main?.querySelector<HTMLElement>(selector) ?? null, null);
       target?.focus();
     });
     return () => cancelAnimationFrame(frame);
@@ -256,7 +258,7 @@ function AgentsStep({ onReady }: { onReady: () => void }) {
 /** A plain push button, as the system draws one: the default action filled, the rest outlined. */
 function PillButton({ primary = false, onClick, children }: { primary?: boolean; onClick(): void; children: React.ReactNode }) {
   return (
-    <Button type="button" size="sm" variant={primary ? 'default' : 'outline'} onClick={onClick} className="gap-1.5">
+    <Button type="button" size="sm" variant={primary ? 'default' : 'outline'} onClick={onClick} data-primary={primary ? '' : undefined} className="gap-1.5">
       {children}
     </Button>
   );
