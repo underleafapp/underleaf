@@ -129,7 +129,6 @@ export function FootnoteReferenceElement(
       style={{ fontSize: '0.68em', lineHeight: 0, verticalAlign: 'baseline', position: 'relative', top: '-0.6em' }}
       attributes={{
         ...getNavigationAttributes(props.attributes, navigationHighlight),
-        contentEditable: false,
         draggable: true,
       }}
     >

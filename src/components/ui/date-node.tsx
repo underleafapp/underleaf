@@ -48,7 +48,6 @@ export function DateElement(props: PlateElementProps<TDateElement>) {
       className="inline-block"
       attributes={{
         ...props.attributes,
-        contentEditable: false,
       }}
     >
       {readOnly ? (

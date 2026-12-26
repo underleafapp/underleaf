@@ -44,7 +44,7 @@ export function RefElement(props: PlateElementProps) {
   const pageLabel = useStore(blockPagesStore(props.editor), (state) => (targetBlock ? blockPageLabel(state, targetBlock) : undefined));
   const shown = pageForm ? (pageLabel ?? label) : label;
   return (
-    <PlateElement {...props} as="span" className="inline-block" attributes={{ ...props.attributes, contentEditable: false }}>
+    <PlateElement {...props} as="span" className="inline-block" attributes={props.attributes}>
       <span
         contentEditable={false}
         data-reference-chip="ref"
@@ -65,7 +65,7 @@ export function CiteElement(props: PlateElementProps) {
   const keys = Array.isArray(element.keys) ? element.keys.filter((key): key is string => typeof key === 'string') : [];
   const broken = label === '[?]';
   return (
-    <PlateElement {...props} as="span" className="inline-block" attributes={{ ...props.attributes, contentEditable: false }}>
+    <PlateElement {...props} as="span" className="inline-block" attributes={props.attributes}>
       <span
         contentEditable={false}
         data-reference-chip="cite"

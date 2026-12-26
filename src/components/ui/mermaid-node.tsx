@@ -159,7 +159,6 @@ function MermaidElementBase({
       element={element}
       attributes={{
         ...attributes,
-        contentEditable: false,
         'data-plate-open-context-menu': true,
       }}
       {...props}

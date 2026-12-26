@@ -43,7 +43,7 @@ export function EntryElement(props: PlateElementProps) {
     <PlateElement
       {...props}
       className={cn('group/entry relative', kind === 'cover' ? 'my-0' : 'my-3', props.className)}
-      attributes={{ ...props.attributes, contentEditable: false, 'data-entry-kind': kind } as typeof props.attributes}
+      attributes={{ ...props.attributes, 'data-entry-kind': kind } as typeof props.attributes}
     >
       <div contentEditable={false}>
         <EntryPreview entry={element} problemNumber={problemNumber} edit={kit} />

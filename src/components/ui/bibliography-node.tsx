@@ -146,10 +146,10 @@ export function BibliographyElement(props: PlateElementProps) {
   };
 
   return (
-    <PlateElement {...props} className="ul-bibliography relative select-none" attributes={{ ...props.attributes, contentEditable: false, 'data-plate-open-context-menu': true }}>
+    <PlateElement {...props} className="ul-bibliography relative select-none" attributes={{ ...props.attributes, 'data-plate-open-context-menu': true }}>
       {/* The list reads as the document's reference section, set as print sets it. Its controls float above it on hover or focus, or while a panel is open. */}
       <div className="group/bib" contentEditable={false}>
-        <div ref={headerRef} className={cn('flex flex-wrap items-center gap-1.5', showsTitle ? 'ul-bibliography-heading' : 'absolute inset-x-0 -top-8 z-10')}>
+        <div ref={headerRef} className={cn('flex flex-wrap items-center gap-1.5', showsTitle ? 'ul-bibliography-heading' : 'pointer-events-none absolute inset-x-0 -top-7 z-10 group-hover/bib:pointer-events-auto group-focus-within/bib:pointer-events-auto')}>
           {showsTitle && (readOnly ? (
             <h2 className="ul-bibliography-title mr-auto">{printedTitle}</h2>
           ) : (

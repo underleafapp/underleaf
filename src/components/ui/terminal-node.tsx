@@ -59,7 +59,7 @@ function TerminalElementBase({ attributes, children, className, editor, element,
       className={cn('my-4 select-none', className)}
       editor={editor}
       element={element}
-      attributes={{ ...attributes, contentEditable: false, 'data-plate-open-context-menu': true }}
+      attributes={{ ...attributes, 'data-plate-open-context-menu': true }}
       {...props}
     >
       <figure ref={figureRef} className={cn(BLOCK_EDIT_GROUP, 'group relative m-0 w-full cursor-default')} contentEditable={false}>

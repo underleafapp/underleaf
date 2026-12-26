@@ -1,6 +1,8 @@
 import type { PlateEditor } from 'platejs/react';
 import { PathApi, type TElement } from 'platejs';
 
+import { holdCaretUntilPainted } from '@/components/editor/hold-caret';
+
 /** Transient inline node that hosts the reference or citation picker. Never persisted. */
 export const REFERENCE_INPUT = 'reference_input';
 
@@ -36,7 +38,12 @@ function replaceInput(editor: PlateEditor, input: TElement, node: TElement | nul
       else if (restoreText && point) editor.tf.insertText(restoreText, { at: point });
     });
   });
+  // The caret goes after the new reference: on it, it had nowhere to be drawn and the next keys went to the top of
+  // the document.
+  const after = node ? editor.api.after(path) : undefined;
+  if (after) editor.tf.select(after);
   editor.tf.focus();
+  if (after) holdCaretUntilPainted(editor);
 }
 
 export function insertRef(editor: PlateEditor, input: TElement, target: string, numberOnly = false) {
