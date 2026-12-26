@@ -131,8 +131,13 @@ fn tail(mut text: String) -> String {
     text
 }
 
+/// The line of what a command printed that says why it failed: the last one, past a crash's stack frames
+/// and Node's version line.
 pub fn last_line(text: &str) -> Option<String> {
-    text.trim().lines().rev().find(|l| !l.trim().is_empty()).map(|l| l.trim().to_string())
+    let trace = |l: &str| (l.starts_with([' ', '\t']) && l.trim_start().starts_with("at ")) || l.starts_with("Node.js v");
+    let mut lines = text.trim().lines().rev().filter(|l| !l.trim().is_empty());
+    let last = lines.clone().next();
+    lines.find(|l| !trace(l)).or(last).map(|l| l.trim().to_string())
 }
 
 pub fn spawn(program: &Path, args: &[String], cwd: &Path, env: &Environment, stdin: bool) -> std::io::Result<Child> {
@@ -340,4 +345,18 @@ pub fn run_streaming_merged(program: &Path, args: &[String], env: &Environment, 
     let status = child.wait().map_err(|e| e.to_string())?;
     let _ = done.send(());
     Ok(Exit { code: status.code(), signal: signal_of(&status), stderr: String::new(), cancelled: cancel.is_cancelled() })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::last_line;
+
+    #[test]
+    fn a_crash_says_what_went_wrong_not_where() {
+        let crash = "TypeError: boom\n    at x (cli.js:1:1)\n    at async y (cli.js:2:2)\n\nNode.js v22.1.0\n";
+        assert_eq!(last_line(crash).as_deref(), Some("TypeError: boom"));
+        assert_eq!(last_line("warning\nerror: not signed in\n").as_deref(), Some("error: not signed in"));
+        assert_eq!(last_line("    at x (cli.js:1:1)").as_deref(), Some("at x (cli.js:1:1)"));
+        assert_eq!(last_line(" \n"), None);
+    }
 }
