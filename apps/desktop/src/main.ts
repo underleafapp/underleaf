@@ -620,6 +620,33 @@ async function pickAttachments(window: BrowserWindow | null, documentPath: strin
   return attached
 }
 
+/** Closes the document's window, if it has one, and waits for the last edits it writes as it goes. */
+async function closeEditorOf(file: string): Promise<void> {
+  const window = editors.get(documentKey(documentUrl(file)))
+  if (!window || window.isDestroyed()) return
+  const closed = new Promise<void>((resolve) => window.once("closed", () => resolve()))
+  window.close()
+  await closed
+  // The save it sent on the way out reaches the app's process just after.
+  await new Promise((resolve) => setTimeout(resolve, 250))
+}
+
+/** A download from the page, saved where the person chooses; false when they cancel. */
+async function saveFile(owner: BrowserWindow | null, name: string, bytes: Buffer): Promise<boolean> {
+  const stem = path.basename(name)
+  // Tests save without a Save panel.
+  if (process.env.UNDERLEAF_SAVE_DIR) {
+    writeFileSync(path.join(process.env.UNDERLEAF_SAVE_DIR, stem), bytes)
+    return true
+  }
+  const extension = path.extname(stem).slice(1)
+  const options = { defaultPath: path.join(app.getPath("documents"), stem), ...(extension ? { filters: [{ name: extension.toUpperCase(), extensions: [extension] }] } : {}) }
+  const chosen = owner ? await dialog.showSaveDialog(owner, options) : await dialog.showSaveDialog(options)
+  if (chosen.canceled || !chosen.filePath) return false
+  writeFileSync(chosen.filePath, bytes)
+  return true
+}
+
 /** Where a document of the library is on disk. */
 async function libraryFile(relative: string): Promise<string | null> {
   return documentPath((await engine.call<{ url: string }>("library_open", { path: relative })).url)
@@ -661,8 +688,16 @@ async function answer(sender: WebContents, cmd: string, args: Record<string, unk
       const id = String(args.template)
       return pictures.templatePicture(id, await engine.call("library_template", { template: id }), () => !sender.isDestroyed())
     }
+    case "library_trash": {
+      const file = await libraryFile(String(args.path))
+      // An open window would go on saving into a document that is in the trash.
+      if (file) await closeEditorOf(file)
+      return engine.call(cmd, args)
+    }
     case "library_delete": {
       const file = await libraryFile(String(args.path))
+      // Nor may it write the file back once it is gone.
+      if (file) await closeEditorOf(file)
       const deleted = await engine.call(cmd, args)
       if (file) pictures.forgetPicture(file)
       return deleted
@@ -719,6 +754,10 @@ async function answer(sender: WebContents, cmd: string, args: Record<string, unk
       return pdf.forget(String(args.token))
     case "pdf_save":
       return pdf.save(window, String(args.token))
+    case "show_home":
+      return showLauncher()
+    case "save_file":
+      return saveFile(window, String(args.name), Buffer.from(args.bytes as Uint8Array))
     case "open_editor":
       return openEditor(String(args.url), undefined, window === launcher ? args.draft : undefined)
     case "take_draft": {

@@ -6,6 +6,8 @@
  * already held counts. Everything here is pure; the coach polls snapshots.
  */
 
+import { modDisplay } from "@/lib/platform"
+
 /** What the tour can see of the editor at one moment. */
 export interface TourSnapshot {
   title: string
@@ -89,7 +91,7 @@ export const QUESTS: Quest[] = [
     title: "Make a word shout",
     prompt: "Select a word you just wrote and make it bold.",
     keys: ["⌘+B"],
-    hint: "Double-click a word to select it, then press ⌘B (Ctrl+B on Windows) or the B in the toolbar that appears over it.",
+    hint: `Double-click a word to select it, then press ${modDisplay("⌘+B")} or the B in the toolbar that appears over it.`,
     cheer: "BOLD. Exactly as loud as it should be.",
     target: () => CARET_BLOCK,
     done: (now, start) => now.boldCount > start.boldCount,
@@ -142,7 +144,7 @@ export const QUESTS: Quest[] = [
     title: "Find anything, fast",
     prompt: "Open the command palette. Every action lives in there, so you never have to hunt for a button.",
     keys: ["⌘+⇧+K"],
-    hint: "Press ⌘⇧K (Ctrl+Shift+K), or the magnifying glass in the header.",
+    hint: `Press ${modDisplay("⌘+⇧+K")}, or the magnifying glass in the header.`,
     cheer: "Now you know the secret door.",
     target: () => '[aria-label="Command palette"]',
     done: (now) => now.commandMenuOpen,
@@ -151,7 +153,7 @@ export const QUESTS: Quest[] = [
     id: "export",
     title: "Make it real",
     prompt: "Open Export to see your document as a PDF, ready to print or send.",
-    hint: "Press the export button in the header, the square with the arrow.",
+    hint: "Press the export button in the header, the arrow pointing down.",
     cheer: "That's a real, printable PDF. You did that.",
     target: () => '[data-tour="export"]',
     done: (now) => now.exportOpen,

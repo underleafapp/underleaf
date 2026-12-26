@@ -19,6 +19,7 @@ import {
   CommandList,
 } from "@/components/ui/command"
 import { useTheme } from "@/lib/theme-provider"
+import { appCommands } from "./app-commands"
 import { FOUND_PREFIX, matchCommand } from "./command-match"
 import { COMMAND_MENU_OPEN_EVENT, CommandMenuContext, type Command, type CommandSearch } from "./command-menu-context"
 
@@ -205,6 +206,7 @@ function CommandMenu({
         },
       ],
     },
+    { group: "Underleaf", commands: appCommands() },
     {
       group: "Help & navigation",
       commands: [

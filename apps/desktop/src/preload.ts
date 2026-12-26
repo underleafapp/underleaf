@@ -105,6 +105,8 @@ contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
     install: () => invoke("install_command_line"),
   },
   closeWindow: () => invoke("close_window"),
+  showHome: () => invoke("show_home"),
+  saveFile: (name: string, bytes: ArrayBuffer) => invoke("save_file", { name, bytes: new Uint8Array(bytes) }),
   pdf: {
     render: (request: unknown) => invoke("pdf_render", { request }),
     page: (token: string, page: number) => invoke("pdf_page", { token, page }),

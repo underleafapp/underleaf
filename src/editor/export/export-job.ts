@@ -23,7 +23,7 @@ export interface ExportJobResult {
 export function exportStem(title: string): string {
   return title.trim()
     .replace(/[<>:"/\\|?*\u0000-\u001f\u007f]/g, "_")
-    .replace(/\s+/g, "_")
+    .replace(/\s+/g, " ")
     .replace(/^\.+|\.+$/g, "")
     .slice(0, 120) || "document"
 }

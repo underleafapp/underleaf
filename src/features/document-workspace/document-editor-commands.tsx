@@ -5,6 +5,9 @@ import {
   ClockCounterClockwiseIcon,
   CopyIcon,
   DownloadSimpleIcon,
+  PencilSimpleIcon,
+  FileTextIcon,
+  ShareNetworkIcon,
   RobotIcon,
   RowsIcon,
   SidebarSimpleIcon,
@@ -17,6 +20,8 @@ import { EDITOR_ACTIONS } from '@/editor/action-registry';
 import type { useUnderleafEditor } from '@/editor/create-editor';
 import type { CommandBus } from '@/features/commands/command-bus';
 import { usePageViewMode } from '@/features/page-view/view-mode-store';
+import { OPEN_SHARE_EVENT } from '@/features/share/open-share';
+import { desktopApp } from '@/lib/desktop-app';
 
 const PaletteEditingCommands = lazy(() => import('./palette-editing-commands'));
 
@@ -93,6 +98,30 @@ export function DocumentEditorCommands({
       icon: DownloadSimpleIcon,
       onSelect: onExport,
     },
+    ...(desktopApp()?.share ? [{
+      id: 'editor.share',
+      label: 'Share Link',
+      description: 'A read-only link to this document on the web',
+      keywords: ['share', 'publish', 'link', 'web', 'send'],
+      icon: ShareNetworkIcon,
+      onSelect: () => { window.dispatchEvent(new Event(OPEN_SHARE_EVENT)); },
+    }] : []),
+    ...(desktopApp()?.pdf?.print ? [{
+      id: 'editor.print',
+      label: 'Print',
+      shortcut: '⌘P',
+      keywords: ['print', 'paper'],
+      icon: FileTextIcon,
+      onSelect: () => { commandBus.execute('editor.print'); },
+    }] : []),
+    ...(pageSettingsOpen === undefined ? [] : [{
+      id: 'editor.rename',
+      label: 'Rename Document',
+      keywords: ['rename', 'title', 'name'],
+      icon: PencilSimpleIcon,
+      // After the palette has closed and given focus back.
+      onSelect: () => { window.setTimeout(() => document.querySelector('[data-tour="title"]')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })), 50); },
+    }]),
     {
       ...EDITOR_ACTIONS.focusEditor,
       keywords: [...EDITOR_ACTIONS.focusEditor.keywords],

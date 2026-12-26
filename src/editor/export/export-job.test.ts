@@ -27,13 +27,13 @@ describe("createExportJob", () => {
       markdownText: "markdown",
     })
 
-    expect(result.filename).toBe(`Quarterly_Notes.${extension}`)
+    expect(result.filename).toBe(`Quarterly Notes.${extension}`)
     expect(result.blob.type).toBe(mimeType)
   })
 
   it("uses a safe download filename for document titles", async () => {
     const result = await createExportJob({ format: "markdown", title: "../Secrets\\: Report?", markdownText: "notes" })
-    expect(result.filename).toBe("_Secrets___Report_.md")
+    expect(result.filename).toBe("_Secrets__ Report_.md")
   })
 
   it("serializes the current document and title block as Markdown", async () => {
@@ -70,7 +70,7 @@ describe("createExportJob", () => {
         title: "Report <2026>",
         value: [...value, { id: "picture", type: "img", url: "Report.assets/chart.png", children: [{ text: "" }] }],
       })
-      expect(result.filename).toBe("Report__2026_.html")
+      expect(result.filename).toBe("Report _2026_.html")
       const html = await readBlob(result.blob)
       const parsed = new DOMParser().parseFromString(html, "text/html")
       expect(parsed.title).toBe("Report <2026>")

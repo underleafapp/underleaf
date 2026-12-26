@@ -92,6 +92,10 @@ export interface DesktopApp {
   appVersion?: string
   /** Closes the window the page is in (the app). */
   closeWindow?(): Promise<void>
+  /** Brings the home screen forward (the app). */
+  showHome?(): Promise<void>
+  /** Saves a download where the person chooses; false when they cancel (the app). */
+  saveFile?(name: string, bytes: ArrayBuffer): Promise<boolean>
   platform?: string
   titlebar?: { height: number, inset: number } | null
   /** Windows: the system's caption buttons are drawn over the right end of the header. */

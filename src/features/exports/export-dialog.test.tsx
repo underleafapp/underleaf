@@ -6,12 +6,12 @@ import { createPlateEditor } from 'platejs/react'
 import { ExportDialog } from './export-dialog'
 import { resetDocumentStore, useDocumentStore } from '@/editor/document/store'
 
-const { renderPdf, savePdf, pdfPage, forgetPdf, downloadBlob } = vi.hoisted(() => ({
+const { renderPdf, savePdf, pdfPage, forgetPdf, saveDownload } = vi.hoisted(() => ({
   renderPdf: vi.fn(),
   savePdf: vi.fn(async () => true),
   pdfPage: vi.fn(async (_token: string, page: number): Promise<string | undefined> => `data:image/png;base64,page${page}`),
   forgetPdf: vi.fn(),
-  downloadBlob: vi.fn(),
+  saveDownload: vi.fn(async () => true),
 }))
 
 vi.mock('@/editor/export/print/print-document', () => ({
@@ -20,7 +20,7 @@ vi.mock('@/editor/export/print/print-document', () => ({
   pdfPage,
   forgetPdf,
 }))
-vi.mock('@/lib/file-download', () => ({ downloadBlob }))
+vi.mock('@/lib/file-download', () => ({ saveDownload }))
 
 const editor = createPlateEditor({ value: [{ id: 'paragraph-1', type: 'p', children: [{ text: 'Report' }] }] })
 
@@ -46,7 +46,7 @@ describe('ExportDialog', () => {
     })
     renderPdf.mockClear().mockResolvedValue({ token: 'job-1', pageCount: 2, byteLength: 120_000, preview: 'data:image/png;base64,' })
     savePdf.mockClear()
-    downloadBlob.mockClear()
+    saveDownload.mockClear()
   })
 
   afterEach(() => {
@@ -121,7 +121,7 @@ describe('ExportDialog', () => {
     const user = userEvent.setup()
     await user.click(screen.getByRole('radio', { name: 'Plain text' }))
     await user.click(screen.getByRole('button', { name: 'Export Text' }))
-    await waitFor(() => expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), 'Quarterly_Report.txt'))
+    await waitFor(() => expect(saveDownload).toHaveBeenCalledWith(expect.any(Blob), 'Quarterly Report.txt'))
     expect(savePdf).not.toHaveBeenCalled()
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })

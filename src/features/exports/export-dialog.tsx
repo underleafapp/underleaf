@@ -20,7 +20,7 @@ import type { RenderedPdf } from '@/lib/desktop-app';
 import { createExportJob, type ExportJobFormat } from '@/editor/export/export-job';
 import { useDocumentStore } from '@/editor/document/store';
 import { servedMarker } from '@/lib/served-app';
-import { downloadBlob } from '@/lib/file-download';
+import { saveDownload } from '@/lib/file-download';
 import { exportLocalDocument } from '@/features/local/local-home-client';
 import { Analytics, trackEvent } from '@/lib/analytics';
 import { hasUploadingImages, useUploadStore } from '@/lib/upload-store';
@@ -106,7 +106,7 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
     setBusy(true);
     try {
       const job = await run();
-      downloadBlob(job.blob, job.filename);
+      if (!await saveDownload(job.blob, job.filename)) return;
       track();
       toast.success(success);
       onOpenChange(false);
