@@ -122,10 +122,11 @@ export const PlaceholderElement = withHOC(
 
     return (
       <PlateElement className="my-1" {...props}>
-        {(!loading || !isImage) && (
+        {/* A reader has nothing to add: an empty slot shows nothing. */}
+        {!readOnly && (!loading || !isImage) && (
           <button
             type="button"
-            disabled={readOnly || Boolean(loading) || !isImage}
+            disabled={Boolean(loading) || !isImage}
             className="flex w-full cursor-pointer select-none items-center rounded-sm bg-muted p-3 pr-9 text-left hover:bg-primary/10 disabled:cursor-default"
             onClick={openFilePicker}
             contentEditable={false}

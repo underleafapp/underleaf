@@ -204,6 +204,11 @@ li::marker, .ul-list-item::marker { color: var(--ul-muted); }
 
 /* The continuous view (no pages): one column of text, and a page break is a marked gap rather than the end of a sheet. */
 &.ul-continuous .ul-body { columns: auto; }
+/* On a phone a wide table scrolls sideways rather than breaking its words letter by letter. */
+@media (max-width: 640px) {
+  &.ul-continuous .slate-table { overflow-x: auto; }
+  &.ul-continuous :is(th, td) { overflow-wrap: break-word; }
+}
 &.ul-continuous .slate-pagebreak { height: 1.5rem; }
 /* No pages, so no page numbers: a table of contents is a list of links without dotted leaders. */
 &.ul-continuous .ul-toc-leader::after { content: none; }

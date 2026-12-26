@@ -62,7 +62,7 @@ export function TocElement(props: PlateElementProps) {
             ))}
           </ol>
         ) : (
-          <p data-underleaf-ui className="text-ink-faint">
+          <p data-underleaf-ui data-underleaf-hint className="text-ink-faint">
             Add a heading and it appears here.
           </p>
         )}

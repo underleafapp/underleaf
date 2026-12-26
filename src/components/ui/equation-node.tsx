@@ -68,7 +68,7 @@ export function EquationElement(props: PlateElementProps<TEquationElement>) {
                 {number && <span className="ul-equation-number">{number}</span>}
               </>
             ) : (
-              <div data-underleaf-ui className="flex h-7 w-full items-center gap-2 whitespace-nowrap text-muted-foreground text-sm">
+              <div data-underleaf-ui data-underleaf-hint className="flex h-7 w-full items-center gap-2 whitespace-nowrap text-muted-foreground text-sm">
                 <RadicalIcon className="size-6 text-muted-foreground/80" />
                 <div>Add a TeX equation</div>
               </div>

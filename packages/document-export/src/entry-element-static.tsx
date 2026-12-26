@@ -25,7 +25,7 @@ const muted: CSSProperties = { opacity: 0.65 }
 
 function Placeholder({ label }: { label: string }) {
   // An editor hint: print leaves it out (`data-underleaf-ui`).
-  return <span data-underleaf-ui="" style={{ opacity: 0.4, fontStyle: "italic" }}>{label}</span>
+  return <span data-underleaf-ui="" data-underleaf-hint="" style={{ opacity: 0.4, fontStyle: "italic" }}>{label}</span>
 }
 
 /** Text with `$…$` spans typeset as math, matching the PDF; `\$` is a dollar sign. */

@@ -902,6 +902,8 @@ html.window-material [data-app-root] {
 @page { margin: 0; }
 html.ul-print, html.ul-print body { background: transparent !important; overflow: visible !important; height: auto !important; min-height: 0 !important; }
 html.ul-print .ul-print-canvas { position: static; overflow: visible; }
+/* A share link is only read: editing hints ("click to add …") stay out. */
+.ul-shared [data-underleaf-hint] { display: none !important; }
 html.ul-print [data-underleaf-ui], html.ul-print [data-sonner-toaster], html.ul-print [data-slate-placeholder], html.ul-print .ul-footnote-unused { display: none !important; }
 html.ul-print *, html.ul-print *::before, html.ul-print *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }
 html.ul-print .ul-sheet { break-inside: auto; }

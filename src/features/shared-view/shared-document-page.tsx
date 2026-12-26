@@ -94,7 +94,7 @@ function SharedDocumentView({ share, content }: { share: SharedDocument; content
   return (
     <TooltipProvider>
       <PlateDndProvider>
-        <div className="flex h-dvh flex-col overflow-clip bg-desk">
+        <div className="ul-shared flex h-dvh flex-col overflow-clip bg-desk">
           <header
             className="absolute inset-x-0 top-0 z-40 flex items-center gap-3 bg-desk/80 px-3 backdrop-blur sm:px-4"
             style={{ height: HEADER_PX }}

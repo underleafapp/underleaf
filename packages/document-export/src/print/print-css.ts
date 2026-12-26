@@ -211,7 +211,7 @@ aside[role="note"] > :last-child { margin-bottom: 0; }
 [aria-label="Page break"] + * { break-before: page; }
 
 /* Cover page and front matter. */
-.ul-cover { page: cover; break-after: page; display: flex; flex-direction: column; ${coverBg ? `box-sizing: border-box; padding: ${marginMm}mm; min-height: ${heightMm - 1}mm; color: ${coverTextOn(coverBg)};` : `min-height: ${heightMm - 2 * marginMm - 2}mm;`} }
+.ul-cover { overflow-wrap: anywhere; page: cover; break-after: page; display: flex; flex-direction: column; ${coverBg ? `box-sizing: border-box; padding: ${marginMm}mm; min-height: ${heightMm - 1}mm; color: ${coverTextOn(coverBg)};` : `min-height: ${heightMm - 2 * marginMm - 2}mm;`} }
 ${coverBg ? `.ul-cover .ul-cover-subject, .ul-cover .ul-cover-meta { color: inherit; opacity: 0.75; } .ul-cover .ul-cover-rule { border-top-color: currentColor; }` : ""}
 .ul-cover-centered { align-items: center; text-align: center; }
 .ul-cover-title { font-family: var(--ul-heading-font); color: var(--ul-heading); font-size: 2.6em; font-weight: var(--ul-heading-weight); line-height: 1.12; margin: 0; }
