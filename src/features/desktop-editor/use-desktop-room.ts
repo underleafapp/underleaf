@@ -161,7 +161,15 @@ export function useDesktopRoom(editor: PlateEditor): void {
       adopt(change.document)
       store().markSaved()
     })
-    const flush = () => { if (timer !== undefined) { clearTimeout(timer); timer = undefined; void save() } }
+    // The page is going away: what is not yet written goes out now, even while another save is on its way
+    // (waiting for that one to finish would lose it).
+    const flush = () => {
+      if (timer === undefined && !again) return
+      clearTimeout(timer)
+      timer = undefined
+      if (saving) void runSave(base, stateToSave()).catch(() => undefined)
+      else void save()
+    }
     window.addEventListener("pagehide", flush)
     const flushNow = async () => {
       const deadline = Date.now() + FLUSH_TIMEOUT_MS
