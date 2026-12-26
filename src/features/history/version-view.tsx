@@ -7,7 +7,8 @@ import { DocumentEditorCanvas } from '@/components/document-editor-canvas'
 import { HEADER_PX } from '@/components/header-height'
 import { Button } from '@/components/ui/button'
 import { useUnderleafEditor } from '@/editor/create-editor'
-import { restoreSnapshot, RestoreSnapshotError } from '@/editor/document/restore-snapshot'
+import { restoreSnapshot } from '@/editor/document/restore-snapshot'
+import { flushDesktopSave } from '@/features/desktop-editor/use-desktop-room'
 import { useDocumentStore } from '@/editor/document/store'
 import { dayLabel, timeLabel } from '@/editor/document/version-history-format'
 import { jumpToBlock } from '@/features/block-jump/block-jump'
@@ -83,13 +84,15 @@ export function VersionView({ version, editor: current, onClose, outlinePx, pane
   const restore = async () => {
     setRestoring(true)
     try {
+      // What is still unwritten goes into the file first: the "Before restore" version is made from the file.
+      await flushDesktopSave()
       describeNextSave(`Restored the version from ${when}`)
       await restoreSnapshot(current, version.snapshot)
       toast.success(`Restored the version from ${when}. What you had is kept in History.`)
       onClose()
     } catch (error) {
       takeSaveReason()
-      toast.error(error instanceof RestoreSnapshotError ? error.message : 'Could not restore this version. Please try again.')
+      toast.error(error instanceof Error ? error.message : 'Could not restore this version. Please try again.')
       setRestoring(false)
     }
   }
