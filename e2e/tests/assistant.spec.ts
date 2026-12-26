@@ -1,3 +1,4 @@
+import { readFileSync, writeFileSync } from "node:fs"
 import { test, expect, p, h, textOf } from "../support/app"
 import { look } from "../support/look"
 import { setPanel } from "../support/layout"
@@ -149,4 +150,25 @@ test("a saved version keeps its own look over the document's", async ({ app, pag
   await expect(page.getByRole("toolbar", { name: "Saved version" })).toContainText("different settings")
   expect(await size("version")).toBeCloseTo(before, 1)
   expect(await size("live")).toBeGreaterThan(before + 1)
+})
+
+test("closing a window stops the agent writing to its document", async ({ app, page, electron }) => {
+  await app.open([p("Home.")], "home.underleaf")
+  const file = app.path.replace("home.underleaf", "closed.underleaf")
+  writeFileSync(file, readFileSync(app.path, "utf8"))
+  const blocks = () => (JSON.parse(readFileSync(file, "utf8")) as { content: unknown[] }).content.length
+  const opening = electron.app.waitForEvent("window")
+  await page.evaluate((url) => (window as unknown as { __UNDERLEAF_APP__: { openEditor(url: string): Promise<void> } }).__UNDERLEAF_APP__.openEditor(url), `underleaf://localhost/live/${encodeURIComponent(`file:${file}`)}`)
+  const other = await opening
+  await other.getByRole("button", { name: "Ask Chipi" }).last().click()
+  const box = other.getByRole("form", { name: "Ask Chipi" }).getByRole("textbox")
+  await box.fill("write the guide")
+  await box.press("Enter")
+  // The first of the three parts is in the file: the run is under way.
+  await expect.poll(blocks, { timeout: 30_000 }).toBeGreaterThan(1)
+  await other.close()
+  await page.waitForTimeout(500)
+  const atClose = blocks()
+  await page.waitForTimeout(4000)
+  expect(blocks()).toBe(atClose)
 })

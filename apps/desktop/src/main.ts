@@ -719,6 +719,12 @@ async function answer(sender: WebContents, cmd: string, args: Record<string, unk
       // stream ends with a message of its own, after its last event; the page waits for both (preload.ts).
       const running = engine.call(cmd, rest, (event) => send("underleaf:stream", event)).finally(() => send("underleaf:stream-end"))
       if (cmd === "agents_run") {
+        // A window closed mid-run takes its agent with it: nothing may keep writing to a document with no Stop button.
+        const { sessionId } = (rest.request ?? {}) as { sessionId?: string }
+        const stop = () => void engine.call("agents_cancel", { sessionId }).catch(() => {})
+        const forget = () => { sender.removeListener("destroyed", stop) }
+        sender.once("destroyed", stop)
+        running.then(forget, forget)
         // A turn that ends while the person is in another app gets a notification.
         running.then(() => attention.agentFinished(window, false), (error) => {
           if (!/cancel/i.test(String(error))) attention.agentFinished(window, true)
