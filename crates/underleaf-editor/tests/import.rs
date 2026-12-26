@@ -184,3 +184,10 @@ fn a_linked_picture_or_equation_is_kept() {
     let line: Vec<_> = document["content"][0]["children"].as_array().unwrap().iter().filter_map(|n| n["type"].as_str()).collect();
     assert_eq!(line, ["a", "inline_equation", "a"]);
 }
+
+#[test]
+fn importing_beside_pictures_adds_nothing_to_texts() {
+    let dir = tempfile::tempdir().unwrap();
+    let document = import(dir.path(), b"# Title\n\nSome **bold** text.\n", "notes.md", Some(dir.path()));
+    assert!(!document.to_string().contains(r#""children":null"#), "{document}");
+}

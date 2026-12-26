@@ -95,7 +95,8 @@ fn take_pictures(node: &mut Value, folder: &Path, assets: &mut BTreeMap<String, 
             }
         }
     }
-    for child in node["children"].as_array_mut().into_iter().flatten() {
+    // Not `node["children"]`, which would give every text a `"children": null`.
+    for child in node.get_mut("children").and_then(Value::as_array_mut).into_iter().flatten() {
         take_pictures(child, folder, assets, taken);
     }
 }

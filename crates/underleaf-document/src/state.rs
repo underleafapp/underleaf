@@ -116,7 +116,7 @@ impl UnderleafDocument {
         let mut document: UnderleafDocument = serde_json::from_value(value).map_err(|e| e.to_string())?;
         // A drawing written without its `strokes` (only shapes, or nothing yet) is read as one with none, instead of
         // the whole document being refused for it.
-        fill_missing_strokes(&mut document.content);
+        repair_nodes(&mut document.content);
         if document.version != CURRENT_DOCUMENT_VERSION || document.schema_revision != CURRENT_SCHEMA_REVISION {
             let newer = document.version > CURRENT_DOCUMENT_VERSION || document.schema_revision > CURRENT_SCHEMA_REVISION;
             return Err(if newer {
@@ -140,14 +140,19 @@ impl UnderleafDocument {
     }
 }
 
-fn fill_missing_strokes(nodes: &mut [Value]) {
+/// Also drops the `"children": null` that importing Markdown once wrote on every text, which made reads and
+/// Markdown exports spell each block out as JSON.
+fn repair_nodes(nodes: &mut [Value]) {
     for node in nodes {
         let Some(map) = node.as_object_mut() else { continue };
         if map.get("type").and_then(Value::as_str) == Some("drawing") && !map.contains_key("strokes") {
             map.insert("strokes".into(), Value::Array(vec![]));
         }
+        if map.contains_key("text") && map.get("children").is_some_and(Value::is_null) {
+            map.remove("children");
+        }
         if let Some(Value::Array(children)) = map.get_mut("children") {
-            fill_missing_strokes(children);
+            repair_nodes(children);
         }
     }
 }
