@@ -44,3 +44,12 @@ describe("formatChartNumber", () => {
     expect(formatChartNumber(1500)).not.toContain("e")
   })
 })
+
+it("keeps the plot's room under a long legend and cuts labels between characters", () => {
+  const datasets = Array.from({ length: 40 }, (_, i) => ({ label: `Series number ${i} with a long name`, data: [i, -i] }))
+  const { svg, height } = renderChartSvg({ chartType: "line", labels: ["a", "b"], datasets })
+  expect(height).toBeGreaterThan(500)
+  expect(svg).toContain(`viewBox="0 0 640 ${height}"`)
+  const emoji = renderChartSvg({ labels: ["😀".repeat(60)], datasets: [{ data: [1] }] }).svg
+  expect(emoji).not.toMatch(/[\ud800-\udbff](?![\udc00-\udfff])/)
+})

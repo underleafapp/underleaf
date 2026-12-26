@@ -1,6 +1,6 @@
 import { compileExpression, stripFunctionPrefix } from "@underleaf/document-core/function-expression"
 import { DEFAULT_CHART_PALETTE, chartColor } from "./chart-model"
-import { CHART_VIEWBOX, DEFAULT_CHART_THEME, escapeXml, formatChartNumber, niceScale, type ChartSvgOptions, type ChartSvgResult, type ChartTheme } from "./chart-svg"
+import { CHART_VIEWBOX, DEFAULT_CHART_THEME, escapeXml, formatChartNumber, niceScale, truncate, type ChartSvgOptions, type ChartSvgResult, type ChartTheme } from "./chart-svg"
 
 /**
  * The one graph renderer: plots functions of x as inline SVG. The editor
@@ -107,10 +107,6 @@ export function plotDescription(model: PlotModel): string {
 const n = (value: number): string => {
   const rounded = Math.round(value * 100) / 100
   return Object.is(rounded, -0) ? "0" : String(rounded)
-}
-
-function truncate(label: string, max: number): string {
-  return label.length > max ? `${label.slice(0, Math.max(1, max - 1))}…` : label
 }
 
 interface Curve { color: string; samples: Array<[number, number]> }

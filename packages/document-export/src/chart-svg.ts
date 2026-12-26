@@ -168,17 +168,23 @@ class Svg {
   }
 }
 
-function truncate(label: string, max: number): string {
-  return label.length > max ? `${label.slice(0, Math.max(1, max - 1))}…` : label
+/** Cuts by characters, so an emoji is never split into half a surrogate pair. */
+export function truncate(label: string, max: number): string {
+  if (label.length <= max) return label
+  const chars = Array.from(label)
+  return chars.length > max ? `${chars.slice(0, Math.max(1, max - 1)).join("")}…` : label
 }
 
 interface Frame { left: number; top: number; right: number; bottom: number }
 
-function plotFrame(model: ChartModel, legendRows: number, horizontal: boolean, longestCategory: number): Frame {
+/** Legend rows that fit the usual height; each row past them makes the drawing taller, not the plot smaller. */
+const LEGEND_ROWS = 4
+
+function plotFrame(model: ChartModel, legendRows: number, horizontal: boolean, longestCategory: number, height: number): Frame {
   const top = (model.title ? 52 : 22) + legendRows * 20 + 6
   const yAxisRoom = model.yAxisLabel ? 18 : 0
   const left = PAD + (horizontal ? Math.min(140, 12 + longestCategory * 5.8) : 34) + yAxisRoom
-  const bottom = CHART_VIEWBOX.height - PAD - 22 - (model.xAxisLabel ? 18 : 0)
+  const bottom = height - PAD - 22 - (model.xAxisLabel ? 18 : 0)
   return { left, top, right: CHART_VIEWBOX.width - PAD - 6, bottom }
 }
 
@@ -207,8 +213,8 @@ function drawLegend(svg: Svg, entries: Array<{ label: string; color: string }>, 
   return rows.length
 }
 
-function axisTitles(svg: Svg, model: ChartModel, frame: Frame): void {
-  if (model.xAxisLabel) svg.text((frame.left + frame.right) / 2, CHART_VIEWBOX.height - PAD, truncate(model.xAxisLabel, 80), { size: 10.5, anchor: "middle" })
+function axisTitles(svg: Svg, model: ChartModel, frame: Frame, height: number): void {
+  if (model.xAxisLabel) svg.text((frame.left + frame.right) / 2, height - PAD, truncate(model.xAxisLabel, 80), { size: 10.5, anchor: "middle" })
   if (model.yAxisLabel) svg.text(PAD + 8, (frame.top + frame.bottom) / 2, truncate(model.yAxisLabel, 50), { size: 10.5, anchor: "middle", rotate: -90 })
 }
 
@@ -364,13 +370,13 @@ function scatterChart(svg: Svg, model: ChartModel, frame: Frame, colors: string[
   })
 }
 
-function pieChart(svg: Svg, model: ChartModel, top: number, donut: boolean): void {
+function pieChart(svg: Svg, model: ChartModel, top: number, donut: boolean, height: number): void {
   const dataset = model.datasets[0]
   if (!dataset) return
   const values = dataset.data.map((value) => Math.max(0, value))
   const total = values.reduce((sum, value) => sum + value, 0)
   const cx = CHART_VIEWBOX.width / 2
-  const available = CHART_VIEWBOX.height - top - PAD - 8
+  const available = height - top - PAD - 8
   const cy = top + available / 2
   const r = Math.max(30, available / 2 - 4)
   const inner = donut ? r * 0.72 : 0
@@ -437,7 +443,8 @@ export function renderChartSvg(element: Record<string, unknown>, options: ChartS
   if (!T.palette.length) T = { ...T, palette: DEFAULT_CHART_PALETTE }
   const font = options.fontFamily ?? "sans-serif"
   const svg = new Svg(font)
-  const { width, height } = CHART_VIEWBOX
+  const { width } = CHART_VIEWBOX
+  let height: number = CHART_VIEWBOX.height
   const type: ChartType = model.chartType
   const pie = type === "pie" || type === "donut"
   const colors = model.datasets.map((dataset, index) => chartColor(dataset, index, T.palette))
@@ -451,16 +458,17 @@ export function renderChartSvg(element: Record<string, unknown>, options: ChartS
       : model.showLegend ? model.datasets.map((dataset, index) => ({ label: dataset.label ?? "Series", color: colors[index]! })) : []
     const legendTop = model.title ? 50 : 20
     const rows = drawLegend(svg, legend, legendTop)
+    height += Math.max(0, rows - LEGEND_ROWS) * 20
     if (pie) {
-      pieChart(svg, model, legendTop + (rows ? rows * 20 - 4 : -10), type === "donut")
+      pieChart(svg, model, legendTop + (rows ? rows * 20 - 4 : -10), type === "donut", height)
     } else {
       const horizontal = type === "horizontalBar" || type === "stackedHorizontalBar"
       const longest = Math.max(0, ...model.labels.map((label) => label.length))
-      const frame = plotFrame(model, rows, horizontal, longest)
+      const frame = plotFrame(model, rows, horizontal, longest, height)
       if (type === "line" || type === "area") lineChart(svg, model, frame, colors, type === "area")
       else if (type === "scatter") scatterChart(svg, model, frame, colors)
       else barChart(svg, model, frame, colors, horizontal, type === "stackedBar" || type === "stackedHorizontalBar", typeof (element.barRadius ?? element.barRoundness) === "number" ? model.barRadius : undefined)
-      axisTitles(svg, model, frame)
+      axisTitles(svg, model, frame, height)
     }
   }
   const description = chartDescription(model)
