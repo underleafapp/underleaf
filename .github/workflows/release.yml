@@ -18,6 +18,8 @@ on:
         description: 'Build everything but do not create the release'
         type: boolean
         default: true
+      notes:
+        description: 'What changed, one "- " line each (for work pushed straight to main)'
 
 permissions:
   contents: read
@@ -167,12 +169,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ github.event.inputs.dry_run == 'true' && '1' || '' }}
+          NOTES: ${{ github.event.inputs.notes }}
         run: |
           version="${{ needs.version.outputs.version }}"
-          # One line per pull request merged since the last release (its title, from the merge commit).
+          # The notes given to the run, or else one line per pull request merged since the last release
+          # (its title, from the merge commit).
           previous="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)"
           notes="$PWD/notes.md"
-          if [ -n "$previous" ] && git -C source rev-parse -q --verify "refs/tags/$previous" >/dev/null; then
+          if [ -n "$NOTES" ]; then
+            printf '%s\n' "$NOTES" > "$notes"
+          elif [ -n "$previous" ] && git -C source rev-parse -q --verify "refs/tags/$previous" >/dev/null; then
             # Only pull request merges: a branch merged locally carries no title, and its body may list conflicts.
             git -C source log "$previous..$GITHUB_SHA" --merges --grep='^Merge pull request #' --format='%b' | sed -e '/^[[:space:]]*$/d' -e '/^#/d' -e 's/^/- /' > "$notes" || true
           fi
