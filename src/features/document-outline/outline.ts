@@ -71,7 +71,9 @@ function outlineTitle(record: DocumentNodeRecord): string | null {
     case "theorem": {
       const kind = THEOREM_NAMES[theoremKindOf(record)]
       const title = firstNodeString(record, ["title"])
-      return prefixedLabel(kind, title || (kind === "Proof" ? undefined : text), kind, 24)
+      // Its paragraphs are joined with a space, not run together.
+      const words = nodeChildren(record).map((child) => documentNodeText(child).trim()).filter(Boolean).join(" ")
+      return prefixedLabel(kind, title || (kind === "Proof" ? undefined : words), kind, 24)
     }
     case "math":
     case "equation":

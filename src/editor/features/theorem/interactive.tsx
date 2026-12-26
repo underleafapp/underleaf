@@ -40,6 +40,21 @@ export const TheoremPlugin = createPlatePlugin({
   key: 'theorem',
   node: { isElement: true },
   inputRules: [theoremExitRule],
-}).withComponent(TheoremElement)
+})
+  // Backspace in an empty theorem or proof leaves an empty paragraph, as in a callout or quote; it removed the
+  // block at once, and a second press ate into the paragraph above.
+  .overrideEditor(({ editor, tf: { deleteBackward } }) => ({
+    transforms: {
+      deleteBackward(unit) {
+        const theorem = editor.selection && editor.api.isCollapsed() ? editor.api.above({ match: { type: 'theorem' } }) : undefined
+        if (theorem && theorem[0].children.length === 1 && editor.api.string(theorem[1]) === '' && editor.api.isEmpty(editor.api.block()?.[0] as never)) {
+          editor.tf.unwrapNodes({ at: theorem[1], match: (_node, path) => path.length === theorem[1].length })
+          return
+        }
+        deleteBackward(unit)
+      },
+    },
+  }))
+  .withComponent(TheoremElement)
 
 export const TheoremKit = [TheoremPlugin]

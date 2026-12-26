@@ -95,12 +95,17 @@ function FindBarBody() {
     else editor.tf.deleteFragment()
   }
 
+  // A replace button that has nothing left to do is disabled, and the focus it held was lost: Escape and typing
+  // went nowhere. The find field takes it.
   const replaceCurrent = () => {
-    if (!locked) replaceAt(index)
+    if (locked) return
+    if (total <= 1) input.current?.focus()
+    replaceAt(index)
   }
 
   const replaceAll = () => {
     if (locked || total === 0) return
+    input.current?.focus()
     const left = matches.filter((match) => match.field).length
     if (left > 0) toast.info(`${left} ${left === 1 ? "match is" : "matches are"} in captions or equations and ${left === 1 ? "was" : "were"} not replaced. Change ${left === 1 ? "it" : "them"} there.`, { id: "underleaf-find-left" })
     // Last match first, so earlier offsets in a block stay valid.

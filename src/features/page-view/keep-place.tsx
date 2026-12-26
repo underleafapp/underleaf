@@ -57,6 +57,27 @@ export function placeInView(canvas: HTMLElement): Anchor | undefined {
   return at === undefined ? undefined : { range: block, top: at };
 }
 
+const FOLLOW_MS = 800;
+const OWN_MOVES = ['wheel', 'pointerdown', 'keydown'] as const;
+
+/** Runs `restore` each frame for a moment, or until the person moves by themselves. */
+function follow(restore: () => void): () => void {
+  const until = performance.now() + FOLLOW_MS;
+  let frame = 0;
+  const stop = () => {
+    cancelAnimationFrame(frame);
+    for (const type of OWN_MOVES) window.removeEventListener(type, stop, true);
+  };
+  const tick = () => {
+    restore();
+    if (performance.now() < until) frame = requestAnimationFrame(tick);
+    else stop();
+  };
+  for (const type of OWN_MOVES) window.addEventListener(type, stop, true);
+  frame = requestAnimationFrame(tick);
+  return stop;
+}
+
 interface KeepPlaceProps {
   canvasRef: RefObject<HTMLElement | null>;
   /** Changes whenever the text is about to be laid out at another width or scale. */
@@ -76,11 +97,23 @@ export class KeepPlace extends Component<KeepPlaceProps> {
     return placeInView(canvas) ?? null;
   }
 
-  override componentDidUpdate(_previous: KeepPlaceProps, _state: unknown, anchor: Anchor | null) {
+  private stopFollowing: (() => void) | undefined;
+
+  override componentDidUpdate(previous: KeepPlaceProps, _state: unknown, anchor: Anchor | null) {
     const canvas = this.props.canvasRef.current;
     if (!canvas || !anchor) return;
-    const now = topOf(anchor.range);
-    if (now !== undefined && Math.abs(now - anchor.top) >= 1) canvas.scrollTop += now - anchor.top;
+    const restore = () => {
+      const now = topOf(anchor.range);
+      if (now !== undefined && Math.abs(now - anchor.top) >= 1) canvas.scrollTop += now - anchor.top;
+    };
+    this.stopFollowing?.();
+    restore();
+    // Pages are placed after this draw, pushing the line down again: follow it until the person scrolls or types.
+    if ((previous.layout === 'pages') !== (this.props.layout === 'pages')) this.stopFollowing = follow(restore);
+  }
+
+  override componentWillUnmount() {
+    this.stopFollowing?.();
   }
 
   override render() {

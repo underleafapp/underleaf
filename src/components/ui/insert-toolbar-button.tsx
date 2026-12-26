@@ -14,13 +14,17 @@ import { useInsertDrag } from '@/features/drag-drop/use-insert-drag';
 import { PanelSection } from "@/components/ui/inspector";
 import { PanelTile } from '@/features/page-settings/page-settings-controls';
 
-/** Brings a page-one element into view once the page has drawn it. */
-function scrollToPageStart(selector: string) {
-  requestAnimationFrame(() =>
-    requestAnimationFrame(() =>
-      document.querySelector(selector)?.scrollIntoView({ block: 'start', behavior: 'smooth' }),
-    ),
-  );
+/**
+ * Shows the top of the document once the page has drawn a new opener there, with the caret in its first field.
+ * Scrolled into view by itself it sat under the header, so inserting seemed to do nothing.
+ */
+function showPageStart(selector: string) {
+  // Later than the menu's own close, which hands the focus back to its button.
+  window.setTimeout(() => {
+    const opener = document.querySelector(selector);
+    opener?.closest('[data-underleaf-editor-scroll]')?.scrollTo({ top: 0, behavior: 'smooth' });
+    opener?.querySelector<HTMLElement>('[contenteditable="plaintext-only"], [contenteditable="true"]')?.focus({ preventScroll: true });
+  }, 200);
 }
 
 /** Blocks with settings of their own: inserting one from the panel selects it, so the Format tab shows them. */
@@ -166,7 +170,7 @@ export function InsertToolbarButton() {
                       onSelect={() => {
                         close();
                         setCoverOpen(true);
-                        scrollToPageStart('.ul-sheet .ul-cover');
+                        showPageStart('.ul-sheet .ul-cover');
                       }}
                     />
                   )}
@@ -180,7 +184,7 @@ export function InsertToolbarButton() {
                         close();
                         // A cover gives the title block its fields and goes: a document opens with one or the other.
                         if (!hasTitle) addTitleBlock(editor, documentTitle);
-                        scrollToPageStart('.ul-sheet .ul-front');
+                        showPageStart('.ul-sheet .ul-front');
                       }}
                     />
                   )}

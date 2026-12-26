@@ -67,7 +67,7 @@ export const insertGroups: Group[] = [
     items: [
       {
         icon: <PilcrowIcon />,
-        label: 'Paragraph',
+        label: 'Text',
         value: KEYS.p,
       },
       {
@@ -92,7 +92,7 @@ export const insertGroups: Group[] = [
       },
       {
         icon: <FileCodeIcon />,
-        label: 'Code',
+        label: 'Code block',
         value: KEYS.codeBlock,
       },
       {

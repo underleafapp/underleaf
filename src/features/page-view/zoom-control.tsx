@@ -101,6 +101,8 @@ export function ZoomControl({ shownZoom, layout, continuous, className, style }:
       aria-label="Zoom"
       style={style}
       className={cn('native-toolbar pointer-events-auto flex items-center gap-0.5 print:hidden', className)}
+      // A click here leaves the caret in the page, so what is typed after zooming or switching views goes in.
+      onMouseDown={(event) => { if (!(event.target as Element).closest('[aria-haspopup]')) event.preventDefault(); }}
     >
       {layout !== 'button' && (
         <>

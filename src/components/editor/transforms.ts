@@ -137,8 +137,12 @@ const insertBlockMap: Record<
   [KEYS.listTodo]: insertList,
   [KEYS.ol]: insertList,
   [KEYS.ul]: insertList,
-  [ACTION_SIDE_BY_SIDE]: (editor) =>
-    insertColumnGroup(editor, { columns: 2, select: true }),
+  [ACTION_SIDE_BY_SIDE]: (editor) => {
+    insertColumnGroup(editor, { columns: 2, select: true });
+    // Plate leaves the caret in the last column; writing starts in the first.
+    const group = editor.api.above({ match: { type: editor.getType(KEYS.columnGroup) } });
+    if (group) editor.tf.select(editor.api.start([...group[1], 0])!);
+  },
   [KEYS.callout]: (editor) => insertCallout(editor, { select: true }),
   [KEYS.codeBlock]: (editor) => insertCodeBlock(editor, { select: true }),
   [KEYS.equation]: (editor) => insertEquation(editor, { select: true }),
