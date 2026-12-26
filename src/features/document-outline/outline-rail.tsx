@@ -198,7 +198,7 @@ export function OutlineList({ scrollContainerRef, onItemClick }: {
   const [activeUrl, setActiveUrl] = useActiveOutlineUrl(scrollContainerRef, urls, pinned);
 
   if (items.length === 0) {
-    return <p className="border-border border-l py-0.5 pl-3 text-muted-foreground/80 text-xs leading-relaxed">Headings, tables and figures appear here as you add them.</p>;
+    return <p className="border-border border-l py-0.5 pl-3 text-muted-foreground text-xs leading-relaxed">Headings, tables and figures appear here as you add them.</p>;
   }
 
   /** The gap (0..items.length) the pointer is closest to. */
@@ -313,7 +313,7 @@ export function OutlineList({ scrollContainerRef, onItemClick }: {
                 style={{ paddingLeft: `${0.75 + Math.min(item.level, 4) * 0.75}rem`, touchAction: 'none' }}
                 className={cn(
                   '-ml-px ui-focus block w-full cursor-default select-none truncate border-transparent border-l py-[3px] pr-2 text-left text-ui leading-5 transition-[color,opacity] hover:bg-fill-hover hover:text-foreground focus-visible:text-foreground',
-                  item.kind === 'heading' ? 'text-muted-foreground' : 'text-muted-foreground/70 text-xs',
+                  item.kind === 'heading' ? 'text-muted-foreground' : 'text-muted-foreground text-xs',
                   active && 'border-brand text-foreground font-medium',
                   dragged && 'opacity-40'
                 )}

@@ -60,7 +60,7 @@ function outlineTitle(record: DocumentNodeRecord): string | null {
 
   switch (type) {
     case "toc":
-      return "Table of Contents"
+      return "Contents"
     case "code_block":
     case "code": {
       const language = firstNodeString(record, ["lang", "language"])
@@ -81,11 +81,11 @@ function outlineTitle(record: DocumentNodeRecord): string | null {
       return prefixedLabel("Diagram", captionOf(record), "Diagram")
     case "chart":
     case "barchart":
-      return prefixedLabel("Chart", firstNodeString(record, ["title"]) ?? captionOf(record) ?? seriesNames(record), "Chart")
+      return prefixedLabel("Chart", captionOf(record) ?? firstNodeString(record, ["title"]) ?? seriesNames(record), "Chart")
     case "terminal":
-      return prefixedLabel("Terminal", firstNodeString(record, ["title"]) ?? captionOf(record), "Terminal")
+      return prefixedLabel("Terminal", captionOf(record) ?? firstNodeString(record, ["title"]), "Terminal")
     case "plot":
-      return prefixedLabel("Graph", firstNodeString(record, ["title"]) ?? captionOf(record), "Graph")
+      return prefixedLabel("Graph", captionOf(record) ?? firstNodeString(record, ["title"]), "Graph")
     case "bibliography":
       return firstNodeString(record, ["title"]) || "References"
     case "drawing":
