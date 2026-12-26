@@ -14,7 +14,7 @@ import { codeBlockLanguages } from '@/components/ui/code-block-languages';
 import { Segmented } from '@/components/ui/segmented';
 import { TOC_DEFAULT_TITLE, TOC_STYLES, tocMaxLevel, tocStyle } from '@underleaf/document-export/print/toc';
 import { CALLOUT_ICON_OPTIONS, resolveCalloutId } from '@/lib/callout-icons';
-import { CALLOUT_VARIANT_ICONS, CALLOUT_VARIANT_OPTIONS, CALLOUT_VARIANTS, calloutVariantOf, type CalloutVariant } from '@/lib/callout-colors';
+import { CALLOUT_VARIANT_ICONS, CALLOUT_VARIANT_OPTIONS, CALLOUT_VARIANTS, calloutIconOf, calloutVariantOf, type CalloutVariant } from '@/lib/callout-colors';
 import { useDocumentStore } from '@/editor/document/store';
 import { CellBordersMenu, CellFillMenu } from '@/features/table/table-cell-look';
 import { setHeaderRow } from '@/features/table/table-handles';
@@ -49,7 +49,7 @@ export function CodeOptions({ block }: { block: TElement }) {
 export function CalloutOptions({ block }: { block: TElement }) {
   const set = useBlockSetter(block);
   const node = block as TElement & Fields;
-  const iconId = resolveCalloutId(node.icon);
+  const iconId = resolveCalloutId(calloutIconOf(node));
   const variant = calloutVariantOf(node, iconId);
   const fill = typeof node.backgroundColor === 'string' ? node.backgroundColor : undefined;
   return (

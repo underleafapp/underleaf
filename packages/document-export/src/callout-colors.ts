@@ -52,3 +52,8 @@ export function calloutVariantOf(element: Readonly<Record<string, unknown>>, ico
   if (element.variant === "danger" || (typeof element.variant === "string" && element.variant in CALLOUT_VARIANTS)) return normalizeCalloutVariant(element.variant)
   return (iconId && ICON_VARIANTS[iconId]) || "note"
 }
+
+/** The icon a callout shows: its own, else its style's usual one (agents' Markdown gives a style and no icon). */
+export function calloutIconOf(element: Readonly<Record<string, unknown>>): unknown {
+  return element.icon || (element.variant ? CALLOUT_VARIANT_ICONS[calloutVariantOf(element)] : undefined)
+}

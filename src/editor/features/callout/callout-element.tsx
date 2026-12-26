@@ -13,6 +13,7 @@ import {
   CALLOUT_VARIANT_ICONS,
   CALLOUT_VARIANT_OPTIONS,
   CALLOUT_VARIANTS,
+  calloutIconOf,
   calloutVariantOf,
   type CalloutVariant,
 } from '@/lib/callout-colors';
@@ -48,9 +49,9 @@ export function CalloutElement({
     setOpen(false);
   };
 
-  const IconComponent = resolveCalloutIcon(element.icon);
+  const IconComponent = resolveCalloutIcon(calloutIconOf(element));
   const title = typeof element.title === 'string' ? element.title.trim() : '';
-  const activeIconId = resolveCalloutId(element.icon);
+  const activeIconId = resolveCalloutId(calloutIconOf(element));
   const activeVariant = calloutVariantOf(element, activeIconId);
   const activePalette = CALLOUT_VARIANTS[activeVariant];
   const customBackground = typeof element.backgroundColor === 'string' && element.backgroundColor.trim()
