@@ -34,6 +34,7 @@ import {
   SquareSplitHorizontalIcon,
 } from "@/components/ui/icons";
 import {
+  NodeApi,
   type TElement,
   type TTableCellElement,
   type TTableElement,
@@ -1057,11 +1058,10 @@ export function TableCellElement({
     >
       <div
         className="relative z-20 box-border h-full px-2.5 py-1 [&>*]:my-0"
-        style={
-          rowSpan === 1
-            ? { minHeight: 'var(--tableRowMinHeight, 0px)' }
-            : undefined
-        }
+        style={{
+          minHeight: rowSpan === 1 ? 'var(--tableRowMinHeight, 0px)' : undefined,
+          minWidth: NodeApi.string(element) === '' ? '3rem' : undefined, // else too thin to click into
+        }}
       >
         {props.children}
       </div>
