@@ -3,6 +3,9 @@ import { CopyIcon, GoogleLogoIcon, ShareNetworkIcon, SpinnerGapIcon } from '@und
 
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { useSettingsStore } from '@/features/settings/settings-store';
+import { OPEN_SHARE_EVENT } from '@/features/share/open-share';
+import { confirmTurnOff } from '@/features/share/shared-links';
 import { desktopApp, type AccountStatus, type ShareStatus } from '@/lib/desktop-app';
 import { errorText } from '@/lib/error-text';
 import { cn } from '@/lib/utils';
@@ -32,6 +35,11 @@ export function ShareButton({ documentPath, saveNow, className }: { documentPath
     void app.share.status(documentPath).then(setShare, () => setShare({ shared: false }));
   }, [app, documentPath]);
   useEffect(() => { if (open) check(); }, [open, check]);
+  useEffect(() => {
+    const show = () => setOpen(true);
+    window.addEventListener(OPEN_SHARE_EVENT, show);
+    return () => window.removeEventListener(OPEN_SHARE_EVENT, show);
+  }, []);
 
   const copy = useCallback((url: string) => {
     void navigator.clipboard?.writeText(url).then(() => {
@@ -43,7 +51,15 @@ export function ShareButton({ documentPath, saveNow, className }: { documentPath
   const run = async (kind: Exclude<Busy, null>, task: () => Promise<void>) => {
     setBusy(kind);
     setError(null);
-    try { await task(); } catch (e) { setError(errorText(e)); } finally { setBusy(null); }
+    try {
+      await task();
+    } catch (e) {
+      setError(errorText(e));
+      // A sign-in the server has ended brings the sign-in button back.
+      await app?.account?.status().then(setAccount, () => undefined);
+    } finally {
+      setBusy(null);
+    }
   };
 
   if (!app?.account || !app.share) return null;
@@ -56,7 +72,10 @@ export function ShareButton({ documentPath, saveNow, className }: { documentPath
     setUpdatedNow(true);
     if (result.shared && !result.updated) copy(result.url);
   });
-  const unpublish = () => run('removing', async () => { setShare(await app.share!.unpublish(documentPath)); });
+  const unpublish = async () => {
+    const title = documentPath.split(/[\\/]/).pop()?.replace(/\.underleaf$/i, '') ?? 'this document';
+    if (await confirmTurnOff(title)) await run('removing', async () => { setShare(await app.share!.unpublish(documentPath)); });
+  };
   const signOut = () => run('removing', async () => { setAccount(await app.account!.signOut()); });
 
   return (
@@ -127,6 +146,16 @@ export function ShareButton({ documentPath, saveNow, className }: { documentPath
         )}
 
         {error && <p role="alert" className="text-destructive">{error}</p>}
+
+        {account?.signedIn && (
+          <button
+            type="button"
+            className="ui-focus block w-full rounded-sm text-left text-ui text-muted-foreground hover:text-foreground"
+            onClick={() => { setOpen(false); useSettingsStore.getState().openSettings('account'); }}
+          >
+            All shared links…
+          </button>
+        )}
 
         {account?.signedIn && (
           <p className="flex items-center justify-between gap-2 border-t border-line pt-2 text-2xs text-muted-foreground">

@@ -45,8 +45,11 @@ describe("Share", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Update link/ }))
     await waitFor(() => expect(app.share.publish).toHaveBeenCalledTimes(2))
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true)
     fireEvent.click(screen.getByRole("button", { name: /Turn off link/ }))
     expect(await screen.findByRole("button", { name: "Create link" })).toBeInTheDocument()
+    expect(confirm).toHaveBeenCalled()
+    confirm.mockRestore()
   })
 
   it("shows what went wrong", async () => {

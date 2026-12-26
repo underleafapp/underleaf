@@ -2,10 +2,12 @@ import { Spinner } from "@/components/ui/spinner"
 import { EmptyState, PanelHeader, SidebarItem } from "@/components/ui/panel"
 import { SearchField } from "@/components/ui/search-field"
 import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from "react"
-import { ClockIcon, FilesIcon, FileTextIcon, SquaresFourIcon, MagnifyingGlassIcon, PlusIcon, TrashIcon, type Icon } from "@underleaf/document-export/product-icons"
+import { ClockIcon, FilesIcon, FileTextIcon, LinkIcon, SquaresFourIcon, MagnifyingGlassIcon, PlusIcon, TrashIcon, type Icon } from "@underleaf/document-export/product-icons"
 
 import { Button } from "@/components/ui/button"
 import { UpdateCorner } from "@/features/app-update/update-corner"
+import { SharedView } from "@/features/share/shared-links"
+import { desktopApp } from "@/lib/desktop-app"
 import { appIconImage, useAppIcon } from "@/lib/app-icon"
 import { cn } from "@/lib/utils"
 import { groupTemplates, searchLocalDocuments, type LocalDocument, type LocalDocumentList, type LocalTemplate } from "./local-home-client"
@@ -14,7 +16,7 @@ import { TemplateCard } from "./template-card"
 import { DocumentCard, type DocumentActions } from "./local-document-card"
 import { TrashList } from "./trash-list"
 
-export type LauncherView = "recents" | "all" | "templates" | "trash"
+export type LauncherView = "recents" | "all" | "shared" | "templates" | "trash"
 
 /** How many documents Recents shows. */
 const RECENT_COUNT = 12
@@ -68,6 +70,7 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
   const idle = busy === null && !drafting
   const trashView = view === "trash"
   const templatesView = view === "templates"
+  const sharedView = view === "shared"
   const [choice, setChoice] = useState<string | null>(null)
   const [query, setQuery] = useState("")
   useEffect(() => {
@@ -79,14 +82,14 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
   // Titles match as you type; the documents' text a moment later, when the app has read it.
   useEffect(() => {
     const words = query.trim()
-    if (!words || trashView || templatesView) { setInText(NOTHING); setReading(false); return }
+    if (!words || trashView || templatesView || sharedView) { setInText(NOTHING); setReading(false); return }
     let current = true
     setReading(true)
     const timer = window.setTimeout(() => {
       searchLocalDocuments(words).then((found) => { if (current) setInText(found) }, () => undefined).finally(() => { if (current) setReading(false) })
     }, SEARCH_DELAY_MS)
     return () => { current = false; window.clearTimeout(timer) }
-  }, [query, trashView, templatesView, list])
+  }, [query, trashView, templatesView, sharedView, list])
   const files = useMemo(() => {
     const all = list?.files ?? []
     const needle = query.trim().toLowerCase()
@@ -108,13 +111,14 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
     if (trashView) actions.onRestore(); else actions.onOpen()
   }
   const show = (next: LauncherView) => { setChoice(null); onChangeView(next) }
-  const empty = !templatesView && list !== null && files.length === 0 && !reading
+  const empty = !templatesView && !sharedView && list !== null && files.length === 0 && !reading
   const searching = query.trim() !== ""
-  const title = trashView ? "Trash" : templatesView ? "Templates" : view === "all" ? "All Documents" : "Recents"
+  const title = trashView ? "Trash" : templatesView ? "Templates" : sharedView ? "Shared" : view === "all" ? "All Documents" : "Recents"
   const [appIcon] = useAppIcon()
   const sideRows: { id: LauncherView; icon: Icon; label: string }[] = [
     { id: "recents", icon: ClockIcon, label: "Recents" },
     { id: "all", icon: FilesIcon, label: "All Documents" },
+    ...(desktopApp()?.share?.list ? [{ id: "shared" as const, icon: LinkIcon, label: "Shared" }] : []),
     { id: "templates", icon: SquaresFourIcon, label: "Templates" },
     { id: "trash", icon: TrashIcon, label: "Trash" },
   ]
@@ -142,19 +146,19 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
       <section className="flex min-w-0 flex-1 flex-col bg-background">
         <PanelHeader title={title} className="px-6 pb-2 pt-12">
           <UpdateCorner />
-          <SearchField className="w-56"
+          {sharedView ? null : <SearchField className="w-56 min-w-0 shrink"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={(event) => { if (event.key === "Escape") setQuery("") }}
               placeholder="Search"
               aria-label={templatesView ? "Search templates" : "Search documents"}
-          />
+          />}
           {trashView
             ? <Button variant="outline" size="sm" disabled={!idle || !list?.files.length} onClick={onEmptyTrash}>Empty Trash…</Button>
             : <NewMenu busy={busy === "new" || busy === "import"} disabled={!idle} onCreate={onCreate} onTemplates={() => show("templates")} onImport={onImport} onDrafting={setDrafting} />}
         </PanelHeader>
         <div className={cn("min-h-0 flex-1 overflow-y-auto px-6 pb-4 pt-2", dragging && "ring-2 ring-inset ring-brand")}>
-          {templatesView ? (
+          {sharedView ? <SharedView /> : templatesView ? (
             !templates ? (
               <div className="flex justify-center py-16 text-muted-foreground"><Spinner size="md" aria-label="Loading templates" /></div>
             ) : shownTemplates.length === 0 ? (

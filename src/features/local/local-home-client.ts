@@ -8,6 +8,8 @@ export interface LocalDocument {
   open: boolean
   /** When it was moved to the trash; in the trash's list. */
   trashedAt?: string
+  /** The id of its public link, when it has been shared. */
+  shareId?: string
 }
 
 export interface LocalDocumentList {

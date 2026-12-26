@@ -7,6 +7,7 @@ import {
 } from "./local-home-client"
 import type { DocumentActions } from "./local-document-card"
 import { LocalLauncher, type LauncherView } from "./local-launcher"
+import { confirmTurnOff } from "@/features/share/shared-links"
 import { desktopApp } from "@/lib/desktop-app"
 import { localTelemetry } from "@/lib/product-mode"
 import { WelcomeFlow } from "@/features/onboarding/welcome-flow"
@@ -103,13 +104,29 @@ export function LocalHome() {
     const chosen = [...files].filter((candidate) => isImportable(candidate.name))
     if (chosen.length === 0) { toast.error("Choose an Underleaf, Markdown or Word (.docx) file."); return }
     let last: string | undefined
-    for (const candidate of chosen) last = (await importLocalDocument(candidate)).url
+    const failed: string[] = []
+    // One file that can't be read doesn't stop the rest.
+    for (const candidate of chosen) {
+      try { last = (await importLocalDocument(candidate)).url }
+      catch (caught) { failed.push(`${candidate.name}: ${errorText(caught)}`) }
+    }
+    const imported = chosen.length - failed.length
+    if (failed.length) toast.error(`${imported ? `Imported ${imported}. ` : ""}Could not import ${failed.join("; ")}`)
     if (chosen.length === 1 && last) go(last)
-    else { toast.success(`Imported ${chosen.length} documents`); await refresh() }
+    else if (imported) { if (!failed.length) toast.success(`Imported ${imported} documents`); await refresh() }
   })
+  const turnOffLink = async (document: LocalDocument) => {
+    if (!await confirmTurnOff(document.title)) return
+    try { await desktopApp()!.share!.turnOff!(document.shareId!); toast.success("The link is turned off"); await refresh() }
+    catch (caught) { toast.error(errorText(caught)) }
+  }
   const trash = (document: LocalDocument) => run(document.path, async () => {
     await trashLocalDocument(document.path)
-    toast.success(`Moved “${document.title}” to the trash`, { action: { label: "Undo", onClick: () => { void restoreLocalDocument(document.path).then(() => refresh()) } } })
+    toast.success(`Moved “${document.title}” to the trash`, {
+      action: { label: "Undo", onClick: () => { void restoreLocalDocument(document.path).then(() => refresh()) } },
+      // Trashing the file leaves the copy on the web readable: say so, and offer to take it down.
+      ...(document.shareId ? { description: "Its shared link still works.", duration: 10_000, cancel: { label: "Turn off link", onClick: () => { void turnOffLink(document) } } } : {}),
+    })
     await refresh()
     keepFocusAt(document.path)
   })
@@ -117,7 +134,7 @@ export function LocalHome() {
   const duplicate = (document: LocalDocument) => run(document.path, async () => { await duplicateLocalDocument(document.path); await refresh(); toast.success(`Duplicated “${document.title}”`) })
   const restore = (document: LocalDocument) => run(document.path, async () => { await restoreLocalDocument(document.path); await refresh(); keepFocusAt(document.path) })
   const destroy = (document: LocalDocument) => run(document.path, async () => {
-    if (!await confirmAction({ title: `Delete “${document.title}” for good?`, message: "This can't be undone.", confirm: "Delete", destructive: true })) return
+    if (!await confirmAction({ title: `Delete “${document.title}” for good?`, message: `This can't be undone.${document.shareId ? " Its shared link keeps working until you turn it off in Shared." : ""}`, confirm: "Delete", destructive: true })) return
     await deleteLocalDocument(document.path)
     await refresh()
     keepFocusAt(document.path)
@@ -125,7 +142,7 @@ export function LocalHome() {
 
   const emptyTrash = () => run("empty", async () => {
     const files = list?.files ?? []
-    if (!await confirmAction({ title: files.length === 1 ? `Delete “${files[0]!.title}” for good?` : `Delete ${files.length} documents for good?`, message: "This can't be undone.", confirm: "Empty Trash", destructive: true })) return
+    if (!await confirmAction({ title: files.length === 1 ? `Delete “${files[0]!.title}” for good?` : `Delete ${files.length} documents for good?`, message: `This can't be undone.${files.some((file) => file.shareId) ? " Shared links keep working until you turn them off in Shared." : ""}`, confirm: "Empty Trash", destructive: true })) return
     try { for (const file of files) await deleteLocalDocument(file.path) }
     finally { await refresh() }
   })

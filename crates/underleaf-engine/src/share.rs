@@ -44,13 +44,62 @@ struct ShareRecord {
     /// The account (its e-mail) that made the link: only it can update or turn it off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     owner: Option<String>,
+    /// The document the link was made from. Another document that later takes the same path does not get the link.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    document: Option<String>,
+}
+
+/// The id written in the document at `path`, if it can be read.
+fn document_id(path: &Path) -> Option<String> {
+    let value: Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+    value.get("id").and_then(Value::as_str).map(str::to_string)
+}
+
+/// Whether `record`, kept for `path`, was made from the document that is there now.
+fn belongs(record: &ShareRecord, path: &Path) -> bool {
+    record.document.as_ref().is_none_or(|id| document_id(path).as_ref() == Some(id))
+}
+
+/// The link of the document at `path`, on this server.
+fn record_for(path: &Path) -> Option<ShareRecord> {
+    read_shares().get(&file_key(path)).filter(|r| r.server == server() && belongs(r, path)).cloned()
+}
+
+/// The ids of the links made from any of `paths`, by path: what the home screen marks as shared.
+pub(crate) fn links_of(paths: &[PathBuf]) -> Vec<Option<String>> {
+    let shares = read_shares();
+    let server = server();
+    paths
+        .iter()
+        .map(|path| {
+            if shares.is_empty() {
+                return None;
+            }
+            shares.get(&file_key(path)).filter(|r| r.server == server && belongs(r, path)).map(|r| r.id.clone())
+        })
+        .collect()
+}
+
+/// A document about to be deleted: its link stays in the account's list, tied to this document only, so a new
+/// document with the same name does not take it over.
+pub(crate) fn deleting(path: &Path) {
+    let key = file_key(path);
+    if !read_shares().get(&key).is_some_and(|r| r.document.is_none()) {
+        return;
+    }
+    let id = document_id(path);
+    let _ = update_shares(|shares| {
+        if let Some(record) = shares.get_mut(&key) {
+            record.document = id;
+        }
+    });
 }
 
 /// Another account can't change a link, and the server answers it as if the link were gone: say so instead.
 fn check_owner(record: &ShareRecord, account: &Account) -> Result<(), String> {
     match &record.owner {
         Some(owner) if owner != &account.email => Err(format!(
-            "This document's link was made by {owner}, and you are signed in as {}. Sign in as {owner} to update it or turn it off (`underleaf login`, or Share in the app).",
+            "This document's link was made by {owner}, and you are signed in as {}. Sign in as {owner} to update it or turn it off (underleaf login, or Share in the app).",
             account.email
         )),
         _ => Ok(()),
@@ -142,7 +191,7 @@ fn agent() -> ureq::Agent {
 fn server_error(status: u16, body: &str) -> String {
     let message = serde_json::from_str::<Value>(body).ok().and_then(|v| v.pointer("/error/message").and_then(Value::as_str).map(str::to_string));
     match (status, message) {
-        (401, _) => "Your Underleaf sign-in has ended. Sign in again (`underleaf login`, or Share in the app).".into(),
+        (401, _) => "Your Underleaf sign-in has ended. Sign in again to carry on: press Share in the app, or run underleaf login.".into(),
         (_, Some(message)) => message,
         (status, None) => format!("underleaf.xyz answered {status}."),
     }
@@ -184,6 +233,10 @@ fn call(method: &str, path: &str, token: Option<&str>, body: Option<&Value>) -> 
     let status = response.status().as_u16();
     let text = response.body_mut().with_config().limit(64 * 1024 * 1024).read_to_string().unwrap_or_default();
     if !(200..300).contains(&status) {
+        // A sign-in the server no longer takes is forgotten, so the app offers to sign in again.
+        if status == 401 && token.is_some() && read_account().is_some_and(|account| Some(account.token.as_str()) == token) {
+            let _ = std::fs::remove_file(account_file());
+        }
         return Err(RequestError { status: Some(status), message: server_error(status, &text) });
     }
     Ok(serde_json::from_str(&text).unwrap_or(Value::Null))
@@ -278,12 +331,12 @@ pub fn sign_out() -> Result<Value, String> {
 }
 
 fn signed_in() -> Result<Account, String> {
-    read_account().ok_or_else(|| "Sign in to Underleaf to share: run `underleaf login`, or press Share in the app.".to_string())
+    read_account().ok_or_else(|| "Sign in to Underleaf to share: run underleaf login, or press Share in the app.".to_string())
 }
 
 /// The link a file was last shared at, if any.
 pub fn share_status(path: &Path) -> Value {
-    match read_shares().get(&file_key(path)).filter(|r| r.server == server()) {
+    match record_for(path) {
         Some(record) => json!({ "shared": true, "id": record.id, "url": record.url }),
         None => json!({ "shared": false }),
     }
@@ -301,7 +354,7 @@ pub fn publish(path: &Path) -> Result<Value, String> {
     if size > MAX_SHARE_BYTES {
         return Err(format!("This document is {} MB with its pictures; shared documents can be up to {} MB.", size / 1024 / 1024, MAX_SHARE_BYTES / 1024 / 1024));
     }
-    let existing = read_shares().get(&key).filter(|r| r.server == server()).cloned();
+    let existing = record_for(path);
     if let Some(record) = &existing {
         check_owner(record, &account)?;
     }
@@ -316,7 +369,14 @@ pub fn publish(path: &Path) -> Result<Value, String> {
     };
     let id = reply.pointer("/share/id").and_then(Value::as_str).ok_or("underleaf.xyz did not answer with a link.")?.to_string();
     let url = reply.pointer("/share/url").and_then(Value::as_str).ok_or("underleaf.xyz did not answer with a link.")?.to_string();
-    update_shares(|shares| { shares.insert(key, ShareRecord { id: id.clone(), url: url.clone(), server: server(), owner: Some(account.email.clone()) }); })?;
+    let record = ShareRecord { id: id.clone(), url: url.clone(), server: server(), owner: Some(account.email.clone()), document: document_id(path) };
+    update_shares(|shares| {
+        // A link another document left at this path stays in the list, apart from this file.
+        if let Some(old) = shares.get(&key).filter(|old| old.id != record.id).cloned() {
+            shares.insert(format!("{key}#{}", old.id), old);
+        }
+        shares.insert(key, record);
+    })?;
     Ok(json!({ "shared": true, "id": id, "url": url, "updated": updated, "title": reply.pointer("/share/title").cloned().unwrap_or(Value::Null) }))
 }
 
@@ -324,7 +384,7 @@ pub fn publish(path: &Path) -> Result<Value, String> {
 pub fn unpublish(path: &Path) -> Result<Value, String> {
     let key = file_key(path);
     let _lock = document_lock(&key)?;
-    let Some(record) = read_shares().get(&key).filter(|r| r.server == server()).cloned() else {
+    let Some(record) = record_for(path) else {
         return Ok(json!({ "shared": false }));
     };
     let account = signed_in()?;
@@ -344,7 +404,15 @@ pub fn unpublish(path: &Path) -> Result<Value, String> {
 pub fn list() -> Result<Value, String> {
     let account = signed_in()?;
     let mut reply = call("GET", "/api/shares", Some(&account.token), None)?;
-    let files: BTreeMap<String, String> = read_shares().into_iter().filter(|(_, r)| r.server == account.server).map(|(file, r)| (r.id, file)).collect();
+    // Only a file that is still there, still that document and not in the trash can be opened from the list.
+    let files: BTreeMap<String, String> = read_shares()
+        .into_iter()
+        .filter(|(file, r)| {
+            let file = Path::new(file);
+            r.server == account.server && file.is_file() && belongs(r, file) && !underleaf_store::library::read_flags(file).trashed
+        })
+        .map(|(file, r)| (r.id, file))
+        .collect();
     let mut shares = reply["shares"].take();
     for share in shares.as_array_mut().into_iter().flatten() {
         if let Some(file) = share["id"].as_str().and_then(|id| files.get(id)) {
@@ -487,7 +555,7 @@ mod tests {
     #[test]
     fn only_the_account_that_made_a_link_may_change_it() {
         let account = |email: &str| Account { server: "s".into(), token: "t".into(), email: email.into(), name: None };
-        let record = |owner: Option<&str>| ShareRecord { id: "i".into(), url: "u".into(), server: "s".into(), owner: owner.map(str::to_string) };
+        let record = |owner: Option<&str>| ShareRecord { id: "i".into(), url: "u".into(), server: "s".into(), owner: owner.map(str::to_string), document: None };
         assert!(check_owner(&record(Some("a@x")), &account("a@x")).is_ok());
         assert!(check_owner(&record(None), &account("b@x")).is_ok());
         let refused = check_owner(&record(Some("a@x")), &account("b@x")).unwrap_err();
@@ -495,6 +563,18 @@ mod tests {
         // Links kept before owners were recorded still read.
         let old: ShareRecord = serde_json::from_str(r#"{"id":"i","url":"u","server":"s"}"#).unwrap();
         assert!(old.owner.is_none());
+    }
+
+    #[test]
+    fn a_link_does_not_pass_to_another_document_at_the_same_path() {
+        let file = std::env::temp_dir().join(format!("ul-share-{}.underleaf", uuid::Uuid::new_v4().simple()));
+        let record = |document: Option<&str>| ShareRecord { id: "i".into(), url: "u".into(), server: "s".into(), owner: None, document: document.map(str::to_string) };
+        std::fs::write(&file, r#"{"id":"one"}"#).unwrap();
+        assert!(belongs(&record(Some("one")), &file));
+        assert!(belongs(&record(None), &file));
+        std::fs::write(&file, r#"{"id":"two"}"#).unwrap();
+        assert!(!belongs(&record(Some("one")), &file));
+        std::fs::remove_file(file).ok();
     }
 
     #[test]

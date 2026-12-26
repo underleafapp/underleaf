@@ -132,7 +132,8 @@ function TitleField({ document, actions, className }: { document: LocalDocument;
       aria-label="Document title"
       value={value}
       maxLength={200}
-      onFocus={(event) => event.currentTarget.select()}
+      // Selected from the end back, so a long title shows its start.
+      onFocus={(event) => event.currentTarget.setSelectionRange(0, event.currentTarget.value.length, "backward")}
       onChange={(event) => setValue(event.target.value)}
       onBlur={() => finish(true)}
       onKeyDown={(event) => { if (event.key === "Enter") finish(true); else if (event.key === "Escape") finish(false) }}
@@ -181,7 +182,7 @@ export function DocumentCard({ document, actions, snippet, chooser }: { document
         <div className="min-w-0 flex-1">
           {actions.renaming ? <TitleField document={document} actions={actions} /> : <CardTitle title={document.title} onDoubleClick={actions.trashView ? undefined : actions.onStartRename} />}
           <p className="mt-0.5 truncate text-xs text-muted-foreground">
-            {actions.showPath && document.path.includes("/") ? `${document.path} · ` : null}Edited {formatRelativeTime(document.modifiedAt)}
+            {actions.showPath && document.path.includes("/") ? `${document.path} · ` : null}Edited {formatRelativeTime(document.modifiedAt)}{document.shareId ? " · Shared" : null}
           </p>
           {snippet ? <p className="mt-1 line-clamp-2 text-xs leading-snug text-muted-foreground" data-testid="search-snippet">{snippet}</p> : null}
         </div>

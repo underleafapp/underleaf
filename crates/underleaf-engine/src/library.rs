@@ -26,7 +26,22 @@ pub fn encode_component(text: &str) -> String {
 
 pub fn list(sessions: &Sessions, trashed: Option<bool>) -> Result<Value, String> {
     let open: Vec<PathBuf> = sessions.open_paths();
-    Ok(library()?.list(&open, trashed.unwrap_or(false)))
+    let mut listing = library()?.list(&open, trashed.unwrap_or(false));
+    mark_shared(&mut listing)?;
+    Ok(listing)
+}
+
+/// Adds `shareId` to the documents that have a public link.
+fn mark_shared(listing: &mut Value) -> Result<(), String> {
+    let root = library_dir().map_err(|e| e.to_string())?;
+    let Some(files) = listing.get_mut("files").and_then(Value::as_array_mut) else { return Ok(()) };
+    let paths: Vec<PathBuf> = files.iter().map(|file| root.join(file["path"].as_str().unwrap_or_default())).collect();
+    for (file, link) in files.iter_mut().zip(crate::share::links_of(&paths)) {
+        if let Some(id) = link {
+            file["shareId"] = json!(id);
+        }
+    }
+    Ok(())
 }
 
 pub fn preview(path: String) -> Result<Value, String> {
@@ -95,6 +110,7 @@ pub fn restore(path: String) -> Result<Value, String> {
 pub fn delete(sessions: &Sessions, path: String) -> Result<Value, String> {
     let root = library_dir().map_err(|e| e.to_string())?;
     sessions.close_path(&root.join(&path));
+    crate::share::deleting(&root.join(&path));
     library()?.delete(&path).map(|()| json!({ "deleted": true }))
 }
 

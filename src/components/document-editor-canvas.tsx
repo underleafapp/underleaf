@@ -396,7 +396,7 @@ export function DocumentEditorCanvas({
                 disabled={isMutationLocked}
                 readOnly={isMutationLocked || readOnly}
                 scrollSelectionIntoView={(_, range) => scrollEditorSelectionIntoView(scrollContainerRef.current, editor, range)}
-                placeholder="Start writing, or type '/' for commands…"
+                placeholder={readOnly ? undefined : "Start writing, or type '/' for commands…"}
                 spellCheck
                 // The margins are part of the editable, so a click in one lands on the nearest line.
                 style={{ padding: `${front.frontHtml ? 0 : continuous ? CONTINUOUS_TOP_PX : marginPx}px ${marginPx}px ${marginPx}px` }}
