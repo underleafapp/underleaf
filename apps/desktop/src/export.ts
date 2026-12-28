@@ -24,6 +24,7 @@ export const exportRequestFile: string | null = process.argv.find((arg) => arg.s
 export const exportServerMode: boolean = process.argv.includes(SERVER_FLAG)
 
 interface ExportRequest {
+  quality?: boolean
   previewPage?: number
   previewPages?: number[]
   contactSheet?: boolean
@@ -118,6 +119,7 @@ async function handleExportRequest(requestFile: string): Promise<void> {
     }
     const title = String(request.title ?? request.document.title ?? "Untitled")
     const rendered = await pdf.render({
+      quality: request.quality,
       previewPage: request.previewPage,
       previewPages: request.previewPages,
       contactSheet: request.contactSheet,

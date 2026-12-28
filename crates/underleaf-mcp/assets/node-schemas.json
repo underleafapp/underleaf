@@ -2281,6 +2281,12 @@
      }
     ]
    },
+   "colSizes": {
+    "type": "array",
+    "minItems": 1,
+    "maxItems": 256,
+    "items": { "type": "number", "exclusiveMinimum": 0, "maximum": 100000 }
+   },
    "columnWidths": {
     "type": "array",
     "items": {

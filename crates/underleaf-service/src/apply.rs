@@ -142,7 +142,7 @@ impl<'a> OperationService<'a> {
     pub fn apply(&self, raw: &Value, actor: &Actor) -> Value {
         let mut attempt = 0;
         loop {
-            let result = self.apply_once(raw, actor);
+            let result = self.apply_once(raw, actor, None);
             let lost_race = result["ok"] == json!(false) && result["error"]["code"] == "STALE_REVISION" && result["error"]["message"] == COMMIT_RACE;
             if !lost_race || attempt >= 20 {
                 return result;
@@ -152,7 +152,12 @@ impl<'a> OperationService<'a> {
         }
     }
 
-    fn apply_once(&self, raw: &Value, actor: &Actor) -> Value {
+    /// An edit anywhere in the document can invalidate a pagination decision.
+    pub fn apply_measured(&self, raw: &Value, actor: &Actor, measured: &DocumentState) -> Value {
+        self.apply_once(raw, actor, Some(measured))
+    }
+
+    fn apply_once(&self, raw: &Value, actor: &Actor, measured: Option<&DocumentState>) -> Value {
         let envelope = match parse_envelope(raw) {
             Ok(envelope) => envelope,
             Err(message) => return failure_result(&AgentError::new("INVALID_INPUT", message), None, None),
@@ -201,6 +206,9 @@ impl<'a> OperationService<'a> {
 
         let mut rebased_over = 0;
         if !expected_revision_matches(&envelope.expected, &current) {
+            if measured.is_some() {
+                return fail(AgentError::new("STALE_REVISION", "The document changed during layout measurement. Check layout again before optimizing."));
+            }
             // Someone else wrote since the caller's revision. Apply only if provably what the caller meant.
             let stale = |message: String, conflicts: Option<(&[String], &[String])>| {
                 let mut details = json!({ "currentRevision": current.revision, "expectedRevision": { "fileDigest": current.file_digest } });
@@ -254,6 +262,9 @@ impl<'a> OperationService<'a> {
             let policed = enforce_agent_design_policy(&before, &staged.state);
             staged.state = policed.state;
             policy_diagnostics = policed.diagnostics.iter().map(|d| diagnostic(&d.code, d.severity, &d.message, d.path.as_deref())).collect();
+        }
+        if measured.is_some_and(|state| state != &staged.state) {
+            return fail(AgentError::new("DOCUMENT_INVALID", "The edit would differ from the measured layout. No changes saved."));
         }
         let applied = state_changed(&before, &staged.state);
         let changes = derive_document_changes(&before, &staged.state);

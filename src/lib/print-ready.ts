@@ -4,6 +4,7 @@
  */
 
 import { cutAfter, findTallBlocks, lineStartOn, type TallBlock } from "./print-trim"
+import { measureQuality, type QualityInput } from "./print-quality"
 
 /** How long the pages must stay still before they count as laid out. */
 const QUIET_MS = 400
@@ -36,8 +37,8 @@ function printProblems(root: HTMLElement): PrintProblem[] {
   return problems.slice(0, 50)
 }
 
-export function whenPrintReady(sheet: () => HTMLElement | null, pageSize: () => { widthPx: number; heightPx: number; pageCount: number }): Promise<{ pageCount: number; widthPx: number; heightPx: number; positions: PrintPosition[]; problems: PrintProblem[] }> {
-  return new Promise((resolve) => {
+export function whenPrintReady(sheet: () => HTMLElement | null, pageSize: () => QualityInput & { content?: Parameters<typeof measureQuality>[2] }): Promise<{ pageCount: number; widthPx: number; heightPx: number; positions: PrintPosition[]; problems: PrintProblem[]; quality?: ReturnType<typeof measureQuality> }> {
+  return new Promise((resolve, reject) => {
     const started = performance.now()
     let last = performance.now()
     /** Changes seen so far: counted, since two changes can fall in the same tick of the clock. */
@@ -90,9 +91,18 @@ export function whenPrintReady(sheet: () => HTMLElement | null, pageSize: () => 
           observer.disconnect()
           const problems = printProblems(root)
           dropZeroWidthMarks(root)
+          let quality
+          try {
+            if (size.content && !quiet) throw new Error("Pagination did not settle. Retry the quality check.")
+            quality = size.content ? measureQuality(root, size, size.content) : undefined
+          } catch (error) {
+            reject(error)
+            return
+          }
           const positions = splitIntoPages(root, size.pageCount, size.widthPx, size.heightPx)
           // Two frames, so the pages are painted before the picture and the print.
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve({ ...size, problems, positions })))
+          const { pageCount, widthPx, heightPx } = size
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve({ pageCount, widthPx, heightPx, problems, positions, quality })))
           return
         }
         setTimeout(settle, 100)

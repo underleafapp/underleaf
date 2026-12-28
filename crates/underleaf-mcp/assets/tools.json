@@ -1,7 +1,7 @@
 [
   {
     "name": "underleaf_read",
-    "description": "Read documents and inspect results. document_list(query?,sort?:recent) searches this root. editor_context(target?) returns active selections, verified passage context and expectedRevision. document_read(target) returns Markdown with IDs. Use mode outline, section with headingId, or metadata for publishing, variables and path. With target: document_check, document_layout(offset?,limit?), document_preview(page? or pages?,contactSheet?), drawing_preview(nodeId), comment_list, asset_list, history_list, history_read(snapshotId), history_diff(fromSnapshotId,toSnapshotId?). template_list(source?,query?,starter?) defaults to personal, template_read(templateId). reference(topic?,operationId?,nodeType?) defaults to capabilities (use quick for examples).",
+    "description": "Read documents and inspect results. document_list(query?,sort?:recent) searches this root. editor_context(target?) returns active selections, verified passage context and expectedRevision. document_read(target) returns Markdown with IDs. Use mode outline, section with headingId, or metadata for publishing, variables and path. With target: document_check, document_layout(quality?,contactSheet?,offset?,limit?), document_preview(page? or pages?,contactSheet?), drawing_preview(nodeId), comment_list, asset_list, history_list, history_read(snapshotId), history_diff(fromSnapshotId,toSnapshotId?). template_list(source?,query?,starter?) defaults to personal, template_read(templateId). reference(topic?,operationId?,nodeType?) defaults to capabilities (use quick for examples).",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -122,9 +122,13 @@
           "maxItems": 24,
           "description": "Render multiple pages in one pass for document_preview"
         },
+        "quality": {
+          "type": "boolean",
+          "description": "document_layout: measure print issues and return suggestions and ranked reviewPages without exporting PDF."
+        },
         "contactSheet": {
           "type": "boolean",
-          "description": "Tile the selected pages in one PNG (defaults to the first 24 pages)."
+          "description": "document_layout: check quality and tile only flagged pages, if any. document_preview: tile selected pages or the first 24."
         },
         "starter": {
           "type": "string"
@@ -190,11 +194,23 @@
             "operations",
             "insert_markdown",
             "replace_markdown",
+            "optimize_layout",
             "comment",
             "suggest_change",
             "comment_resolve"
           ],
-          "description": "Required fields by action (pass as sibling properties): operations(target, expectedRevision, operations), insert_markdown(target, expectedRevision, markdown), replace_markdown(target, expectedRevision, markdown, nodeIds), comment(target, text, blockId or threadId), suggest_change(target, blockId, quote, replacement, text), comment_resolve(target, threadId)."
+          "description": "Required fields by action (pass as sibling properties): operations(target, expectedRevision, operations), insert_markdown(target, expectedRevision, markdown), replace_markdown(target, expectedRevision, markdown, nodeIds), optimize_layout(target, expectedRevision), comment(target, text, blockId or threadId), suggest_change(target, blockId, quote, replacement, text), comment_resolve(target, threadId)."
+        },
+        "dryRun": {
+          "type": "boolean",
+          "default": true,
+          "description": "optimize_layout measures proposed changes without writing by default. Set false to save a measured improvement."
+        },
+        "targetPages": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000,
+          "description": "Optional maximum page count for optimize_layout. Best effort; check targetMet."
         },
         "apiVersion": {
           "type": "integer",

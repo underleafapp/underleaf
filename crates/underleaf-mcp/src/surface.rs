@@ -26,6 +26,7 @@ pub(crate) fn available_in_app(action: &ActionDef) -> bool {
             | "history_read"
             | "history_diff"
             | "operations"
+            | "optimize_layout"
             | "insert_markdown"
             | "replace_markdown"
             | "comment"
@@ -139,7 +140,7 @@ pub(crate) fn tools(runtime: &Runtime) -> Value {
             }
             Some("underleaf_read") => {
                 tool["description"] = json!(
-                    "Read the open document. document_read returns Markdown and expectedRevision. Use mode outline, section with headingId, or metadata. Inspect with document_check, document_layout, drawing_preview(nodeId) or document_preview(page? or pages?, contactSheet?). Lists: comment_list, asset_list, history_list. history_read(snapshotId), history_diff(fromSnapshotId,toSnapshotId?). Use reference with topic quick for examples."
+                    "Read the open document. document_read returns Markdown and expectedRevision. Use mode outline, section with headingId, or metadata. Inspect with document_check, document_layout(quality?, contactSheet?), drawing_preview(nodeId) or document_preview(page? or pages?, contactSheet?). Lists: comment_list, asset_list, history_list. history_read(snapshotId), history_diff(fromSnapshotId,toSnapshotId?). Use reference with topic quick for examples."
                 )
             }
             _ => {}
@@ -183,7 +184,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(recorded.len(), 38);
+        assert_eq!(recorded.len(), 39);
         assert_eq!(
             recorded,
             rt.actions
@@ -208,7 +209,7 @@ mod tests {
                     .unwrap()
                     .len())
                 .sum::<usize>(),
-            23
+            24
         );
         for tool in tools.as_array().unwrap() {
             let actions = &tool["inputSchema"]["properties"]["action"]["enum"];

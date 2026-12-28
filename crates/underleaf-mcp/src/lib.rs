@@ -43,4 +43,5 @@ pub fn state_directory() -> std::path::PathBuf {
 mod surface;
 mod outline;
 mod inspect;
+mod optimize;
 mod continuity;

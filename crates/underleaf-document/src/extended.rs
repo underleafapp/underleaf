@@ -228,6 +228,7 @@ fn field_kind(node_type: &str, field: &str) -> Option<Field> {
             _ => None,
         },
         "table" => match field {
+            "colSizes" => Some(Field::Known(|v| v.as_array().is_some_and(|a| !a.is_empty() && a.len() <= 256 && a.iter().all(|n| n.as_f64().is_some_and(|w| w > 0.0 && w <= 100000.0))))),
             "caption" => Some(Field::Known(caption)),
             "columnWidths" => Some(Field::Known(|v| v.as_array().is_some_and(|a| a.iter().all(|x| x.is_string() || x.is_number())))),
             "align" => Some(Field::Known(align)),

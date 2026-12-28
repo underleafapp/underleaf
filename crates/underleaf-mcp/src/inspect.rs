@@ -1,6 +1,58 @@
 use crate::{Runtime, export_pdf};
 use serde_json::{Map, Value, json};
 use underleaf_service::contracts::AgentError;
+use underleaf_document::UnderleafDocument;
+use export_pdf::{Printed, RenderOptions};
+
+// Session-local only. Keep paginated reads, optimization trials and PNGs within
+// one budget. Never reuse measurements when an external image might change.
+#[derive(Default)]
+pub(crate) struct Cache(std::sync::Mutex<std::collections::VecDeque<Entry>>);
+
+struct Entry {
+    path: std::path::PathBuf,
+    digest: String,
+    dependencies: Vec<String>,
+    options: RenderOptions,
+    result: Printed,
+    bytes: usize,
+}
+
+pub(crate) fn measure(rt: &Runtime, path: &str, document: &UnderleafDocument, options: RenderOptions) -> Result<Printed, AgentError> {
+    let file = rt.resolve(path)?;
+    let dependencies = crate::asset_ops::image_dependencies(rt, &file, &document.content);
+    let digest = underleaf_document::canonical::document_revision(&document.content, &document.title, &document.publishing, &document.variables);
+    if let Some(images) = &dependencies && let Ok(cache) = rt.inspections.0.lock() {
+        for entry in cache.iter().rev().filter(|e| e.path == file && e.digest == digest && e.dependencies == *images) {
+            if entry.options == options || (options.layout_only && !options.contact_sheet
+                && (!options.quality || entry.options.quality) && entry.result.layout["positions"].is_array()) {
+                return Ok(entry.result.clone());
+            }
+        }
+    }
+    let temp = tempfile::tempdir().map_err(|e| AgentError::new("EXPORT_FAILED", e.to_string()))?;
+    let mut result = export_pdf::render_with_options(&document.title, json!(document), &file, &temp.path().join("inspection.pdf"), options.clone(), &|_| {})?;
+    result.problems = Runtime::combine_problems(rt.document_diagnostics(path, document), &result.problems);
+    if options.quality {
+        let q = &result.layout["quality"];
+        if !q["issues"].is_array() || !q["reviewPages"].is_array() || !q["errors"].is_u64() || !q["warnings"].is_u64() || result.page_count == 0 {
+            return Err(AgentError::new("EXPORT_FAILED", "Update the Underleaf desktop printer for layout quality checks."));
+        }
+    }
+    const BUDGET: usize = 24 * 1024 * 1024;
+    if let Some(dependencies) = dependencies && result.problems.is_empty() {
+        if !dependencies.is_empty() && crate::asset_ops::image_dependencies(rt, &file, &document.content).as_ref() != Some(&dependencies) {
+            return Err(AgentError::new("STALE_REVISION", "A local image changed during layout. Check the document again."));
+        }
+        let bytes = result.layout.to_string().len() + result.preview.as_ref().map_or(0, String::len)
+            + result.contact_sheet.as_ref().map_or(0, String::len) + result.previews.iter().map(|(_, s)| s.len()).sum::<usize>();
+        if bytes <= BUDGET && let Ok(mut cache) = rt.inspections.0.lock() {
+            while cache.len() >= 12 || cache.iter().map(|e| e.bytes).sum::<usize>() + bytes > BUDGET { cache.pop_front(); }
+            cache.push_back(Entry { path: file, digest, dependencies, options, result: result.clone(), bytes });
+        }
+    }
+    Ok(result)
+}
 
 pub fn preview(rt: &Runtime, mut input: Map<String, Value>) -> Result<Value, AgentError> {
     let sheet = input.get("contactSheet") == Some(&Value::Bool(true));
@@ -26,12 +78,14 @@ pub fn preview(rt: &Runtime, mut input: Map<String, Value>) -> Result<Value, Age
 pub fn render(rt: &Runtime, input: Map<String, Value>) -> Result<Value, AgentError> {
     let path = input["target"]["path"].as_str().unwrap_or_default();
     let snapshot = rt.capture(path)?;
-    let temp = tempfile::tempdir().map_err(|e| AgentError::new("EXPORT_FAILED", e.to_string()))?;
+    underleaf_service::read::check_read_revision(&snapshot, input.get("expectedRevision"))?;
+    let quality = input.get("quality") == Some(&Value::Bool(true));
     let contact_sheet = input.get("contactSheet").and_then(Value::as_bool).unwrap_or(false);
     let pages = input.get("pages").and_then(Value::as_array).map(|arr| arr.iter().filter_map(Value::as_u64).collect::<Vec<_>>());
     let page = input.get("page").and_then(Value::as_u64);
-    let is_preview = contact_sheet || pages.is_some() || page.is_some();
+    let is_preview = !quality && (contact_sheet || pages.is_some() || page.is_some());
     let options = export_pdf::RenderOptions {
+        quality,
         preview_page: if contact_sheet || pages.is_some() { None } else { page },
         preview_pages: pages.clone(),
         contact_sheet,
@@ -39,18 +93,11 @@ pub fn render(rt: &Runtime, input: Map<String, Value>) -> Result<Value, AgentErr
         skip_pdf: true,
         use_warm: true,
     };
-    let printed = export_pdf::render_with_options(
-        &snapshot.document.title,
-        json!(snapshot.document),
-        &rt.resolve(path)?,
-        &temp.path().join("inspection.pdf"),
-        options,
-        &|_| {},
-    )?;
+    let printed = measure(rt, path, &snapshot.document, options)?;
     let mut report = json!({
         "pageCount": printed.page_count,
         "expectedRevision": { "fileDigest": snapshot.file_digest },
-        "problems": rt.print_problems(path, &printed.problems)
+        "problems": printed.problems
     });
     if printed.layout.is_null() && page != Some(1) {
         return Err(AgentError::new(
@@ -58,7 +105,7 @@ pub fn render(rt: &Runtime, input: Map<String, Value>) -> Result<Value, AgentErr
             "Update the Underleaf desktop printer for layout measurements and page selection.",
         ));
     }
-    if contact_sheet {
+    if contact_sheet && !quality {
         let raw = printed
             .contact_sheet
             .as_deref()
@@ -87,6 +134,20 @@ pub fn render(rt: &Runtime, input: Map<String, Value>) -> Result<Value, AgentErr
         report["page"] = json!(page);
     } else {
         let mut layout = printed.layout;
+        let measured = layout.as_object_mut().and_then(|m| m.remove("quality"));
+        if quality {
+            let q = measured.unwrap_or_default();
+            if contact_sheet && q["reviewPages"].as_array().is_some_and(|p| !p.is_empty()) {
+                let png = printed.contact_sheet.as_deref().and_then(|s| s.strip_prefix("data:image/png;base64,"))
+                    .ok_or_else(|| AgentError::new("EXPORT_FAILED", "No quality review sheet was returned."))?;
+                report["png"] = json!(png);
+                report["pages"] = q["reviewPages"].clone();
+                report["contactSheet"] = json!(true);
+            }
+            for key in ["issues", "errors", "warnings", "reviewPages", "truncated", "pagesWithIssues"] {
+                if let Some(field) = q.get(key) { report[key] = field.clone(); }
+            }
+        }
         let blocks = layout["positions"].take();
         let blocks = blocks
             .as_array()
@@ -142,4 +203,27 @@ pub fn drawing_preview(rt: &Runtime, input: Map<String, Value>) -> Result<Value,
         "diagnostics": issues,
         "expectedRevision": { "fileDigest": snapshot.file_digest },
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn external_assets_invalidate_measurements_without_a_document_edit() {
+        let temp = tempfile::tempdir().unwrap();
+        let rt = Runtime::new(temp.path());
+        let file = temp.path().join("report.underleaf");
+        let image = temp.path().join("plot.png");
+        let content = [json!({"type":"img","id":"plot","url":"plot.png"})];
+        let dependencies = || crate::asset_ops::image_dependencies(&rt, &file, &content);
+        assert_eq!(dependencies(), None);
+        std::fs::write(&image, b"first").unwrap();
+        let first = dependencies().unwrap();
+        assert_eq!(first.len(), 1);
+        std::fs::write(&image, b"other").unwrap();
+        assert_ne!(first, dependencies().unwrap());
+        std::fs::remove_file(&image).unwrap();
+        assert_eq!(dependencies(), None);
+    }
 }

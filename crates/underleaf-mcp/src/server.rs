@@ -76,7 +76,7 @@ impl ServerHandler for UnderleafServer {
         if name != run_command::TOOL && !self.sources.is_empty() {
             self.sources.materialize(&arguments.to_string());
         }
-        let preview = name == "underleaf_read" && arguments["action"] == "document_preview";
+        let preview = name == "underleaf_read" && matches!(arguments["action"].as_str(), Some("document_preview" | "document_layout"));
         let commands = self.commands.clone().filter(|_| name == run_command::TOOL);
         let output = tokio::task::spawn_blocking(move || match commands {
             Some(config) => run_command::run(&config, &runtime.root, &arguments),
@@ -84,7 +84,7 @@ impl ServerHandler for UnderleafServer {
         }).await.map_err(|e| internal(e.to_string()))?;
         let mut result = json!({ "content": [{ "type": "text", "text": output.text }] });
         if let Some(mut structured) = output.structured {
-            if preview && !output.is_error {
+            if preview && !output.is_error && (structured["png"].is_string() || structured["previews"].is_array()) {
                 if let Some(Value::Array(items)) = structured.as_object_mut().and_then(|m| m.remove("previews")) {
                     let mut blocks = vec![json!({"type":"text","text":structured.to_string()})];
                     for item in items {

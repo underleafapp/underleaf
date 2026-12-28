@@ -93,6 +93,22 @@ fn image_bytes(runtime: &Runtime, directory: &Path, node_id: &str, url: &str) ->
     Ok((bytes, mime.to_string()))
 }
 
+/// A document revision covers embedded images. Include the bytes of adjacent
+/// files in the inspection cache key, declining to cache large or unresolved sets.
+pub(crate) fn image_dependencies(runtime: &Runtime, document: &Path, content: &[Value]) -> Option<Vec<String>> {
+    let mut urls = std::collections::HashSet::new();
+    let mut remaining = MAX_ASSET_BYTES as usize;
+    let mut hashes = Vec::new();
+    for (id, url) in image_references(content) {
+        if url.starts_with("data:") || !urls.insert(url.clone()) { continue; }
+        if hashes.len() >= 100 { return None; }
+        let (bytes, _) = image_bytes(runtime, document.parent()?, &id, &url).ok()?;
+        remaining = remaining.checked_sub(bytes.len())?;
+        hashes.push(digest_bytes(&bytes));
+    }
+    Some(hashes)
+}
+
 /// Every image of the document, each with its bytes or why they can't be read.
 fn images(runtime: &Runtime, path: &str, content: &[Value]) -> Result<Vec<(String, String, Result<(Vec<u8>, String), AgentError>)>, AgentError> {
     let refs = image_references(content);

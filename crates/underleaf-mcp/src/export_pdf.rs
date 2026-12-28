@@ -27,8 +27,9 @@ fn print_timeout(document_bytes: usize) -> Duration {
 }
 
 /// Options controlling what the headless desktop printer produces.
-#[derive(Default, Clone)]
+#[derive(Default, Clone, PartialEq)]
 pub struct RenderOptions {
+    pub quality: bool,
     pub preview_page: Option<u64>,
     pub preview_pages: Option<Vec<u64>>,
     pub contact_sheet: bool,
@@ -38,6 +39,7 @@ pub struct RenderOptions {
 }
 
 /// A PDF (or layout/preview) written by [`print`] or [`render_with_options`].
+#[derive(Clone)]
 pub struct Printed {
     pub output: PathBuf,
     pub page_count: u64,
@@ -217,6 +219,7 @@ pub(crate) fn render_with_options(title: &str, mut value: Value, document: &Path
         "output": printed_file.to_string_lossy(),
         "result": result_file.to_string_lossy(),
     });
+    if options.quality { request["quality"] = json!(true); }
     if let Some(page) = options.preview_page { request["previewPage"] = json!(page); }
     if let Some(pages) = &options.preview_pages { request["previewPages"] = json!(pages); }
     if options.contact_sheet { request["contactSheet"] = json!(true); }

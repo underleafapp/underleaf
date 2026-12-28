@@ -437,4 +437,69 @@ echo '{"pageCount":2,"layout":{"positions":[]},"contactSheet":"data:image/png;ba
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stdout).contains("tile selected pages"), "{output:?}");
     assert!(!dir.path().join("demo-preview.png").exists());
+    let output = Command::new(env!("CARGO_BIN_EXE_underleaf")).current_dir(dir.path())
+        .env("UNDERLEAF_APP", dir.path().join("legacy")).args(["layout","demo.underleaf","--quality"]).output().unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stdout).contains("quality checks"));
+}
+
+#[test]
+fn stale_layout_requests_stop_before_printing_or_saving() {
+    let dir = tempfile::tempdir().unwrap();
+    let rt = Runtime::new(dir.path());
+    let doc = create(&rt, dir.path(), "layout", Some("Text"));
+    for (tool, action) in [("underleaf_read","document_layout"), ("underleaf_read","document_preview"), ("underleaf_apply","optimize_layout")] {
+        let response = call(&rt,tool,json!({"action":action,"target":doc["target"],"expectedRevision":{"fileDigest":"0".repeat(64)}}));
+        assert_eq!(error_code(&response),Some("STALE_REVISION"),"{response}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn optimization_measures_before_saving_and_refuses_new_problems() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let rt = Runtime::new(dir.path());
+    create(&rt, dir.path(), "demo", Some("---\nstyle: {accent: \"#123456\"}\n---\n\nKeep this."));
+    let printer = dir.path().join("printer");
+    std::fs::write(&printer, r#"#!/bin/sh
+request=${1#--underleaf-export=}
+if grep -q '"spacing":"tight"' "$request"; then
+  if [ -n "$BAD" ]; then
+    echo '{"pageCount":1,"layout":{"positions":[],"quality":{"errors":1,"warnings":0,"issues":[{"code":"text-clipped","severity":"error"}],"reviewPages":[1]}}}'
+  else
+    echo '{"pageCount":1,"layout":{"positions":[],"quality":{"errors":0,"warnings":0,"issues":[],"reviewPages":[]}}}'
+  fi
+else
+  echo '{"pageCount":2,"layout":{"positions":[],"quality":{"errors":0,"warnings":1,"issues":[{"code":"sparse-last-page","severity":"warning"}],"reviewPages":[2]}}}'
+fi > "${request%/*}/result.json"
+"#).unwrap();
+    std::fs::set_permissions(&printer, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let file = dir.path().join("demo.underleaf");
+    let original = std::fs::read(&file).unwrap();
+    let optimize = |apply: bool, bad: bool| {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_underleaf"));
+        cmd.current_dir(dir.path()).env("UNDERLEAF_APP",&printer).env("BAD",if bad { "yes" } else { "" })
+            .args(["optimize","demo.underleaf","--target-pages","1"]);
+        if apply { cmd.arg("--apply"); }
+        let out = cmd.output().unwrap();
+        assert!(out.status.success(),"{out:?}");
+        serde_json::from_slice::<Value>(&out.stdout).unwrap()
+    };
+    let plan = optimize(false,false);
+    assert_eq!(plan["dryRun"],true);
+    assert_eq!(plan["before"]["pageCount"],2);
+    assert_eq!(plan["after"]["pageCount"],1,"{plan}");
+    assert_eq!(std::fs::read(&file).unwrap(),original);
+    let rejected = optimize(true,true);
+    assert_eq!(rejected["applied"],false);
+    assert_eq!(rejected["targetMet"],false);
+    assert_eq!(std::fs::read(&file).unwrap(),original);
+    let saved = optimize(true,false);
+    assert_eq!(saved["applied"],true,"{saved}");
+    assert_eq!(saved["proposedOperations"],plan["proposedOperations"]);
+    let after = rt.capture("demo.underleaf").unwrap().document;
+    assert_eq!(after.publishing["style"]["accent"],"#123456");
+    assert_eq!(after.publishing["style"]["spacing"],"tight");
+    assert_eq!(after.content[0]["children"][0]["text"],"Keep this.");
 }

@@ -308,12 +308,16 @@ export function DocumentEditorCanvas({
   });
 
   // The app's print window asks when the pages are laid out, then prints them (lib/print-ready.ts, loaded only here).
-  const printState = useRef({ pageCount, geometry });
-  printState.current = { pageCount, geometry };
+  const printState = useRef({ pageCount, geometry, hasCover, chapterBreaks: publishing?.chapterBreaks === true, editor });
+  printState.current = { pageCount, geometry, hasCover, chapterBreaks: publishing?.chapterBreaks === true, editor };
   useEffect(() => {
     if (!PRINT_MODE) return;
-    (window as unknown as { underleafPrintReady?: () => Promise<unknown> }).underleafPrintReady = async () =>
-      (await import('@/lib/print-ready')).whenPrintReady(() => sheetRef.current, () => ({ pageCount: printState.current.pageCount, widthPx: printState.current.geometry.widthPx, heightPx: printState.current.geometry.heightPx }));
+    (window as unknown as { underleafPrintReady?: (quality: boolean) => Promise<unknown> }).underleafPrintReady = async (quality) =>
+      (await import('@/lib/print-ready')).whenPrintReady(() => sheetRef.current, () => {
+        const { pageCount, geometry, hasCover, chapterBreaks, editor } = printState.current;
+        const { widthPx, heightPx, marginPx } = geometry;
+        return { pageCount, widthPx, heightPx, marginPx, hasCover, chapterBreaks, content: quality ? editor.children : undefined };
+      });
   }, []);
 
   const sections = useRunningSections(editor, continuous ? 0 : pageCount);

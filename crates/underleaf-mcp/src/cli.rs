@@ -27,8 +27,9 @@ underleaf tool <name> [<json>|-]
 underleaf read <file> [--format markdown|json|compact] [--offset <n>] [--limit <n>]
 underleaf check <file>   (exits 2 when the document has errors)
 underleaf build <file.md|-> [--out <file.underleaf>] [--title <title>] [--pdf [<file.pdf>]]   (compile Markdown; stdin requires --out; exits 2 on document errors)
-underleaf layout <file> [--offset <n>] [--limit <n>]   (follow nextOffset for more blocks)
-underleaf preview <file> [--page <n> | --contact-sheet | --pages 1,3,5] [--out <file.png>]   (tile selected pages or the first 24 on a contact sheet)
+underleaf layout <file> [--quality] [--offset <n>] [--limit <n>]   (follow nextOffset for more blocks)
+underleaf optimize <file> [--target-pages <n>] [--dry-run | --apply]   (dry run unless --apply)
+underleaf preview <file> [--page <n> | --contact-sheet | --pages 1,3,5 | --review] [--out <file.png>]   (--review tiles only flagged pages)
 underleaf export <file> [--out <file.pdf>]   (a PDF, as Export in the app makes it)
 underleaf open <file>... [--port <n>] [--browser] [--continuous]   (the editor at a local address, for any browser; saves go to the file)
 underleaf skill [install [--agent auto|opencode|claude|codex|all] | show]   (install the Underleaf skill for your agent)
@@ -60,7 +61,7 @@ impl Args {
                     }
                     None => flags.push(("--root".into(), None)),
                 },
-                "--out" | "--format" | "--port" | "--page" | "--pages" | "--offset" | "--limit" | "--agent" | "--title" =>
+                "--out" | "--format" | "--port" | "--page" | "--pages" | "--offset" | "--limit" | "--agent" | "--title" | "--target-pages" =>
                     flags.push((arg.clone(), it.next_if(|v| !v.starts_with("--")))),
                 "--pdf" => {
                     let val = it.peek().filter(|next| !next.starts_with("--")).cloned();
@@ -183,7 +184,7 @@ fn checked_path(args: &Args, path: std::path::PathBuf, output: bool) -> Option<s
 }
 
 /// The options the commands read; anything else is a typo the person should hear about.
-const KNOWN_FLAGS: &[&str] = &["--out", "--format", "--port", "--compact", "--browser", "--version", "--help", "--root", "--off", "--continuous", "--pdf", "--page", "--contact-sheet", "--agent", "--title", "--pages", "--offset", "--limit"];
+const KNOWN_FLAGS: &[&str] = &["--out", "--format", "--port", "--compact", "--browser", "--version", "--help", "--root", "--off", "--continuous", "--pdf", "--page", "--contact-sheet", "--agent", "--title", "--pages", "--offset", "--limit", "--quality", "--target-pages", "--apply", "--dry-run", "--review"];
 
 fn has_extension(path: &std::path::Path, extension: &str) -> bool {
     path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case(extension))
@@ -199,15 +200,16 @@ fn command_line() -> ExitCode {
         eprintln!("Unknown option {unknown}.\n\n{USAGE}");
         return ExitCode::FAILURE;
     }
-    if let Some((name, None)) = args.flags.iter().find(|(name, value)| matches!(name.as_str(), "--root" | "--out" | "--port" | "--format" | "--page" | "--pages" | "--offset" | "--limit" | "--agent" | "--title") && value.is_none()) {
+    if let Some((name, None)) = args.flags.iter().find(|(name, value)| matches!(name.as_str(), "--root" | "--out" | "--port" | "--format" | "--page" | "--pages" | "--offset" | "--limit" | "--agent" | "--title" | "--target-pages") && value.is_none()) {
         eprintln!("{name} needs a value.\n\n{USAGE}");
         return ExitCode::FAILURE;
     }
     let words: Vec<&str> = args.words.iter().map(String::as_str).collect();
     let allowed: &[&str] = match words.first().copied() {
         Some("build") => &["--out", "--pdf", "--title"],
-        Some("layout") => &["--offset", "--limit"],
-        Some("preview") => &["--page", "--pages", "--contact-sheet", "--out"],
+        Some("layout") => &["--offset", "--limit", "--quality"],
+        Some("optimize") => &["--target-pages", "--apply", "--dry-run"],
+        Some("preview") => &["--page", "--pages", "--contact-sheet", "--out", "--review"],
         Some("read") => &["--format", "--compact", "--offset", "--limit"],
         Some("check") => &[],
         Some("export") => &["--out"],
@@ -226,7 +228,7 @@ fn command_line() -> ExitCode {
             eprintln!("underleaf tool takes a tool name and one JSON input; {extra} is one argument too many (quote the JSON).\n\n{USAGE}");
             ExitCode::FAILURE
         }
-        ["read" | "check" | "export" | "share" | "build" | "layout" | "preview", _, extra, ..] => {
+        ["read" | "check" | "export" | "share" | "build" | "layout" | "preview" | "optimize", _, extra, ..] => {
             eprintln!("{} takes one document; {extra} is one argument too many.\n\n{USAGE}", words[0]);
             ExitCode::FAILURE
         }
@@ -375,8 +377,31 @@ fn command_line() -> ExitCode {
             println!("{}", serde_json::to_string_pretty(&summary).unwrap_or_default());
             if has_errors { ExitCode::from(2) } else { ExitCode::SUCCESS }
         }
+        ["optimize", file] => {
+            let apply = args.flag("--apply").is_some();
+            if apply && args.flag("--dry-run").is_some() {
+                eprintln!("Choose either --dry-run or --apply.");
+                return ExitCode::FAILURE;
+            }
+            let rt = Runtime::new(args.root_for(file));
+            let path = abs(&args, file);
+            let mut req = json!({"action":"optimize_layout","target":target(&path),"dryRun":!apply});
+            if let Some(Some(raw)) = args.flag("--target-pages") {
+                let Ok(n) = raw.parse::<u64>() else {
+                    eprintln!("--target-pages takes a positive integer.");
+                    return ExitCode::FAILURE;
+                };
+                req["targetPages"] = json!(n);
+            }
+            match rt.capture(&path) {
+                Ok(snapshot) => req["expectedRevision"] = json!({"fileDigest":snapshot.file_digest}),
+                Err(e) => return print_output(crate::result::failure(&e)),
+            }
+            print_output(rt.call("underleaf_apply", &req))
+        }
         [command @ ("read" | "layout"), file] => {
             let mut req = json!({ "action": format!("document_{command}"), "target": target(&abs(&args, file)) });
+            if args.flag("--quality").is_some() { req["quality"] = json!(true); }
             if *command == "read" {
                 req["format"] = args.flag("--format").and_then(Option::as_deref).unwrap_or(if args.flag("--compact").is_some() { "compact" } else { "json" }).into();
             }
@@ -393,7 +418,12 @@ fn command_line() -> ExitCode {
             print_output(output)
         }
         ["preview", file] => {
-            let contact_sheet = args.flag("--contact-sheet").is_some() || args.flag("--pages").is_some();
+            let review = args.flag("--review").is_some();
+            if review && args.flag("--pages").is_some() {
+                eprintln!("Choose --review for automatic selection or --pages for specific pages.");
+                return ExitCode::FAILURE;
+            }
+            let contact_sheet = review || args.flag("--contact-sheet").is_some() || args.flag("--pages").is_some();
             if contact_sheet && args.flag("--page").is_some() {
                 eprintln!("Use --page for a single image or --pages 1,3,5 for a contact sheet.");
                 return ExitCode::FAILURE;
@@ -417,6 +447,10 @@ fn command_line() -> ExitCode {
             } else {
                 json!({ "action": "document_preview", "target": target(&abs(&args, file)), "page": page })
             };
+            if review {
+                req["action"] = json!("document_layout");
+                req["quality"] = json!(true);
+            }
             if let Some(Some(raw)) = args.flag("--pages") {
                 let Ok(pages) = raw.split(',').map(|s| s.trim().parse::<u64>()).collect::<Result<Vec<_>, _>>() else {
                     eprintln!("--pages takes comma-separated page numbers, e.g. --pages 1,3,5.");
@@ -438,6 +472,10 @@ fn command_line() -> ExitCode {
             }
             let data = output.structured.unwrap_or_default();
             let Some(png_b64) = data["png"].as_str() else {
+                if review && data["reviewPages"] == json!([]) {
+                    println!("No pages flagged. No image written.");
+                    return ExitCode::SUCCESS;
+                }
                 eprintln!("No preview image was returned.");
                 return ExitCode::FAILURE;
             };
@@ -644,7 +682,7 @@ fn command_line() -> ExitCode {
 }
 
 /// The commands the command line answers; anything else, as `underleaf-mcp`, is the MCP server's flags.
-const COMMANDS: [&str; 16] = ["mcp", "tool", "read", "check", "build", "layout", "preview", "export", "open", "skill", "version", "help", "login", "logout", "whoami", "share"];
+const COMMANDS: [&str; 17] = ["mcp", "tool", "read", "check", "build", "layout", "preview", "optimize", "export", "open", "skill", "version", "help", "login", "logout", "whoami", "share"];
 
 /// Whether this program was started under the server's name (`underleaf-mcp`, `underleaf-mcp.exe`).
 fn called_as_server() -> bool {

@@ -103,7 +103,8 @@ pub fn quick_reference(scoped: bool) -> Value {
             if scoped { "Work in the open document with insert_markdown, replace_markdown or operations. The target is automatic." }
             else { "For file-only work: create(title, fileName, publishing?, markdown, open=false) or CLI `underleaf build file.md --pdf`." },
             "Correctness: trust `diagnostics` from writes and `document_check` (refs, citations, KaTeX, drawing bounds/overlaps, refused fences).",
-            "Use drawing_preview(nodeId) for SVG, document_layout for positions or document_preview for images. pages:[1,3] selects pages. contactSheet:true tiles the selection or the first 24."
+            "Use drawing_preview(nodeId) for SVG, document_layout for positions or document_preview for images. pages:[1,3] selects pages. contactSheet:true tiles the selection or the first 24.",
+            "document_layout(quality:true,contactSheet:true) checks print layout and tiles flagged pages only. For requested fixes, optimize_layout(expectedRevision,targetPages?) measures changes; dryRun:false saves improvements."
         ]
     })
 }

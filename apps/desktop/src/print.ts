@@ -11,6 +11,7 @@ import { app, BrowserWindow, dialog, type NativeImage } from "electron"
 import { documentUrl, servePrintFolder } from "./protocol"
 
 export interface PrintRequest {
+  quality?: boolean
   previewPage?: number
   previewPages?: number[]
   contactSheet?: boolean
@@ -53,7 +54,7 @@ export interface Rendered {
   preview: string
   previews?: { page: number; dataUrl: string }[]
   contactSheet?: string
-  layout?: { widthPx: number; heightPx: number; positions: unknown[] }
+  layout?: { widthPx: number; heightPx: number; positions: unknown[]; quality?: Layout["quality"] }
   /** What the page could not draw as written (see src/lib/print-ready.ts). */
   problems: { blockId: string | null; message: string }[]
 }
@@ -63,17 +64,17 @@ const LAYOUT_TIMEOUT_MS = 30_000
 const PAGES_TIMEOUT_MS = 150_000
 
 /** Runs in the print window: waits for the editor to load the document, then for its pages to settle. */
-const WAIT_FOR_PAGES = `new Promise((resolve, reject) => {
+const waitForPages = (quality: boolean) => `new Promise((resolve, reject) => {
   const started = Date.now()
   const tick = () => {
-    if (typeof window.underleafPrintReady === "function") window.underleafPrintReady().then(resolve, (e) => reject(String(e)))
+    if (typeof window.underleafPrintReady === "function") window.underleafPrintReady(${quality}).then(resolve, (e) => reject(String(e)))
     else if (Date.now() - started > ${LAYOUT_TIMEOUT_MS}) reject("The document did not open for printing.")
     else setTimeout(tick, 50)
   }
   tick()
 })`
 
-interface Layout { pageCount: number; widthPx: number; heightPx: number; positions: unknown[]; problems?: Rendered["problems"] }
+interface Layout { pageCount: number; widthPx: number; heightPx: number; positions: unknown[]; problems?: Rendered["problems"]; quality?: { reviewPages: number[] } }
 
 /** Opens the document in a hidden window, waits for its pages to be laid out and hands both to `use`. */
 async function withPages<T>(token: string, request: PrintRequest, use: (window: BrowserWindow, layout: Layout) => Promise<T>, keep?: (window: BrowserWindow, layout: Layout, close: () => void) => void): Promise<T> {
@@ -97,7 +98,7 @@ async function withPages<T>(token: string, request: PrintRequest, use: (window: 
   }
   try {
     await window.loadURL(`${documentUrl(request.documentPath)}?print=${token}`)
-    const layout = (await withTimeout(window.webContents.executeJavaScript(WAIT_FOR_PAGES, true), PAGES_TIMEOUT_MS, "The pages took too long to lay out.")) as Layout
+    const layout = (await withTimeout(window.webContents.executeJavaScript(waitForPages(request.quality === true), true), PAGES_TIMEOUT_MS, "The pages took too long to lay out.")) as Layout
     // The window shows exactly one sheet, so its picture is the first page.
     window.setContentSize(Math.ceil(layout.widthPx), Math.ceil(layout.heightPx))
     // The PDF's title (and the print queue's) is the page's: the document's own, not the app shell's.
@@ -239,7 +240,9 @@ export async function render(request: PrintRequest): Promise<Rendered> {
       let preview = ""
       let previews: { page: number; dataUrl: string }[] | undefined
       let contactSheet: string | undefined
-      if (!request.layoutOnly) {
+      if (request.layoutOnly && request.contactSheet && layout.quality?.reviewPages.length) {
+        contactSheet = await buildContactSheet(window, layout, layout.quality.reviewPages)
+      } else if (!request.layoutOnly) {
         const selected = request.previewPages?.length ? Array.from(new Set(request.previewPages)) : undefined
         if (selected && (selected.length > 24 || selected.some(p => !Number.isSafeInteger(p) || p < 1 || p > layout.pageCount))) {
           throw new Error(`Choose up to 24 pages from 1 to ${layout.pageCount}.`)
@@ -269,7 +272,7 @@ export async function render(request: PrintRequest): Promise<Rendered> {
         preview,
         previews,
         contactSheet,
-        layout: wantLayout ? { widthPx: layout.widthPx, heightPx: layout.heightPx, positions: layout.positions } : undefined,
+        layout: wantLayout ? { widthPx: layout.widthPx, heightPx: layout.heightPx, positions: layout.positions, quality: layout.quality } : undefined,
         problems: layout.problems ?? [],
       }
     }, request.keepPages ? (window, layout, close) => { job.pages = { window, layout, close } } : undefined)

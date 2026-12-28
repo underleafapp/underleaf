@@ -23,6 +23,7 @@ pub struct Runtime {
     pub root: PathBuf,
     pub repository: LocalRepository,
     pub(crate) actions: Vec<ActionDef>,
+    pub(crate) inspections: crate::inspect::Cache,
     /// Set when the app runs an agent on one document (`--document`): writes may change only that file, and
     /// nothing may be deleted, so a request on one document can't edit or remove the others in the folder.
     pub only: Option<PathBuf>,
@@ -39,7 +40,7 @@ impl Runtime {
         // (e.g. /var and /private/var on macOS), then verifies real ancestors.
         let repository = LocalRepository::new(root.clone());
         let root = root.canonicalize().unwrap_or(root);
-        Runtime { repository, root, actions: actions::all(), only: None }
+        Runtime { repository, root, actions: actions::all(), only: None, inspections: Default::default() }
     }
 
     /// Limits writes to `document` (see `only`).
@@ -107,7 +108,7 @@ impl Runtime {
 
     fn answer(&self, tool: &str, arguments: &Value, mcp: bool) -> ToolOutput {
         match self.run(tool, arguments, mcp) {
-            Ok(value) if tool == "underleaf_read" && arguments["action"] == "document_preview" => result::preview(value),
+            Ok(value) if tool == "underleaf_read" && (arguments["action"] == "document_preview" || value["png"].is_string()) => result::preview(value),
             Ok(value) => result::success(value),
             Err(error) => result::failure(&error),
         }
@@ -270,26 +271,32 @@ impl Runtime {
 
     pub fn check(&self, path: &str) -> Result<Value, AgentError> {
         let snapshot = self.capture(path)?;
-        let content = Value::Array(snapshot.document.content.clone());
-        let publishing = Value::Object(snapshot.document.publishing.clone());
+        let diagnostics = self.document_diagnostics(path, &snapshot.document);
+        Ok(json!({ "target": { "kind": "local", "path": path }, "revision": snapshot.revision,
+            "expectedRevision": { "fileDigest": snapshot.file_digest }, "diagnostics": diagnostics }))
+    }
+
+    pub(crate) fn document_diagnostics(&self, path: &str, document: &underleaf_document::UnderleafDocument) -> Vec<Value> {
+        let content = Value::Array(document.content.clone());
+        let publishing = Value::Object(document.publishing.clone());
         let mut found = check_document(&content, Some(&publishing));
         // Files beside the document are only known here, where its folder is.
         if let Some(folder) = self.repository.resolve(path, false).ok().as_deref().and_then(Path::parent) {
-            found.extend(underleaf_check::missing_image_files(&snapshot.document.content, folder));
+            found.extend(underleaf_check::missing_image_files(&document.content, folder));
         }
-        let diagnostics: Vec<Value> = found.iter().take(500).map(|d| d.to_json()).collect();
-        Ok(json!({ "target": { "kind": "local", "path": path }, "revision": snapshot.revision,
-            "expectedRevision": { "fileDigest": snapshot.file_digest }, "diagnostics": diagnostics }))
+        found.iter().take(500).map(|d| d.to_json()).collect()
     }
 
     /// What document_check reports as errors: the parts a PDF of this document prints wrongly.
     /// With what the printing page itself could not draw (a diagram that would not render, an image that would not
     /// load), which the check can't know without drawing.
     pub fn print_problems(&self, path: &str, printed: &[Value]) -> Vec<Value> {
-        let mut problems: Vec<Value> = match self.check(path) {
-            Ok(checked) => checked["diagnostics"].as_array().into_iter().flatten().filter(|d| d["severity"] == "error").cloned().collect(),
-            Err(_) => vec![],
-        };
+        let diagnostics = self.capture(path).map(|s| self.document_diagnostics(path, &s.document)).unwrap_or_default();
+        Self::combine_problems(diagnostics, printed)
+    }
+
+    pub(crate) fn combine_problems(diagnostics: Vec<Value>, printed: &[Value]) -> Vec<Value> {
+        let mut problems: Vec<Value> = diagnostics.into_iter().filter(|d| d["severity"] == "error").collect();
         for seen in printed {
             let block = seen["blockId"].as_str();
             // A problem the check already names for this block is not repeated.

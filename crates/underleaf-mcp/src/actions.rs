@@ -62,13 +62,19 @@ pub fn all() -> Vec<ActionDef> {
     let mut actions = vec![
         def(READ, "document_preview", vec![
             req("target", TARGET),
+            opt("expectedRevision", Ty::Revision),
             opt("page", Ty::Int { min: 1, max: 100000 }),
             opt("pages", Ty::Arr { max: 24 }),
             opt("contactSheet", Ty::Bool),
         ], crate::inspect::preview),
         def(READ, "drawing_preview", vec![req("target", TARGET), req("nodeId", OPERATION_ID)], crate::inspect::drawing_preview),
-        def(READ, "document_layout", vec![req("target", TARGET), with_default("offset", Ty::Int { min: 0, max: 1000000 }, json!(0)),
-            with_default("limit", Ty::Int { min: 1, max: 1000 }, json!(200))], crate::inspect::render),
+        def(READ, "document_layout", vec![req("target", TARGET), opt("expectedRevision", Ty::Revision),
+            opt("quality", Ty::Bool), opt("contactSheet", Ty::Bool),
+            with_default("offset", Ty::Int { min: 0, max: 1000000 }, json!(0)),
+            with_default("limit", Ty::Int { min: 1, max: 1000 }, json!(200))], |rt, mut input| {
+                if input.get("contactSheet") == Some(&Value::Bool(true)) { input.insert("quality".into(), json!(true)); }
+                crate::inspect::render(rt, input)
+            }),
         def(READ, "reference", vec![
             with_default("topic", Ty::Enum(&["capabilities","operation","node_schema","fonts","formats","quick"]), json!("capabilities")),
             opt("operationId", OPERATION_ID), opt("nodeType", OPERATION_ID),
@@ -213,6 +219,9 @@ pub fn all() -> Vec<ActionDef> {
         write(DOCUMENT, "restore", lifecycle_fields(), |rt, input| Ok(rt.lifecycle().restore(&Value::Object(lifecycle_request(&input)), &rt.actor())?)),
         write(DOCUMENT, "delete", { let mut f = lifecycle_fields(); f.push(req("confirmPermanent", Ty::True)); f }, |rt, input| Ok(rt.lifecycle().delete(&Value::Object(lifecycle_request(&input)), &rt.actor())?)),
         // --- applying operations ---
+        write(APPLY, "optimize_layout", vec![req("target", TARGET), req("expectedRevision", Ty::Revision),
+            with_default("dryRun", Ty::Bool, json!(true)), opt("targetPages", Ty::Int { min: 1, max: 100000 }),
+            opt("reviewId", OPERATION_ID), opt("reason", Ty::Str { min: 1, max: 200 })], crate::optimize::run),
         write(
             APPLY,
             "operations",
@@ -323,6 +332,10 @@ fn apply_markdown(rt: &Runtime, input: &Input, name: &str, keys: &[&str]) -> Res
 }
 
 fn apply(rt: &Runtime, input: &Input, operations: Value) -> Result<Value, AgentError> {
+    apply_with_measurement(rt, input, operations, None)
+}
+
+pub(crate) fn apply_with_measurement(rt: &Runtime, input: &Input, operations: Value, measured: Option<&underleaf_document::DocumentState>) -> Result<Value, AgentError> {
     let path = path_of(input);
     let mut envelope = json!({
         "apiVersion": 1,
@@ -334,7 +347,10 @@ fn apply(rt: &Runtime, input: &Input, operations: Value) -> Result<Value, AgentE
     if let Some(reason) = text(input, "reason").map(str::trim).filter(|r| !r.is_empty()) {
         envelope["reason"] = reason.into();
     }
-    let mut result = rt.with_edit_report(&path, || rt.apply(&envelope));
+    let mut result = rt.with_edit_report(&path, || match measured {
+        Some(state) => rt.service().apply_measured(&envelope, &rt.actor(), state),
+        None => rt.apply(&envelope),
+    });
     // The desktop Agent tab already owns review for its scoped process.
     if rt.only.is_none() && result["ok"] == true && result.get("edited").is_some() {
         let op = envelope["operationId"].as_str().unwrap_or_default();

@@ -107,11 +107,12 @@ try {
   const target = { kind: "local", path: "smoke.underleaf" }
   const [, layout, preview, sheet, printed] = await callMcp(scratch, [
     { name: "underleaf_document", arguments: { action: "create", open: false, scope: { kind: "local", rootPath: scratch }, fileName: "smoke", title: "Smoke", markdown: "---\ncover: true\ntitle: Smoke\n---\n\n# Results\n\nA PDF printed with $e^{i\\pi} + 1 = 0$.\n\n```mermaid\ngraph LR; A-->B\n```" } },
-    { name: "underleaf_read", arguments: { action: "document_layout", target } },
+    { name: "underleaf_read", arguments: { action: "document_layout", target, quality: true } },
     { name: "underleaf_read", arguments: { action: "document_preview", target, pages: [2, 1, 2] } },
     { name: "underleaf_read", arguments: { action: "document_preview", target, pages: [2, 1], contactSheet: true } },
     { name: "underleaf_document", arguments: { action: "export_pdf", target, outputPath: "smoke.pdf" } },
-  ]) as [unknown, { pageCount: number }, { pages: number[] }, { pages: number[]; contactSheet: boolean }, { pageCount?: number }]
+  ]) as [unknown, { pageCount: number; errors: number; reviewPages: number[] }, { pages: number[] }, { pages: number[]; contactSheet: boolean }, { pageCount?: number }]
+  if (layout.errors !== 0 || !Array.isArray(layout.reviewPages)) throw new Error(`Unexpected print quality: ${JSON.stringify(layout)}`)
   if (layout.pageCount < 2 || layout.pageCount !== printed.pageCount || preview.pages.join() !== "2,1" || sheet.pages.join() !== "2,1" || !sheet.contactSheet) {
     throw new Error(`Unexpected layout or previews: ${JSON.stringify({ pages: layout.pageCount, preview, sheet })}`)
   }
