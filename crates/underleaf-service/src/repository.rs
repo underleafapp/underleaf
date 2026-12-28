@@ -164,7 +164,7 @@ impl LocalRepository {
             Err(StoreError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(e.into()),
         };
-        const REPAIR: &str = "List its versions with underleaf_history list and put the last good one back with underleaf_history restore (snapshotId vN); no revision is needed for a damaged file, and the damaged bytes are kept beside it.";
+        const REPAIR: &str = "List its versions with underleaf_read history_list and put the last good one back with underleaf_history restore (snapshotId vN); no revision is needed for a damaged file, and the damaged bytes are kept beside it.";
         let value = parse_document_json(&bytes).map_err(|e| e.recovery(REPAIR))?;
         let document = UnderleafDocument::parse(value).map_err(|issue| AgentError::new("DOCUMENT_INVALID", format!("The file is not a valid Underleaf document: {issue}.")).details(json!({ "issues": [{ "message": issue }] })).recovery(REPAIR))?;
         let revision = document_revision(&document.content, &document.title, &document.publishing, &document.variables);

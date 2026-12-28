@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { resolveDrawingShapes, type ResolvedShape } from "./drawing-anchors"
 
 /**
  * Agent-native drawing. Agents describe a drawing as shapes on a 100 × 75
@@ -13,8 +14,14 @@ export const DRAWING_GRID = { width: 100, height: 75 } as const
 const SCALE = 8
 
 const COORD = z.number().finite().min(-50).max(200)
-const POINT = z.tuple([COORD, COORD])
-const POINTS = z.array(POINT).max(500)
+const PAIR = z.tuple([COORD, COORD])
+const POINTS = z.array(PAIR).max(500)
+const OFFSET = z.number().min(-200).max(200).optional()
+const POINT = z.union([PAIR, z.string().trim().min(1).max(160), z.strictObject({
+  ref: z.string().trim().min(1).max(128),
+  anchor: z.string().trim().min(1).max(32).optional(),
+  dx: OFFSET, dy: OFFSET,
+})])
 const COLOR = z.string().trim().min(1).max(64)
 
 const COMMON = {
@@ -301,7 +308,7 @@ function multilineText(text: string, cx: number, cy: number, size: number, align
   return rows.flatMap((row, index) => textPolylines(row, cx, top + index * leading, size, align))
 }
 
-function shapeOutline(shape: DrawingShape): { paths: Vec[][]; closed: boolean; area: Vec[] | null; center: Vec } {
+function shapeOutline(shape: ResolvedShape): { paths: Vec[][]; closed: boolean; area: Vec[] | null; center: Vec } {
   switch (shape.kind) {
     case "line":
     case "arrow": {
@@ -371,7 +378,8 @@ export function compileDrawingShapes(shapes: readonly DrawingShape[]): CompiledS
     if (path.length === 0) return
     strokes.push({ id: strokes.length + 0.5, pen, color, size, opacity, points: toBoard(path), shape: { simulatePressure: false, taper: 0 }, shapeId })
   }
-  shapes.forEach((shape, index) => {
+  resolveDrawingShapes(shapes, textWidth).forEach((shape, index) => {
+    if (!shape) return
     const key = shapeKey(shape, index)
     const color = shape.color ?? DEFAULT_COLOR
     const weight = shape.weight ?? DEFAULT_WEIGHT

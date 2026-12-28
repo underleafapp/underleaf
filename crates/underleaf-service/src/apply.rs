@@ -22,7 +22,7 @@ pub const MARKDOWN_OPERATIONS: [&str; 4] = ["insertMarkdown", "replaceWithMarkdo
 
 /// The message of a write that another write overtook between its read and its commit.
 const COMMIT_RACE: &str = "The selected document changed before the operation committed.";
-const OPERATION_ID_REUSED: &str = "This operationId already applied a different batch, so nothing was done. If you are retrying a change whose answer was lost, look it up with underleaf_read action receipt before resending it under a new operationId; otherwise use a new operationId.";
+const OPERATION_ID_REUSED: &str = "This operationId already applied a different batch. For a lost response, verify the change with underleaf_read document_read before retrying. For a new batch use a fresh operationId.";
 
 /// A batch as the pure engine takes it.
 pub struct NativeBatch {

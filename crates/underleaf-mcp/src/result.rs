@@ -13,6 +13,17 @@ pub struct ToolOutput {
     pub is_error: bool,
 }
 
+/// PNGs travel as image blocks or CLI files. Avoid serializing a second copy as
+/// text or rejecting a batch of images against the text-only response budget.
+pub fn preview(value: Value) -> ToolOutput {
+    let bytes = |v: &Value| v["png"].as_str().map_or(0, str::len);
+    let size = bytes(&value) + value["previews"].as_array().into_iter().flatten().map(bytes).sum::<usize>();
+    if size > 32_000_000 {
+        return failure(&AgentError::new("INVALID_INPUT", "Preview exceeds 32 MB. Select fewer pages or set contactSheet: true."));
+    }
+    ToolOutput { text: String::new(), structured: Some(value), is_error: false }
+}
+
 pub fn success(value: Value) -> ToolOutput {
     if let Some(map) = value.as_object() {
         // A compact read is the Markdown the agent edits from: its metadata as one JSON line, then the Markdown unescaped.

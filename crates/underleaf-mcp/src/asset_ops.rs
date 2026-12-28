@@ -79,7 +79,7 @@ fn image_bytes(runtime: &Runtime, directory: &Path, node_id: &str, url: &str) ->
         return data_image(url);
     }
     if scheme.is_match(url) {
-        return Err(missing(format!("Image {node_id} points to \"{url}\", which is not a file next to the document, so it prints as \"Image unavailable\". Put the picture in it with underleaf_asset add, or remove it.")));
+        return Err(missing(format!("Image {node_id} points to \"{url}\", which is not a file next to the document, so it prints as \"Image unavailable\". Use underleaf_asset put with nodeId, sourcePath and expectedRevision, or remove it.")));
     }
     let file = runtime.repository.resolve(&directory.join(url).to_string_lossy(), false).map_err(|e| {
         if e.code == "TARGET_NOT_FOUND" {
@@ -238,7 +238,7 @@ pub fn add(runtime: &Runtime, path: &str, expected: &Value, operation_id: &str, 
     let Some(existing) = find_node(&snapshot.document.content, node_id) else {
         return Err(AgentError::new(
             "TARGET_NOT_FOUND",
-            format!("No block has id \"{node_id}\". add puts a file into an existing image: insert one first (insertMarkdown with ![caption](file.png){{#{node_id}}}), or pass the id of an image in the document."),
+            format!("No block has id \"{node_id}\". put needs an existing image: insert one first (insert_markdown with ![caption](file.png){{#{node_id}}}), or pass the id of an image in the document."),
         ));
     };
     let kind = existing["type"].as_str().unwrap_or("block");

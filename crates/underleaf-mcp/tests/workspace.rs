@@ -261,3 +261,70 @@ fn quick_reference_drawing_preview_and_compact_insert_report() {
     assert!(block["chars"].as_u64().unwrap() > 240, "{block}");
 }
 
+#[test]
+fn every_quick_example_compiles_into_its_advertised_block() {
+    let dir = tempfile::tempdir().unwrap();
+    let rt = Runtime::new(dir.path());
+    let quick = call(&rt, "underleaf_read", json!({"action":"reference","topic":"quick"}));
+    assert!(!quick["styleTokens"]["bodyFont"].as_array().unwrap().contains(&json!("playfair-display")));
+    let schema = call(&rt, "underleaf_read", json!({"action":"reference","topic":"node_schema","nodeType":"drawing"}));
+    for fields in [&schema["schema"]["properties"], &schema["editableProperties"]] {
+        assert_eq!(fields["shapes"]["items"]["oneOf"][0]["properties"]["from"]["anyOf"][2]["required"], json!(["ref"]));
+    }
+    let mut parts = vec![quick["example"].as_str().unwrap()];
+    for key in ["chart", "plot", "mermaid", "drawing", "terminal", "entry"] {
+        parts.push(quick["fences"][key].as_str().unwrap());
+    }
+    for div in quick["fences"]["divs"].as_array().unwrap() { parts.push(div.as_str().unwrap()); }
+    let created = call(&rt, "underleaf_document", json!({"action":"create","markdown":parts.join("\n\n")}));
+    let doc = rt.capture(created["target"]["path"].as_str().unwrap()).unwrap().document;
+    let kinds = doc.content.iter().map(|b| b["type"].as_str().unwrap()).collect::<Vec<_>>();
+    assert_eq!(kinds, ["h1","p","barchart","plot","mermaid","drawing","terminal","entry","callout","column_group","theorem"], "{created}");
+    assert!(created["diagnostics"].as_array().unwrap().iter().all(|d| d["severity"] != "error"), "{created}");
+}
+
+#[test]
+fn settings_only_edits_keep_text_clear_overrides_and_revisions_guard_every_read_mode() {
+    let dir = tempfile::tempdir().unwrap();
+    let rt = Runtime::new(dir.path());
+    let doc = call(&rt, "underleaf_document", json!({
+        "action":"create", "markdown":"---\ntitle: \"Data #1\" # note\n\nheading-numbering: 1.1\ntheme: editorial\nstyle: {body-font: lora, accent: \"#123456\"}\n---\n\n# Findings {#findings}\n\nKeep me. {#body}"
+    }));
+    let path = doc["target"]["path"].as_str().unwrap();
+    let original = rt.capture(path).unwrap().document;
+    assert_eq!(original.publishing["style"]["bodyFont"], "lora", "{doc}");
+    let read = call(&rt, "underleaf_read", json!({"action":"document_read","target":path,"format":"markdown","expectedRevision":doc["expectedRevision"]}));
+    assert!(read.as_str().unwrap().contains("heading-numbering: \"1.1\""));
+    let edited = call(&rt, "underleaf_apply", json!({
+        "action":"replace_markdown","target":path,"expectedRevision":doc["expectedRevision"],"nodeIds":["body"],
+        "markdown":"---\ntheme: classic\nheading-numbering: false\n---"
+    }));
+    let updated = rt.capture(path).unwrap().document;
+    assert_eq!(updated.content, original.content);
+    assert_eq!(updated.publishing["frontMatter"]["title"], "Data #1");
+    for field in ["theme","style","headingNumbering"] {
+        assert!(!updated.publishing.contains_key(field), "{field}: {edited}");
+    }
+    let checked = call(&rt, "underleaf_read", json!({"action":"document_check","target":path}));
+    for mode in ["outline", "metadata", "content", "section"] {
+        let mut req = json!({"action":"document_read","target":path,"mode":mode,"expectedRevision":doc["expectedRevision"]});
+        if mode == "section" { req["headingId"] = json!("findings"); }
+        assert_eq!(rt.call("underleaf_read", &req).structured.unwrap()["error"]["code"], "STALE_REVISION");
+        req["expectedRevision"] = checked["expectedRevision"].clone();
+        call(&rt, "underleaf_read", req);
+    }
+}
+
+#[test]
+fn invalid_preview_selections_fail_before_launching_the_printer() {
+    let dir = tempfile::tempdir().unwrap();
+    let rt = Runtime::new(dir.path());
+    for mut input in [json!({"pages":[]}), json!({"pages":[2,0]}), json!({"pages":["2"]}), json!({"pages":[1.5]}),
+                      json!({"page":2,"pages":[1]}), json!({"page":1,"contactSheet":true})] {
+        input["action"] = json!("document_preview");
+        input["target"] = json!("missing.underleaf");
+        let out = rt.call("underleaf_read", &input);
+        assert_eq!(out.structured.unwrap()["error"]["code"], "INVALID_INPUT", "{input}");
+    }
+}
+

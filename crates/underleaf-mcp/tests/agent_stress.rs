@@ -23,6 +23,82 @@ fn error_code(value: &Value) -> Option<&str> {
 }
 
 #[test]
+fn build_reports_source_and_file_errors_and_leaves_only_the_document() {
+    let dir = tempfile::tempdir().unwrap();
+    let build = |md: &str| {
+        let mut process = Command::new(env!("CARGO_BIN_EXE_underleaf"))
+            .current_dir(dir.path()).args(["build","-","--root",".","--out","paper.underleaf"])
+            .stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+        process.stdin.take().unwrap().write_all(md.as_bytes()).unwrap();
+        let out = process.wait_with_output().unwrap();
+        (out.status.code(), serde_json::from_slice::<Value>(&out.stdout).unwrap())
+    };
+    let (status, result) = build("---\ntheme: typo\n---\n\n![Photo](missing.png)");
+    assert_eq!(status, Some(2), "{result}");
+    for code in ["front-matter-invalid", "image-unavailable"] {
+        assert!(result["diagnostics"].as_array().unwrap().iter().any(|d| d["code"] == code), "{result}");
+    }
+    let (status, result) = build("---\ntheme: report\n---\n\nContent.");
+    assert_eq!(status, Some(0), "{result}");
+    assert_eq!(dir.path().read_dir().unwrap().count(), 1);
+    let rt = Runtime::new(dir.path());
+    let next = call(&rt, "underleaf_apply", json!({"action":"insert_markdown","target":result["target"],
+        "expectedRevision":result["expectedRevision"],"markdown":"Next."}));
+    assert_eq!(next["ok"], true, "{next}");
+}
+
+#[test]
+fn build_checks_all_destinations_and_options_before_publishing() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("project");
+    std::fs::create_dir(&root).unwrap();
+    std::fs::write(root.join("paper.md"), "Keep me").unwrap();
+    let refused = |args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_underleaf")).arg("--root").arg(&root)
+            .args(["build", "paper.md"]).args(args).output().unwrap();
+        assert_eq!(out.status.code(), Some(1), "{args:?}");
+        assert!(!out.stderr.is_empty());
+        assert_eq!(std::fs::read_to_string(root.join("paper.md")).unwrap(), "Keep me");
+        assert!(!root.join("paper.underleaf").exists());
+    };
+    for opts in [["--out","paper.md"], ["--pdf","paper.md"], ["--page","3"],
+                 ["--out","../outside.underleaf"], ["--pdf","../new/file.pdf"]] {
+        refused(&opts);
+    }
+    refused(&["--out"]);
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(dir.path(), root.join("link")).unwrap();
+        refused(&["--out","link/outside.underleaf"]);
+    }
+    assert!(!dir.path().join("outside.underleaf").exists());
+    assert!(!dir.path().join("new").exists());
+}
+
+#[test]
+fn retrying_create_after_an_edit_never_rewrites_or_removes_the_file() {
+    for starter in [None, Some("report")] {
+        let dir = tempfile::tempdir().unwrap();
+        let rt = Runtime::new(dir.path());
+        let mut request = json!({"action":"create","fileName":"saved","operationId":"a".repeat(128),
+            "starter":starter,"markdown":"First draft.","publishing":{"theme":"report"}});
+        let created = call(&rt, "underleaf_document", request.clone());
+        assert_eq!(created["ok"], true, "{created}");
+        let target = &created["target"];
+        let edit = call(&rt, "underleaf_apply", json!({"action":"insert_markdown","markdown":"Added later.",
+            "target":target,"expectedRevision":created["expectedRevision"]}));
+        assert_eq!(edit["ok"], true, "{edit}");
+        let file = dir.path().join("saved.underleaf");
+        let saved = std::fs::read(&file).unwrap();
+        let restarted = Runtime::new(dir.path());
+        assert_eq!(call(&restarted,"underleaf_document",request.clone()), created);
+        request["markdown"] = json!("Other content.");
+        assert_eq!(error_code(&call(&restarted,"underleaf_document",request)), Some("OPERATION_ID_REUSED"));
+        assert_eq!(std::fs::read(file).unwrap(), saved);
+    }
+}
+
+#[test]
 fn a_refused_create_leaves_the_folder_usable() {
     let dir = tempfile::tempdir().unwrap();
     let rt = Runtime::new(dir.path());
@@ -46,6 +122,18 @@ fn a_create_whose_content_is_refused_leaves_nothing() {
     assert!(names.iter().all(|n| !n.starts_with(".big.underleaf")), "{names:?}");
     let retry = create(&rt, dir.path(), "big", Some("Fine."));
     assert!(error_code(&retry).is_none(), "{retry}");
+}
+
+#[test]
+fn refused_create_preserves_unrelated_files_with_the_same_prefix() {
+    let dir = tempfile::tempdir().unwrap();
+    let backup = dir.path().join(".draft.underleaf.backup");
+    std::fs::write(&backup, "Keep me").unwrap();
+    let rt = Runtime::new(dir.path());
+    let refused = call(&rt, "underleaf_document", json!({"action":"create","fileName":"draft","publishing":{"theme":"typo"}}));
+    assert!(error_code(&refused).is_some(), "{refused}");
+    assert!(!dir.path().join("draft.underleaf").exists());
+    assert_eq!(std::fs::read_to_string(backup).unwrap(), "Keep me");
 }
 
 #[test]
@@ -321,10 +409,32 @@ fn tool_and_read_take_a_relative_path_the_same_way() {
     assert!(created.contains("\"ok\": true"), "{created}");
     let by_tool = run(&["tool", "underleaf_read", "-"], r#"{"action":"document_read","target":{"kind":"local","path":"../docs/a.underleaf"}}"#);
     let by_read = run(&["read", "../docs/a.underleaf"], "");
+    let by_string = run(&["tool", "underleaf_read", "-"], r#"{"action":"document_read","target":"../docs/a.underleaf"}"#);
+    assert_eq!(by_string, by_tool);
     assert!(by_tool.contains("\"title\": \"Relative\""), "{by_tool}");
     assert!(by_read.contains("\"title\": \"Relative\""), "{by_read}");
     let markdown = run(&["read", "../docs/a.underleaf", "--format", "markdown"], "");
     let compact = run(&["read", "../docs/a.underleaf", "--compact"], "");
     assert_eq!(markdown, compact);
     assert!(markdown.contains("\n\nHi {#"), "{markdown}");
+}
+
+#[cfg(unix)]
+#[test]
+fn legacy_printer_cannot_pass_off_page_one_as_a_selected_sheet() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let rt = Runtime::new(dir.path());
+    create(&rt, dir.path(), "demo", Some("Text"));
+    let printer = dir.path().join("legacy");
+    std::fs::write(&printer, r#"#!/bin/sh
+request=${1#--underleaf-export=}
+echo '{"pageCount":2,"layout":{"positions":[]},"contactSheet":"data:image/png;base64,d3Jvbmc="}' > "${request%/*}/result.json"
+"#).unwrap();
+    std::fs::set_permissions(&printer, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_underleaf")).current_dir(dir.path())
+        .env("UNDERLEAF_APP", printer).args(["preview","demo.underleaf","--pages","2,1"]).output().unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stdout).contains("tile selected pages"), "{output:?}");
+    assert!(!dir.path().join("demo-preview.png").exists());
 }

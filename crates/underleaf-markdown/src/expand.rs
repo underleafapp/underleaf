@@ -404,7 +404,24 @@ fn update_publishing(working: &DocumentState, raw: &Map<String, Value>) -> Resul
         None | Some(Value::Null) => {}
         Some(_) => return Err(COVER_PAGE_HINT.into()),
     }
-    // Theme and style tokens go through the theme rules: a theme switch starts from the preset, style merges token by token.
+    let mut publishing = publishing_patch(current, patch)?;
+    if let Some(f) = front_matter {
+        publishing.insert("frontMatter".into(), Value::Object(f));
+    }
+    if let Some(c) = cover_page {
+        publishing.insert("coverPage".into(), Value::Object(c));
+    }
+    let diagnostics = if renamed_author {
+        vec![Diagnostic::new("front-matter-author-renamed", "info", "frontMatter.author was read as frontMatter.authors (the YAML key is author, the setting is authors).")]
+    } else {
+        vec![]
+    };
+    Ok(Native { operations: vec![OpRequest::new("setPublishing", json!({ "publishing": publishing }))], diagnostics })
+}
+
+/// Shared by YAML writes and updatePublishing. Explicit nulls clear old values
+/// when the native setPublishing operation merges this patch into the document.
+pub(crate) fn publishing_patch(current: &Map<String, Value>, patch: &Map<String, Value>) -> Result<Map<String, Value>, String> {
     let theme = patch.get("theme");
     let style = patch.get("style");
     if theme.is_some() || style.is_some() {
@@ -434,18 +451,12 @@ fn update_publishing(working: &DocumentState, raw: &Map<String, Value>) -> Resul
             publishing.insert(k.clone(), v.clone());
         }
     }
-    if let Some(f) = front_matter {
-        publishing.insert("frontMatter".into(), Value::Object(f));
+    for key in ["theme", "style", "styleRef"] {
+        if current.contains_key(key) && !publishing.contains_key(key) {
+            publishing.insert(key.into(), Value::Null);
+        }
     }
-    if let Some(c) = cover_page {
-        publishing.insert("coverPage".into(), Value::Object(c));
-    }
-    let diagnostics = if renamed_author {
-        vec![Diagnostic::new("front-matter-author-renamed", "info", "frontMatter.author was read as frontMatter.authors (the YAML key is author, the setting is authors).")]
-    } else {
-        vec![]
-    };
-    Ok(Native { operations: vec![OpRequest::new("setPublishing", json!({ "publishing": publishing }))], diagnostics })
+    Ok(publishing)
 }
 
 fn cover_from_front_matter(current: Option<&Value>, cover: &Map<String, Value>) -> Map<String, Value> {
@@ -552,7 +563,10 @@ fn native_for(working: &DocumentState, operation: &OpRequest, ids: &Ids, batch_i
         return Err(format!("The Markdown {{#{conflict}}} collides with an existing node ID in this document. Use a different ID, omit it, or replace that node with replaceWithMarkdown."));
     }
     let mut nodes = parsed.content;
-    let numbering = parsed.number_sections.unwrap_or_else(|| working.publishing.get("headingNumbering").is_some_and(Value::is_string));
+    let numbering = parsed.number_sections.unwrap_or_else(|| {
+        parsed.publishing.as_ref().and_then(|p| p.get("headingNumbering"))
+            .or_else(|| working.publishing.get("headingNumbering")).and_then(Value::as_str).is_some_and(|s| s != "none")
+    });
     let mut habits = drop_manual_heading_numbers(&mut nodes, numbering);
     habits.extend(drop_manual_qed(&mut nodes));
     let generated = generated.borrow().clone();
@@ -565,11 +579,14 @@ fn native_for(working: &DocumentState, operation: &OpRequest, ids: &Ids, batch_i
         }
     }
     if nodes.is_empty() && parsed.bibtex_imports.is_empty() && parsed.front_matter.is_none() && parsed.publishing.is_none() {
+        if let Some(error) = parsed.diagnostics.iter().find(|d| d.severity == "error") {
+            return Err(error.message.clone());
+        }
         return Err("The Markdown contains no blocks to write.".into());
     }
 
     let mut operations: Vec<OpRequest> = vec![];
-    if !removed.is_empty() {
+    if !removed.is_empty() && !(nodes.is_empty() && parsed.front_matter.is_some() && parsed.bibtex_imports.is_empty()) {
         operations.push(OpRequest::new("removeNodes", json!({ "nodeIds": removed })));
     }
     let mut chunk_anchor = anchor;
@@ -585,28 +602,7 @@ fn native_for(working: &DocumentState, operation: &OpRequest, ids: &Ids, batch_i
         operations.push(OpRequest { name: "importBibtex".into(), args: json!({ "bibtex": bibtex }).as_object().cloned().unwrap_or_default() });
     }
     if parsed.front_matter.is_some() || parsed.publishing.is_some() {
-        let mut pages = working.publishing.clone();
-        if let Some(patch) = &parsed.publishing {
-            if let Some(theme) = patch.get("theme") {
-                let id = theme.as_str().unwrap_or(theme::DEFAULT_THEME_ID);
-                pages = match theme::apply_builtin_style(&pages, id) {
-                    Some(applied) => applied,
-                    None => theme::apply_style_patch(&pages, ThemeChange::Switch(theme.as_str()), StyleChange::Keep),
-                };
-            }
-            if let Some(style) = patch.get("style") {
-                let change = match style {
-                    Value::Object(tokens) => StyleChange::Merge(tokens),
-                    _ => StyleChange::Clear,
-                };
-                pages = theme::apply_style_patch(&pages, ThemeChange::Keep, change);
-            }
-            for (k, v) in patch {
-                if k != "theme" && k != "style" {
-                    pages.insert(k.clone(), v.clone());
-                }
-            }
-        }
+        let mut pages = publishing_patch(&working.publishing, parsed.publishing.as_ref().unwrap_or(&Map::new()))?;
         if let Some(number) = parsed.number_sections {
             let value = if number { pages.get("headingNumbering").filter(|v| !v.is_null()).cloned().unwrap_or_else(|| json!("1")) } else { Value::Null };
             pages.insert("headingNumbering".into(), value);

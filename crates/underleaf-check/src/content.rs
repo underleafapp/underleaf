@@ -344,7 +344,7 @@ pub fn content_issues(nodes: &[(&Value, Option<&str>)], publishing: Option<&Map<
             continue;
         }
         if leaves.lines().any(|l| l.trim_start().starts_with(":::")) {
-            out.push(issue("markdown-literal", "error", "This text holds `:::` markup, which prints as typed: a callout, theorem or column block that was not read. Rewrite it as a valid fenced div (underleaf_read action guide authoring) or remove the colons.".into(), id));
+            out.push(issue("markdown-literal", "error", "This text holds `:::` markup, which prints as typed: a callout, theorem or column block that was not read. Rewrite it as a valid fenced div (see underleaf_read reference with topic quick) or remove the colons.".into(), id));
         }
         if let Some(mark) = literal_footnote(&leaves).filter(|mark| nested.contains(&mark[2..mark.len() - 1])) {
             out.push(issue("footnote-nested", "warning", format!("The footnote mark {mark} is inside another footnote; footnotes can't have notes of their own, so {mark} prints as typed and its note is left out of the PDF. Put that note's text in this footnote instead."), id));

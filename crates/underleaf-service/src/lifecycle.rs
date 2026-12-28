@@ -103,6 +103,12 @@ pub struct Lifecycle<'a> {
     repository: &'a LocalRepository,
 }
 
+pub struct Creation {
+    pub result: Value,
+    pub initial_digest: String,
+    pub fresh: bool,
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Change {
     Star(bool),
@@ -285,7 +291,7 @@ impl<'a> Lifecycle<'a> {
         result.insert("truncated".into(), truncated.into());
         if !unreadable.is_empty() {
             result.insert("unreadable".into(), Value::Array(unreadable));
-            result.insert("unreadableHelp".into(), "These files do not read as documents. Repair one with underleaf_history restore (snapshotId vN from underleaf_history list); no revision is needed.".into());
+            result.insert("unreadableHelp".into(), "These files do not read as documents. Repair one with underleaf_history restore (snapshotId vN from underleaf_read history_list); no revision is needed.".into());
         }
         if truncated {
             let cursor = json!({ "version": 1, "scopeDigest": scope_digest, "lastName": last });
@@ -297,6 +303,16 @@ impl<'a> Lifecycle<'a> {
     // --- create -----------------------------------------------------------------------------
 
     pub fn create(&self, raw: &Value, _actor: &Actor) -> Result<Value, AgentError> {
+        Ok(self.create_inner(raw, None)?.result)
+    }
+
+    /// Bind both phases to the original authoring request, including Markdown and
+    /// publishing, before generating starter IDs and timestamps that vary on retry.
+    pub fn create_for_authoring(&self, raw: &Value, intent: &Value) -> Result<Creation, AgentError> {
+        self.create_inner(raw, Some(digest(&json!({"action":"author","input":intent}))))
+    }
+
+    fn create_inner(&self, raw: &Value, identity: Option<String>) -> Result<Creation, AgentError> {
         let label = "create request";
         let map = object(raw, label)?;
         unknown_keys(map, &["scope", "operationId", "fileName", "document", "title"], label)?;
@@ -324,10 +340,10 @@ impl<'a> Lifecycle<'a> {
             Some(name) => format!("{name}.underleaf"),
         };
         let path = Path::new(&root).join(name);
-        let created = self.create_at(&path.to_string_lossy(), &document, &operation_id, None);
+        let created = self.create_at(&path.to_string_lossy(), &document, &operation_id, identity);
         // The claim keeps a retry's id and dates stable, so a create that made the file (or may have) keeps it; a
         // refused one leaves nothing behind.
-        if matches!(&created, Err(e) if matches!(e.code, "CONFLICT" | "INVALID_INPUT" | "FORBIDDEN" | "OPERATION_ID_REUSED")) {
+        if matches!(&created, Err(e) if matches!(e.code, "CONFLICT" | "INVALID_INPUT" | "FORBIDDEN")) {
             self.drop_claim(&root, &operation_id);
         }
         created
@@ -383,7 +399,7 @@ impl<'a> Lifecycle<'a> {
         }
     }
 
-    fn create_at(&self, path: &str, document: &UnderleafDocument, operation_id: &str, identity_hash: Option<String>) -> Result<Value, AgentError> {
+    fn create_at(&self, path: &str, document: &UnderleafDocument, operation_id: &str, identity_hash: Option<String>) -> Result<Creation, AgentError> {
         let file = self.repository.resolve(path, true)?;
         let target = json!({ "kind": "local", "path": file.to_string_lossy() });
         let hash = identity_hash.unwrap_or_else(|| digest(&json!({ "action": "create", "target": target, "document": document })));
@@ -396,7 +412,11 @@ impl<'a> Lifecycle<'a> {
             return Err(AgentError::new("OPERATION_ID_REUSED", "This operation ID is already bound to a different local mutation."));
         }
         if let Some(receipt) = self.recovered(&file, operation_id, &hash)? {
-            return Ok(json!({ "target": receipt["target"], "revision": receipt["revision"] }));
+            return Ok(Creation {
+                result: json!({ "target": receipt["target"], "revision": receipt["revision"] }),
+                initial_digest: receipt["initialDigest"].as_str().unwrap_or_default().into(),
+                fresh: false,
+            });
         }
         if fs::symlink_metadata(&file).is_ok() {
             // Checked before the journal is written, so a refused create leaves nothing behind.
@@ -404,8 +424,9 @@ impl<'a> Lifecycle<'a> {
         }
         let data = document.to_file_bytes();
         let revision = document_revision(&document.content, &document.title, &document.publishing, &document.variables);
-        let receipt = json!({ "requestHash": hash, "target": target, "revision": revision });
-        let intent = json!({ "operationId": operation_id, "requestHash": hash, "beforeDigest": null, "afterDigest": file_digest(&data), "receipt": receipt, "deleted": false, "committed": false });
+        let initial_digest = file_digest(&data);
+        let receipt = json!({ "requestHash": hash, "target": target, "revision": revision, "initialDigest": initial_digest });
+        let intent = json!({ "operationId": operation_id, "requestHash": hash, "beforeDigest": null, "afterDigest": initial_digest, "receipt": receipt, "deleted": false, "committed": false });
         let intent_path = Self::intent_path(&file, operation_id);
         write_replacing(&intent_path, &intent)?;
         if let Err(error) = publish_under_lock(&file, &data, &WriteOptions::default()) {
@@ -414,7 +435,7 @@ impl<'a> Lifecycle<'a> {
             return Err(error.into());
         }
         self.finish(&file, operation_id, &intent).map_err(|_| AgentError::new("COMMIT_UNKNOWN", "The document was created, but its receipt could not be confirmed. Retry the same operation ID."))?;
-        Ok(json!({ "target": target, "revision": revision }))
+        Ok(Creation { result: json!({ "target": target, "revision": revision }), initial_digest, fresh: true })
     }
 
     // --- rename / duplicate -----------------------------------------------------------------
@@ -481,7 +502,7 @@ impl<'a> Lifecycle<'a> {
         document.title = format!("{} (copy)", source.title).chars().take(MAX_TITLE).collect();
         document.content = source.content.iter().map(|node| clone_ids(node, &clone_id)).collect();
         let document = UnderleafDocument::parse(serde_json::to_value(&document).unwrap_or_default()).map_err(|issue| invalid(label, issue))?;
-        self.create_at(&copy.to_string_lossy(), &document, &operation_id, Some(hash))
+        Ok(self.create_at(&copy.to_string_lossy(), &document, &operation_id, Some(hash))?.result)
     }
 
     // --- flags and removal ------------------------------------------------------------------
@@ -597,23 +618,24 @@ impl<'a> Lifecycle<'a> {
         Ok(result)
     }
 
-    /// Removes a document this process has just created, with every record beside it
-    /// (`.<name>.*`), when filling it failed: the agent's create then leaves nothing behind.
-    pub fn discard_created(&self, path: &str) {
-        let Ok(file) = self.repository.resolve(path, true) else { return };
-        let Ok(lock) = FileLock::acquire(&file) else { return };
-        underleaf_store::library::remove_document_files(&file);
-        let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let prefix = format!(".{name}.");
-        for entry in file.parent().and_then(|folder| fs::read_dir(folder).ok()).into_iter().flatten().flatten() {
-            let entry_name = entry.file_name().to_string_lossy().into_owned();
-            if entry_name.starts_with(&prefix) && !entry_name.ends_with(".lock") {
-                let path = entry.path();
-                let _ = if path.is_dir() { fs::remove_dir_all(&path) } else { fs::remove_file(&path) };
-            }
+    /// Only roll back our own untouched seed. Never delete a previous success,
+    /// a concurrent edit, or unrelated files that happen to share its prefix.
+    pub fn discard_created(&self, creation: &Creation, operation_id: &str) -> bool {
+        if !creation.fresh { return false; }
+        let Some(path) = creation.result["target"]["path"].as_str() else { return false };
+        let Ok(file) = self.repository.resolve(path, false) else { return false };
+        let Ok(lock) = FileLock::acquire(&file) else { return false };
+        let Ok(bytes) = read_bounded(&file, DEFAULT_FILE_LIMIT) else { return false };
+        if file_digest(&bytes) != creation.initial_digest || fs::remove_file(&file).is_err() { return false; }
+        for suffix in ["lifecycle", "operation-identities"] {
+            let side = side_file(&file, suffix, operation_id);
+            let _ = fs::remove_file(&side);
+            if let Some(dir) = side.parent() { let _ = fs::remove_dir(dir); }
         }
         drop(lock);
+        let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let _ = fs::remove_file(file.with_file_name(format!(".{name}.lock")));
+        true
     }
 
     /// The receipt of an earlier lifecycle change, if this operation ID made one.

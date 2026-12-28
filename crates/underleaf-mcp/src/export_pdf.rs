@@ -88,13 +88,22 @@ struct WarmPrinter {
     app: PathBuf,
     child: std::process::Child,
     stdin: std::process::ChildStdin,
-    stdout: std::io::BufReader<std::process::ChildStdout>,
+    replies: std::sync::mpsc::Receiver<Value>,
     _profile: tempfile::TempDir,
     next_id: u64,
 }
 
 static WARM_PRINTER: std::sync::LazyLock<std::sync::Mutex<Option<WarmPrinter>>> = std::sync::LazyLock::new(|| std::sync::Mutex::new(None));
 static WARM_UNAVAILABLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+// A one-shot CLI invocation cannot reuse a worker. Only a long-lived server owns one.
+pub(crate) static WARM_ENABLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+impl Drop for WarmPrinter {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
 
 /// Stops the warm headless layout/preview worker if one is running.
 pub fn stop_warm_printer() {
@@ -106,17 +115,15 @@ pub fn stop_warm_printer() {
             while Instant::now() < deadline && matches!(worker.child.try_wait(), Ok(None)) {
                 std::thread::sleep(Duration::from_millis(25));
             }
-            let _ = worker.child.kill();
-            let _ = worker.child.wait();
         }
     }
 }
 
-fn spawn_warm_printer(app: &Path) -> Option<WarmPrinter> {
+fn spawn_warm_printer(app: &Path, request_file: &Path) -> Option<WarmPrinter> {
     use std::io::BufRead;
     let profile = tempfile::Builder::new().prefix("underleaf-export-warm-").tempdir().ok()?;
     let mut command = Command::new(app);
-    command.arg("--underleaf-export-server");
+    command.arg("--underleaf-export-server").arg(format!("--underleaf-export={}", request_file.display()));
     command.env("UNDERLEAF_EXPORT_PROFILE", profile.path().join("profile")).env("UNDERLEAF_EXPORT_PARENT", std::process::id().to_string());
     if cfg!(target_os = "linux") {
         command.args(["--ozone-platform=headless", "--no-sandbox"]);
@@ -124,52 +131,38 @@ fn spawn_warm_printer(app: &Path) -> Option<WarmPrinter> {
     command.env_remove("ELECTRON_RUN_AS_NODE").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
     let mut child = command.spawn().ok()?;
     let stdin = child.stdin.take()?;
-    let mut stdout = std::io::BufReader::new(child.stdout.take()?);
-    let mut line = String::new();
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while Instant::now() < deadline {
-        line.clear();
-        match stdout.read_line(&mut line) {
-            Ok(0) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return None;
-            }
-            Ok(_) => {
-                if serde_json::from_str::<Value>(line.trim()).is_ok_and(|v| v.get("ready") == Some(&Value::Bool(true))) {
-                    return Some(WarmPrinter { app: app.to_path_buf(), child, stdin, stdout, _profile: profile, next_id: 1 });
-                }
-            }
-            Err(_) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return None;
+    let stdout = std::io::BufReader::new(child.stdout.take()?);
+    let (send, replies) = std::sync::mpsc::sync_channel(4);
+    let worker = WarmPrinter { app: app.to_path_buf(), child, stdin, replies, _profile: profile, next_id: 1 };
+    // read_line can block forever before the first byte. Keep it off the request
+    // thread, and discard unrelated Chromium logging without extending deadlines.
+    std::thread::spawn(move || {
+        for line in stdout.lines().map_while(Result::ok) {
+            let Ok(reply) = serde_json::from_str::<Value>(&line) else { continue };
+            if (reply["ready"] == true || reply["id"].is_u64()) && send.send(reply).is_err() {
+                break;
             }
         }
-    }
-    let _ = child.kill();
-    let _ = child.wait();
-    None
+    });
+    let ready = worker.replies.recv_timeout(Duration::from_secs(20)).ok()?;
+    (ready["ready"] == true).then_some(worker)
 }
 
-fn try_run_warm(app: &Path, request_file: &Path) -> Option<Result<(), AgentError>> {
-    use std::io::BufRead;
+fn try_run_warm(app: &Path, request_file: &Path, result_file: &Path, limit: Duration) -> Option<Result<(), AgentError>> {
     if WARM_UNAVAILABLE.load(std::sync::atomic::Ordering::Relaxed) {
         return None;
     }
     let mut guard = WARM_PRINTER.lock().ok()?;
     if guard.as_mut().is_some_and(|w| w.app != app || !matches!(w.child.try_wait(), Ok(None))) {
-        if let Some(mut old) = guard.take() {
-            let _ = old.child.kill();
-            let _ = old.child.wait();
-        }
+        guard.take();
     }
     if guard.is_none() {
-        match spawn_warm_printer(app) {
+        match spawn_warm_printer(app, request_file) {
             Some(worker) => *guard = Some(worker),
             None => {
                 WARM_UNAVAILABLE.store(true, std::sync::atomic::Ordering::Relaxed);
-                return None;
+                // An older app may already have completed the one-shot request.
+                return result_file.is_file().then_some(Ok(()));
             }
         }
     }
@@ -178,33 +171,20 @@ fn try_run_warm(app: &Path, request_file: &Path) -> Option<Result<(), AgentError
     worker.next_id += 1;
     let payload = json!({ "id": id, "requestFile": request_file.to_string_lossy() });
     if writeln!(worker.stdin, "{payload}").and_then(|_| worker.stdin.flush()).is_err() {
-        if let Some(mut old) = guard.take() {
-            let _ = old.child.kill();
-            let _ = old.child.wait();
-        }
+        guard.take();
         return None;
     }
-    let mut line = String::new();
-    loop {
-        line.clear();
-        match worker.stdout.read_line(&mut line) {
-            Ok(0) | Err(_) => {
-                if let Some(mut old) = guard.take() {
-                    let _ = old.child.kill();
-                    let _ = old.child.wait();
-                }
-                return None;
-            }
-            Ok(_) => {
-                let Ok(v) = serde_json::from_str::<Value>(line.trim()) else { continue };
-                if v.get("id").and_then(Value::as_u64) == Some(id) {
-                    return if v.get("ok") == Some(&Value::Bool(true)) {
-                        Some(Ok(()))
-                    } else {
-                        Some(Err(failed(v["error"].as_str().unwrap_or("Export failed.").to_string())))
-                    };
-                }
-            }
+    match worker.replies.recv_timeout(limit) {
+        Ok(v) if v["id"].as_u64() == Some(id) => {
+            Some(if v["ok"] == true { Ok(()) } else { Err(failed(v["error"].as_str().unwrap_or("Export failed."))) })
+        }
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+            guard.take();
+            Some(Err(failed(format!("The printer did not respond in {} seconds and was stopped.", limit.as_secs()))))
+        }
+        _ => {
+            guard.take();
+            None
         }
     }
 }
@@ -240,30 +220,44 @@ pub(crate) fn render_with_options(title: &str, mut value: Value, document: &Path
     if let Some(page) = options.preview_page { request["previewPage"] = json!(page); }
     if let Some(pages) = &options.preview_pages { request["previewPages"] = json!(pages); }
     if options.contact_sheet { request["contactSheet"] = json!(true); }
-    if options.layout_only { request["layoutOnly"] = json!(true); }
+    if options.layout_only {
+        request["layoutOnly"] = json!(true);
+        // Printers predating layoutOnly return positions only with previewPage.
+        request["previewPage"] = json!(1);
+    }
     if skip_pdf { request["skipPdf"] = json!(true); }
     let bytes = serde_json::to_vec(&request).unwrap_or_default();
     std::fs::write(&request_file, &bytes).map_err(|e| failed(e.to_string()))?;
 
+    // Serialize both warm and one-shot renders across processes.
+    let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(std::env::temp_dir().join("underleaf-export.lock"))
+        .map_err(|e| failed(format!("Cannot open the shared printer lock: {e}")))?;
+    let deadline = Instant::now() + print_timeout(bytes.len());
+    let mut waiting = false;
+    loop {
+        match lock.try_lock() {
+            Ok(()) => break,
+            Err(std::fs::TryLockError::Error(e)) => return Err(failed(format!("Cannot lock the printer: {e}"))),
+            Err(std::fs::TryLockError::WouldBlock) => {
+                if Instant::now() >= deadline { return Err(failed("Timed out waiting for another print job. Retry when it finishes.")); }
+                if !waiting { log("Waiting for another print job on this computer to finish…"); }
+                waiting = true;
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        }
+    }
     let mut stderr = String::new();
-    let handled_warm = if options.use_warm { try_run_warm(&app, &request_file) } else { None };
+    let handled_warm = if options.use_warm && WARM_ENABLED.load(std::sync::atomic::Ordering::Relaxed) {
+        try_run_warm(&app, &request_file, &result_file, print_timeout(bytes.len()))
+    } else { None };
     match handled_warm {
         Some(Ok(())) => {}
         Some(Err(err)) => return Err(err),
         None => {
-            // One print at a time on this computer: each is a whole Chromium, and a few long documents at once
-            // run a machine out of memory and all fail. The lock goes when this process ends, however it ends.
-            let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(std::env::temp_dir().join("underleaf-export.lock"));
-            if let Ok(lock) = &lock
-                && lock.try_lock().is_err()
-            {
-                log("Waiting for another PDF export on this computer to finish…");
-                let _ = lock.lock();
-            }
             stderr = run_app(&app, &request_file, &work.path().join("profile"), print_timeout(bytes.len()))?;
-            drop(lock);
         }
     }
+    drop(lock);
     let result: Value = std::fs::read(&result_file).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).ok_or_else(|| {
         let detail = stderr.lines().filter(|l| !l.trim().is_empty() && !l.contains(":ERROR:") && !l.contains(":WARNING:")).last().unwrap_or("").trim().to_string();
         let tail: String = if detail.is_empty() { stderr.lines().rev().take(3).collect::<Vec<_>>().join(" ").chars().take(400).collect() } else { detail };
@@ -271,6 +265,13 @@ pub(crate) fn render_with_options(title: &str, mut value: Value, document: &Path
     })?;
     if let Some(error) = result.get("error").and_then(Value::as_str) {
         return Err(failed(error.to_string()));
+    }
+    // Older printers can silently tile the first 24 pages regardless of the
+    // selection. Only label a selected sheet when the printer confirms it.
+    if options.contact_sheet && let Some(pages) = &options.preview_pages
+        && result["contactSheetPages"] != json!(pages)
+    {
+        return Err(failed("Update the Underleaf desktop printer to tile selected pages, or omit pages to preview the first 24."));
     }
     if let Some(staged) = staged {
         let write = |e: std::io::Error| failed(format!("Could not write the PDF to {}: {}", output.display(), plain_io(&e)));
@@ -360,13 +361,19 @@ fn run_app(app: &Path, request: &Path, profile: &Path, limit: Duration) -> Resul
     }
     command.env_remove("ELECTRON_RUN_AS_NODE").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
     let mut child = command.spawn().map_err(|e| failed(format!("Could not start the Underleaf app at {}: {e}", app.display())))?;
-    let mut pipe = child.stderr.take();
-    let reader = std::thread::spawn(move || {
-        let mut text = String::new();
-        if let Some(pipe) = pipe.as_mut() {
-            let _ = pipe.read_to_string(&mut text);
+    let pipe = child.stderr.take();
+    let (sender, stderr) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut tail = Vec::new();
+        if let Some(mut pipe) = pipe {
+            let mut buf = [0; 8192];
+            while let Ok(n) = pipe.read(&mut buf) {
+                if n == 0 { break; }
+                tail.extend_from_slice(&buf[..n]);
+                if tail.len() > 65536 { tail.drain(..tail.len() - 65536); }
+            }
         }
-        text
+        let _ = sender.send(String::from_utf8_lossy(&tail).into_owned());
     });
     let started = Instant::now();
     use std::sync::atomic::Ordering;
@@ -388,7 +395,6 @@ fn run_app(app: &Path, request: &Path, profile: &Path, limit: Duration) -> Resul
                 #[cfg(unix)]
                 if let Some(signal) = std::os::unix::process::ExitStatusExt::signal(&status) {
                     let reason = if signal == 9 { " This is what the system does when it runs out of memory; close other apps or print fewer documents at once." } else { "" };
-                    let _ = reader.join();
                     return Err(failed(format!("The Underleaf app was stopped by signal {signal} while printing.{reason}")));
                 }
                 let _ = status;
@@ -403,7 +409,8 @@ fn run_app(app: &Path, request: &Path, profile: &Path, limit: Duration) -> Resul
             Err(e) => return Err(failed(e.to_string())),
         }
     }
-    Ok(reader.join().unwrap_or_default())
+    // A Chromium helper can inherit stderr and outlive the printer.
+    Ok(stderr.recv_timeout(Duration::from_secs(1)).unwrap_or_default())
 }
 
 // ---- finding the app ---------------------------------------------------------------------------

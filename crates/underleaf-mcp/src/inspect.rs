@@ -2,16 +2,33 @@ use crate::{Runtime, export_pdf};
 use serde_json::{Map, Value, json};
 use underleaf_service::contracts::AgentError;
 
+pub fn preview(rt: &Runtime, mut input: Map<String, Value>) -> Result<Value, AgentError> {
+    let sheet = input.get("contactSheet") == Some(&Value::Bool(true));
+    if input.contains_key("page") && (input.contains_key("pages") || sheet) {
+        return Err(AgentError::new("INVALID_INPUT", "Choose page for one image, or pages for a list. Combine pages with contactSheet to tile them."));
+    }
+    if let Some(items) = input.get("pages").and_then(Value::as_array) {
+        let mut pages = Vec::new();
+        for item in items {
+            let Some(page) = item.as_u64().filter(|p| (1..=100_000).contains(p)) else {
+                return Err(AgentError::new("INVALID_INPUT", "pages takes integer page numbers from 1 to 100000, e.g. [1,3]."));
+            };
+            if !pages.contains(&page) { pages.push(page); }
+        }
+        if pages.is_empty() { return Err(AgentError::new("INVALID_INPUT", "Supply at least one page in pages, or omit it.")); }
+        input.insert("pages".into(), json!(pages));
+    } else if !sheet {
+        input.entry("page").or_insert(json!(1));
+    }
+    render(rt, input)
+}
+
 pub fn render(rt: &Runtime, input: Map<String, Value>) -> Result<Value, AgentError> {
     let path = input["target"]["path"].as_str().unwrap_or_default();
     let snapshot = rt.capture(path)?;
     let temp = tempfile::tempdir().map_err(|e| AgentError::new("EXPORT_FAILED", e.to_string()))?;
     let contact_sheet = input.get("contactSheet").and_then(Value::as_bool).unwrap_or(false);
-    let pages: Option<Vec<u64>> = input
-        .get("pages")
-        .and_then(Value::as_array)
-        .map(|arr| arr.iter().filter_map(Value::as_u64).filter(|p| *p >= 1).collect())
-        .filter(|v: &Vec<u64>| !v.is_empty());
+    let pages = input.get("pages").and_then(Value::as_array).map(|arr| arr.iter().filter_map(Value::as_u64).collect::<Vec<_>>());
     let page = input.get("page").and_then(Value::as_u64);
     let is_preview = contact_sheet || pages.is_some() || page.is_some();
     let options = export_pdf::RenderOptions {
@@ -49,21 +66,17 @@ pub fn render(rt: &Runtime, input: Map<String, Value>) -> Result<Value, AgentErr
             .ok_or_else(|| AgentError::new("EXPORT_FAILED", "Update the Underleaf desktop printer for contact-sheet previews."))?;
         report["png"] = json!(raw);
         report["contactSheet"] = json!(true);
+        report["pages"] = json!(pages.unwrap_or_else(|| (1..=printed.page_count.min(24)).collect()));
     } else if let Some(requested) = pages {
-        if !printed.previews.is_empty() {
-            let items: Vec<Value> = printed
-                .previews
-                .iter()
-                .filter_map(|(p, data)| Some(json!({ "page": p, "png": data.strip_prefix("data:image/png;base64,")? })))
-                .collect();
-            report["previews"] = json!(items);
-            report["pages"] = json!(requested);
-        } else if let Some(raw) = printed.preview.as_deref().and_then(|s| s.strip_prefix("data:image/png;base64,")) {
-            report["png"] = json!(raw);
-            report["page"] = json!(requested[0]);
-        } else {
-            return Err(AgentError::new("EXPORT_FAILED", "The printer returned no previews."));
+        let mut items = Vec::new();
+        for page in &requested {
+            let raw = printed.previews.iter().find(|(p, _)| p == page)
+                .and_then(|(_, data)| data.strip_prefix("data:image/png;base64,"))
+                .ok_or_else(|| AgentError::new("EXPORT_FAILED", format!("Missing preview for page {page}. Update the Underleaf desktop printer or request one page with page: {page}.")))?;
+            items.push(json!({ "page": page, "png": raw }));
         }
+        report["previews"] = Value::Array(items);
+        report["pages"] = json!(requested);
     } else if let Some(page) = page {
         let png = printed
             .preview

@@ -19,7 +19,7 @@ fn invalid(message: impl Into<String>) -> AgentError {
 struct ReadRequest {
     path: String,
     target: Value,
-    expected_revision: Option<String>,
+    expected_revision: Option<Value>,
     offset: usize,
     limit: usize,
     max_bytes: usize,
@@ -65,11 +65,7 @@ fn parse_request(raw: &Value) -> Result<ReadRequest, AgentError> {
         (Some("local"), Some(path)) if !path.is_empty() => path.to_string(),
         _ => return Err(invalid("Invalid input: expected a local document target")),
     };
-    let expected_revision = match map.get("expectedRevision") {
-        None | Some(Value::Null) => None,
-        Some(Value::String(s)) if !s.trim().is_empty() && s.trim().len() <= 1000 => Some(s.trim().to_string()),
-        Some(_) => return Err(invalid("Invalid input: expectedRevision must be a non-empty string")),
-    };
+    let expected_revision = map.get("expectedRevision").cloned();
     let compact = match map.get("format").and_then(Value::as_str) {
         None | Some("json") => false,
         Some("compact") => true,
@@ -109,6 +105,24 @@ fn byte_length(value: &Value) -> usize {
     serde_json::to_string(value).map(|s| s.len()).unwrap_or(usize::MAX)
 }
 
+/// A paginated read can reuse the token from any previous read or write.
+pub fn check_read_revision(snapshot: &crate::repository::Snapshot, expected: Option<&Value>) -> Result<(), AgentError> {
+    let Some(value) = expected.filter(|v| !v.is_null()) else { return Ok(()) };
+    let token = match value {
+        Value::Object(map) if map.len() == 1 => map.get("fileDigest").or_else(|| map.get("revision")).and_then(Value::as_str),
+        _ => value.as_str(),
+    };
+    let Some(token) = token.map(str::trim).filter(|s| !s.is_empty() && s.len() <= 1000) else {
+        return Err(invalid("Pass the expectedRevision from your previous read or write."));
+    };
+    let digest_matches = (8..=64).contains(&token.len()) && token.bytes().all(|b| b.is_ascii_hexdigit())
+        && snapshot.file_digest.starts_with(&token.to_ascii_lowercase());
+    if token != snapshot.revision && !digest_matches {
+        return Err(AgentError::new("STALE_REVISION", "The document changed since the requested revision.").retryable().recovery("Read the latest revision and retry."));
+    }
+    Ok(())
+}
+
 /// Reads one page of a document; `raw` is a `DocumentReadRequest`.
 pub fn read_document(repository: &LocalRepository, raw: &Value) -> Result<Value, AgentError> {
     let request = parse_request(raw)?;
@@ -116,9 +130,7 @@ pub fn read_document(repository: &LocalRepository, raw: &Value) -> Result<Value,
         return Err(AgentError::new("TARGET_NOT_FOUND", "The selected document target does not exist."));
     };
     let revision = snapshot.revision.clone();
-    if request.expected_revision.as_deref().is_some_and(|expected| expected != revision) {
-        return Err(AgentError::new("STALE_REVISION", "The document changed since the requested revision.").retryable().recovery("Read the latest revision and retry."));
-    }
+    check_read_revision(&snapshot, request.expected_revision.as_ref())?;
     let document = &snapshot.document;
     let total = document.content.len();
     let start = request.offset;

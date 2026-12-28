@@ -542,14 +542,17 @@ fn front_matter_replacement(state: &DocumentState, args: &ReplaceTextArgs) -> Op
             Some(Err("That edit leaves the front matter unreadable (it must stay `---` / key: value lines / `---`). Replace a value, not the fences.".into()))
         }
         Split::Invalid { message, .. } => Some(Err(message)),
-        Split::Ok { front_matter, number_sections, cover, max_pages, .. } => {
-            let mut next = Map::new();
+        Split::Ok { front_matter, number_sections, cover, max_pages, publishing: patch, .. } => {
+            let mut next = match crate::expand::publishing_patch(publishing, &patch) {
+                Ok(next) => next,
+                Err(error) => return Some(Err(error)),
+            };
             next.insert("frontMatter".into(), if front_matter.is_empty() { Value::Null } else { Value::Object(front_matter) });
             next.insert("maxPages".into(), match max_pages { Some(Some(n)) => json!(n), _ => Value::Null });
             if number_sections == Some(true) && !numbered {
                 next.insert("headingNumbering".into(), json!("1"));
             }
-            if number_sections != Some(true) && numbered {
+            if number_sections != Some(true) && numbered && !patch.contains_key("headingNumbering") {
                 next.insert("headingNumbering".into(), Value::Null);
             }
             let current = publishing.get("coverPage").and_then(Value::as_object);

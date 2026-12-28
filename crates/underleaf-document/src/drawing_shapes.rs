@@ -293,15 +293,18 @@ fn anchor_point(b: BBox, anchor: &str) -> Option<Vec2> {
     })
 }
 
-fn shape_bbox_raw(shape: &Map<String, Value>, kind: &str) -> Option<BBox> {
+type Boxes = std::collections::HashMap<String, BBox>;
+
+fn shape_bbox(shape: &Map<String, Value>, kind: &str, boxes: &Boxes) -> Option<BBox> {
     match kind {
+        "line" | "arrow" => bbox_of_points(&[resolve_point(shape.get("from"), boxes)?, resolve_point(shape.get("to"), boxes)?]),
         "rect" => {
-            let (x, y) = point(shape.get("at"))?;
+            let (x, y) = resolve_point(shape.get("at"), boxes)?;
             let (w, h) = point(shape.get("size"))?;
             Some((x.min(x + w), y.min(y + h), x.max(x + w), y.max(y + h)))
         }
         "ellipse" => {
-            let (cx, cy) = point(shape.get("center"))?;
+            let (cx, cy) = resolve_point(shape.get("center"), boxes)?;
             let (rx, ry) = match shape.get("radius")? {
                 Value::Array(_) => point(shape.get("radius"))?,
                 other => {
@@ -314,7 +317,7 @@ fn shape_bbox_raw(shape: &Map<String, Value>, kind: &str) -> Option<BBox> {
         "polygon" => bbox_of_points(&points(shape.get("points"), 3)?),
         "polyline" | "curve" => bbox_of_points(&points(shape.get("points"), 2)?),
         "text" => {
-            let (x, y) = point(shape.get("at"))?;
+            let (x, y) = resolve_point(shape.get("at"), boxes)?;
             let text = shape.get("text").and_then(Value::as_str).unwrap_or("");
             let size = num(shape.get("size")).unwrap_or(3.0);
             let align = shape.get("align").and_then(Value::as_str).unwrap_or("left");
@@ -332,15 +335,23 @@ fn shape_bbox_raw(shape: &Map<String, Value>, kind: &str) -> Option<BBox> {
     }
 }
 
-fn collect_bboxes(shapes: &[Value]) -> std::collections::HashMap<String, BBox> {
-    let mut map = std::collections::HashMap::new();
-    for shape in shapes {
-        let Some(obj) = shape.as_object() else { continue };
-        let Some(id) = obj.get("id").and_then(Value::as_str).filter(|s| !s.is_empty()) else { continue };
-        let kind = obj.get("kind").and_then(Value::as_str).unwrap_or("");
-        if let Some(b) = shape_bbox_raw(obj, kind) {
-            map.insert(id.to_string(), b);
-        }
+fn collect_bboxes(shapes: &[Value]) -> Boxes {
+    let mut map = Boxes::new();
+    // Resolve chains independent of declaration order. A cycle makes no progress
+    // and will be reported by the same check as a missing reference.
+    let mut pending: Vec<_> = shapes.iter().filter_map(|shape| {
+        let id = shape.get("id")?.as_str()?.trim();
+        Some((id, shape.as_object()?, shape.get("kind")?.as_str()?))
+    }).collect();
+    while !pending.is_empty() {
+        let before = map.len();
+        pending.retain(|&(id, obj, kind)| {
+            if id.is_empty() || map.contains_key(id) { return false; }
+            let Some(b) = shape_bbox(obj, kind, &map) else { return true };
+            map.insert(id.to_owned(), b);
+            false
+        });
+        if map.len() == before { break; }
     }
     map
 }
@@ -510,23 +521,28 @@ pub fn check_drawing_shapes(shapes: &[Value]) -> Vec<ShapeIssue> {
     let bboxes = collect_bboxes(shapes);
     let mut issues = Vec::new();
     let mut text_boxes: Vec<(String, BBox)> = Vec::new();
+    let mut ids = std::collections::HashSet::new();
     for (index, shape) in shapes.iter().enumerate() {
         let Some(obj) = shape.as_object() else { continue };
         let kind = obj.get("kind").and_then(Value::as_str).unwrap_or("");
         let key = shape_key(obj, index);
+        if let Some(id) = obj.get("id").and_then(Value::as_str) && !ids.insert(id.trim()) {
+            issues.push(ShapeIssue { code: "drawing-duplicate-id", severity: "error",
+                message: format!("Drawing shape id \"{id}\" is repeated. Give each shape a unique id and update its anchors.") });
+        }
         for field in ["from", "to", "at", "center"] {
             if let Some(bad) = dangling_ref_in(obj.get(field), &bboxes) {
                 issues.push(ShapeIssue {
                     code: "drawing-dangling-ref",
                     severity: "error",
-                    message: format!("Drawing shape \"{key}\" field \"{field}\" references unknown shape or anchor \"{bad}\". Use an existing shape id with center/top/bottom/left/right/top-left/top-right/bottom-left/bottom-right."),
+                    message: format!("Drawing shape \"{key}\" field \"{field}\" cannot resolve \"{bad}\". Check for missing ids or cycles. Use center/top/bottom/left/right/top-left/top-right/bottom-left/bottom-right."),
                 });
             }
         }
         let Some(outline) = shape_outline(obj, kind, &bboxes) else { continue };
         let mut pts: Vec<Vec2> = outline.paths.iter().flatten().copied().collect();
         if pts.is_empty() && kind == "text" {
-            if let Some(b) = shape_bbox_raw(obj, kind) {
+            if let Some(b) = shape_bbox(obj, kind, &bboxes) {
                 pts.push((b.0, b.1));
                 pts.push((b.2, b.3));
             }
@@ -543,25 +559,31 @@ pub fn check_drawing_shapes(shapes: &[Value]) -> Vec<ShapeIssue> {
         if kind == "text" {
             let text = obj.get("text").and_then(Value::as_str).unwrap_or("");
             if !text.trim().is_empty() {
-                if let Some(b) = shape_bbox_raw(obj, kind) {
+                if let Some(b) = shape_bbox(obj, kind, &bboxes) {
                     text_boxes.push((text.to_string(), b));
                 }
             }
         } else if let Some(label) = obj.get("label").and_then(Value::as_str).filter(|l| !l.trim().is_empty()) {
-            if let Some(room) = label_room(obj, kind) {
-                let text_size = num(obj.get("labelSize")).unwrap_or(2.6);
-                let (wrapped, fitted) = fit_label(label, text_size, Some(room));
-                let width = wrapped.split('\n').map(|r| text_width(r, fitted)).fold(0.0, f64::max);
-                if width > room + 0.5 {
+            let room = label_room(obj, kind);
+            let (wrapped, fitted) = fit_label(label, num(obj.get("labelSize")).unwrap_or(2.6), room);
+            let width = wrapped.split('\n').map(|r| text_width(r, fitted)).fold(0.0, f64::max);
+            let height = fitted * (1.0 + 1.6 * wrapped.matches('\n').count() as f64);
+            let (cx, mut cy) = outline.center;
+            if matches!(kind, "line" | "arrow") { cy -= fitted * 1.3; }
+            text_boxes.push((label.to_string(), (cx - width / 2.0, cy - height / 2.0, cx + width / 2.0, cy + height / 2.0)));
+            if let Some(room) = room && let Some((_, top, _, bottom)) = shape_bbox(obj, kind, &bboxes) {
+                if width > room + 0.5 || height > bottom - top + 0.5 {
                     issues.push(ShapeIssue {
                         code: "drawing-label-overflow",
                         severity: "warning",
-                        message: format!("Drawing shape \"{key}\" label \"{label}\" is wider than its box ({width:.1} > {room:.1} grid units). Widen the shape or shorten the label."),
+                        message: format!("Drawing shape \"{key}\" label \"{label}\" needs {width:.1} × {height:.1} grid units. Enlarge the shape or shorten the label."),
                     });
                 }
             }
         }
     }
+    // A dense drawing can otherwise produce over 100,000 pairwise warnings.
+    let mut overlaps = 0;
     for i in 0..text_boxes.len() {
         for j in (i + 1)..text_boxes.len() {
             let (ta, a) = &text_boxes[i];
@@ -569,6 +591,11 @@ pub fn check_drawing_shapes(shapes: &[Value]) -> Vec<ShapeIssue> {
             let overlap_x = a.0.max(b.0) < a.2.min(b.2) - 0.5;
             let overlap_y = a.1.max(b.1) < a.3.min(b.3) - 0.5;
             if overlap_x && overlap_y {
+                if overlaps == 20 {
+                    issues.push(ShapeIssue { code: "drawing-label-overlap", severity: "warning", message: "More labels overlap. Showing the first 20 pairs.".into() });
+                    return issues;
+                }
+                overlaps += 1;
                 issues.push(ShapeIssue {
                     code: "drawing-label-overlap",
                     severity: "warning",
@@ -628,7 +655,10 @@ pub fn render_drawing_svg(node: &Value) -> String {
                     "right" => "end",
                     _ => "start",
                 };
-                out.push_str(&format!(r#"<text x="{x:.2}" y="{:.2}" font-size="{size:.2}" text-anchor="{anchor}" fill="{}">{}</text>"#, y + size, xml_escape(color), xml_escape(text)));
+                for (i, row) in text.split('\n').enumerate() {
+                    let baseline = y + size + i as f64 * size * 1.6;
+                    out.push_str(&format!(r#"<text x="{x:.2}" y="{baseline:.2}" font-size="{size:.2}" text-anchor="{anchor}" fill="{}">{}</text>"#, xml_escape(color), xml_escape(row)));
+                }
                 continue;
             }
             _ => {
@@ -647,9 +677,13 @@ pub fn render_drawing_svg(node: &Value) -> String {
         }
         if let Some(label) = obj.get("label").and_then(Value::as_str).filter(|l| !l.is_empty()) {
             let size = num(obj.get("labelSize")).unwrap_or(2.6);
-            let (_, fitted) = fit_label(label, size, label_room(obj, kind));
-            let ly = if kind == "line" || kind == "arrow" { outline.center.1 - fitted * 0.6 } else { outline.center.1 + fitted * 0.35 };
-            out.push_str(&format!(r#"<text x="{:.2}" y="{ly:.2}" font-size="{fitted:.2}" text-anchor="middle" fill="{}">{}</text>"#, outline.center.0, xml_escape(color), xml_escape(label)));
+            let (wrapped, fitted) = fit_label(label, size, label_room(obj, kind));
+            let cy = if matches!(kind, "line" | "arrow") { outline.center.1 - fitted * 1.3 } else { outline.center.1 };
+            let first = cy + fitted * (0.35 - wrapped.matches('\n').count() as f64 * 0.8);
+            for (i, row) in wrapped.split('\n').enumerate() {
+                let ly = first + i as f64 * fitted * 1.6;
+                out.push_str(&format!(r#"<text x="{:.2}" y="{ly:.2}" font-size="{fitted:.2}" text-anchor="middle" fill="{}">{}</text>"#, outline.center.0, xml_escape(color), xml_escape(row)));
+            }
         }
     }
     // Include freehand strokes not generated from shapes.
@@ -830,6 +864,23 @@ mod tests {
         assert!(strokes.iter().any(|s| s["shapeId"] == "shape-3"));
         let svg = render_drawing_svg(&node);
         assert!(svg.starts_with("<svg") && svg.contains("HTTPS") && svg.contains(r#"x="10.00""#));
+    }
+
+    #[test]
+    fn anchor_chains_resolve_in_any_order_and_cycles_stop() {
+        let node = json!({"shapes":[
+            {"kind":"arrow","from":"a.right","to":"b.left"},
+            {"kind":"ellipse","id":"b","center":{"ref":"a","anchor":"right","dx":30},"radius":5},
+            {"kind":"rect","id":"a","at":[10,10],"size":[20,10],"label":"One\nTwo"},
+            {"kind":"text","at":"a.center","text":"overlap"},
+            {"kind":"text","at":"loop","id":"loop","text":"hidden"}
+        ]});
+        let svg = render_drawing_svg(&node);
+        assert!(svg.contains("30.00,15.00 55.00,15.00") && !svg.contains("hidden"));
+        assert!(svg.contains(">One</text>") && svg.contains(">Two</text>"));
+        let issues = check_drawing_shapes(node["shapes"].as_array().unwrap());
+        assert_eq!(issues.iter().filter(|i| i.code == "drawing-dangling-ref").count(), 1);
+        assert!(issues.iter().any(|i| i.code == "drawing-label-overlap"));
     }
 
     #[test]

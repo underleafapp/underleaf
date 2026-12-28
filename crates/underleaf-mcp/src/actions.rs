@@ -62,10 +62,10 @@ pub fn all() -> Vec<ActionDef> {
     let mut actions = vec![
         def(READ, "document_preview", vec![
             req("target", TARGET),
-            with_default("page", Ty::Int { min: 1, max: 100000 }, json!(1)),
+            opt("page", Ty::Int { min: 1, max: 100000 }),
             opt("pages", Ty::Arr { max: 24 }),
             opt("contactSheet", Ty::Bool),
-        ], crate::inspect::render),
+        ], crate::inspect::preview),
         def(READ, "drawing_preview", vec![req("target", TARGET), req("nodeId", OPERATION_ID)], crate::inspect::drawing_preview),
         def(READ, "document_layout", vec![req("target", TARGET), with_default("offset", Ty::Int { min: 0, max: 1000000 }, json!(0)),
             with_default("limit", Ty::Int { min: 1, max: 1000 }, json!(200))], crate::inspect::render),
@@ -84,7 +84,7 @@ pub fn all() -> Vec<ActionDef> {
             }
             Some("fonts") => Ok(assets::FONTS.clone()),
             Some("formats") => Ok(assets::FORMATS.clone()),
-            Some("quick") => Ok(assets::quick_reference()),
+            Some("quick") => Ok(assets::quick_reference(rt.only.is_some())),
             _ => Ok(rt.capabilities_summary()),
         }),
         // --- documents: reading ---
@@ -112,7 +112,7 @@ pub fn all() -> Vec<ActionDef> {
                 req("target", TARGET),
                 opt("mode", Ty::Enum(&["content","outline","section","metadata"])),
                 opt("headingId", OPERATION_ID),
-                opt("expectedRevision", Ty::Str { min: 0, max: 1000 }),
+                opt("expectedRevision", Ty::Revision),
                 with_default("offset", Ty::Int { min: 0, max: 1_000_000 }, json!(0)),
                 opt("limit", Ty::ClampedInt { min: 1, max: 100_000 }),
                 with_default("maxBytes", Ty::Int { min: 1024, max: 2_000_000 }, json!(250_000)),
@@ -125,6 +125,7 @@ pub fn all() -> Vec<ActionDef> {
                     Some("metadata") => {
                         let path = path_of(&input);
                         let snapshot = rt.capture(&path)?;
+                        underleaf_service::read::check_read_revision(&snapshot, input.get("expectedRevision"))?;
                         return Ok(json!({"target":input["target"], "path":rt.resolve(&path)?, "title":snapshot.document.title,
                             "publishing":snapshot.document.publishing,"variables":snapshot.document.variables,
                             "expectedRevision":{"fileDigest":snapshot.file_digest}}));
@@ -394,17 +395,31 @@ fn create_document(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
         (None, Some(document)) => request.insert("document".into(), complete_document(document)),
         (None, None) => request.insert("title".into(), input["title"].clone()),
     };
-    let created = rt.lifecycle().create(&Value::Object(request), &rt.actor())?;
+    let intent = json!({
+        "title": input.get("title"), "fileName": input.get("fileName"), "document": input.get("document"),
+        "starter": input.get("starter"), "publishing": input.get("publishing"), "markdown": input.get("markdown"),
+    });
+    let creation = rt.lifecycle().create_for_authoring(&Value::Object(request), &intent)?;
+    let created = &creation.result;
     let path = created["target"]["path"].as_str().unwrap_or_default().to_string();
-    let read = rt.read(&json!({ "target": created["target"], "offset": 0, "limit": 2, "maxBytes": 250_000, "format": "json" }))?;
+    let snapshot = rt.capture(&path)?;
     let markdown = text(&input, "markdown").filter(|m| !m.trim().is_empty());
     let publishing = input.get("publishing").and_then(Value::as_object).filter(|p| !p.is_empty()).cloned();
     if markdown.is_none() && publishing.is_none() {
         let mut result = created.as_object().cloned().unwrap_or_default();
-        if let Some(digest) = read.get("fileDigest") {
-            result.insert("fileDigest".into(), digest.clone());
-        }
+        result.insert("fileDigest".into(), snapshot.file_digest.into());
         return Ok(crate::shape::shape_write_result(Value::Object(result)));
+    }
+    let content_id = format!("content:{}", underleaf_document::canonical::digest(&json!(id)));
+    // A successful fill replaced the blank paragraph. Rebuilding the operations
+    // from today's text would append a second draft or conflict with the receipt.
+    if !creation.fresh && let Some(receipt) = rt.repository.find_mutation_receipt(&path, &content_id)? {
+        let mut result = crate::shape::shape_write_result(receipt.result);
+        result["target"] = created["target"].clone();
+        return Ok(result);
+    }
+    if snapshot.file_digest != creation.initial_digest {
+        return Err(AgentError::new("STALE_REVISION", "The created document has changed. Read it with underleaf_read document_read before editing it."));
     }
     let mut ops = Vec::new();
     if let Some(pub_patch) = publishing {
@@ -412,34 +427,31 @@ fn create_document(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
     }
     if let Some(markdown) = markdown {
         // A blank document holds one empty paragraph: replace it, so the paper starts at the top.
-        let content = read["content"].as_array().cloned().unwrap_or_default();
-        let blank = (content.len() == 1 && content[0]["children"] == json!([{ "text": "" }])).then(|| content[0]["id"].clone());
+        let content = &snapshot.document.content;
+        let blank = (content.len() == 1 && content[0]["type"] == "p" && content[0]["children"] == json!([{ "text": "" }])).then(|| content[0]["id"].clone());
         let operation = match blank {
             Some(blank) => json!({ "name": "replaceWithMarkdown", "args": { "nodeIds": [blank], "markdown": markdown } }),
             None => json!({ "name": "insertMarkdown", "args": { "markdown": markdown } }),
         };
         ops.push(operation);
     }
-    let expected = match read.get("fileDigest") {
-        Some(digest) => json!({ "fileDigest": digest }),
-        None => json!({ "revision": created["revision"] }),
-    };
     let envelope = json!({
         "apiVersion": 1,
         "target": created["target"],
-        "expectedRevision": expected,
-        "operationId": format!("{id}:content"),
+        "expectedRevision": { "fileDigest": snapshot.file_digest },
+        "operationId": content_id,
         "operations": ops,
     });
     let result = rt.apply(&envelope);
     if result["ok"] != true {
         // The content was refused: take the blank document away again, so a corrected retry
         // with the same fileName doesn't meet a conflict with an empty file.
-        rt.lifecycle().discard_created(&path);
+        let removed = result["error"]["code"] != "COMMIT_UNKNOWN" && rt.lifecycle().discard_created(&creation, &id);
         let mut result = result;
         if let Some(message) = result["error"]["message"].as_str() {
             let stop = if message.trim_end().ends_with(['.', '!', '?']) { "" } else { "." };
-            result["error"]["message"] = format!("{}{stop} Nothing was created.", message.trim_end()).into();
+            let outcome = if removed { "Nothing was created." } else { "Read the existing document before retrying." };
+            result["error"]["message"] = format!("{}{stop} {outcome}", message.trim_end()).into();
         }
         return Ok(crate::shape::shape_write_result(result));
     }

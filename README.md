@@ -52,11 +52,16 @@ The same program works from a terminal:
 
 ```sh
 underleaf open paper.underleaf      # edit in any browser, saved to the file
-underleaf read paper.underleaf      # print the document as Markdown
+underleaf build paper.md --pdf      # compile to paper.underleaf and paper.pdf
+underleaf read paper.underleaf --format markdown
 underleaf check paper.underleaf     # find broken references, citations and math
+underleaf layout paper.underleaf    # page count and block positions
+underleaf preview paper.underleaf --pages 1,3,5  # one PNG of selected pages
 underleaf export paper.underleaf    # make a PDF
 underleaf share paper.underleaf     # publish a read-only link
 ```
+
+`build` replaces its output. To pipe Markdown in, use `underleaf build - --out paper.underleaf`. It reports diagnostics and a revision for subsequent edits. Both `build` and `check` exit with status 2 for document errors. For working examples, run `underleaf tool underleaf_read '{"action":"reference","topic":"quick"}'`.
 
 ## How it's built
 

@@ -139,7 +139,7 @@ pub(crate) fn tools(runtime: &Runtime) -> Value {
             }
             Some("underleaf_read") => {
                 tool["description"] = json!(
-                    "Read the open document. document_read returns Markdown and expectedRevision. Use mode outline, section with headingId, or metadata. Inspect with document_check, document_layout or document_preview(page). Lists: comment_list, asset_list, history_list. history_read(snapshotId), history_diff(fromSnapshotId,toSnapshotId?). Use reference for schemas."
+                    "Read the open document. document_read returns Markdown and expectedRevision. Use mode outline, section with headingId, or metadata. Inspect with document_check, document_layout, drawing_preview(nodeId) or document_preview(page? or pages?, contactSheet?). Lists: comment_list, asset_list, history_list. history_read(snapshotId), history_diff(fromSnapshotId,toSnapshotId?). Use reference with topic quick for examples."
                 )
             }
             _ => {}

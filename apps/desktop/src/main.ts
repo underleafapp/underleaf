@@ -870,8 +870,9 @@ if (exportRequest || exportServerMode) {
   app.whenReady().then(() => {
     serveHeadless()
     handleScheme()
-    if (exportRequest) void runExport(exportRequest)
-    else void runExportServer()
+    // New clients also pass a one-shot request so older apps stay headless.
+    if (exportServerMode) void runExportServer()
+    else if (exportRequest) void runExport(exportRequest)
   })
 } else if (!app.requestSingleInstanceLock()) {
   app.exit(0)

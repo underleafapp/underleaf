@@ -303,16 +303,16 @@ pub fn image_source_problem(url: &str) -> Option<String> {
     let url = url.trim();
     let lower = url.to_lowercase();
     if url.is_empty() {
-        return Some("This image has no source, so it prints as \"Image unavailable\". Add the picture with underleaf_asset add, or remove the block.".into());
+        return Some("This image has no source, so it prints as \"Image unavailable\". Use underleaf_asset put with nodeId, sourcePath and expectedRevision, or remove the block.".into());
     }
     if lower.starts_with("data:image/") || lower.starts_with("blob:") {
         return None;
     }
     if lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("//") {
-        return Some("This image is on the web; PDFs are printed offline, so it prints as \"Image unavailable\". Download it and add it with underleaf_asset add (or underleaf_sources read for a file you were given).".into());
+        return Some("This image is on the web; PDFs are printed offline, so it prints as \"Image unavailable\". Save it locally and use underleaf_asset put with nodeId, sourcePath and expectedRevision.".into());
     }
     if lower.starts_with("javascript:") || lower.starts_with("file:") || lower.starts_with('/') || lower.starts_with('\\') || url.split(['/', '\\']).any(|part| part == "..") || (url.len() > 1 && url.as_bytes()[1] == b':') {
-        return Some("This image points outside the document's folder, which printing does not read, so it prints as \"Image unavailable\". Add the picture with underleaf_asset add.".into());
+        return Some("This image points outside the document's folder, so it prints as \"Image unavailable\". Use underleaf_asset put with nodeId, sourcePath and expectedRevision.".into());
     }
     None
 }
@@ -350,7 +350,7 @@ pub fn missing_image_files(content: &[Value], folder: &std::path::Path) -> Vec<D
         out.push(Diagnostic {
             code: "image-unavailable".into(),
             severity: "error",
-            message: format!("The image file \"{}\" is not beside the document, so it prints as \"Image unavailable\". Add the picture with underleaf_asset add.", decoded.chars().take(120).collect::<String>()),
+            message: format!("The image file \"{}\" is not beside the document, so it prints as \"Image unavailable\". Use underleaf_asset put with nodeId, sourcePath and expectedRevision.", decoded.chars().take(120).collect::<String>()),
             path: block_path(top_id),
         });
     }

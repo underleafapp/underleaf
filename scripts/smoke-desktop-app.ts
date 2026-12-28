@@ -72,7 +72,7 @@ function callMcp(root: string, calls: { name: string; arguments: Record<string, 
     const timer = setTimeout(() => { server.kill(); reject(new Error(`underleaf-mcp did not finish its tool calls: ${buffered}`)) }, 240_000)
     const next = () => {
       const call = calls[results.length]
-      if (!call) { clearTimeout(timer); server.kill(); resolve(results); return }
+      if (!call) { clearTimeout(timer); server.stdin.end(); resolve(results); return }
       send({ jsonrpc: "2.0", id: results.length + 2, method: "tools/call", params: call })
     }
     server.stdout.on("data", (chunk: Buffer) => {
@@ -104,10 +104,17 @@ try {
   const answer = await initializeMcp(path.join(userData, "Documents"))
   if (!answer.includes('"serverInfo"')) throw new Error(`Unexpected MCP answer: ${answer}`)
   // 4. The MCP server prints a PDF with the app beside it, headless, while the app is open.
-  const [, printed] = await callMcp(scratch, [
-    { name: "underleaf_document", arguments: { action: "create", scope: { kind: "local", rootPath: scratch }, fileName: "smoke", title: "Smoke", markdown: "# Smoke\n\nA PDF printed with $e^{i\\pi} + 1 = 0$.\n\n```mermaid\ngraph LR; A-->B\n```" } },
-    { name: "underleaf_document", arguments: { action: "export_pdf", target: { kind: "local", path: "smoke.underleaf" }, outputPath: "smoke.pdf" } },
-  ]) as [unknown, { pageCount?: number }]
+  const target = { kind: "local", path: "smoke.underleaf" }
+  const [, layout, preview, sheet, printed] = await callMcp(scratch, [
+    { name: "underleaf_document", arguments: { action: "create", open: false, scope: { kind: "local", rootPath: scratch }, fileName: "smoke", title: "Smoke", markdown: "---\ncover: true\ntitle: Smoke\n---\n\n# Results\n\nA PDF printed with $e^{i\\pi} + 1 = 0$.\n\n```mermaid\ngraph LR; A-->B\n```" } },
+    { name: "underleaf_read", arguments: { action: "document_layout", target } },
+    { name: "underleaf_read", arguments: { action: "document_preview", target, pages: [2, 1, 2] } },
+    { name: "underleaf_read", arguments: { action: "document_preview", target, pages: [2, 1], contactSheet: true } },
+    { name: "underleaf_document", arguments: { action: "export_pdf", target, outputPath: "smoke.pdf" } },
+  ]) as [unknown, { pageCount: number }, { pages: number[] }, { pages: number[]; contactSheet: boolean }, { pageCount?: number }]
+  if (layout.pageCount < 2 || layout.pageCount !== printed.pageCount || preview.pages.join() !== "2,1" || sheet.pages.join() !== "2,1" || !sheet.contactSheet) {
+    throw new Error(`Unexpected layout or previews: ${JSON.stringify({ pages: layout.pageCount, preview, sheet })}`)
+  }
   const pdf = await readFile(path.join(scratch, "smoke.pdf"))
   if (pdf.subarray(0, 5).toString() !== "%PDF-" || !printed?.pageCount) throw new Error(`The exported PDF is not right: ${JSON.stringify(printed)}`)
   process.stdout.write(`Desktop app OK: running, with its library and MCP server, and printed a ${printed.pageCount}-page PDF headless (${process.platform})\n`)

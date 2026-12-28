@@ -175,14 +175,15 @@ export async function print(request: PrintRequest): Promise<boolean> {
   }
 }
 
-async function buildContactSheet(window: BrowserWindow, layout: Layout): Promise<string> {
-  const maxPages = Math.min(layout.pageCount, 24)
+async function buildContactSheet(window: BrowserWindow, layout: Layout, pages?: number[]): Promise<string> {
+  const selected = pages ?? Array.from({ length: Math.min(layout.pageCount, 24) }, (_, i) => i + 1)
+  const maxPages = selected.length
   const cols = Math.min(4, maxPages)
   const rows = Math.ceil(maxPages / cols)
   const thumbWidth = 360
   const thumbHeight = Math.round((layout.heightPx / layout.widthPx) * thumbWidth)
   const items: { page: number; dataUrl: string }[] = []
-  for (let p = 1; p <= maxPages; p++) {
+  for (const p of selected) {
     items.push({ page: p, dataUrl: await picturePage(window, layout, p, thumbWidth) })
   }
   const script = `(async () => {
@@ -239,15 +240,17 @@ export async function render(request: PrintRequest): Promise<Rendered> {
       let previews: { page: number; dataUrl: string }[] | undefined
       let contactSheet: string | undefined
       if (!request.layoutOnly) {
+        const selected = request.previewPages?.length ? Array.from(new Set(request.previewPages)) : undefined
+        if (selected && (selected.length > 24 || selected.some(p => !Number.isSafeInteger(p) || p < 1 || p > layout.pageCount))) {
+          throw new Error(`Choose up to 24 pages from 1 to ${layout.pageCount}.`)
+        }
         if (request.contactSheet) {
-          contactSheet = await buildContactSheet(window, layout)
-        } else if (request.previewPages && request.previewPages.length > 0) {
-          const unique = Array.from(new Set(request.previewPages))
+          contactSheet = await buildContactSheet(window, layout, selected)
+        } else if (selected) {
           previews = []
-          for (const p of unique) {
+          for (const p of selected) {
             previews.push({ page: p, dataUrl: await picturePage(window, layout, p, 900) })
           }
-          preview = previews[0]?.dataUrl ?? ""
         } else {
           // Sheets are switched only after printing.
           preview = await picturePage(window, layout, request.previewPage ?? 1, request.keepPages ? PICTURE_WIDTH : request.previewPage ? 900 : 240)

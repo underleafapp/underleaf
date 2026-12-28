@@ -167,6 +167,8 @@ fn modified_iso(time: SystemTime) -> String {
 /// Every `.underleaf` file under `root`, newest first, or only the trashed ones, last trashed first.
 /// Hidden folders and node_modules are skipped.
 pub fn list_documents(root: &Path, open_paths: &[PathBuf], trashed: bool) -> Listing {
+    let root = dunce::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    let open_paths: std::collections::HashSet<_> = open_paths.iter().map(|p| dunce::canonicalize(p).unwrap_or_else(|_| p.clone())).collect();
     let mut found: Vec<PathBuf> = vec![];
     let mut truncated = false;
     fn walk(directory: &Path, depth: usize, found: &mut Vec<PathBuf>, truncated: &mut bool) {
@@ -190,7 +192,7 @@ pub fn list_documents(root: &Path, open_paths: &[PathBuf], trashed: bool) -> Lis
             }
         }
     }
-    walk(root, 0, &mut found, &mut truncated);
+    walk(&root, 0, &mut found, &mut truncated);
     let mut files: Vec<FileSummary> = found
         .into_iter()
         .filter_map(|file| {
@@ -198,13 +200,13 @@ pub fn list_documents(root: &Path, open_paths: &[PathBuf], trashed: bool) -> Lis
                 return None;
             }
             let meta = fs::metadata(&file).ok()?;
-            let relative = file.strip_prefix(root).unwrap_or(&file);
+            let relative = file.strip_prefix(&root).unwrap_or(&file);
             Some(FileSummary {
                 path: relative.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/"),
                 title: read_title(&file).unwrap_or_else(|| stem(&file)),
                 modified_at: modified_iso(meta.modified().ok()?),
                 size: meta.len(),
-                open: open_paths.iter().any(|p| p == &file),
+                open: open_paths.contains(&file),
                 trashed_at: if trashed { flags_written(&file) } else { None },
             })
         })

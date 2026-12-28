@@ -23,7 +23,31 @@ pub static RESOURCES: LazyLock<Value> = LazyLock::new(|| {
     resources
 });
 pub static CAPABILITIES: LazyLock<Value> = LazyLock::new(|| parse(include_str!("../assets/capabilities.json")));
-pub static NODE_SCHEMAS: LazyLock<Value> = LazyLock::new(|| parse(include_str!("../assets/node-schemas.json")));
+pub static NODE_SCHEMAS: LazyLock<Value> = LazyLock::new(|| {
+    let mut nodes = parse(include_str!("../assets/node-schemas.json"));
+    // Share the point alternatives across both recorded copies of each shape.
+    // Sizes, radii and polygon vertices still require literal coordinates.
+    for path in ["/drawing/schema/properties/shapes", "/drawing/editableProperties/shapes"] {
+        let shapes = nodes.pointer_mut(path).expect("drawing schema");
+        for shape in shapes["items"]["oneOf"].as_array_mut().expect("shape variants") {
+            for key in ["at", "center", "from", "to"] {
+                let Some(point) = shape["properties"].get_mut(key) else { continue };
+                point["minItems"] = 2.into();
+                point["maxItems"] = 2.into();
+                *point = serde_json::json!({"anyOf":[point,
+                    {"type":"string","minLength":1,"maxLength":160,"description":"shapeId.anchor, e.g. client.right"},
+                    {"type":"object","required":["ref"],"additionalProperties":false,"properties":{
+                        "ref":{"type":"string","minLength":1,"maxLength":128},
+                        "anchor":{"type":"string","minLength":1,"maxLength":32},
+                        "dx":{"type":"number","minimum":-200,"maximum":200},
+                        "dy":{"type":"number","minimum":-200,"maximum":200}
+                    }}
+                ]});
+            }
+        }
+    }
+    nodes
+});
 pub static FONTS: LazyLock<Value> = LazyLock::new(|| parse(include_str!("../assets/fonts.json")));
 pub static FORMATS: LazyLock<Value> = LazyLock::new(|| parse(include_str!("../assets/formats.json")));
 const INSTRUCTIONS: &str = include_str!("../assets/instructions.txt");
@@ -33,32 +57,28 @@ pub fn server_instructions(project_root: &str, document: Option<&std::path::Path
     let start = match document {
         Some(path) => format!("Edit only the open document {}. The target is automatic. Use the supplied verified selection and revision when available. Otherwise read the relevant content first. The person controls sharing in the app.", serde_json::Value::String(path.to_string_lossy().into_owned())),
         None => format!(r#"The default library is {}. Resume with underleaf_read editor_context or document_list (sort: recent). For a highlight, use editor_context. When passage.verified is true, use its block IDs and expectedRevision directly. Clarify ambiguous selections.
-Use underleaf_document create for a new document or open with target to resume. Show editorUrl immediately in the visible built-in browser side panel. Reuse one tab per document. If there is no built-in browser, give one private local link. Do not also open a file preview, desktop window or PDF. For longer drafts start with the opening section and append as you work. Use open=false for unattended or file-only creation. On editorWarning retry open, never create again.
+Use underleaf_document create for a new document or open with target to resume. Show editorUrl immediately in the visible built-in browser side panel. Reuse one tab per document. If there is no built-in browser, give one private local link. Do not also open a file preview, desktop window or PDF. For longer live drafts start with the opening section and append as you work. For file-only work send the whole draft with create(markdown,publishing?,open=false). On editorWarning retry open, never create again.
 Group writes with one fresh reviewId per request. Use underleaf_document share_status to look up a saved link without publishing. Only on request, underleaf_document share with enabled=true publishes or updates a read-only link after sign-in. Use enabled=false to revoke it."#, serde_json::Value::String(project_root.into())),
     };
-    INSTRUCTIONS.replace("{{START}}", &start)
+    let rollback = if document.is_some() { "undo" } else { "undo/restore" };
+    INSTRUCTIONS.replace("{{START}}", &start).replace("{{ROLLBACK}}", rollback)
 }
 
 /// A compact single-call cheat-sheet of valid themes, style tokens, front-matter keys, block fences, and drawing rules.
-pub fn quick_reference() -> Value {
+pub fn quick_reference(scoped: bool) -> Value {
+    use underleaf_document::theme;
+    let mut tokens = serde_json::Map::new();
+    for &key in theme::STYLE_TOKEN_NAMES {
+        tokens.insert(key.into(), match theme::token_options(key) {
+            Some(values) => serde_json::json!(values),
+            None => serde_json::json!(format!("#rrggbb (contrast >= {}:1)", theme::MIN_ACCENT_CONTRAST)),
+        });
+    }
     serde_json::json!({
-        "themes": underleaf_document::theme::theme_ids(),
-        "styleTokens": {
-            "surface": underleaf_document::theme::SURFACE_IDS,
-            "accent": "#rrggbb (contrast >= 3:1)",
-            "bodyFont": underleaf_document::theme::THEME_TEXT_FONTS,
-            "headingFont": underleaf_document::theme::THEME_TEXT_FONTS,
-            "monoFont": underleaf_document::theme::THEME_MONO_FONTS,
-            "typeScale": ["compact", "standard", "expressive"],
-            "headingWeight": ["regular", "bold"],
-            "headingColor": ["ink", "accent"],
-            "headingStyle": ["plain", "rule", "bar"],
-            "spacing": ["tight", "normal", "airy"],
-            "corners": ["square", "soft", "round"],
-            "tableStyle": ["minimal", "lined", "striped", "grid"],
-            "paragraphStyle": ["spaced", "indented"],
-            "headingCase": ["normal", "small-caps"]
-        },
+        "themes": theme::theme_ids(),
+        "styleTokens": tokens,
+        "paperSizes": underleaf_document::design_policy::PAPER_SIZES,
+        "example": "---\ntitle: Field notes\ntheme: report\nstyle:\n  accent: \"#0f766e\"\n  body-font: lora\nmargin: compact\n---\n\n# Findings {#findings}\n\nWe counted thirteen samples.",
         "frontMatterYaml": [
             "title", "subtitle", "author", "affiliation", "abstract", "keywords", "date",
             "number-sections", "heading-numbering", "cover", "max-pages",
@@ -68,18 +88,22 @@ pub fn quick_reference() -> Value {
             "page-number-start", "page-number-offset", "watermark", "cover-full-bleed", "cover-background"
         ],
         "fences": {
-            "chart": "```chart {#fig-id} {\"chartType\":\"bar|horizontalBar|stackedBar|line|area|scatter|pie|donut\",\"labels\":[...],\"datasets\":[{\"label\":\"...\",\"data\":[...]}],\"caption\":\"...\"}",
-            "plot": "```plot {#fig-id} {\"functions\":[\"sin(x)\"],\"xMin\":-6,\"xMax\":6,\"caption\":\"...\"}",
-            "mermaid": "```mermaid {#fig-id} caption=\"...\" (flowchart, sequenceDiagram, stateDiagram-v2, erDiagram, gantt, mindmap, timeline)",
-            "drawing": "```drawing {#fig-id} {\"shapes\":[{\"kind\":\"rect\",\"id\":\"a\",\"at\":[10,20],\"size\":[20,10],\"label\":\"A\"},{\"kind\":\"arrow\",\"from\":\"a.right\",\"to\":\"b.left\"}]} (100x75 grid; anchors: center|top|bottom|left|right|top-left|top-right|bottom-left|bottom-right or {ref,anchor,dx?,dy?}; use local/data-URL SVG in img for organic illustrations)",
-            "terminal": "```terminal {#fig-id} title=\"zsh\" caption=\"...\" (raw output, ANSI colors kept; lines starting '$ ' are commands)",
-            "entry": "```entry {\"kind\":\"stats|timeline|memo|signature|problem|resume|invoice\", ...}",
-            "divs": ["::: {.callout variant=\"info|tip|warning|note|success|error\" title=\"...\"}", "::: {.columns} / ::: {.column width=\"50%\"}", "::: {.theorem|lemma|proposition|corollary|definition|remark|example|proof #id title=\"...\"}"]
+            "chart": "```chart {#fig-results}\n{\"chartType\":\"bar\",\"labels\":[\"A\",\"B\"],\"datasets\":[{\"label\":\"Count\",\"data\":[5,8]}],\"caption\":\"Results\"}\n```",
+            "plot": "```plot {#fig-wave}\n{\"functions\":[\"sin(x)\"],\"xMin\":-6,\"xMax\":6,\"caption\":\"Sine wave\"}\n```",
+            "mermaid": "```mermaid {#fig-flow} caption=\"Flow\"\nflowchart LR\n  A --> B\n```",
+            "drawing": "```drawing {#fig-system}\n{\"shapes\":[{\"kind\":\"rect\",\"id\":\"a\",\"at\":[10,20],\"size\":[20,10],\"label\":\"A\"},{\"kind\":\"rect\",\"id\":\"b\",\"at\":[60,20],\"size\":[20,10],\"label\":\"B\"},{\"kind\":\"arrow\",\"from\":\"a.right\",\"to\":\"b.left\"}]}\n```",
+            "terminal": "```terminal {#fig-cli} title=\"zsh\"\n$ echo hello\nhello\n```",
+            "entry": "```entry\n{\"kind\":\"stats\",\"figures\":[{\"value\":\"13\",\"label\":\"Samples\"}]}\n```",
+            "divs": ["::: {.callout variant=\"tip\" title=\"Tip\"}\nSave a copy.\n:::", "::: {.columns}\n::: {.column width=\"50%\"}\nLeft\n:::\n::: {.column width=\"50%\"}\nRight\n:::\n:::", "::: {.lemma #lemma-one}\nEvery square is a rectangle.\n:::"]
         },
+        "chartTypes": ["bar","horizontalBar","stackedBar","stackedHorizontalBar","line","area","scatter","pie","donut"],
+        "entryKinds": ["stats","timeline","memo","signature","problem","resume","invoice"],
+        "drawing": "100×75 grid. from/to/at/center take [x,y], id.anchor or {ref,anchor,dx?,dy?}. Anchors: center, top, bottom, left, right, top-left, top-right, bottom-left, bottom-right. Use unique shape ids.",
         "workflow": [
-            "Single-shot: create(title, fileName, publishing?, markdown, open=false) or CLI `underleaf build file.md --pdf`.",
+            if scoped { "Work in the open document with insert_markdown, replace_markdown or operations. The target is automatic." }
+            else { "For file-only work: create(title, fileName, publishing?, markdown, open=false) or CLI `underleaf build file.md --pdf`." },
             "Correctness: trust `diagnostics` from writes and `document_check` (refs, citations, KaTeX, drawing bounds/overlaps, refused fences).",
-            "Visual checks: use `drawing_preview(nodeId)` for instant zero-Chromium SVG; `document_layout` skips PDF/PNG; `document_preview` supports `contactSheet: true` or `pages: [1, 3, 7]` in one pass."
+            "Use drawing_preview(nodeId) for SVG, document_layout for positions or document_preview for images. pages:[1,3] selects pages. contactSheet:true tiles the selection or the first 24."
         ]
     })
 }
@@ -90,6 +114,7 @@ mod tests {
     fn an_agent_in_the_app_is_not_told_to_share() {
         let scoped = super::server_instructions("/docs", Some(std::path::Path::new("/docs/a.underleaf")));
         assert!(!scoped.contains("underleaf_document share"), "{scoped}");
+        assert!(!scoped.contains("create(") && !scoped.contains("undo/restore"), "{scoped}");
         assert!(super::server_instructions("/docs", None).contains("underleaf_document share"));
     }
 }

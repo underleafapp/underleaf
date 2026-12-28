@@ -1,7 +1,7 @@
 [
   {
     "name": "underleaf_read",
-    "description": "Read documents and inspect results. document_list(query?,sort?:recent) searches this root. editor_context(target?) returns active selections, verified passage context and expectedRevision. document_read(target) returns Markdown with IDs. Use mode outline, section with headingId, or metadata for publishing, variables and path. With target: document_check, document_layout, document_preview(page,pages?,contactSheet?), drawing_preview(nodeId), comment_list, asset_list, history_list, history_read(snapshotId), history_diff(fromSnapshotId,toSnapshotId?). template_list(source?,query?,starter?) defaults to personal, template_read(templateId). reference(topic?,operationId?,nodeType?) defaults to capabilities (use quick for a compact cheat-sheet).",
+    "description": "Read documents and inspect results. document_list(query?,sort?:recent) searches this root. editor_context(target?) returns active selections, verified passage context and expectedRevision. document_read(target) returns Markdown with IDs. Use mode outline, section with headingId, or metadata for publishing, variables and path. With target: document_check, document_layout(offset?,limit?), document_preview(page? or pages?,contactSheet?), drawing_preview(nodeId), comment_list, asset_list, history_list, history_read(snapshotId), history_diff(fromSnapshotId,toSnapshotId?). template_list(source?,query?,starter?) defaults to personal, template_read(templateId). reference(topic?,operationId?,nodeType?) defaults to capabilities (use quick for examples).",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -73,7 +73,8 @@
           "description": "Document path or {kind:\"local\",path}"
         },
         "expectedRevision": {
-          "type": "string"
+          "anyOf": [{"type":"object","additionalProperties":true},{"type":"string"}],
+          "description": "Optional for document_read. Pass the previous expectedRevision unchanged to ensure the document has not changed between pages."
         },
         "offset": {
           "type": "integer"
@@ -106,20 +107,24 @@
         },
         "page": {
           "type": "integer",
-          "minimum": 1
+          "minimum": 1,
+          "maximum": 100000,
+          "description": "One page (default 1). Omit with pages or contactSheet."
         },
         "pages": {
           "type": "array",
           "items": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 1,
+            "maximum": 100000
           },
+          "minItems": 1,
           "maxItems": 24,
           "description": "Render multiple pages in one pass for document_preview"
         },
         "contactSheet": {
           "type": "boolean",
-          "description": "Render all pages tiled in one PNG image for document_preview"
+          "description": "Tile the selected pages in one PNG (defaults to the first 24 pages)."
         },
         "starter": {
           "type": "string"
@@ -303,7 +308,7 @@
   },
   {
     "name": "underleaf_document",
-    "description": "create(scope?,title?,fileName?,markdown?,starter?,view?,open?) and open(target,view?) return a private editorUrl. Show it in the built-in browser side panel once per document. Use open=false for file-only creation. export_pdf(target,outputPath?) prints locally. share_status(target) checks local sign-in and returns the saved shareUrl without uploading. Only on request, share(target,enabled) publishes or updates a public read-only link when true and revokes it when false. rename(title), duplicate, trash, restore and template_apply(templateId) need target and expectedRevision. template_save(definition) creates a personal template, include templateId and expectedRevision to update.",
+    "description": "create(scope?,title?,fileName?,markdown?,publishing?,starter?,view?,open?) and open(target,view?) return a private editorUrl. Show it in the built-in browser side panel once per document. Use open=false for file-only creation. export_pdf(target,outputPath?) prints locally. share_status(target) checks local sign-in and returns the saved shareUrl without uploading. Only on request, share(target,enabled) publishes or updates a public read-only link when true and revokes it when false. rename(title), duplicate, trash, restore and template_apply(templateId) need target and expectedRevision. template_save(definition) creates a personal template, include templateId and expectedRevision to update.",
     "inputSchema": {
       "type": "object",
       "properties": {

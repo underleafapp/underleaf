@@ -35,6 +35,22 @@ describe("drawing shapes", () => {
     expect(compileDrawingShapes([box])).toEqual(compileDrawingShapes([box]))
   })
 
+  it("accepts the agent's anchor syntax and resolves forward references without rewriting the source", () => {
+    const shapes: DrawingShape[] = [
+      { kind: "arrow", from: "a.right", to: "b.left" },
+      { kind: "ellipse", id: "b", center: { ref: "a", anchor: "right", dx: 30 }, radius: 5 },
+      box,
+    ]
+    const strokes = compileDrawingShapes(shapes)
+    expect(DRAWING_NODE_DATA_SCHEMA.parse({ shapes, strokes }).shapes).toEqual(shapes)
+    expect(strokes).toEqual(compileDrawingShapes([
+      { kind: "arrow", from: [30, 15], to: [55, 15] },
+      { kind: "ellipse", id: "b", center: [60, 15], radius: 5 },
+      box,
+    ]))
+    expect(compileDrawingShapes([{ kind: "text", id: "cycle", at: "cycle", text: "x" }])).toEqual([])
+  })
+
   it("measures lettering so agents can size boxes", () => {
     expect(textWidth("AB", 6)).toBeCloseTo(4 + 1.4 + 4)
     expect(textWidth("ab", 6)).toBeLessThan(textWidth("AB", 6))

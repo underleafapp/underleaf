@@ -35,8 +35,11 @@ fn is_hex(text: &str) -> bool {
 impl Runtime {
     pub fn new(root: impl Into<PathBuf>) -> Runtime {
         let root = root.into();
+        // The store checks both the configured spelling and its canonical path
+        // (e.g. /var and /private/var on macOS), then verifies real ancestors.
+        let repository = LocalRepository::new(root.clone());
         let root = root.canonicalize().unwrap_or(root);
-        Runtime { repository: LocalRepository::new(root.clone()), root, actions: actions::all(), only: None }
+        Runtime { repository, root, actions: actions::all(), only: None }
     }
 
     /// Limits writes to `document` (see `only`).
@@ -104,6 +107,7 @@ impl Runtime {
 
     fn answer(&self, tool: &str, arguments: &Value, mcp: bool) -> ToolOutput {
         match self.run(tool, arguments, mcp) {
+            Ok(value) if tool == "underleaf_read" && arguments["action"] == "document_preview" => result::preview(value),
             Ok(value) => result::success(value),
             Err(error) => result::failure(&error),
         }
@@ -162,7 +166,7 @@ impl Runtime {
         }
         // A file that no longer reads has no revision to send: the write itself then says how to repair it.
         if !input.contains_key("expectedRevision")
-            && definition.fields.iter().any(|f| f.name == "expectedRevision" && matches!(f.ty, input::Ty::Revision))
+            && definition.fields.iter().any(|f| f.required && f.name == "expectedRevision" && matches!(f.ty, input::Ty::Revision))
             && let Some(path) = input.get("target").and_then(|t| t.get("path")).and_then(Value::as_str)
             && self.repository.read(path).is_err_and(|e| e.code == "DOCUMENT_INVALID")
         {
@@ -274,7 +278,8 @@ impl Runtime {
             found.extend(underleaf_check::missing_image_files(&snapshot.document.content, folder));
         }
         let diagnostics: Vec<Value> = found.iter().take(500).map(|d| d.to_json()).collect();
-        Ok(json!({ "target": { "kind": "local", "path": path }, "revision": snapshot.revision, "diagnostics": diagnostics }))
+        Ok(json!({ "target": { "kind": "local", "path": path }, "revision": snapshot.revision,
+            "expectedRevision": { "fileDigest": snapshot.file_digest }, "diagnostics": diagnostics }))
     }
 
     /// What document_check reports as errors: the parts a PDF of this document prints wrongly.

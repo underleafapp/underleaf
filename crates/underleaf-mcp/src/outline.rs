@@ -10,6 +10,7 @@ pub(crate) fn level(node: &Value) -> Option<u8> {
 
 pub fn outline(rt: &Runtime, input: Map<String, Value>) -> Result<Value, AgentError> {
     let snapshot = rt.capture(input["target"]["path"].as_str().unwrap_or_default())?;
+    underleaf_service::read::check_read_revision(&snapshot, input.get("expectedRevision"))?;
     let blocks = &snapshot.document.content;
     let headings: Vec<_> = blocks
         .iter()
@@ -29,6 +30,7 @@ pub fn outline(rt: &Runtime, input: Map<String, Value>) -> Result<Value, AgentEr
 
 pub fn section(rt: &Runtime, input: Map<String, Value>) -> Result<Value, AgentError> {
     let snapshot = rt.capture(input["target"]["path"].as_str().unwrap_or_default())?;
+    underleaf_service::read::check_read_revision(&snapshot, input.get("expectedRevision"))?;
     let blocks = &snapshot.document.content;
     let (start, depth) = blocks
         .iter()

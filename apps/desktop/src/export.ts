@@ -141,6 +141,7 @@ async function handleExportRequest(requestFile: string): Promise<void> {
       preview: rendered.preview || undefined,
       previews: rendered.previews,
       contactSheet: rendered.contactSheet,
+      contactSheetPages: rendered.contactSheet ? request.previewPages : undefined,
       layout: rendered.layout,
       problems: rendered.problems,
     }))
@@ -202,7 +203,7 @@ export async function runExportServer(): Promise<void> {
       buffer = buffer.slice(nl + 1)
       if (line) {
         queue = queue.then(async () => {
-          resetIdle()
+          clearTimeout(idleTimer)
           let id: unknown = null
           try {
             const msg = JSON.parse(line) as { id?: unknown; requestFile?: string; quit?: boolean }

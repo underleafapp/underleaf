@@ -85,7 +85,7 @@ impl ServerHandler for UnderleafServer {
         let mut result = json!({ "content": [{ "type": "text", "text": output.text }] });
         if let Some(mut structured) = output.structured {
             if preview && !output.is_error {
-                if let Some(items) = structured.as_object_mut().and_then(|m| m.remove("previews")).and_then(|v| v.as_array().cloned()) {
+                if let Some(Value::Array(items)) = structured.as_object_mut().and_then(|m| m.remove("previews")) {
                     let mut blocks = vec![json!({"type":"text","text":structured.to_string()})];
                     for item in items {
                         if let (Some(p), Some(img)) = (item["page"].as_u64(), item["png"].as_str()) {

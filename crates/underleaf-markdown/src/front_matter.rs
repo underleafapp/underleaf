@@ -28,7 +28,26 @@ static OPEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^---[ \t]*\r?\n").u
 static KEY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^([A-Za-z][\w-]*)\s*:(?:\s+(.*))?$").unwrap());
 static CLOSE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^(?:---|\.\.\.)[ \t]*\r?$").unwrap());
 static FIRST_KEY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*([A-Za-z][\w-]*)\s*:").unwrap());
-static TRAILING_COMMENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+#.*$").unwrap());
+// A hash inside a quoted title or color is part of the value.
+fn without_comment(raw: &str) -> &str {
+    let mut quote = None;
+    let mut escaped = false;
+    let mut space = false;
+    for (i, ch) in raw.char_indices() {
+        if escaped {
+            escaped = false;
+        } else if let Some(q) = quote {
+            if q == '"' && ch == '\\' { escaped = true; }
+            else if q == ch { quote = None; }
+        } else if ch == '#' && space {
+            return raw[..i].trim_end();
+        } else if matches!(ch, '"' | '\'') && (i == 0 || space || raw[..i].ends_with(['[', ','])) {
+            quote = Some(ch);
+        }
+        space = ch.is_whitespace();
+    }
+    raw
+}
 
 const KNOWN: [&str; 49] = [
     "title", "subtitle", "author", "authors", "affiliation", "affiliations", "abstract", "keywords", "date",
@@ -75,7 +94,7 @@ fn split_inline(text: &str) -> Vec<String> {
 }
 
 fn scalar(raw: &str) -> Yaml {
-    let text = js_trim(raw);
+    let text = without_comment(js_trim(raw));
     if text.starts_with('[') && text.ends_with(']') && text.len() >= 2 {
         return Yaml::List(split_inline(&text[1..text.len() - 1]).iter().map(|s| scalar(s)).collect());
     }
@@ -86,7 +105,7 @@ fn scalar(raw: &str) -> Yaml {
         }
         return Yaml::Str(text[1..text.len() - 1].replace("''", "'"));
     }
-    Yaml::Str(TRAILING_COMMENT.replace(text, "").into_owned())
+    Yaml::Str(text.to_string())
 }
 
 fn is_dash(text: &str) -> bool {
@@ -99,7 +118,9 @@ fn block(lines: &[Line], start: usize, indent: usize) -> Result<(Yaml, usize), S
     if is_dash(&first.text) {
         let mut items = vec![];
         let mut index = start;
-        while index < lines.len() && lines[index].indent == indent && is_dash(&lines[index].text) {
+        while index < lines.len() {
+            if lines[index].text.is_empty() { index += 1; continue; }
+            if lines[index].indent != indent || !is_dash(&lines[index].text) { break; }
             let rest = lines[index].text[1..].trim_start().to_string();
             let item_indent = indent + (lines[index].text.chars().count() - rest.chars().count());
             if KEY.is_match(&rest) {
@@ -121,12 +142,14 @@ fn block(lines: &[Line], start: usize, indent: usize) -> Result<(Yaml, usize), S
     }
     let mut map: Vec<(String, Yaml)> = vec![];
     let mut index = start;
-    while index < lines.len() && lines[index].indent == indent {
+    while index < lines.len() {
+        if lines[index].text.is_empty() { index += 1; continue; }
+        if lines[index].indent != indent { break; }
         let Some(caps) = KEY.captures(&lines[index].text) else {
             return Err(format!("cannot read \"{}\"", lines[index].text.chars().take(60).collect::<String>()));
         };
         let key = caps[1].to_lowercase();
-        let value = caps.get(2).map_or("", |m| js_trim(m.as_str())).to_string();
+        let value = caps.get(2).map_or("", |m| without_comment(js_trim(m.as_str()))).to_string();
         index += 1;
         let entry = if matches!(value.as_str(), "|" | ">" | "|-" | ">-") {
             let mut body: Vec<&Line> = vec![];
@@ -150,6 +173,7 @@ fn block(lines: &[Line], start: usize, indent: usize) -> Result<(Yaml, usize), S
                 folded
             })
         } else if value.is_empty() {
+            while index < lines.len() && lines[index].text.is_empty() { index += 1; }
             if index < lines.len() && lines[index].indent > indent {
                 let (nested, next) = block(lines, index, lines[index].indent)?;
                 index = next;
@@ -161,6 +185,13 @@ fn block(lines: &[Line], start: usize, indent: usize) -> Result<(Yaml, usize), S
             } else {
                 Yaml::Str(String::new())
             }
+        } else if key == "style" && value.starts_with('{') && value.ends_with('}') {
+            let mut entries = Vec::new();
+            for item in split_inline(&value[1..value.len() - 1]) {
+                let Some((token, raw)) = item.split_once(':') else { return Err(format!("expected style token: value in {item}")) };
+                entries.push((token.trim().trim_matches(['"', '\'']).to_lowercase(), scalar(raw)));
+            }
+            Yaml::Map(entries)
         } else {
             scalar(&value)
         };
@@ -410,9 +441,8 @@ fn to_publishing(yaml: &[(String, Yaml)]) -> Result<Json, String> {
                 Yaml::Map(items) => {
                     let mut style = Json::new();
                     for (sk, sv) in items {
-                        if let Some(v) = text(Some(sv)) {
-                            style.insert(style_token_key(sk).into(), v.into());
-                        }
+                        let v = text(Some(sv)).ok_or_else(|| format!("style.{sk} needs a single value"))?;
+                        style.insert(style_token_key(sk).into(), v.into());
                     }
                     if !style.is_empty() {
                         out.insert("style".into(), Value::Object(style));
@@ -513,6 +543,9 @@ fn to_publishing(yaml: &[(String, Yaml)]) -> Result<Json, String> {
         let mut check_map = out.clone();
         check_map.remove("theme");
         check_map.remove("style");
+        if check_map.get("headingNumbering") == Some(&Value::Null) {
+            check_map.remove("headingNumbering");
+        }
         if let Some(issue) = underleaf_document::publishing::publishing_issue(&check_map) {
             return Err(format!("{}: {}", issue.path.join("."), issue.message));
         }
@@ -545,7 +578,7 @@ static VALUE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*(?:-\s+)?(?:[A
 fn unclosed_value(yaml_text: &str) -> Option<String> {
     for (index, line) in yaml_text.split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l)).enumerate() {
         let value = VALUE.captures(line).map(|c| c[1].to_string()).unwrap_or_default();
-        let value = TRAILING_COMMENT.replace(&value, "").trim().to_string();
+        let value = without_comment(&value).trim();
         let Some(first) = value.chars().next() else { continue };
         let closer = match first {
             '"' => '"',
@@ -600,7 +633,8 @@ pub fn split_front_matter(markdown: &str) -> Split {
     }
     let indent = lines.first().map_or(0, |l| l.indent);
     let yaml = match block(&lines, 0, indent) {
-        Ok((Yaml::Map(m), _)) => m,
+        Ok((Yaml::Map(m), end)) if end == lines.len() => m,
+        Ok((Yaml::Map(_), index)) => return invalid(format!("Check the indentation near \"{}\"; front matter was not applied.", lines[index].text.chars().take(60).collect::<String>())),
         Ok(_) => return invalid("The front matter must be key: value lines.".into()),
         Err(e) => return invalid(format!("The front matter could not be read ({e}); it was not applied.")),
     };
@@ -635,9 +669,10 @@ pub fn split_front_matter(markdown: &str) -> Split {
         Err(message) => return invalid(format!("The front matter is invalid ({message}); it was not applied.")),
     };
     let ignored = yaml.iter().map(|(k, _)| k.clone()).filter(|k| !is_known(k)).collect();
-    let number_sections = match numbering {
-        Some(Yaml::Str(s)) if !s.is_empty() => Some(is_true(s)),
-        _ => None,
+    let number_sections = match numbering.map(|v| parse_bool_field("number-sections", v)) {
+        Some(Err(message)) => return invalid(format!("The front matter is invalid ({message}); it was not applied.")),
+        Some(Ok(v)) => Some(v),
+        None => None,
     };
     Split::Ok { front_matter: front, rest, ignored, number_sections, cover, max_pages, publishing }
 }
@@ -702,9 +737,12 @@ pub const YAML_SETTINGS: [&str; 4] = ["frontMatter", "headingNumbering", "coverP
 
 /// The YAML front matter a read shows for a document's `publishing`.
 pub fn publishing_yaml(publishing: &Map<String, Value>, quoted: bool) -> String {
-    let numbered = publishing.get("headingNumbering").and_then(Value::as_str).is_some_and(|s| !s.is_empty());
+    let numbering = publishing.get("headingNumbering").and_then(Value::as_str).filter(|s| !s.is_empty() && *s != "none");
     let front = parse_front_matter(publishing.get("frontMatter"));
-    front_matter_yaml(front.as_ref(), numbered.then_some(true), publishing.get("coverPage"), publishing.get("maxPages"), quoted)
+    let yaml = front_matter_yaml(front.as_ref(), None, publishing.get("coverPage"), publishing.get("maxPages"), quoted);
+    let Some(numbering) = numbering else { return yaml };
+    let line = if numbering == "1" { "number-sections: true".into() } else { format!("heading-numbering: {}", quoted_json(numbering)) };
+    format!("{}\n{line}\n---", yaml.strip_suffix("\n---").unwrap_or("---"))
 }
 
 /// The title block as the YAML front matter agents write, so a compact read shows it in the form a write accepts.
