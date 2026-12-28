@@ -1,14 +1,16 @@
 // underleaf.xyz: the public website (landing page, blog, help, the browser editor) as static assets on one Worker,
 // plus a small API for accounts and share links (index.ts here, packages/accounts). Documents stay on people's
 // computers; only a document someone shares is copied here. Deployed with the Cloudflare CLI: `cf deploy`.
-// Everything here fits the free plan, and every resource is reused (nothing new is created).
-import { bindings, defineConfig } from "cf/config"
+// Reuse the existing D1 database and keep shared copies in Workers KV.
+import { bindings, defineConfig, triggers } from "cf/config"
 
 export default defineConfig({
   worker: {
     name: "underleaf",
     compatibilityDate: "2025-04-01",
     entrypoint: "index.ts",
+    // Retry interrupted uploads and deletes, including after the daily KV quota resets.
+    triggers: [triggers.scheduled({ schedule: "17 * * * *" })],
     // The site's addresses.
     domains: ["underleaf.xyz", "www.underleaf.xyz"],
     assets: {
@@ -20,8 +22,8 @@ export default defineConfig({
     env: {
       // Accounts (the old hosted Underleaf's database, so earlier accounts carry over) and share links.
       DB: bindings.d1({ name: "underleaf", id: "3284dfd7-df9b-41a0-be86-575e869be69c" }),
-      // Shared documents, one JSON object each under shares/, in the old hosted Underleaf's bucket.
-      SHARES: bindings.r2({ name: "underleaf-releases" }),
+      // cf provisions this namespace on first deploy and inherits the binding thereafter.
+      SHARE_COPIES: bindings.kv(),
       ASSETS: bindings.assets(),
       // Google sign-in. The two secrets come from the deploy (GitHub secrets of the same names).
       GOOGLE_CLIENT_ID: bindings.secret(),

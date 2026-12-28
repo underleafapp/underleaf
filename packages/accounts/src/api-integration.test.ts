@@ -3,7 +3,8 @@ import path from "node:path"
 import { beforeEach, describe, expect, it } from "vitest"
 
 import { handleApi, type Env, type Network } from "./api"
-import type { D1Database, D1PreparedStatement, D1Result, R2Bucket } from "./platform"
+import type { D1Database, D1PreparedStatement, D1Result, KVNamespace } from "./platform"
+import { cleanShareCopies } from "./share-copies"
 import { sharePage } from "./share-page"
 import { MAX_SHARE_BYTES } from "./limits"
 
@@ -13,6 +14,7 @@ const sqlite = await import("node:sqlite").catch(() => null)
 function d1(): D1Database {
   const db = new sqlite!.DatabaseSync(":memory:")
   db.exec(readFileSync(path.resolve(import.meta.dirname, "../../../migrations/0022_accounts_and_shares.sql"), "utf8"))
+  db.exec(readFileSync(path.resolve(import.meta.dirname, "../../../migrations/0023_share_copies.sql"), "utf8"))
   const statement = (query: string, values: unknown[] = []): D1PreparedStatement => ({
     bind: (...next) => statement(query, next),
     first: async <T,>() => (db.prepare(query).get(...(values as never[])) ?? null) as T | null,
@@ -29,11 +31,11 @@ function d1(): D1Database {
   }
 }
 
-function bucket(): R2Bucket & { objects: Map<string, string> } {
+function kv(): KVNamespace & { objects: Map<string, string> } {
   const objects = new Map<string, string>()
   return {
     objects,
-    get: async (key) => (objects.has(key) ? { text: async () => objects.get(key)! } : null),
+    get: async (key) => objects.get(key) ?? null,
     put: async (key, value) => { objects.set(key, value) },
     delete: async (key) => { objects.delete(key) },
   }
@@ -53,11 +55,11 @@ const ORIGIN = "https://underleaf.xyz"
 const doc = (title: string, text = "Hello") => ({ version: 2, schemaRevision: 2, id: crypto.randomUUID(), title, content: [{ id: "a", type: "p", children: [{ text }] }], variables: {}, publishing: {}, createdAt: "2026-12-18T00:00:00.000Z", updatedAt: "2026-12-18T00:00:00.000Z" })
 
 describe.skipIf(!sqlite)("accounts and share links API", () => {
-  let env: Env & { SHARES: ReturnType<typeof bucket> }
+  let env: Env & { SHARE_COPIES: ReturnType<typeof kv> }
   const call = (pathname: string, init: RequestInit = {}) => handleApi(new Request(ORIGIN + pathname, init), env, google)
 
   beforeEach(() => {
-    env = { DB: d1(), SHARES: bucket(), GOOGLE_CLIENT_ID: "client", GOOGLE_CLIENT_SECRET: "secret", GOOGLE_REDIRECT_URI: `${ORIGIN}/api/auth/callback` }
+    env = { DB: d1(), SHARE_COPIES: kv(), GOOGLE_CLIENT_ID: "client", GOOGLE_CLIENT_SECRET: "secret", GOOGLE_REDIRECT_URI: `${ORIGIN}/api/auth/callback` }
   })
 
   async function signInBrowser(): Promise<string> {
@@ -71,10 +73,10 @@ describe.skipIf(!sqlite)("accounts and share links API", () => {
     return cookie.split(";")[0]!
   }
 
-  async function signInApp(): Promise<string> {
+  async function signInApp(network = google): Promise<string> {
     const start = await call("/api/auth/google?app_port=53111&app_state=abcdefghijklmnop")
     const state = new URL(start.headers.get("Location")!).searchParams.get("state")!
-    const back = await call(`/api/auth/callback?code=c&state=${state}`)
+    const back = await handleApi(new Request(`${ORIGIN}/api/auth/callback?code=c&state=${state}`), env, network)
     const target = new URL(back.headers.get("Location")!)
     expect(target.origin).toBe("http://127.0.0.1:53111")
     expect(target.pathname).toBe("/callback")
@@ -117,13 +119,13 @@ describe.skipIf(!sqlite)("accounts and share links API", () => {
     const { share } = await created.json() as { share: { id: string } }
     const page = await sharePage(new Request(`${ORIGIN}/s/${share.id}`), env, '<html><head lang="en"></head><body></body></html>', share.id)
     expect(await page.text()).toContain("<title>Raising $1M for $&amp; and $&#39; · Underleaf</title>")
-    const put = env.SHARES.put
-    env.SHARES.put = async (key, value) => {
+    const put = env.SHARE_COPIES.put
+    env.SHARE_COPIES.put = async (key, value) => {
       await call(`/api/shares/${share.id}`, { method: "DELETE", headers: auth })
       await put(key, value)
     }
     expect((await call(`/api/shares/${share.id}`, { method: "PUT", headers: auth, body: JSON.stringify({ document: doc("Later") }) })).status).toBe(404)
-    expect(env.SHARES.objects.size).toBe(0)
+    expect(env.SHARE_COPIES.objects.size).toBe(0)
     expect((await call("/api/shares/%E0%A4%A")).status).toBe(404)
   })
 
@@ -135,15 +137,20 @@ describe.skipIf(!sqlite)("accounts and share links API", () => {
     const { share } = await created.json() as { share: { id: string; url: string; title: string } }
     expect(share.url).toBe(`${ORIGIN}/s/${share.id}`)
     expect(share.title).toBe("Plan")
+    const [key] = env.SHARE_COPIES.objects.keys()
+    expect(key).toBeTruthy()
 
     const read = await call(`/api/shares/${share.id}`)
     expect(read.headers.get("X-Robots-Tag")).toBe("noindex")
     const body = await read.json() as { share: { title: string; ownerName: string; isOwner: boolean; document: { content: Array<{ children: Array<{ text: string }> }> } } }
     expect(body.share).toMatchObject({ title: "Plan", ownerName: "Ada", isOwner: false })
     expect(body.share.document.content[0]!.children[0]!.text).toBe("Hello")
+    expect(await (await call(`/api/shares/${share.id}`, { headers: auth })).json()).toMatchObject({ share: { isOwner: true } })
 
     const updated = await call(`/api/shares/${share.id}`, { method: "PUT", headers: auth, body: JSON.stringify({ document: doc("Plan v2", "Changed") }) })
     expect(updated.status).toBe(200)
+    expect(env.SHARE_COPIES.objects.size).toBe(1)
+    expect(env.SHARE_COPIES.objects.has(key!)).toBe(false)
     const reread = await (await call(`/api/shares/${share.id}`)).json() as typeof body
     expect(reread.share.title).toBe("Plan v2")
     expect(reread.share.document.content[0]!.children[0]!.text).toBe("Changed")
@@ -153,7 +160,92 @@ describe.skipIf(!sqlite)("accounts and share links API", () => {
 
     expect((await call(`/api/shares/${share.id}`, { method: "DELETE", headers: auth })).status).toBe(200)
     expect((await call(`/api/shares/${share.id}`)).status).toBe(404)
-    expect(env.SHARES.objects.size).toBe(0)
+    expect(env.SHARE_COPIES.objects.size).toBe(0)
+  })
+
+  it("allows ten active shares per account, updates at capacity and reuse after revocation", async () => {
+    const headers = { Authorization: `Bearer ${await signInApp()}`, "Content-Type": "application/json" }
+    const create = (title: string) => call("/api/shares", { method: "POST", headers, body: JSON.stringify({ document: doc(title) }) })
+    for (let i = 1; i <= 10; i++) expect((await create(`Plan ${i}`)).status).toBe(201)
+    const denied = await create("Eleventh")
+    expect(denied.status).toBe(409)
+    expect(await denied.json()).toMatchObject({ error: { code: "too_many", message: expect.stringContaining("10 documents") } })
+    expect(env.SHARE_COPIES.objects.size).toBe(10)
+
+    const other = await signInApp({ fetch: async (input, init) => input.includes("userinfo")
+      ? new Response(JSON.stringify({ id: "g-other", email: "other@example.com" })) : google.fetch(input, init) })
+    expect((await call("/api/shares", { method: "POST", headers: { ...headers, Authorization: `Bearer ${other}` }, body: JSON.stringify({ document: doc("Other") }) })).status).toBe(201)
+    const { shares } = await (await call("/api/shares", { headers })).json() as { shares: { id: string }[] }
+    expect(shares).toHaveLength(10)
+    const url = `/api/shares/${shares[0]!.id}`
+    expect((await call(url, { method: "PUT", headers, body: JSON.stringify({ document: doc("Updated") }) })).status).toBe(200)
+    expect((await call(url, { method: "DELETE", headers })).status).toBe(200)
+    expect((await create("Replacement")).status).toBe(201)
+    expect((await create("One too many")).status).toBe(409)
+  })
+
+  it("prevents two uploads from claiming the tenth slot and cleans up the losing copy", async () => {
+    const headers = { Authorization: `Bearer ${await signInApp()}`, "Content-Type": "application/json" }
+    const create = (title: string) => call("/api/shares", { method: "POST", headers, body: JSON.stringify({ document: doc(title) }) })
+    for (let i = 1; i <= 9; i++) expect((await create(`Plan ${i}`)).status).toBe(201)
+    const put = env.SHARE_COPIES.put
+    env.SHARE_COPIES.put = async (key, value) => {
+      env.SHARE_COPIES.put = put
+      expect((await create("First to finish")).status).toBe(201)
+      await put(key, value)
+    }
+    const denied = await create("Last to finish")
+    expect(denied.status).toBe(409)
+    expect(await denied.json()).toMatchObject({ error: { code: "too_many" } })
+    expect(env.SHARE_COPIES.objects.size).toBe(10)
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM published_shares").first()).toEqual({ n: 10 })
+  })
+
+  it("ignores links without a KV revision, including in previews and owner lists", async () => {
+    const headers = { Authorization: `Bearer ${await signInApp()}`, "Content-Type": "application/json" }
+    const id = "abcdefghijklmnop"
+    await env.DB.prepare("INSERT INTO shares (id, owner_id, title, bytes, created_at, updated_at) SELECT ?, id, 'Old', 20, 1, 1 FROM users").bind(id).run()
+    expect((await call(`/api/shares/${id}`)).status).toBe(404)
+    expect((await sharePage(new Request(`${ORIGIN}/s/${id}`), env, "<head></head>", id)).status).toBe(404)
+    expect(await (await call("/api/shares", { headers })).json()).toEqual({ shares: [] })
+    expect((await call(`/api/shares/${id}`, { method: "PUT", headers, body: JSON.stringify({ document: doc("New") }) })).status).toBe(404)
+    expect(env.SHARE_COPIES.objects.size).toBe(0)
+  })
+
+  it("keeps the last copy when KV refuses a write and retries cleanup of interrupted uploads", async () => {
+    const headers = { Authorization: `Bearer ${await signInApp()}`, "Content-Type": "application/json" }
+    const body = JSON.stringify({ document: doc("Original") })
+    const { share } = await (await call("/api/shares", { method: "POST", headers, body })).json() as { share: { id: string } }
+    const url = `/api/shares/${share.id}`
+    const put = env.SHARE_COPIES.put
+    env.SHARE_COPIES.put = async (key, value) => {
+      await put(key, value)
+      throw new Error("write interrupted")
+    }
+    expect((await call(url, { method: "PUT", headers, body: JSON.stringify({ document: doc("Later") }) })).status).toBe(503)
+    await env.DB.prepare("UPDATE share_cleanup SET delete_after = unixepoch() - 1").run()
+    await cleanShareCopies(env)
+    expect(env.SHARE_COPIES.objects.size).toBe(1)
+    expect(await (await call(url)).json()).toMatchObject({ share: { title: "Original" } })
+    env.SHARE_COPIES.get = async () => null
+    expect((await call(url)).status).toBe(503)
+  })
+
+  it("revokes immediately when KV deletes fail and retries only the retired copies", async () => {
+    const headers = { Authorization: `Bearer ${await signInApp()}`, "Content-Type": "application/json" }
+    const body = JSON.stringify({ document: doc("Plan") })
+    const { share } = await (await call("/api/shares", { method: "POST", headers, body })).json() as { share: { id: string } }
+    const url = `/api/shares/${share.id}`
+    const remove = env.SHARE_COPIES.delete
+    env.SHARE_COPIES.delete = async () => { throw new Error("daily quota") }
+    expect((await call(url, { method: "PUT", headers, body: JSON.stringify({ document: doc("New") }) })).status).toBe(200)
+    expect(env.SHARE_COPIES.objects.size).toBe(2)
+    expect(await (await call(url)).json()).toMatchObject({ share: { document: { title: "New" } } })
+    expect((await call(url, { method: "DELETE", headers })).status).toBe(200)
+    expect((await call(url)).status).toBe(404)
+    env.SHARE_COPIES.delete = remove
+    await cleanShareCopies(env)
+    expect(env.SHARE_COPIES.objects.size).toBe(0)
   })
 
   it("keeps other people's links out of reach", async () => {
@@ -161,10 +253,7 @@ describe.skipIf(!sqlite)("accounts and share links API", () => {
     const { share } = await (await call("/api/shares", { method: "POST", headers: { Authorization: `Bearer ${owner}`, "Content-Type": "application/json" }, body: JSON.stringify({ document: doc("Mine") }) })).json() as { share: { id: string } }
     // A second person.
     const other: Network = { fetch: async (input, init) => input.includes("userinfo") ? new Response(JSON.stringify({ id: "g-999", email: "bob@example.com", name: "Bob" })) : google.fetch(input, init) }
-    const start = await handleApi(new Request(`${ORIGIN}/api/auth/google?app_port=53112&app_state=qrstuvwxyzabcdef`), env, other)
-    const state = new URL(start.headers.get("Location")!).searchParams.get("state")!
-    const back = await handleApi(new Request(`${ORIGIN}/api/auth/callback?code=c&state=${state}`), env, other)
-    const bob = new URL(back.headers.get("Location")!).searchParams.get("token")!
+    const bob = await signInApp(other)
     const headers = { Authorization: `Bearer ${bob}`, "Content-Type": "application/json" }
     expect((await call(`/api/shares/${share.id}`, { method: "PUT", headers, body: JSON.stringify({ document: doc("Hijack") }) })).status).toBe(404)
     expect((await call(`/api/shares/${share.id}`, { method: "DELETE", headers })).status).toBe(404)
@@ -191,6 +280,7 @@ describe.skipIf(!sqlite)("accounts and share links API", () => {
     const auth = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }
     const { share } = await (await call("/api/shares", { method: "POST", headers: auth, body: JSON.stringify({ document: doc("Gone") }) })).json() as { share: { id: string } }
     expect((await call("/api/account", { method: "DELETE", headers: auth })).status).toBe(200)
+    expect(env.SHARE_COPIES.objects.size).toBe(0)
     expect((await call(`/api/shares/${share.id}`)).status).toBe(404)
     expect((await call("/api/auth/me", { headers: auth })).status).toBe(401)
   })

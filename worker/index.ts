@@ -3,6 +3,7 @@
 // without running it (run_worker_first in cloudflare.config.ts), which keeps the site within the free plan.
 import { handleApi, type Env as ApiEnv } from "../packages/accounts/src/api"
 import { sharePage } from "../packages/accounts/src/share-page"
+import { cleanShareCopies } from "../packages/accounts/src/share-copies"
 
 interface Env extends ApiEnv {
   ASSETS: { fetch(input: Request | string): Promise<Response> }
@@ -11,6 +12,10 @@ interface Env extends ApiEnv {
 const SHARE_PATH = /^\/s\/([^/]+)\/?$/
 
 export default {
+  async scheduled(_event: unknown, env: Env): Promise<void> {
+    await cleanShareCopies(env, 100)
+  },
+
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url)
     if (url.pathname === "/api" || url.pathname.startsWith("/api/")) return handleApi(request, env)

@@ -109,8 +109,8 @@ jobs:
           path: dist
 
       # The site is one Worker (worker/): the built files as static assets, plus the accounts and share-link API.
-      # Everything goes through the Cloudflare CLI (cf). Nothing is created: the D1 database and the R2 bucket are
-      # the old hosted Underleaf's, reused, and the account stays on the free plan.
+      # Reuse D1 for accounts and links. The first deploy needs Workers KV Storage Edit
+      # to provision SHARE_COPIES; subsequent deploys inherit that namespace.
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -119,7 +119,7 @@ jobs:
         working-directory: worker
         run: npm ci --no-audit --no-fund
 
-      - name: Check the plan and the bucket, and update the database tables
+      - name: Check the plan and update the database tables
         working-directory: worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -128,7 +128,6 @@ jobs:
           # Informational only: reading subscriptions needs Billing Read, which the deploy token may not have.
           echo "Subscriptions on this account (all should be free):"
           npx cf accounts subscriptions get || echo "::warning::Could not list subscriptions (the token has no Billing Read); check the plan in the dashboard."
-          npx cf r2 buckets list --name-contains underleaf-releases | grep -q '"underleaf-releases"' || { echo "::error::The R2 bucket underleaf-releases is missing; nothing was created."; exit 1; }
           npx cf d1 migrations apply 3284dfd7-df9b-41a0-be86-575e869be69c --dir ../migrations
 
       - name: Deploy the site's Worker

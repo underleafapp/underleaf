@@ -1,6 +1,6 @@
 /**
  * The few Cloudflare bindings the accounts and sharing API uses, typed by hand so the package needs no Workers types.
- * The site's Worker passes the real D1 database and R2 bucket; the tests pass SQLite and a map.
+ * The site's Worker passes D1 and Workers KV; the tests pass SQLite and a map.
  */
 
 export interface D1Result<T = unknown> {
@@ -20,19 +20,15 @@ export interface D1Database {
   batch(statements: D1PreparedStatement[]): Promise<D1Result[]>
 }
 
-export interface R2ObjectBody {
-  text(): Promise<string>
-}
-
-export interface R2Bucket {
-  get(key: string): Promise<R2ObjectBody | null>
-  put(key: string, value: string, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>
+export interface KVNamespace {
+  get(key: string): Promise<string | null>
+  put(key: string, value: string): Promise<void>
   delete(key: string): Promise<void>
 }
 
 export interface Env {
   DB: D1Database
-  SHARES: R2Bucket
+  SHARE_COPIES: KVNamespace
   GOOGLE_CLIENT_ID?: string
   GOOGLE_CLIENT_SECRET?: string
   /** Where Google sends people back: https://underleaf.xyz/api/auth/callback. */

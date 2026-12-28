@@ -1,7 +1,8 @@
 import type { Env, Network } from "./platform"
 import { ApiError, errorResponse, json } from "./http"
 import { finishGoogleSignIn, publicUser, requireUser, signOut, startGoogleSignIn } from "./auth"
-import { createShare, deleteAllShares, deleteShare, listShares, readShare, updateShare } from "./shares"
+import { createShare, deleteShare, listShares, readShare, updateShare } from "./shares"
+import { cleanShareCopies } from "./share-copies"
 import { isRateLimited } from "./rate-limit"
 
 export type { Env, Network } from "./platform"
@@ -37,12 +38,13 @@ export async function handleApi(request: Request, env: Env, network: Network = {
     if (path === "/api/account" && method === "DELETE") {
       const signed = await requireUser(request, env)
       const now = Date.now()
-      await deleteAllShares(env, signed.user.id, now)
       await env.DB.batch([
+        env.DB.prepare("DELETE FROM shares WHERE owner_id = ?").bind(signed.user.id),
         env.DB.prepare("UPDATE sessions SET deleted_at = ? WHERE user_id = ? AND deleted_at IS NULL").bind(now, signed.user.id),
         env.DB.prepare("UPDATE api_tokens SET deleted_at = ? WHERE user_id = ? AND deleted_at IS NULL").bind(now, signed.user.id),
         env.DB.prepare("UPDATE users SET deleted_at = ?, email = 'deleted+' || id || '@underleaf.invalid', name = NULL, avatar_url = NULL, google_sub = NULL WHERE id = ?").bind(now, signed.user.id),
       ])
+      await cleanShareCopies(env, 100)
       return await signOut(request, env, now)
     }
     if (path === "/api/shares") {

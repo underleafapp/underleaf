@@ -404,6 +404,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         content: [
           { type: "ul", items: [
             "Your files stay on your computer, and writing needs no account. Only a share link, which needs a Google sign-in, uploads a copy of that document to underleaf.xyz",
+            "Each account can share up to 10 documents at a time. Updating an existing link uses the same slot. Turn off a link in Settings → Account to free a slot",
             "Your AI assistant runs under your own account with its own provider, and reads only what Underleaf's tools give it",
             "The app and website send anonymous usage events, which you can turn off in Settings, General",
           ] },

@@ -25,7 +25,10 @@ function PrivacyPolicyContent() {
           Sharing a document with a link is optional and needs an Underleaf account, made by signing in with Google. We keep your Google account's e-mail address, name and picture, a record of each signed-in browser or computer, and the documents you share.
         </p>
         <p>
-          When you share a document, a copy of it, with its pictures, is stored on Cloudflare (R2 and D1) under a link with a random address. Anyone with the link can read that copy without signing in, and sees your name as the person who shared it. Sharing again replaces the copy. Turning the link off deletes the copy at once. Shared pages are kept out of search engines. You can see and turn off your links, and delete your account, in the app under Settings, Account. Deleting your account turns every link off and deletes the copies.
+          When you share a document, we store a copy with its pictures in Cloudflare Workers KV. We store the link and its details in Cloudflare D1. Anyone with the link can read that copy without signing in and sees your name as the person who shared it. Sharing again replaces the copy. Shared pages are kept out of search engines.
+        </p>
+        <p>
+          Under Settings → Account you can see your links, turn them off or delete your account. Turning a link off stops access through it immediately. Deleting your account turns off all your links. We delete replaced and revoked copies from storage and retry failed deletions hourly.
         </p>
       </LegalSection>
 
@@ -132,7 +135,7 @@ const PRIVACY_ITEMS = [
 
 export const privacyDocument: LegalDocument = {
   title: "Privacy Policy",
-  lastUpdated: "December 18, 2026",
+  lastUpdated: "December 28, 2026",
   initialActiveId: "documents",
   items: PRIVACY_ITEMS,
   content: <PrivacyPolicyContent />,
