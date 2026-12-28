@@ -7,7 +7,7 @@ fn to_json(split: Split) -> Value {
     match split {
         Split::None => json!({ "kind": "none" }),
         Split::Invalid { message, rest } => json!({ "kind": "invalid", "message": message, "rest": rest }),
-        Split::Ok { front_matter, rest, ignored, number_sections, cover, max_pages } => {
+        Split::Ok { front_matter, rest, ignored, number_sections, cover, max_pages, publishing } => {
             let mut v = json!({ "kind": "ok", "frontMatter": front_matter, "rest": rest, "ignored": ignored });
             if let Some(n) = number_sections {
                 v["numberSections"] = json!(n);
@@ -17,6 +17,9 @@ fn to_json(split: Split) -> Value {
             }
             if let Some(m) = max_pages {
                 v["maxPages"] = json!(m);
+            }
+            if !publishing.is_empty() {
+                v["publishing"] = Value::Object(publishing);
             }
             v
         }

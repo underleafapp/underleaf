@@ -17,6 +17,7 @@ pub(crate) fn available_in_app(action: &ActionDef) -> bool {
         "document_read"
             | "document_check"
             | "document_preview"
+            | "drawing_preview"
             | "document_layout"
             | "reference"
             | "comment_list"
@@ -182,7 +183,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(recorded.len(), 37);
+        assert_eq!(recorded.len(), 38);
         assert_eq!(
             recorded,
             rt.actions
@@ -207,7 +208,7 @@ mod tests {
                     .unwrap()
                     .len())
                 .sum::<usize>(),
-            22
+            23
         );
         for tool in tools.as_array().unwrap() {
             let actions = &tool["inputSchema"]["properties"]["action"]["enum"];

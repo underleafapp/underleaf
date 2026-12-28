@@ -60,11 +60,17 @@ fn page(input: &Input) -> Input {
 
 pub fn all() -> Vec<ActionDef> {
     let mut actions = vec![
-        def(READ, "document_preview", vec![req("target", TARGET), with_default("page", Ty::Int { min: 1, max: 100000 }, json!(1))], crate::inspect::render),
+        def(READ, "document_preview", vec![
+            req("target", TARGET),
+            with_default("page", Ty::Int { min: 1, max: 100000 }, json!(1)),
+            opt("pages", Ty::Arr { max: 24 }),
+            opt("contactSheet", Ty::Bool),
+        ], crate::inspect::render),
+        def(READ, "drawing_preview", vec![req("target", TARGET), req("nodeId", OPERATION_ID)], crate::inspect::drawing_preview),
         def(READ, "document_layout", vec![req("target", TARGET), with_default("offset", Ty::Int { min: 0, max: 1000000 }, json!(0)),
             with_default("limit", Ty::Int { min: 1, max: 1000 }, json!(200))], crate::inspect::render),
         def(READ, "reference", vec![
-            with_default("topic", Ty::Enum(&["capabilities","operation","node_schema","fonts","formats"]), json!("capabilities")),
+            with_default("topic", Ty::Enum(&["capabilities","operation","node_schema","fonts","formats","quick"]), json!("capabilities")),
             opt("operationId", OPERATION_ID), opt("nodeType", OPERATION_ID),
         ], |rt, input| match text(&input, "topic") {
             Some("operation") => {
@@ -78,6 +84,7 @@ pub fn all() -> Vec<ActionDef> {
             }
             Some("fonts") => Ok(assets::FONTS.clone()),
             Some("formats") => Ok(assets::FORMATS.clone()),
+            Some("quick") => Ok(assets::quick_reference()),
             _ => Ok(rt.capabilities_summary()),
         }),
         // --- documents: reading ---
@@ -391,20 +398,28 @@ fn create_document(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
     let path = created["target"]["path"].as_str().unwrap_or_default().to_string();
     let read = rt.read(&json!({ "target": created["target"], "offset": 0, "limit": 2, "maxBytes": 250_000, "format": "json" }))?;
     let markdown = text(&input, "markdown").filter(|m| !m.trim().is_empty());
-    let Some(markdown) = markdown else {
+    let publishing = input.get("publishing").and_then(Value::as_object).filter(|p| !p.is_empty()).cloned();
+    if markdown.is_none() && publishing.is_none() {
         let mut result = created.as_object().cloned().unwrap_or_default();
         if let Some(digest) = read.get("fileDigest") {
             result.insert("fileDigest".into(), digest.clone());
         }
         return Ok(crate::shape::shape_write_result(Value::Object(result)));
-    };
-    // A blank document holds one empty paragraph: replace it, so the paper starts at the top.
-    let content = read["content"].as_array().cloned().unwrap_or_default();
-    let blank = (content.len() == 1 && content[0]["children"] == json!([{ "text": "" }])).then(|| content[0]["id"].clone());
-    let operation = match blank {
-        Some(blank) => json!({ "name": "replaceWithMarkdown", "args": { "nodeIds": [blank], "markdown": markdown } }),
-        None => json!({ "name": "insertMarkdown", "args": { "markdown": markdown } }),
-    };
+    }
+    let mut ops = Vec::new();
+    if let Some(pub_patch) = publishing {
+        ops.push(json!({ "name": "updatePublishing", "args": pub_patch }));
+    }
+    if let Some(markdown) = markdown {
+        // A blank document holds one empty paragraph: replace it, so the paper starts at the top.
+        let content = read["content"].as_array().cloned().unwrap_or_default();
+        let blank = (content.len() == 1 && content[0]["children"] == json!([{ "text": "" }])).then(|| content[0]["id"].clone());
+        let operation = match blank {
+            Some(blank) => json!({ "name": "replaceWithMarkdown", "args": { "nodeIds": [blank], "markdown": markdown } }),
+            None => json!({ "name": "insertMarkdown", "args": { "markdown": markdown } }),
+        };
+        ops.push(operation);
+    }
     let expected = match read.get("fileDigest") {
         Some(digest) => json!({ "fileDigest": digest }),
         None => json!({ "revision": created["revision"] }),
@@ -414,7 +429,7 @@ fn create_document(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
         "target": created["target"],
         "expectedRevision": expected,
         "operationId": format!("{id}:content"),
-        "operations": [operation],
+        "operations": ops,
     });
     let result = rt.apply(&envelope);
     if result["ok"] != true {
@@ -447,6 +462,7 @@ fn create_fields() -> Vec<Field> {
         with_default("title", Ty::Str { min: 0, max: 500 }, json!("Untitled document")),
         opt("operationId", OPERATION_ID),
         opt("starter", Ty::Str { min: 1, max: 80 }),
+        opt("publishing", Ty::Obj),
         opt("document", Ty::Obj),
         opt("fileName", Ty::Str { min: 1, max: 200 }),
         opt("markdown", Ty::Str { min: 0, max: 2_000_000 }),

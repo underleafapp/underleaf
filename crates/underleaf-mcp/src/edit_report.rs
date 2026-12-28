@@ -47,15 +47,30 @@ pub fn edit_report(before: &UnderleafDocument, after: &UnderleafDocument) -> Opt
         }
         let mut entry = Map::new();
         entry.insert("id".into(), (*id).into());
-        if let Some(node) = was(id) {
+        let old = was(id);
+        let cur = now(id);
+        if let Some(node) = old {
             let markdown = markdown_of(node, &ids_before);
             chars += markdown.encode_utf16().count();
             entry.insert("before".into(), markdown.into());
         }
-        if let Some(node) = now(id) {
+        if let Some(node) = cur {
             let markdown = markdown_of(node, &ids_after);
-            chars += markdown.encode_utf16().count();
-            entry.insert("after".into(), markdown.into());
+            let len = markdown.encode_utf16().count();
+            if old.is_none() && len > 240 {
+                let first_line = markdown.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
+                let preview: String = first_line.chars().take(120).collect();
+                chars += preview.encode_utf16().count();
+                entry.insert("inserted".into(), true.into());
+                if let Some(kind) = node.get("type").and_then(Value::as_str) {
+                    entry.insert("type".into(), kind.into());
+                }
+                entry.insert("summary".into(), preview.into());
+                entry.insert("chars".into(), json!(len));
+            } else {
+                chars += len;
+                entry.insert("after".into(), markdown.into());
+            }
         }
         blocks.push(Value::Object(entry));
     }

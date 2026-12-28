@@ -564,7 +564,7 @@ fn native_for(working: &DocumentState, operation: &OpRequest, ids: &Ids, batch_i
             node["id"] = Value::String(old_id.to_string());
         }
     }
-    if nodes.is_empty() && parsed.bibtex_imports.is_empty() && parsed.front_matter.is_none() {
+    if nodes.is_empty() && parsed.bibtex_imports.is_empty() && parsed.front_matter.is_none() && parsed.publishing.is_none() {
         return Err("The Markdown contains no blocks to write.".into());
     }
 
@@ -584,20 +584,44 @@ fn native_for(working: &DocumentState, operation: &OpRequest, ids: &Ids, batch_i
     for bibtex in &parsed.bibtex_imports {
         operations.push(OpRequest { name: "importBibtex".into(), args: json!({ "bibtex": bibtex }).as_object().cloned().unwrap_or_default() });
     }
-    if let Some(front) = &parsed.front_matter {
-        let current = working.publishing.get("frontMatter").and_then(Value::as_object).cloned().unwrap_or_default();
+    if parsed.front_matter.is_some() || parsed.publishing.is_some() {
         let mut pages = working.publishing.clone();
+        if let Some(patch) = &parsed.publishing {
+            if let Some(theme) = patch.get("theme") {
+                let id = theme.as_str().unwrap_or(theme::DEFAULT_THEME_ID);
+                pages = match theme::apply_builtin_style(&pages, id) {
+                    Some(applied) => applied,
+                    None => theme::apply_style_patch(&pages, ThemeChange::Switch(theme.as_str()), StyleChange::Keep),
+                };
+            }
+            if let Some(style) = patch.get("style") {
+                let change = match style {
+                    Value::Object(tokens) => StyleChange::Merge(tokens),
+                    _ => StyleChange::Clear,
+                };
+                pages = theme::apply_style_patch(&pages, ThemeChange::Keep, change);
+            }
+            for (k, v) in patch {
+                if k != "theme" && k != "style" {
+                    pages.insert(k.clone(), v.clone());
+                }
+            }
+        }
         if let Some(number) = parsed.number_sections {
-            let value = if number { working.publishing.get("headingNumbering").filter(|v| !v.is_null()).cloned().unwrap_or_else(|| json!("1")) } else { Value::Null };
+            let value = if number { pages.get("headingNumbering").filter(|v| !v.is_null()).cloned().unwrap_or_else(|| json!("1")) } else { Value::Null };
             pages.insert("headingNumbering".into(), value);
         }
-        let cover = parsed.cover.as_ref().map(|c| cover_from_front_matter(working.publishing.get("coverPage"), c));
+        let cover = parsed.cover.as_ref().map(|c| cover_from_front_matter(pages.get("coverPage"), c));
         if let Some(max) = parsed.max_pages {
             pages.insert("maxPages".into(), max.map_or(Value::Null, |n| json!(n)));
         }
-        let mut merged = current;
-        merged.extend(front.clone());
-        pages.insert("frontMatter".into(), Value::Object(merged));
+        if let Some(front) = &parsed.front_matter {
+            if !front.is_empty() {
+                let mut merged = pages.get("frontMatter").and_then(Value::as_object).cloned().unwrap_or_default();
+                merged.extend(front.clone());
+                pages.insert("frontMatter".into(), Value::Object(merged));
+            }
+        }
         if let Some(c) = cover {
             pages.insert("coverPage".into(), Value::Object(c));
         }

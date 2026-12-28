@@ -16,16 +16,23 @@ import { engine } from "./engine"
 import * as pdf from "./print"
 
 const FLAG = "--underleaf-export="
+const SERVER_FLAG = "--underleaf-export-server"
 
 /** The request file when the app was started to print one document, else null. */
 export const exportRequestFile: string | null = process.argv.find((arg) => arg.startsWith(FLAG))?.slice(FLAG.length) || null
+/** True when started as a warm headless layout/preview/export worker reading JSON lines from stdin. */
+export const exportServerMode: boolean = process.argv.includes(SERVER_FLAG)
 
 interface ExportRequest {
   previewPage?: number
+  previewPages?: number[]
+  contactSheet?: boolean
+  layoutOnly?: boolean
+  skipPdf?: boolean
   title?: string
   document: Record<string, unknown>
   documentPath: string
-  output: string
+  output?: string
   result: string
 }
 
@@ -83,35 +90,62 @@ export function prepareExport(): void {
   app.commandLine.appendSwitch("disable-gpu")
 }
 
-/** Prints the requested document, writes the PDF and the outcome, and quits. */
-export async function runExport(requestFile: string): Promise<void> {
-  let resultFile: string | null = null
-  let code = 0
+function configureHeadlessSession(): void {
+  app.dock?.hide()
+  // No spelling while printing: Chromium would otherwise fetch dictionaries from Google.
+  session.defaultSession.setSpellCheckerEnabled(false)
+  session.defaultSession.setSpellCheckerLanguages([])
+  // PDFs print offline: a picture on the web prints as "Image unavailable" (check says so), and nothing is fetched.
+  session.defaultSession.webRequest.onBeforeRequest({ urls: ["http://*/*", "https://*/*", "ws://*/*", "wss://*/*"] }, (_details, callback) => callback({ cancel: true }))
+}
+
+function formatExportError(error: unknown): string {
+  let message = typeof error === "string" ? error : error instanceof Error ? error.message : String(error)
+  if (message === "Printing failed") {
+    const free = Math.round(os.freemem() / 1048576)
+    message = `Printing failed: Chromium could not make the PDF, usually because the computer ran out of memory (${free} MB free now). Close other apps or print fewer documents at once, then try again.`
+  }
+  return message
+}
+
+async function handleExportRequest(requestFile: string): Promise<void> {
+  const request = JSON.parse(readFileSync(requestFile, "utf8")) as ExportRequest
+  const resultFile = request.result
   try {
-    app.dock?.hide()
-    // No spelling while printing: Chromium would otherwise fetch dictionaries from Google.
-    session.defaultSession.setSpellCheckerEnabled(false)
-    session.defaultSession.setSpellCheckerLanguages([])
-    // PDFs print offline: a picture on the web prints as "Image unavailable" (check says so), and nothing is fetched.
-    session.defaultSession.webRequest.onBeforeRequest({ urls: ["http://*/*", "https://*/*", "ws://*/*", "wss://*/*"] }, (_details, callback) => callback({ cancel: true }))
-    const request = JSON.parse(readFileSync(requestFile, "utf8")) as ExportRequest
-    resultFile = request.result
-    if (!request.document || !request.documentPath || !request.output) throw new Error("The export request is missing its document or output.")
-    const title = String(request.title ?? request.document.title ?? "Untitled")
-    const rendered = await pdf.render({ previewPage: request.previewPage, title, document: request.document, documentPath: request.documentPath })
-    const bytes = pdf.bytes(rendered.token)
-    if (!bytes) throw new Error("The PDF was not made.")
-    writeFileSync(request.output, bytes)
-    pdf.forget(rendered.token)
-    writeFileSync(resultFile, JSON.stringify({ pageCount: rendered.pageCount, byteLength: bytes.byteLength, preview: rendered.preview, layout: rendered.layout, problems: rendered.problems }))
-  } catch (error) {
-    code = 1
-    let message = typeof error === "string" ? error : error instanceof Error ? error.message : String(error)
-    // Chromium's own words when the page could not be laid out, most often for want of memory.
-    if (message === "Printing failed") {
-      const free = Math.round(os.freemem() / 1048576)
-      message = `Printing failed: Chromium could not make the PDF, usually because the computer ran out of memory (${free} MB free now). Close other apps or print fewer documents at once, then try again.`
+    const skipPdf = Boolean(request.skipPdf || request.layoutOnly)
+    if (!request.document || !request.documentPath || (!skipPdf && !request.output)) {
+      throw new Error("The export request is missing its document or output.")
     }
+    const title = String(request.title ?? request.document.title ?? "Untitled")
+    const rendered = await pdf.render({
+      previewPage: request.previewPage,
+      previewPages: request.previewPages,
+      contactSheet: request.contactSheet,
+      layoutOnly: request.layoutOnly,
+      skipPdf,
+      title,
+      document: request.document,
+      documentPath: request.documentPath,
+    })
+    let byteLength = 0
+    if (!skipPdf && request.output) {
+      const bytes = pdf.bytes(rendered.token)
+      if (!bytes) throw new Error("The PDF was not made.")
+      writeFileSync(request.output, bytes)
+      byteLength = bytes.byteLength
+    }
+    pdf.forget(rendered.token)
+    writeFileSync(resultFile, JSON.stringify({
+      pageCount: rendered.pageCount,
+      byteLength,
+      preview: rendered.preview || undefined,
+      previews: rendered.previews,
+      contactSheet: rendered.contactSheet,
+      layout: rendered.layout,
+      problems: rendered.problems,
+    }))
+  } catch (error) {
+    const message = formatExportError(error)
     if (resultFile) {
       try {
         writeFileSync(resultFile, JSON.stringify({ error: message }))
@@ -119,7 +153,19 @@ export async function runExport(requestFile: string): Promise<void> {
         // the command line reports the exit status instead
       }
     }
-    process.stderr.write(`${message}\n`)
+    throw message
+  }
+}
+
+/** Prints the requested document, writes the PDF and the outcome, and quits. */
+export async function runExport(requestFile: string): Promise<void> {
+  let code = 0
+  try {
+    configureHeadlessSession()
+    await handleExportRequest(requestFile)
+  } catch (message) {
+    code = 1
+    process.stderr.write(`${String(message)}\n`)
   } finally {
     // Ctrl+C reaches both: the command line is gone by now and cannot remove its work folder.
     cleanUp(!parentAlive())
@@ -127,4 +173,65 @@ export async function runExport(requestFile: string): Promise<void> {
   // The pages may have asked the engine something (the analytics choice); it goes with the app.
   engine.stop()
   app.exit(code)
+}
+
+/** Warm worker: reads `{ id, requestFile }` lines from stdin, answers `{ id, ok, error? }` on stdout, exits after idle timeout or EOF. */
+export async function runExportServer(): Promise<void> {
+  configureHeadlessSession()
+  const IDLE_MS = 5 * 60 * 1000
+  let idleTimer: NodeJS.Timeout | undefined
+  const resetIdle = () => {
+    clearTimeout(idleTimer)
+    idleTimer = setTimeout(() => {
+      cleanUp(!parentAlive())
+      engine.stop()
+      app.exit(0)
+    }, IDLE_MS)
+    idleTimer.unref()
+  }
+  resetIdle()
+  process.stdout.write(`${JSON.stringify({ ready: true })}\n`)
+  let buffer = ""
+  let queue: Promise<void> = Promise.resolve()
+  process.stdin.setEncoding("utf8")
+  process.stdin.on("data", (chunk: string) => {
+    buffer += chunk
+    let nl = buffer.indexOf("\n")
+    while (nl !== -1) {
+      const line = buffer.slice(0, nl).trim()
+      buffer = buffer.slice(nl + 1)
+      if (line) {
+        queue = queue.then(async () => {
+          resetIdle()
+          let id: unknown = null
+          try {
+            const msg = JSON.parse(line) as { id?: unknown; requestFile?: string; quit?: boolean }
+            id = msg.id ?? null
+            if (msg.quit) {
+              process.stdout.write(`${JSON.stringify({ id, ok: true })}\n`)
+              cleanUp(!parentAlive())
+              engine.stop()
+              app.exit(0)
+              return
+            }
+            if (!msg.requestFile) throw new Error("Missing requestFile.")
+            await handleExportRequest(msg.requestFile)
+            process.stdout.write(`${JSON.stringify({ id, ok: true })}\n`)
+          } catch (error) {
+            process.stdout.write(`${JSON.stringify({ id, ok: false, error: formatExportError(error) })}\n`)
+          }
+          resetIdle()
+        })
+      }
+      nl = buffer.indexOf("\n")
+    }
+  })
+  process.stdin.on("end", () => {
+    void queue.finally(() => {
+      cleanUp(!parentAlive())
+      engine.stop()
+      app.exit(0)
+    })
+  })
+  process.stdin.resume()
 }

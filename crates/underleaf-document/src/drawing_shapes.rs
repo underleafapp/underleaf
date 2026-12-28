@@ -261,11 +261,137 @@ fn bbox_center(pts: &[Vec2]) -> Vec2 {
     ((x0 + x1) / 2.0, (y0 + y1) / 2.0)
 }
 
-fn shape_outline(shape: &Map<String, Value>, kind: &str) -> Option<Outline> {
+type BBox = (f64, f64, f64, f64); // (x0, y0, x1, y1)
+
+fn bbox_of_points(pts: &[Vec2]) -> Option<BBox> {
+    if pts.is_empty() {
+        return None;
+    }
+    let (mut x0, mut x1, mut y0, mut y1) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
+    for &(x, y) in pts {
+        x0 = x0.min(x);
+        x1 = x1.max(x);
+        y0 = y0.min(y);
+        y1 = y1.max(y);
+    }
+    Some((x0, y0, x1, y1))
+}
+
+fn anchor_point(b: BBox, anchor: &str) -> Option<Vec2> {
+    let (cx, cy) = ((b.0 + b.2) / 2.0, (b.1 + b.3) / 2.0);
+    Some(match anchor.trim().to_lowercase().as_str() {
+        "" | "center" | "c" => (cx, cy),
+        "top" | "n" => (cx, b.1),
+        "bottom" | "s" => (cx, b.3),
+        "left" | "w" => (b.0, cy),
+        "right" | "e" => (b.2, cy),
+        "top-left" | "topleft" | "nw" => (b.0, b.1),
+        "top-right" | "topright" | "ne" => (b.2, b.1),
+        "bottom-left" | "bottomleft" | "sw" => (b.0, b.3),
+        "bottom-right" | "bottomright" | "se" => (b.2, b.3),
+        _ => return None,
+    })
+}
+
+fn shape_bbox_raw(shape: &Map<String, Value>, kind: &str) -> Option<BBox> {
+    match kind {
+        "rect" => {
+            let (x, y) = point(shape.get("at"))?;
+            let (w, h) = point(shape.get("size"))?;
+            Some((x.min(x + w), y.min(y + h), x.max(x + w), y.max(y + h)))
+        }
+        "ellipse" => {
+            let (cx, cy) = point(shape.get("center"))?;
+            let (rx, ry) = match shape.get("radius")? {
+                Value::Array(_) => point(shape.get("radius"))?,
+                other => {
+                    let r = other.as_f64().filter(|n| n.is_finite())?;
+                    (r, r)
+                }
+            };
+            Some((cx - rx.abs(), cy - ry.abs(), cx + rx.abs(), cy + ry.abs()))
+        }
+        "polygon" => bbox_of_points(&points(shape.get("points"), 3)?),
+        "polyline" | "curve" => bbox_of_points(&points(shape.get("points"), 2)?),
+        "text" => {
+            let (x, y) = point(shape.get("at"))?;
+            let text = shape.get("text").and_then(Value::as_str).unwrap_or("");
+            let size = num(shape.get("size")).unwrap_or(3.0);
+            let align = shape.get("align").and_then(Value::as_str).unwrap_or("left");
+            let rows: Vec<&str> = text.split('\n').collect();
+            let width = rows.iter().map(|r| text_width(r, size)).fold(0.0, f64::max);
+            let height = (rows.len().saturating_sub(1) as f64) * (size * 1.6) + size;
+            let x0 = match align {
+                "center" => x - width / 2.0,
+                "right" => x - width,
+                _ => x,
+            };
+            Some((x0, y, x0 + width, y + height))
+        }
+        _ => None,
+    }
+}
+
+fn collect_bboxes(shapes: &[Value]) -> std::collections::HashMap<String, BBox> {
+    let mut map = std::collections::HashMap::new();
+    for shape in shapes {
+        let Some(obj) = shape.as_object() else { continue };
+        let Some(id) = obj.get("id").and_then(Value::as_str).filter(|s| !s.is_empty()) else { continue };
+        let kind = obj.get("kind").and_then(Value::as_str).unwrap_or("");
+        if let Some(b) = shape_bbox_raw(obj, kind) {
+            map.insert(id.to_string(), b);
+        }
+    }
+    map
+}
+
+/// Resolves a point from `[x, y]`, `"shapeId.anchor"` (or `"shapeId"`), or `{"ref":"shapeId","anchor":"right","dx"?:0,"dy"?:0}`.
+fn resolve_point(v: Option<&Value>, bboxes: &std::collections::HashMap<String, BBox>) -> Option<Vec2> {
+    if let Some(p) = point(v) {
+        return Some(p);
+    }
+    match v? {
+        Value::String(spec) => {
+            let (id, anchor) = spec.split_once('.').unwrap_or((spec.as_str(), "center"));
+            let b = bboxes.get(id.trim())?;
+            anchor_point(*b, anchor)
+        }
+        Value::Object(map) => {
+            let id = map.get("ref").and_then(Value::as_str)?;
+            let anchor = map.get("anchor").and_then(Value::as_str).unwrap_or("center");
+            let b = bboxes.get(id.trim())?;
+            let (x, y) = anchor_point(*b, anchor)?;
+            let dx = num(map.get("dx")).unwrap_or(0.0);
+            let dy = num(map.get("dy")).unwrap_or(0.0);
+            Some((x + dx, y + dy))
+        }
+        _ => None,
+    }
+}
+
+/// Checks if a point value is a string/object anchor reference whose shape ID doesn't exist.
+fn dangling_ref_in(v: Option<&Value>, bboxes: &std::collections::HashMap<String, BBox>) -> Option<String> {
+    match v? {
+        Value::String(spec) => {
+            let (id, anchor) = spec.split_once('.').unwrap_or((spec.as_str(), "center"));
+            let Some(b) = bboxes.get(id.trim()) else { return Some(spec.clone()) };
+            anchor_point(*b, anchor).is_none().then(|| spec.clone())
+        }
+        Value::Object(map) => {
+            let id = map.get("ref").and_then(Value::as_str)?;
+            let anchor = map.get("anchor").and_then(Value::as_str).unwrap_or("center");
+            let Some(b) = bboxes.get(id.trim()) else { return Some(id.to_string()) };
+            anchor_point(*b, anchor).is_none().then(|| format!("{id}.{anchor}"))
+        }
+        _ => None,
+    }
+}
+
+fn shape_outline(shape: &Map<String, Value>, kind: &str, bboxes: &std::collections::HashMap<String, BBox>) -> Option<Outline> {
     Some(match kind {
         "line" | "arrow" => {
-            let from = point(shape.get("from"))?;
-            let to = point(shape.get("to"))?;
+            let from = resolve_point(shape.get("from"), bboxes)?;
+            let to = resolve_point(shape.get("to"), bboxes)?;
             let mut paths = vec![vec![from, to]];
             if kind == "arrow" {
                 let head = shape.get("head").and_then(Value::as_str).unwrap_or("end");
@@ -289,13 +415,13 @@ fn shape_outline(shape: &Map<String, Value>, kind: &str) -> Option<Outline> {
             Outline { paths, closed: false, area: None, center: ((from.0 + to.0) / 2.0, (from.1 + to.1) / 2.0) }
         }
         "rect" => {
-            let (x, y) = point(shape.get("at"))?;
+            let (x, y) = resolve_point(shape.get("at"), bboxes)?;
             let (w, h) = point(shape.get("size"))?;
             let outline = rounded_rect_points(x, y, w, h, num(shape.get("radius")).unwrap_or(0.0));
             Outline { paths: vec![outline.clone()], closed: true, area: Some(outline), center: (x + w / 2.0, y + h / 2.0) }
         }
         "ellipse" => {
-            let center = point(shape.get("center"))?;
+            let center = resolve_point(shape.get("center"), bboxes)?;
             let (rx, ry) = match shape.get("radius")? {
                 Value::Array(_) => point(shape.get("radius"))?,
                 other => {
@@ -323,7 +449,7 @@ fn shape_outline(shape: &Map<String, Value>, kind: &str) -> Option<Outline> {
             let center = bbox_center(&pts);
             Outline { paths: vec![smooth.clone()], closed, area: closed.then_some(smooth), center }
         }
-        "text" => Outline { paths: vec![], closed: false, area: None, center: point(shape.get("at"))? },
+        "text" => Outline { paths: vec![], closed: false, area: None, center: resolve_point(shape.get("at"), bboxes)? },
         _ => return None,
     })
 }
@@ -371,8 +497,186 @@ fn label_room(shape: &Map<String, Value>, kind: &str) -> Option<f64> {
     }
 }
 
+/// Static geometry issue in a drawing's `shapes`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShapeIssue {
+    pub code: &'static str,
+    pub severity: &'static str,
+    pub message: String,
+}
+
+/// Checks a drawing's `shapes` array for dangling anchor refs, out-of-bounds shapes, clipped labels, and overlapping text.
+pub fn check_drawing_shapes(shapes: &[Value]) -> Vec<ShapeIssue> {
+    let bboxes = collect_bboxes(shapes);
+    let mut issues = Vec::new();
+    let mut text_boxes: Vec<(String, BBox)> = Vec::new();
+    for (index, shape) in shapes.iter().enumerate() {
+        let Some(obj) = shape.as_object() else { continue };
+        let kind = obj.get("kind").and_then(Value::as_str).unwrap_or("");
+        let key = shape_key(obj, index);
+        for field in ["from", "to", "at", "center"] {
+            if let Some(bad) = dangling_ref_in(obj.get(field), &bboxes) {
+                issues.push(ShapeIssue {
+                    code: "drawing-dangling-ref",
+                    severity: "error",
+                    message: format!("Drawing shape \"{key}\" field \"{field}\" references unknown shape or anchor \"{bad}\". Use an existing shape id with center/top/bottom/left/right/top-left/top-right/bottom-left/bottom-right."),
+                });
+            }
+        }
+        let Some(outline) = shape_outline(obj, kind, &bboxes) else { continue };
+        let mut pts: Vec<Vec2> = outline.paths.iter().flatten().copied().collect();
+        if pts.is_empty() && kind == "text" {
+            if let Some(b) = shape_bbox_raw(obj, kind) {
+                pts.push((b.0, b.1));
+                pts.push((b.2, b.3));
+            }
+        }
+        if let Some((x0, y0, x1, y1)) = bbox_of_points(&pts) {
+            if x0 < -0.5 || y0 < -0.5 || x1 > 100.5 || y1 > 75.5 {
+                issues.push(ShapeIssue {
+                    code: "drawing-out-of-bounds",
+                    severity: "warning",
+                    message: format!("Drawing shape \"{key}\" ({kind}) extends outside the 100x75 canvas ([{x0:.1}, {y0:.1}] to [{x1:.1}, {y1:.1}]). Keep shapes inside [0, 100] x [0, 75]."),
+                });
+            }
+        }
+        if kind == "text" {
+            let text = obj.get("text").and_then(Value::as_str).unwrap_or("");
+            if !text.trim().is_empty() {
+                if let Some(b) = shape_bbox_raw(obj, kind) {
+                    text_boxes.push((text.to_string(), b));
+                }
+            }
+        } else if let Some(label) = obj.get("label").and_then(Value::as_str).filter(|l| !l.trim().is_empty()) {
+            if let Some(room) = label_room(obj, kind) {
+                let text_size = num(obj.get("labelSize")).unwrap_or(2.6);
+                let (wrapped, fitted) = fit_label(label, text_size, Some(room));
+                let width = wrapped.split('\n').map(|r| text_width(r, fitted)).fold(0.0, f64::max);
+                if width > room + 0.5 {
+                    issues.push(ShapeIssue {
+                        code: "drawing-label-overflow",
+                        severity: "warning",
+                        message: format!("Drawing shape \"{key}\" label \"{label}\" is wider than its box ({width:.1} > {room:.1} grid units). Widen the shape or shorten the label."),
+                    });
+                }
+            }
+        }
+    }
+    for i in 0..text_boxes.len() {
+        for j in (i + 1)..text_boxes.len() {
+            let (ta, a) = &text_boxes[i];
+            let (tb, b) = &text_boxes[j];
+            let overlap_x = a.0.max(b.0) < a.2.min(b.2) - 0.5;
+            let overlap_y = a.1.max(b.1) < a.3.min(b.3) - 0.5;
+            if overlap_x && overlap_y {
+                issues.push(ShapeIssue {
+                    code: "drawing-label-overlap",
+                    severity: "warning",
+                    message: format!("Drawing text labels \"{ta}\" and \"{tb}\" overlap. Move one of them to avoid colliding text."),
+                });
+            }
+        }
+    }
+    issues
+}
+
+fn xml_escape(text: &str) -> String {
+    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
+/// Instant pure-Rust SVG rendering of a drawing node on its 100x75 coordinate grid (zero Chromium).
+pub fn render_drawing_svg(node: &Value) -> String {
+    let mut out = String::from(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 75" width="800" height="600" style="background:#ffffff;font-family:sans-serif">"#);
+    out.push_str(r##"<rect x="0" y="0" width="100" height="75" fill="#ffffff" stroke="#e5e7eb" stroke-width="0.3"/>"##);
+    let shapes = node.get("shapes").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]);
+    let bboxes = collect_bboxes(shapes);
+    for shape in shapes {
+        let Some(obj) = shape.as_object() else { continue };
+        let kind = obj.get("kind").and_then(Value::as_str).unwrap_or("");
+        let Some(outline) = shape_outline(obj, kind, &bboxes) else { continue };
+        let color = obj.get("color").and_then(Value::as_str).unwrap_or(DEFAULT_COLOR);
+        let weight = num(obj.get("weight")).unwrap_or(DEFAULT_WEIGHT);
+        let stroke_w = (weight * 0.16).max(0.2);
+        let fill = obj.get("fill").and_then(Value::as_str).unwrap_or("none");
+        let dash = if obj.get("dashed").and_then(Value::as_bool) == Some(true) { r#" stroke-dasharray="1.5,1""# } else { "" };
+        match kind {
+            "rect" => {
+                if let (Some((x, y)), Some((w, h))) = (resolve_point(obj.get("at"), &bboxes), point(obj.get("size"))) {
+                    let r = num(obj.get("radius")).unwrap_or(0.0);
+                    out.push_str(&format!(r#"<rect x="{x:.2}" y="{y:.2}" width="{w:.2}" height="{h:.2}" rx="{r:.2}" fill="{}" stroke="{}" stroke-width="{stroke_w:.2}"{dash}/>"#, xml_escape(fill), xml_escape(color)));
+                }
+            }
+            "ellipse" => {
+                if let Some((cx, cy)) = resolve_point(obj.get("center"), &bboxes) {
+                    let (rx, ry) = match obj.get("radius") {
+                        Some(Value::Array(_)) => point(obj.get("radius")).unwrap_or((1.0, 1.0)),
+                        Some(other) => {
+                            let r = other.as_f64().unwrap_or(1.0);
+                            (r, r)
+                        }
+                        None => (1.0, 1.0),
+                    };
+                    out.push_str(&format!(r#"<ellipse cx="{cx:.2}" cy="{cy:.2}" rx="{rx:.2}" ry="{ry:.2}" fill="{}" stroke="{}" stroke-width="{stroke_w:.2}"{dash}/>"#, xml_escape(fill), xml_escape(color)));
+                }
+            }
+            "text" => {
+                let text = obj.get("text").and_then(Value::as_str).unwrap_or("");
+                let (x, y) = resolve_point(obj.get("at"), &bboxes).unwrap_or((0.0, 0.0));
+                let size = num(obj.get("size")).unwrap_or(3.0);
+                let anchor = match obj.get("align").and_then(Value::as_str).unwrap_or("left") {
+                    "center" => "middle",
+                    "right" => "end",
+                    _ => "start",
+                };
+                out.push_str(&format!(r#"<text x="{x:.2}" y="{:.2}" font-size="{size:.2}" text-anchor="{anchor}" fill="{}">{}</text>"#, y + size, xml_escape(color), xml_escape(text)));
+                continue;
+            }
+            _ => {
+                for (pi, path) in outline.paths.iter().enumerate() {
+                    if path.is_empty() {
+                        continue;
+                    }
+                    let pts: String = path.iter().map(|(x, y)| format!("{x:.2},{y:.2}")).collect::<Vec<_>>().join(" ");
+                    if outline.closed && pi == 0 {
+                        out.push_str(&format!(r#"<polygon points="{pts}" fill="{}" stroke="{}" stroke-width="{stroke_w:.2}"{dash}/>"#, xml_escape(fill), xml_escape(color)));
+                    } else {
+                        out.push_str(&format!(r#"<polyline points="{pts}" fill="none" stroke="{}" stroke-width="{stroke_w:.2}"{}/>"#, xml_escape(color), if pi == 0 { dash } else { "" }));
+                    }
+                }
+            }
+        }
+        if let Some(label) = obj.get("label").and_then(Value::as_str).filter(|l| !l.is_empty()) {
+            let size = num(obj.get("labelSize")).unwrap_or(2.6);
+            let (_, fitted) = fit_label(label, size, label_room(obj, kind));
+            let ly = if kind == "line" || kind == "arrow" { outline.center.1 - fitted * 0.6 } else { outline.center.1 + fitted * 0.35 };
+            out.push_str(&format!(r#"<text x="{:.2}" y="{ly:.2}" font-size="{fitted:.2}" text-anchor="middle" fill="{}">{}</text>"#, outline.center.0, xml_escape(color), xml_escape(label)));
+        }
+    }
+    // Include freehand strokes not generated from shapes.
+    if let Some(strokes) = node.get("strokes").and_then(Value::as_array) {
+        for stroke in strokes.iter().filter(|s| !is_shape_stroke(s)) {
+            let Some(pts_arr) = stroke.get("points").and_then(Value::as_array) else { continue };
+            let pts: String = pts_arr
+                .iter()
+                .filter_map(|p| {
+                    let a = p.as_array()?;
+                    Some(format!("{:.2},{:.2}", a.first()?.as_f64()? / SCALE, a.get(1)?.as_f64()? / SCALE))
+                })
+                .collect::<Vec<_>>()
+                .join(" ");
+            if !pts.is_empty() {
+                let color = stroke.get("color").and_then(Value::as_str).unwrap_or(DEFAULT_COLOR);
+                out.push_str(&format!(r#"<polyline points="{pts}" fill="none" stroke="{}" stroke-width="0.4"/>"#, xml_escape(color)));
+            }
+        }
+    }
+    out.push_str("</svg>");
+    out
+}
+
 /// Compile shapes into strokes. Ids are half-integers so they never collide with integer ids.
 pub fn compile_drawing_shapes(shapes: &[Value]) -> Vec<Value> {
+    let bboxes = collect_bboxes(shapes);
     let mut strokes: Vec<Value> = Vec::new();
     let mut push = |key: &str, color: &str, size: f64, pen: &str, path: &[Vec2]| {
         if path.is_empty() {
@@ -387,7 +691,7 @@ pub fn compile_drawing_shapes(shapes: &[Value]) -> Vec<Value> {
     for (index, shape) in shapes.iter().enumerate() {
         let Some(shape) = shape.as_object() else { continue };
         let kind = shape.get("kind").and_then(Value::as_str).unwrap_or("");
-        let Some(outline) = shape_outline(shape, kind) else { continue };
+        let Some(outline) = shape_outline(shape, kind, &bboxes) else { continue };
         let key = shape_key(shape, index);
         let color = shape.get("color").and_then(Value::as_str).unwrap_or(DEFAULT_COLOR);
         let weight = num(shape.get("weight")).unwrap_or(DEFAULT_WEIGHT);
@@ -415,7 +719,7 @@ pub fn compile_drawing_shapes(shapes: &[Value]) -> Vec<Value> {
         let text_weight = (text_size * 0.55).min(size).max(0.9);
         let lettering: Vec<Vec<Vec2>> = if is_text {
             let text = shape.get("text").and_then(Value::as_str).unwrap_or("");
-            let at = point(shape.get("at")).unwrap_or((0.0, 0.0));
+            let at = resolve_point(shape.get("at"), &bboxes).unwrap_or((0.0, 0.0));
             multiline_text(text, at.0, at.1, text_size, shape.get("align").and_then(Value::as_str).unwrap_or("left"), true)
         } else if let Some(label) = shape.get("label").and_then(Value::as_str).filter(|l| !l.is_empty()) {
             if kind == "line" || kind == "arrow" {
@@ -511,5 +815,35 @@ mod tests {
         with_compiled_shapes(&mut node);
         let strokes = node["strokes"].as_array().unwrap();
         assert!(!is_shape_stroke(strokes.last().unwrap()));
+    }
+
+    #[test]
+    fn anchors_compile_and_render_svg() {
+        let mut node = json!({"type":"drawing","strokes":[],"shapes":[
+            {"kind":"rect","id":"a","at":[10,20],"size":[20,10],"label":"Client"},
+            {"kind":"rect","id":"b","at":[60,20],"size":[20,10],"label":"Server"},
+            {"kind":"arrow","from":"a.right","to":"b.left","label":"HTTPS"}
+        ]});
+        assert!(check_drawing_shapes(node["shapes"].as_array().unwrap()).is_empty());
+        with_compiled_shapes(&mut node);
+        let strokes = node["strokes"].as_array().unwrap();
+        assert!(strokes.iter().any(|s| s["shapeId"] == "shape-3"));
+        let svg = render_drawing_svg(&node);
+        assert!(svg.starts_with("<svg") && svg.contains("HTTPS") && svg.contains(r#"x="10.00""#));
+    }
+
+    #[test]
+    fn geometry_checks_flag_dangling_oob_and_overlap() {
+        let shapes = json!([
+            {"kind":"rect","id":"a","at":[95,10],"size":[20,10],"label":"Very long overflowing label"},
+            {"kind":"arrow","from":"a.right","to":"missing.left"},
+            {"kind":"text","at":[10,10],"text":"Hello"},
+            {"kind":"text","at":[11,10],"text":"World"}
+        ]);
+        let codes: Vec<&str> = check_drawing_shapes(shapes.as_array().unwrap()).iter().map(|i| i.code).collect();
+        assert!(codes.contains(&"drawing-dangling-ref"), "{codes:?}");
+        assert!(codes.contains(&"drawing-out-of-bounds"), "{codes:?}");
+        assert!(codes.contains(&"drawing-label-overflow"), "{codes:?}");
+        assert!(codes.contains(&"drawing-label-overlap"), "{codes:?}");
     }
 }

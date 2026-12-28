@@ -12,6 +12,10 @@ import { documentUrl, servePrintFolder } from "./protocol"
 
 export interface PrintRequest {
   previewPage?: number
+  previewPages?: number[]
+  contactSheet?: boolean
+  layoutOnly?: boolean
+  skipPdf?: boolean
   /** Keep the laid-out pages open for `page`, until `forget` or `save`: the Export dialog shows them one at a time. */
   keepPages?: boolean
   title: string
@@ -45,8 +49,10 @@ export interface Rendered {
   token: string
   pageCount: number
   byteLength: number
-  /** The first page as a PNG data URL, for the export dialog. */
+  /** The first page (or requested previewPage) as a PNG data URL, for the export dialog. */
   preview: string
+  previews?: { page: number; dataUrl: string }[]
+  contactSheet?: string
   layout?: { widthPx: number; heightPx: number; positions: unknown[] }
   /** What the page could not draw as written (see src/lib/print-ready.ts). */
   problems: { blockId: string | null; message: string }[]
@@ -169,6 +175,44 @@ export async function print(request: PrintRequest): Promise<boolean> {
   }
 }
 
+async function buildContactSheet(window: BrowserWindow, layout: Layout): Promise<string> {
+  const maxPages = Math.min(layout.pageCount, 24)
+  const cols = Math.min(4, maxPages)
+  const rows = Math.ceil(maxPages / cols)
+  const thumbWidth = 360
+  const thumbHeight = Math.round((layout.heightPx / layout.widthPx) * thumbWidth)
+  const items: { page: number; dataUrl: string }[] = []
+  for (let p = 1; p <= maxPages; p++) {
+    items.push({ page: p, dataUrl: await picturePage(window, layout, p, thumbWidth) })
+  }
+  const script = `(async () => {
+    const items = ${JSON.stringify(items)};
+    const cols = ${cols}, rows = ${rows}, tw = ${thumbWidth}, th = ${thumbHeight}, pad = 16, labelH = 22;
+    const canvas = document.createElement('canvas');
+    canvas.width = cols * tw + (cols + 1) * pad;
+    canvas.height = rows * (th + labelH) + (rows + 1) * pad;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#f3f4f6';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.font = '600 13px sans-serif';
+    for (let i = 0; i < items.length; i++) {
+      const img = new Image();
+      await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = items[i].dataUrl; });
+      const c = i % cols, r = Math.floor(i / cols);
+      const x = pad + c * (tw + pad), y = pad + r * (th + labelH + pad);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(x - 1, y - 1, tw + 2, th + 2);
+      ctx.strokeStyle = '#d1d5db';
+      ctx.strokeRect(x - 1, y - 1, tw + 2, th + 2);
+      ctx.drawImage(img, x, y, tw, th);
+      ctx.fillStyle = '#374151';
+      ctx.fillText('Page ' + items[i].page + ' of ${layout.pageCount}', x + 4, y + th + 16);
+    }
+    return canvas.toDataURL('image/png');
+  })()`
+  return (await window.webContents.executeJavaScript(script, true)) as string
+}
+
 /** Lays the document out in a hidden window and prints it; the PDF waits under `token` for `save`. */
 export async function render(request: PrintRequest): Promise<Rendered> {
   const token = randomUUID()
@@ -176,7 +220,8 @@ export async function render(request: PrintRequest): Promise<Rendered> {
   jobs.set(token, job)
   try {
     return await withPages(token, request, async (window, layout) => {
-      const pdf = await window.webContents.printToPDF({
+      const skipPdf = Boolean(request.skipPdf || request.layoutOnly)
+      const pdf = skipPdf ? undefined : await window.webContents.printToPDF({
         printBackground: true,
         preferCSSPageSize: true,
         margins: { top: 0, bottom: 0, left: 0, right: 0 },
@@ -184,19 +229,46 @@ export async function render(request: PrintRequest): Promise<Rendered> {
         generateDocumentOutline: true,
         generateTaggedPDF: true,
       })
-      if (process.env.UNDERLEAF_PRINT_DEBUG) {
+      if (!skipPdf && process.env.UNDERLEAF_PRINT_DEBUG) {
         window.setContentSize(Math.ceil(layout.widthPx), Math.ceil(layout.heightPx * layout.pageCount))
         await new Promise((resolve) => setTimeout(resolve, 300))
         await writeFile(process.env.UNDERLEAF_PRINT_DEBUG, (await window.webContents.capturePage()).toPNG())
         window.setContentSize(Math.ceil(layout.widthPx), Math.ceil(layout.heightPx))
       }
-      // Sheets are switched only after printing.
-      const preview = await picturePage(window, layout, request.previewPage ?? 1, request.keepPages ? PICTURE_WIDTH : request.previewPage ? 900 : 240)
-      job.pdf = pdf
-      // A PDF nobody saves is dropped after a while.
-      job.timer = setTimeout(() => forget(token), 10 * 60 * 1000)
-      return { token, pageCount: layout.pageCount, byteLength: pdf.byteLength, preview,
-        layout: request.previewPage ? { widthPx: layout.widthPx, heightPx: layout.heightPx, positions: layout.positions } : undefined, problems: layout.problems ?? [] }
+      let preview = ""
+      let previews: { page: number; dataUrl: string }[] | undefined
+      let contactSheet: string | undefined
+      if (!request.layoutOnly) {
+        if (request.contactSheet) {
+          contactSheet = await buildContactSheet(window, layout)
+        } else if (request.previewPages && request.previewPages.length > 0) {
+          const unique = Array.from(new Set(request.previewPages))
+          previews = []
+          for (const p of unique) {
+            previews.push({ page: p, dataUrl: await picturePage(window, layout, p, 900) })
+          }
+          preview = previews[0]?.dataUrl ?? ""
+        } else {
+          // Sheets are switched only after printing.
+          preview = await picturePage(window, layout, request.previewPage ?? 1, request.keepPages ? PICTURE_WIDTH : request.previewPage ? 900 : 240)
+        }
+      }
+      if (pdf) {
+        job.pdf = pdf
+        // A PDF nobody saves is dropped after a while.
+        job.timer = setTimeout(() => forget(token), 10 * 60 * 1000)
+      }
+      const wantLayout = Boolean(request.layoutOnly || request.previewPage || request.previewPages?.length || request.contactSheet)
+      return {
+        token,
+        pageCount: layout.pageCount,
+        byteLength: pdf?.byteLength ?? 0,
+        preview,
+        previews,
+        contactSheet,
+        layout: wantLayout ? { widthPx: layout.widthPx, heightPx: layout.heightPx, positions: layout.positions } : undefined,
+        problems: layout.problems ?? [],
+      }
     }, request.keepPages ? (window, layout, close) => { job.pages = { window, layout, close } } : undefined)
   } catch (error) {
     jobs.delete(token)

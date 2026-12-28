@@ -30,10 +30,19 @@ static CLOSE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^(?:---|\.\.\.
 static FIRST_KEY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*([A-Za-z][\w-]*)\s*:").unwrap());
 static TRAILING_COMMENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+#.*$").unwrap());
 
-const KNOWN: [&str; 14] = ["title", "subtitle", "author", "authors", "affiliation", "affiliations", "abstract", "keywords", "date", "number-sections", "numbersections", "cover", "max-pages", "maxpages"];
+const KNOWN: [&str; 49] = [
+    "title", "subtitle", "author", "authors", "affiliation", "affiliations", "abstract", "keywords", "date",
+    "number-sections", "numbersections", "heading-numbering", "headingnumbering", "cover", "max-pages", "maxpages",
+    "theme", "style", "font-size", "fontsize", "margin", "line-spacing", "linespacing", "justify", "columns",
+    "paper-size", "papersize", "header", "header-text", "headertext", "header-section", "headersection",
+    "footer", "footer-text", "footertext", "equation-numbering", "equationnumbering",
+    "chapter-breaks", "chapterbreaks", "page-numbers", "pagenumbers",
+    "page-number-start", "pagenumberstart", "page-number-offset", "pagenumberoffset",
+    "watermark", "cover-full-bleed", "coverfullbleed", "cover-background",
+];
 
 fn is_known(key: &str) -> bool {
-    KNOWN.contains(&key) || key == "pages"
+    KNOWN.contains(&key) || matches!(key, "pages" | "coverbackground")
 }
 
 fn split_inline(text: &str) -> Vec<String> {
@@ -342,10 +351,191 @@ fn to_cover(value: &Yaml) -> Result<Json, String> {
     Ok(cover)
 }
 
+fn parse_bool_field(key: &str, value: &Yaml) -> Result<bool, String> {
+    match value {
+        Yaml::Str(s) => {
+            let lower = js_trim(s).to_lowercase();
+            if is_true(&lower) {
+                Ok(true)
+            } else if matches!(lower.as_str(), "false" | "no" | "off") {
+                Ok(false)
+            } else {
+                Err(format!("{key} takes true or false, not \"{}\"", s.chars().take(40).collect::<String>()))
+            }
+        }
+        _ => Err(format!("{key} takes true or false")),
+    }
+}
+
+fn parse_num_field(key: &str, value: &Yaml) -> Result<f64, String> {
+    match value {
+        Yaml::Str(s) => js_trim(s).parse::<f64>().ok().filter(|n| n.is_finite()).ok_or_else(|| format!("{key} takes a number, not \"{}\"", s.chars().take(40).collect::<String>())),
+        _ => Err(format!("{key} takes a number")),
+    }
+}
+
+fn parse_int_field(key: &str, value: &Yaml) -> Result<i64, String> {
+    match value {
+        Yaml::Str(s) => js_trim(s).parse::<i64>().map_err(|_| format!("{key} takes a whole number, not \"{}\"", s.chars().take(40).collect::<String>())),
+        _ => Err(format!("{key} takes a whole number")),
+    }
+}
+
+fn style_token_key(key: &str) -> &str {
+    match key {
+        "body-font" | "bodyfont" => "bodyFont",
+        "heading-font" | "headingfont" => "headingFont",
+        "mono-font" | "monofont" => "monoFont",
+        "type-scale" | "typescale" => "typeScale",
+        "heading-weight" | "headingweight" => "headingWeight",
+        "heading-color" | "headingcolor" => "headingColor",
+        "heading-style" | "headingstyle" => "headingStyle",
+        "table-style" | "tablestyle" => "tableStyle",
+        "paragraph-style" | "paragraphstyle" => "paragraphStyle",
+        "heading-case" | "headingcase" => "headingCase",
+        other => other,
+    }
+}
+
+fn to_publishing(yaml: &[(String, Yaml)]) -> Result<Json, String> {
+    let mut out = Json::new();
+    for (key, value) in yaml {
+        match key.as_str() {
+            "theme" => {
+                if let Some(v) = text(Some(value)) {
+                    out.insert("theme".into(), v.into());
+                }
+            }
+            "style" => match value {
+                Yaml::Map(items) => {
+                    let mut style = Json::new();
+                    for (sk, sv) in items {
+                        if let Some(v) = text(Some(sv)) {
+                            style.insert(style_token_key(sk).into(), v.into());
+                        }
+                    }
+                    if !style.is_empty() {
+                        out.insert("style".into(), Value::Object(style));
+                    }
+                }
+                _ => return Err("style takes a map of style tokens (surface, accent, bodyFont, headingFont, spacing, tableStyle, …)".into()),
+            },
+            "heading-numbering" | "headingnumbering" => {
+                if let Some(v) = text(Some(value)) {
+                    let lower = v.to_lowercase();
+                    if matches!(lower.as_str(), "false" | "no" | "off" | "none" | "null" | "~") {
+                        out.insert("headingNumbering".into(), Value::Null);
+                    } else if is_true(&lower) {
+                        out.insert("headingNumbering".into(), "1".into());
+                    } else {
+                        out.insert("headingNumbering".into(), v.into());
+                    }
+                }
+            }
+            "font-size" | "fontsize" => {
+                out.insert("fontSize".into(), json!(parse_num_field(key, value)?));
+            }
+            "line-spacing" | "linespacing" => {
+                out.insert("lineSpacing".into(), json!(parse_num_field(key, value)?));
+            }
+            "margin" => {
+                if let Some(v) = text(Some(value)) {
+                    out.insert("margin".into(), v.into());
+                }
+            }
+            "paper-size" | "papersize" => {
+                if let Some(v) = text(Some(value)) {
+                    let normalized = underleaf_document::design_policy::paper_size(&v).map(str::to_string).unwrap_or(v);
+                    out.insert("paperSize".into(), normalized.into());
+                }
+            }
+            "justify" => {
+                out.insert("justify".into(), parse_bool_field(key, value)?.into());
+            }
+            "columns" => {
+                let n = parse_int_field(key, value)?;
+                if n != 1 && n != 2 {
+                    return Err(format!("columns takes 1 or 2, not {n}"));
+                }
+                out.insert("columns".into(), json!(n));
+            }
+            "header" => {
+                out.insert("header".into(), parse_bool_field(key, value)?.into());
+            }
+            "header-text" | "headertext" => {
+                if let Some(v) = text(Some(value)) {
+                    out.insert("headerText".into(), v.into());
+                }
+            }
+            "header-section" | "headersection" => {
+                out.insert("headerSection".into(), parse_bool_field(key, value)?.into());
+            }
+            "footer" => {
+                out.insert("footer".into(), parse_bool_field(key, value)?.into());
+            }
+            "footer-text" | "footertext" => {
+                if let Some(v) = text(Some(value)) {
+                    out.insert("footerText".into(), v.into());
+                }
+            }
+            "equation-numbering" | "equationnumbering" => {
+                out.insert("equationNumbering".into(), parse_bool_field(key, value)?.into());
+            }
+            "chapter-breaks" | "chapterbreaks" => {
+                out.insert("chapterBreaks".into(), parse_bool_field(key, value)?.into());
+            }
+            "page-numbers" | "pagenumbers" => {
+                out.insert("pageNumbers".into(), parse_bool_field(key, value)?.into());
+            }
+            "page-number-start" | "pagenumberstart" => {
+                out.insert("pageNumberStart".into(), json!(parse_int_field(key, value)?));
+            }
+            "page-number-offset" | "pagenumberoffset" => {
+                out.insert("pageNumberOffset".into(), json!(parse_int_field(key, value)?));
+            }
+            "watermark" => {
+                if let Some(v) = text(Some(value)) {
+                    out.insert("watermark".into(), v.into());
+                }
+            }
+            "cover-full-bleed" | "coverfullbleed" => {
+                out.insert("coverFullBleed".into(), parse_bool_field(key, value)?.into());
+            }
+            "cover-background" | "coverbackground" => {
+                if let Some(v) = text(Some(value)) {
+                    out.insert("coverBackground".into(), v.into());
+                }
+            }
+            _ => {}
+        }
+    }
+    if !out.is_empty() {
+        let mut check_map = out.clone();
+        check_map.remove("theme");
+        check_map.remove("style");
+        if let Some(issue) = underleaf_document::publishing::publishing_issue(&check_map) {
+            return Err(format!("{}: {}", issue.path.join("."), issue.message));
+        }
+        let issues = underleaf_document::theme::style_issues(out.get("theme"), out.get("style"));
+        if !issues.is_empty() {
+            return Err(issues.iter().map(|i| i.message.as_str()).collect::<Vec<_>>().join(" "));
+        }
+    }
+    Ok(out)
+}
+
 #[derive(Debug, PartialEq)]
 pub enum Split {
     None,
-    Ok { front_matter: Json, rest: String, ignored: Vec<String>, number_sections: Option<bool>, cover: Option<Json>, max_pages: Option<Option<u32>> },
+    Ok {
+        front_matter: Json,
+        rest: String,
+        ignored: Vec<String>,
+        number_sections: Option<bool>,
+        cover: Option<Json>,
+        max_pages: Option<Option<u32>>,
+        publishing: Json,
+    },
     Invalid { message: String, rest: String },
 }
 
@@ -440,12 +630,16 @@ pub fn split_front_matter(markdown: &str) -> Split {
         }
         Some(_) => return invalid("The front matter is invalid (max-pages takes a whole number of pages, such as 1, not \"[object Object]\"); it was not applied.".into()),
     };
+    let publishing = match to_publishing(&yaml) {
+        Ok(p) => p,
+        Err(message) => return invalid(format!("The front matter is invalid ({message}); it was not applied.")),
+    };
     let ignored = yaml.iter().map(|(k, _)| k.clone()).filter(|k| !is_known(k)).collect();
     let number_sections = match numbering {
         Some(Yaml::Str(s)) if !s.is_empty() => Some(is_true(s)),
         _ => None,
     };
-    Split::Ok { front_matter: front, rest, ignored, number_sections, cover, max_pages }
+    Split::Ok { front_matter: front, rest, ignored, number_sections, cover, max_pages, publishing }
 }
 
 // --- Writing front matter back as YAML (`frontMatterYaml`) ------------------------------------

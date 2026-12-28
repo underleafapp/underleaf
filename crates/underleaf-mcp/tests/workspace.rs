@@ -196,3 +196,68 @@ fn a_write_whose_operations_were_lost_points_to_the_flat_markdown_actions() {
     assert!(text.contains("Rewritten.") && !text.contains("Second."), "{text}");
     assert!(text.find("Rewritten.") < text.find("First."), "{text}");
 }
+
+#[test]
+fn yaml_style_knobs_and_create_publishing_work_in_one_shot() {
+    let dir = tempfile::tempdir().unwrap();
+    let rt = Runtime::new(dir.path().canonicalize().unwrap());
+    let md = "---\ntitle: Cat Guide\ntheme: editorial\nmargin: compact\nfont-size: 10\ncolumns: 2\njustify: true\nstyle:\n  surface: ivory\n  accent: \"#c2410c\"\n  body-font: lora\n---\n\n## Intro {#intro}\n\nHello cats.\n";
+    let created = call(&rt, "underleaf_document", json!({
+        "action": "create",
+        "title": "Cats",
+        "fileName": "cats.underleaf",
+        "markdown": md,
+        "open": false
+    }));
+    let snap = rt.capture(created["target"]["path"].as_str().unwrap()).unwrap();
+    assert_eq!(snap.document.publishing["theme"], "editorial");
+    assert_eq!(snap.document.publishing["margin"], "compact");
+    assert_eq!(snap.document.publishing["fontSize"], 10.0);
+    assert_eq!(snap.document.publishing["columns"], 2);
+    assert_eq!(snap.document.publishing["justify"], true);
+    assert_eq!(snap.document.publishing["style"]["bodyFont"], "lora");
+    assert_eq!(snap.document.publishing["style"]["accent"], "#c2410c");
+    assert_eq!(snap.document.publishing["frontMatter"]["title"], "Cat Guide");
+
+    let created2 = call(&rt, "underleaf_document", json!({
+        "action": "create",
+        "title": "Styled",
+        "fileName": "styled.underleaf",
+        "publishing": { "theme": "spec", "margin": "wide" },
+        "markdown": "## Scope\n\nOne call.",
+        "open": false
+    }));
+    let snap2 = rt.capture(created2["target"]["path"].as_str().unwrap()).unwrap();
+    assert_eq!(snap2.document.publishing["theme"], "spec");
+    assert_eq!(snap2.document.publishing["margin"], "wide");
+}
+
+#[test]
+fn quick_reference_drawing_preview_and_compact_insert_report() {
+    let dir = tempfile::tempdir().unwrap();
+    let rt = Runtime::new(dir.path().canonicalize().unwrap());
+    let quick = call(&rt, "underleaf_read", json!({"action": "reference", "topic": "quick"}));
+    assert!(quick["themes"].as_array().is_some_and(|a| !a.is_empty()));
+    assert!(quick["styleTokens"]["bodyFont"].is_array());
+    assert!(quick["frontMatterYaml"].is_array());
+
+    let drawing_md = "```drawing {#fig-arch}\n{\"shapes\":[{\"kind\":\"rect\",\"id\":\"client\",\"at\":[10,20],\"size\":[20,12],\"label\":\"Client\"},{\"kind\":\"rect\",\"id\":\"server\",\"at\":[60,20],\"size\":[20,12],\"label\":\"Server\"},{\"kind\":\"arrow\",\"from\":\"client.right\",\"to\":\"server.left\",\"label\":\"HTTPS\"}]}\n```\n";
+    let doc = call(&rt, "underleaf_document", json!({"action":"create","markdown":drawing_md,"open":false}));
+    let preview = call(&rt, "underleaf_read", json!({"action":"drawing_preview","target":doc["target"],"nodeId":"fig-arch"}));
+    assert!(preview["svg"].as_str().unwrap().starts_with("<svg"), "{preview}");
+    assert!(preview["svg"].as_str().unwrap().contains("HTTPS"), "{preview}");
+    assert_eq!(preview["diagnostics"], json!([]));
+
+    let long_para = "word ".repeat(80);
+    let inserted = call(&rt, "underleaf_apply", json!({
+        "action": "insert_markdown",
+        "target": doc["target"],
+        "expectedRevision": doc["expectedRevision"],
+        "markdown": format!("{} {{#long-p}}", long_para.trim())
+    }));
+    let block = inserted["edited"]["blocks"].as_array().unwrap().iter().find(|b| b["id"] == "long-p").unwrap();
+    assert_eq!(block["inserted"], true, "{block}");
+    assert!(block.get("after").is_none(), "{block}");
+    assert!(block["chars"].as_u64().unwrap() > 240, "{block}");
+}
+
