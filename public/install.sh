@@ -423,6 +423,7 @@ fi
 [ "$path_added" = 1 ] && say "  ${dim}Open a new terminal first so your shell finds underleaf.$reset"
 # The setup prompt (src/lib/agent-setup-prompt.ts, same words): the agent connects itself to Underleaf.
 if [ "$cli_installed" = 1 ]; then
+  "$install_dir/underleaf" skill install >/dev/null 2>&1 || true
   if [ "$os" = darwin ]; then docs="$HOME/Library/Application Support/Underleaf/Documents"; else docs="${XDG_DATA_HOME:-$HOME/.local/share}/Underleaf/Documents"; fi
   mkdir -p "$docs" 2>/dev/null || true
   server="\"$install_dir/underleaf\" mcp serve --root \"$docs\""

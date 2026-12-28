@@ -6,24 +6,65 @@ pub fn render(rt: &Runtime, input: Map<String, Value>) -> Result<Value, AgentErr
     let path = input["target"]["path"].as_str().unwrap_or_default();
     let snapshot = rt.capture(path)?;
     let temp = tempfile::tempdir().map_err(|e| AgentError::new("EXPORT_FAILED", e.to_string()))?;
+    let contact_sheet = input.get("contactSheet").and_then(Value::as_bool).unwrap_or(false);
+    let pages: Option<Vec<u64>> = input
+        .get("pages")
+        .and_then(Value::as_array)
+        .map(|arr| arr.iter().filter_map(Value::as_u64).filter(|p| *p >= 1).collect())
+        .filter(|v: &Vec<u64>| !v.is_empty());
     let page = input.get("page").and_then(Value::as_u64);
-    let printed = export_pdf::render(
+    let is_preview = contact_sheet || pages.is_some() || page.is_some();
+    let options = export_pdf::RenderOptions {
+        preview_page: if contact_sheet || pages.is_some() { None } else { page },
+        preview_pages: pages.clone(),
+        contact_sheet,
+        layout_only: !is_preview,
+        skip_pdf: true,
+        use_warm: true,
+    };
+    let printed = export_pdf::render_with_options(
         &snapshot.document.title,
         json!(snapshot.document),
         &rt.resolve(path)?,
         &temp.path().join("inspection.pdf"),
-        Some(page.unwrap_or(1)),
+        options,
         &|_| {},
     )?;
-    let mut report = json!({"pageCount":printed.page_count, "expectedRevision":{"fileDigest":snapshot.file_digest},
-        "problems":rt.print_problems(path,&printed.problems)});
+    let mut report = json!({
+        "pageCount": printed.page_count,
+        "expectedRevision": { "fileDigest": snapshot.file_digest },
+        "problems": rt.print_problems(path, &printed.problems)
+    });
     if printed.layout.is_null() && page != Some(1) {
         return Err(AgentError::new(
             "EXPORT_FAILED",
             "Update the Underleaf desktop printer for layout measurements and page selection.",
         ));
     }
-    if let Some(page) = page {
+    if contact_sheet {
+        let raw = printed
+            .contact_sheet
+            .as_deref()
+            .and_then(|s| s.strip_prefix("data:image/png;base64,"))
+            .ok_or_else(|| AgentError::new("EXPORT_FAILED", "Update the Underleaf desktop printer for contact-sheet previews."))?;
+        report["png"] = json!(raw);
+        report["contactSheet"] = json!(true);
+    } else if let Some(requested) = pages {
+        if !printed.previews.is_empty() {
+            let items: Vec<Value> = printed
+                .previews
+                .iter()
+                .filter_map(|(p, data)| Some(json!({ "page": p, "png": data.strip_prefix("data:image/png;base64,")? })))
+                .collect();
+            report["previews"] = json!(items);
+            report["pages"] = json!(requested);
+        } else if let Some(raw) = printed.preview.as_deref().and_then(|s| s.strip_prefix("data:image/png;base64,")) {
+            report["png"] = json!(raw);
+            report["page"] = json!(requested[0]);
+        } else {
+            return Err(AgentError::new("EXPORT_FAILED", "The printer returned no previews."));
+        }
+    } else if let Some(page) = page {
         let png = printed
             .preview
             .as_deref()
@@ -46,4 +87,46 @@ pub fn render(rt: &Runtime, input: Map<String, Value>) -> Result<Value, AgentErr
         report["layout"] = layout;
     }
     Ok(report)
+}
+
+fn find_node<'a>(nodes: &'a [Value], id: &str) -> Option<&'a Value> {
+    for node in nodes {
+        if node.get("id").and_then(Value::as_str) == Some(id) {
+            return Some(node);
+        }
+        if let Some(children) = node.get("children").and_then(Value::as_array) {
+            if let Some(found) = find_node(children, id) {
+                return Some(found);
+            }
+        }
+    }
+    None
+}
+
+/// Instant pure-Rust SVG preview and geometry check for a single `drawing` block (zero Chromium).
+pub fn drawing_preview(rt: &Runtime, input: Map<String, Value>) -> Result<Value, AgentError> {
+    let path = input["target"]["path"].as_str().unwrap_or_default();
+    let node_id = input["nodeId"].as_str().ok_or_else(|| AgentError::new("INVALID_INPUT", "Supply nodeId of the drawing block."))?;
+    let snapshot = rt.capture(path)?;
+    let Some(node) = find_node(&snapshot.document.content, node_id) else {
+        return Err(AgentError::new("TARGET_NOT_FOUND", format!("No block with id \"{node_id}\" exists in this document.")));
+    };
+    if node.get("type").and_then(Value::as_str) != Some("drawing") {
+        return Err(AgentError::new("INVALID_INPUT", format!("Block \"{node_id}\" is not a drawing block.")));
+    }
+    let svg = underleaf_document::drawing_shapes::render_drawing_svg(node);
+    let issues: Vec<Value> = node
+        .get("shapes")
+        .and_then(Value::as_array)
+        .map(|s| underleaf_document::drawing_shapes::check_drawing_shapes(s))
+        .unwrap_or_default()
+        .into_iter()
+        .map(|i| json!({ "code": i.code, "severity": i.severity, "message": i.message }))
+        .collect();
+    Ok(json!({
+        "nodeId": node_id,
+        "svg": svg,
+        "diagnostics": issues,
+        "expectedRevision": { "fileDigest": snapshot.file_digest },
+    }))
 }

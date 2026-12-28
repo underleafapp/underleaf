@@ -106,11 +106,23 @@ pub fn terminal_node() -> S {
 fn coord() -> S {
     S::Num { min: Some(-50.0), exclusive_min: None, max: Some(200.0) }
 }
-fn point() -> S {
+fn coord_pair() -> S {
     S::Tuple(vec![coord(), coord()])
 }
+fn point() -> S {
+    S::Union(vec![
+        coord_pair(),
+        trimmed(1, 160),
+        strict_object(vec![
+            ("ref", trimmed(1, 128), false),
+            ("anchor", trimmed(1, 32), true),
+            ("dx", S::Num { min: Some(-200.0), exclusive_min: None, max: Some(200.0) }, true),
+            ("dy", S::Num { min: Some(-200.0), exclusive_min: None, max: Some(200.0) }, true),
+        ]),
+    ])
+}
 fn points(min: usize) -> S {
-    S::Arr { item: Box::new(point()), min: Some(min), max: Some(500) }
+    S::Arr { item: Box::new(coord_pair()), min: Some(min), max: Some(500) }
 }
 fn color() -> S {
     trimmed(1, 64)

@@ -210,6 +210,7 @@ if ($pathAdded) { Write-Host "  Open a new terminal first so it finds underleaf.
 if ($cliInstalled) {
   $docs = Join-Path $env:APPDATA "Underleaf\Documents"
   $cli = Join-Path $installDir "underleaf.exe"
+  try { & $cli skill install 2>$null | Out-Null } catch {}
   New-Item -ItemType Directory -Force -Path $docs | Out-Null
   $prompt = "Connect yourself to Underleaf, my document editor, so you can read, edit and print my Underleaf documents as PDFs. Underleaf is a local MCP server that talks over stdin and stdout. The whole line is: `"$cli`" mcp serve --root `"$docs`". Add it to your own app's MCP settings, for every project, under the name `"underleaf`", the way your app normally adds MCP servers (its own command, or its MCP config file). Keep every other server and setting exactly as it is. Then tell me to restart you so the Underleaf tools load."
   # The prompt also goes to the clipboard, so it is one paste away.

@@ -1,7 +1,7 @@
 [
   {
     "name": "underleaf_read",
-    "description": "Read documents and inspect results. document_list(query?,sort?:recent) searches this root. editor_context(target?) returns active selections, verified passage context and expectedRevision. document_read(target) returns Markdown with IDs. Use mode outline, section with headingId, or metadata for publishing, variables and path. With target: document_check, document_layout, document_preview(page), comment_list, asset_list, history_list, history_read(snapshotId), history_diff(fromSnapshotId,toSnapshotId?). template_list(source?,query?,starter?) defaults to personal, template_read(templateId). reference(topic?,operationId?,nodeType?) defaults to capabilities.",
+    "description": "Read documents and inspect results. document_list(query?,sort?:recent) searches this root. editor_context(target?) returns active selections, verified passage context and expectedRevision. document_read(target) returns Markdown with IDs. Use mode outline, section with headingId, or metadata for publishing, variables and path. With target: document_check, document_layout, document_preview(page,pages?,contactSheet?), drawing_preview(nodeId), comment_list, asset_list, history_list, history_read(snapshotId), history_diff(fromSnapshotId,toSnapshotId?). template_list(source?,query?,starter?) defaults to personal, template_read(templateId). reference(topic?,operationId?,nodeType?) defaults to capabilities (use quick for a compact cheat-sheet).",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -14,6 +14,7 @@
             "document_check",
             "document_layout",
             "document_preview",
+            "drawing_preview",
             "comment_list",
             "reference",
             "asset_list",
@@ -23,13 +24,17 @@
             "history_read",
             "history_diff"
           ],
-          "description": "Required fields by action (pass as sibling properties): document_read(target), document_list(), editor_context(), document_check(target), document_layout(target), document_preview(target), comment_list(target), reference(), asset_list(target), template_list(), template_read(templateId), history_list(target), history_read(target, snapshotId), history_diff(target, fromSnapshotId)."
+          "description": "Required fields by action (pass as sibling properties): document_read(target), document_list(), editor_context(), document_check(target), document_layout(target), document_preview(target), drawing_preview(target, nodeId), comment_list(target), reference(), asset_list(target), template_list(), template_read(templateId), history_list(target), history_read(target, snapshotId), history_diff(target, fromSnapshotId)."
         },
         "operationId": {
           "type": "string"
         },
         "nodeType": {
           "type": "string"
+        },
+        "nodeId": {
+          "type": "string",
+          "description": "Block ID for drawing_preview"
         },
         "scope": {
           "anyOf": [
@@ -103,6 +108,19 @@
           "type": "integer",
           "minimum": 1
         },
+        "pages": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "maxItems": 24,
+          "description": "Render multiple pages in one pass for document_preview"
+        },
+        "contactSheet": {
+          "type": "boolean",
+          "description": "Render all pages tiled in one PNG image for document_preview"
+        },
         "starter": {
           "type": "string"
         },
@@ -113,7 +131,8 @@
             "operation",
             "node_schema",
             "fonts",
-            "formats"
+            "formats",
+            "quick"
           ]
         },
         "mode": {
@@ -382,6 +401,11 @@
             "resume",
             "notes"
           ]
+        },
+        "publishing": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Optional publishing settings (theme, style, fontSize, margin, columns, etc.) applied before markdown on create."
         },
         "open": {
           "type": "boolean",

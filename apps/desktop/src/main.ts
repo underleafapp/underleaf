@@ -11,7 +11,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, sc
 import * as attention from "./attention"
 import * as commandLine from "./command-line"
 import { engine } from "./engine"
-import { exportRequestFile, prepareExport, runExport } from "./export"
+import { exportRequestFile, exportServerMode, prepareExport, runExport, runExportServer } from "./export"
 import { APP_ID, registerFileTypes } from "./file-types"
 import { buildMenu, confirmDialog, popupMenu, textContextMenu, type MenuState } from "./menu"
 import * as pdf from "./print"
@@ -60,12 +60,12 @@ app.commandLine.appendSwitch("disable-field-trial-config")
 // Printing a PDF never needs Google, and someone who said Do Not Track gets no dictionary download either:
 // Chromium is told the address doesn't exist, so it is never contacted (switching spelling off came too late,
 // after the download had started).
-if (exportRequestFile || process.env.DO_NOT_TRACK === "1" || process.env.UNDERLEAF_TELEMETRY === "0" || process.env.UNDERLEAF_TELEMETRY === "off") {
+if (exportRequestFile || exportServerMode || process.env.DO_NOT_TRACK === "1" || process.env.UNDERLEAF_TELEMETRY === "0" || process.env.UNDERLEAF_TELEMETRY === "off") {
   app.commandLine.appendSwitch("host-resolver-rules", "MAP redirector.gvt1.com ~NOTFOUND, MAP *.gvt1.com ~NOTFOUND, MAP clients2.google.com ~NOTFOUND, MAP update.googleapis.com ~NOTFOUND")
 }
 // Windows ties notifications, the Jump List and the taskbar button to this id (also on the Start menu shortcut).
 if (process.platform === "win32") app.setAppUserModelId(APP_ID)
-if (exportRequestFile) prepareExport()
+if (exportRequestFile || exportServerMode) prepareExport()
 else if (process.env.UNDERLEAF_USER_DATA) app.setPath("userData", path.resolve(process.env.UNDERLEAF_USER_DATA, "chromium"))
 registerScheme()
 
@@ -864,13 +864,14 @@ engine.onEmit((name, payload) => {
 // ---- the app ------------------------------------------------------------------
 
 const exportRequest = exportRequestFile
-if (exportRequest) {
-  // The command line printing one document (export.ts): no windows of its own, and it runs beside an open app.
+if (exportRequest || exportServerMode) {
+  // The command line printing one document or keeping a warm worker (export.ts): no windows of its own, and it runs beside an open app.
   app.on("window-all-closed", () => {})
   app.whenReady().then(() => {
     serveHeadless()
     handleScheme()
-    void runExport(exportRequest)
+    if (exportRequest) void runExport(exportRequest)
+    else void runExportServer()
   })
 } else if (!app.requestSingleInstanceLock()) {
   app.exit(0)

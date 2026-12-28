@@ -17,6 +17,7 @@ pub mod run_command;
 pub mod runtime;
 pub mod server;
 pub mod shape;
+pub mod skill;
 pub mod sources;
 pub mod stdio_guard;
 pub mod template_ops;

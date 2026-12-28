@@ -22,7 +22,7 @@ use std::process::ExitCode;
 use serde_json::{json, Value};
 use crate::runtime::Runtime;
 
-const USAGE: &str = "underleaf mcp serve [--root <folder>]\nunderleaf tool <name> [<json>|-]\nunderleaf read <file> [--format markdown|json]\nunderleaf check <file>   (exits 2 when the document has errors)\nunderleaf export <file> [--out <file.pdf>]   (a PDF, as Export in the app makes it)\nunderleaf open <file>... [--port <n>] [--browser] [--continuous]   (the editor at a local address, for any browser; saves go to the file)\nunderleaf login | logout | whoami   (your Underleaf account, for share links)\nunderleaf share <file> [--off]   (a read-only link anyone can open; sharing again updates it, --off turns it off)\n\nGlobal: --root <folder> (default: the current folder; for read, check, export and a tool input naming a document, that document's folder). Tool names and inputs: underleaf tool underleaf_read '{\"action\":\"reference\"}'.";
+const USAGE: &str = "underleaf mcp serve [--root <folder>]\nunderleaf tool <name> [<json>|-]\nunderleaf read <file> [--format markdown|json]\nunderleaf check <file>   (exits 2 when the document has errors)\nunderleaf build <file.md> [--out <file.underleaf>] [--title <title>] [--pdf [<file.pdf>]]   (compile Markdown with YAML style knobs in one shot)\nunderleaf layout <file>   (fast layout metrics without generating a PDF)\nunderleaf preview <file> [--page <n> | --contact-sheet] [--out <file.png>]   (PNG preview without generating a PDF)\nunderleaf export <file> [--out <file.pdf>]   (a PDF, as Export in the app makes it)\nunderleaf open <file>... [--port <n>] [--browser] [--continuous]   (the editor at a local address, for any browser; saves go to the file)\nunderleaf skill [install [--agent auto|opencode|claude|codex|all] | show]   (install the Underleaf skill for your agent)\nunderleaf login | logout | whoami   (your Underleaf account, for share links)\nunderleaf share <file> [--off]   (a read-only link anyone can open; sharing again updates it, --off turns it off)\n\nGlobal: --root <folder> (default: the current folder; for read, check, export and a tool input naming a document, that document's folder). Tool names and inputs: underleaf tool underleaf_read '{\"action\":\"reference\"}'.";
 
 struct Args {
     root: std::path::PathBuf,
@@ -47,7 +47,14 @@ impl Args {
                     }
                     None => flags.push(("--root".into(), None)),
                 },
-                "--out" | "--format" | "--port" => flags.push((arg.clone(), it.next())),
+                "--out" | "--format" | "--port" | "--page" | "--agent" | "--title" => flags.push((arg.clone(), it.next())),
+                "--pdf" => {
+                    let val = it.peek().filter(|next| !next.starts_with("--")).cloned();
+                    if val.is_some() {
+                        it.next();
+                    }
+                    flags.push((arg.clone(), val));
+                }
                 a if a.starts_with("--") => flags.push((arg.clone(), None)),
                 _ => words.push(arg),
             }
@@ -147,7 +154,28 @@ fn inside(path: &std::path::Path, root: &std::path::Path) -> bool {
 }
 
 /// The options the commands read; anything else is a typo the person should hear about.
-const KNOWN_FLAGS: [&str; 10] = ["--out", "--format", "--port", "--compact", "--browser", "--version", "--help", "--root", "--off", "--continuous"];
+const KNOWN_FLAGS: [&str; 16] = ["--out", "--format", "--port", "--compact", "--browser", "--version", "--help", "--root", "--off", "--continuous", "--pdf", "--page", "--contact-sheet", "--agent", "--title", "--pages"];
+
+fn base64_decode(input: &str) -> Option<Vec<u8>> {
+    let val = |b: u8| match b {
+        b'A'..=b'Z' => Some(b - b'A'),
+        b'a'..=b'z' => Some(b - b'a' + 26),
+        b'0'..=b'9' => Some(b - b'0' + 52),
+        b'+' => Some(62),
+        b'/' => Some(63),
+        _ => None,
+    };
+    let clean: Vec<u8> = input.bytes().filter(|b| !b.is_ascii_whitespace() && *b != b'=').collect();
+    let mut out = Vec::with_capacity(clean.len() * 3 / 4);
+    for chunk in clean.chunks(4) {
+        if chunk.len() < 2 {
+            return None;
+        }
+        let n = chunk.iter().enumerate().try_fold(0u32, |acc, (i, &b)| Some(acc | (u32::from(val(b)?) << (18 - 6 * i))))?;
+        out.extend_from_slice(&n.to_be_bytes()[1..chunk.len()]);
+    }
+    Some(out)
+}
 
 fn command_line() -> ExitCode {
     let args = Args::parse();
@@ -159,7 +187,7 @@ fn command_line() -> ExitCode {
         eprintln!("Unknown option {unknown}.\n\n{USAGE}");
         return ExitCode::FAILURE;
     }
-    if let Some((name, None)) = args.flags.iter().find(|(name, value)| matches!(name.as_str(), "--root" | "--out" | "--port" | "--format") && value.is_none()) {
+    if let Some((name, None)) = args.flags.iter().find(|(name, value)| matches!(name.as_str(), "--root" | "--out" | "--port" | "--format" | "--page" | "--agent" | "--title") && value.is_none()) {
         eprintln!("{name} needs a value.\n\n{USAGE}");
         return ExitCode::FAILURE;
     }
@@ -173,7 +201,7 @@ fn command_line() -> ExitCode {
             eprintln!("underleaf tool takes a tool name and one JSON input; {extra} is one argument too many (quote the JSON).\n\n{USAGE}");
             ExitCode::FAILURE
         }
-        ["read" | "check" | "export" | "share", _, extra, ..] => {
+        ["read" | "check" | "export" | "share" | "build" | "layout" | "preview", _, extra, ..] => {
             eprintln!("{} takes one document; {extra} is one argument too many.\n\n{USAGE}", words[0]);
             ExitCode::FAILURE
         }
@@ -213,6 +241,147 @@ fn command_line() -> ExitCode {
             let errors = output.structured.as_ref().and_then(|v| v["diagnostics"].as_array()).is_some_and(|d| d.iter().any(|d| d["severity"] == "error"));
             let printed = print_output(output);
             if errors { ExitCode::from(2) } else { printed }
+        }
+        ["build", file] => {
+            let source = args.root.join(file);
+            let markdown = match std::fs::read_to_string(&source) {
+                Ok(text) => text,
+                Err(error) => {
+                    eprintln!("Could not read {}: {error}", source.display());
+                    return ExitCode::FAILURE;
+                }
+            };
+            let out_path = match args.flag("--out") {
+                Some(Some(out)) => args.root.join(out),
+                _ => source.with_extension("underleaf"),
+            };
+            let out_dir = out_path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| std::path::Path::new(".")).to_path_buf();
+            if let Err(error) = std::fs::create_dir_all(&out_dir) {
+                eprintln!("Could not create {}: {error}", out_dir.display());
+                return ExitCode::FAILURE;
+            }
+            let stem = out_path.file_stem().and_then(|s| s.to_str()).unwrap_or("document");
+            let title = args.flag("--title").and_then(Option::as_deref).unwrap_or(stem);
+            let temp_name = format!("underleaf-build-{}.underleaf", uuid::Uuid::new_v4());
+            let rt = Runtime::new(&out_dir);
+            let created = rt.call("underleaf_document", &json!({
+                "action": "create",
+                "title": title,
+                "fileName": temp_name,
+                "markdown": markdown,
+                "open": false,
+            }));
+            if created.is_error {
+                return print_output(created);
+            }
+            let built = created.structured.unwrap_or_default();
+            let temp_file = out_dir.join(built["target"]["path"].as_str().unwrap_or(&temp_name));
+            if let Err(error) = std::fs::rename(&temp_file, &out_path) {
+                let _ = std::fs::remove_file(&temp_file);
+                eprintln!("Could not write {}: {error}", out_path.display());
+                return ExitCode::FAILURE;
+            }
+            let check = rt.check(&out_path.to_string_lossy()).unwrap_or_else(|_| json!({ "diagnostics": [] }));
+            let diagnostics = check["diagnostics"].clone();
+            let has_errors = diagnostics.as_array().is_some_and(|d| d.iter().any(|d| d["severity"] == "error"));
+            let mut summary = json!({
+                "path": out_path.to_string_lossy(),
+                "diagnostics": diagnostics,
+            });
+            if let Some(pdf_opt) = args.flag("--pdf") {
+                let pdf_out = pdf_opt.as_deref().map(|p| args.root.join(p)).unwrap_or_else(|| crate::export_pdf::default_output(&out_path));
+                crate::export_pdf::stop_on_ctrl_c();
+                match crate::export_pdf::print(&out_path, &pdf_out, &|line| eprintln!("{line}")) {
+                    Ok(printed) => {
+                        summary["pdf"] = json!({
+                            "path": printed.output.to_string_lossy(),
+                            "pageCount": printed.page_count,
+                            "byteLength": printed.byte_length,
+                        });
+                    }
+                    Err(error) => {
+                        eprintln!("{}", error.message);
+                        return ExitCode::FAILURE;
+                    }
+                }
+            }
+            println!("{}", serde_json::to_string_pretty(&summary).unwrap_or_default());
+            if has_errors { ExitCode::from(2) } else { ExitCode::SUCCESS }
+        }
+        ["layout", file] => {
+            let output = Runtime::new(args.root_for(file)).call("underleaf_read", &json!({ "action": "document_layout", "target": target(&abs(&args, file)) }));
+            print_output(output)
+        }
+        ["preview", file] => {
+            let contact_sheet = args.flag("--contact-sheet").is_some();
+            let page = match args.flag("--page") {
+                Some(Some(raw)) => match raw.parse::<u64>().ok().filter(|n| *n >= 1) {
+                    Some(n) => n,
+                    None => {
+                        eprintln!("--page takes a positive page number, like 1.");
+                        return ExitCode::FAILURE;
+                    }
+                },
+                _ => 1,
+            };
+            let req = if contact_sheet {
+                json!({ "action": "document_preview", "target": target(&abs(&args, file)), "contactSheet": true })
+            } else {
+                json!({ "action": "document_preview", "target": target(&abs(&args, file)), "page": page })
+            };
+            let output = Runtime::new(args.root_for(file)).call("underleaf_read", &req);
+            if output.is_error {
+                return print_output(output);
+            }
+            let data = output.structured.unwrap_or_default();
+            let Some(png_b64) = data["png"].as_str() else {
+                eprintln!("No preview image was returned.");
+                return ExitCode::FAILURE;
+            };
+            let Some(bytes) = base64_decode(png_b64) else {
+                eprintln!("Could not decode preview PNG.");
+                return ExitCode::FAILURE;
+            };
+            let doc_path = args.root.join(file);
+            let default_name = if contact_sheet {
+                format!("{}-preview.png", doc_path.file_stem().and_then(|s| s.to_str()).unwrap_or("document"))
+            } else {
+                format!("{}-page-{page}.png", doc_path.file_stem().and_then(|s| s.to_str()).unwrap_or("document"))
+            };
+            let out_path = args.flag("--out").and_then(Option::as_deref).map(|p| args.root.join(p)).unwrap_or_else(|| doc_path.with_file_name(default_name));
+            if let Err(error) = std::fs::write(&out_path, bytes) {
+                eprintln!("Could not write {}: {error}", out_path.display());
+                return ExitCode::FAILURE;
+            }
+            println!("Wrote {} ({} pages)", out_path.display(), data["pageCount"].as_u64().unwrap_or(0));
+            ExitCode::SUCCESS
+        }
+        ["skill"] | ["skill", "install"] => {
+            let Some(home) = dirs::home_dir() else {
+                eprintln!("Could not determine home directory.");
+                return ExitCode::FAILURE;
+            };
+            let spec = args.flag("--agent").and_then(Option::as_deref).unwrap_or("auto");
+            match crate::skill::install(spec, &home) {
+                Ok(written) if written.is_empty() => {
+                    println!("No supported agent config folders (~/.config/opencode, ~/.claude, ~/.codex) were found. Pass --agent all, opencode, claude, or codex.");
+                    ExitCode::SUCCESS
+                }
+                Ok(written) => {
+                    for (target, path) in written {
+                        println!("Installed {} skill at {}", target.name(), path.display());
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(error) => {
+                    eprintln!("{error}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        ["skill", "show"] => {
+            print!("{}", crate::skill::SKILL_MD);
+            ExitCode::SUCCESS
         }
         ["export", file] => {
             let document = args.root.join(file);
@@ -380,7 +549,7 @@ fn command_line() -> ExitCode {
 }
 
 /// The commands the command line answers; anything else, as `underleaf-mcp`, is the MCP server's flags.
-const COMMANDS: [&str; 12] = ["mcp", "tool", "read", "check", "export", "open", "version", "help", "login", "logout", "whoami", "share"];
+const COMMANDS: [&str; 16] = ["mcp", "tool", "read", "check", "build", "layout", "preview", "export", "open", "skill", "version", "help", "login", "logout", "whoami", "share"];
 
 /// Whether this program was started under the server's name (`underleaf-mcp`, `underleaf-mcp.exe`).
 fn called_as_server() -> bool {
@@ -450,6 +619,7 @@ fn serve(root: std::path::PathBuf, commands: Option<crate::run_command::CommandC
     let result = runtime.block_on(crate::serve_stdio_full(root, commands, sources));
     // The stdin reader may still be blocked: let it go rather than wait for it.
     runtime.shutdown_background();
+    crate::export_pdf::stop_warm_printer();
     // The client went away (or stopped this server): a page open on its editor keeps its address and saves.
     crate::editor_server::hand_to_linger();
     match result {

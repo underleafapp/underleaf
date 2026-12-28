@@ -308,7 +308,7 @@
     }
    ]
   },
-  "issue": "Invalid input: expected tuple, received undefined"
+  "issue": "Invalid input"
  },
  {
   "node": {
@@ -335,7 +335,7 @@
     }
    ]
   },
-  "issue": "Too big: expected array to have <=2 items"
+  "issue": "Invalid input"
  },
  {
   "node": {

@@ -39,6 +39,51 @@ Group writes with one fresh reviewId per request. Use underleaf_document share_s
     INSTRUCTIONS.replace("{{START}}", &start)
 }
 
+/// A compact single-call cheat-sheet of valid themes, style tokens, front-matter keys, block fences, and drawing rules.
+pub fn quick_reference() -> Value {
+    serde_json::json!({
+        "themes": underleaf_document::theme::theme_ids(),
+        "styleTokens": {
+            "surface": underleaf_document::theme::SURFACE_IDS,
+            "accent": "#rrggbb (contrast >= 3:1)",
+            "bodyFont": underleaf_document::theme::THEME_TEXT_FONTS,
+            "headingFont": underleaf_document::theme::THEME_TEXT_FONTS,
+            "monoFont": underleaf_document::theme::THEME_MONO_FONTS,
+            "typeScale": ["compact", "standard", "expressive"],
+            "headingWeight": ["regular", "bold"],
+            "headingColor": ["ink", "accent"],
+            "headingStyle": ["plain", "rule", "bar"],
+            "spacing": ["tight", "normal", "airy"],
+            "corners": ["square", "soft", "round"],
+            "tableStyle": ["minimal", "lined", "striped", "grid"],
+            "paragraphStyle": ["spaced", "indented"],
+            "headingCase": ["normal", "small-caps"]
+        },
+        "frontMatterYaml": [
+            "title", "subtitle", "author", "affiliation", "abstract", "keywords", "date",
+            "number-sections", "heading-numbering", "cover", "max-pages",
+            "theme", "style (map)", "font-size", "margin (compact|normal|wide)", "line-spacing",
+            "justify", "columns (1|2)", "paper-size", "header", "header-text", "header-section",
+            "footer", "footer-text", "equation-numbering", "chapter-breaks", "page-numbers",
+            "page-number-start", "page-number-offset", "watermark", "cover-full-bleed", "cover-background"
+        ],
+        "fences": {
+            "chart": "```chart {#fig-id} {\"chartType\":\"bar|horizontalBar|stackedBar|line|area|scatter|pie|donut\",\"labels\":[...],\"datasets\":[{\"label\":\"...\",\"data\":[...]}],\"caption\":\"...\"}",
+            "plot": "```plot {#fig-id} {\"functions\":[\"sin(x)\"],\"xMin\":-6,\"xMax\":6,\"caption\":\"...\"}",
+            "mermaid": "```mermaid {#fig-id} caption=\"...\" (flowchart, sequenceDiagram, stateDiagram-v2, erDiagram, gantt, mindmap, timeline)",
+            "drawing": "```drawing {#fig-id} {\"shapes\":[{\"kind\":\"rect\",\"id\":\"a\",\"at\":[10,20],\"size\":[20,10],\"label\":\"A\"},{\"kind\":\"arrow\",\"from\":\"a.right\",\"to\":\"b.left\"}]} (100x75 grid; anchors: center|top|bottom|left|right|top-left|top-right|bottom-left|bottom-right or {ref,anchor,dx?,dy?}; use local/data-URL SVG in img for organic illustrations)",
+            "terminal": "```terminal {#fig-id} title=\"zsh\" caption=\"...\" (raw output, ANSI colors kept; lines starting '$ ' are commands)",
+            "entry": "```entry {\"kind\":\"stats|timeline|memo|signature|problem|resume|invoice\", ...}",
+            "divs": ["::: {.callout variant=\"info|tip|warning|note|success|error\" title=\"...\"}", "::: {.columns} / ::: {.column width=\"50%\"}", "::: {.theorem|lemma|proposition|corollary|definition|remark|example|proof #id title=\"...\"}"]
+        },
+        "workflow": [
+            "Single-shot: create(title, fileName, publishing?, markdown, open=false) or CLI `underleaf build file.md --pdf`.",
+            "Correctness: trust `diagnostics` from writes and `document_check` (refs, citations, KaTeX, drawing bounds/overlaps, refused fences).",
+            "Visual checks: use `drawing_preview(nodeId)` for instant zero-Chromium SVG; `document_layout` skips PDF/PNG; `document_preview` supports `contactSheet: true` or `pages: [1, 3, 7]` in one pass."
+        ]
+    })
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

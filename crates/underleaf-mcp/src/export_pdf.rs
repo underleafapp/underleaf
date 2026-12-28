@@ -26,13 +26,28 @@ fn print_timeout(document_bytes: usize) -> Duration {
     Duration::from_secs_f64((180.0 + 240.0 * mib).min(1200.0))
 }
 
-/// A PDF written by [`print`].
+/// Options controlling what the headless desktop printer produces.
+#[derive(Default, Clone)]
+pub struct RenderOptions {
+    pub preview_page: Option<u64>,
+    pub preview_pages: Option<Vec<u64>>,
+    pub contact_sheet: bool,
+    pub layout_only: bool,
+    pub skip_pdf: bool,
+    pub use_warm: bool,
+}
+
+/// A PDF (or layout/preview) written by [`print`] or [`render_with_options`].
 pub struct Printed {
     pub output: PathBuf,
     pub page_count: u64,
     pub byte_length: u64,
-    /// The first page as a PNG data URL (apps from before `underleaf open` leave it out).
+    /// The first page (or requested page) as a PNG data URL (apps from before `underleaf open` leave it out).
     pub preview: Option<String>,
+    /// Multi-page previews (`(page, data_url)`), when `preview_pages` was requested.
+    pub previews: Vec<(u64, String)>,
+    /// Combined contact-sheet PNG data URL, when `contact_sheet` was requested.
+    pub contact_sheet: Option<String>,
     pub layout: Value,
     /// What the page could not draw as written (`{blockId, message}`), as the printing app saw it.
     pub problems: Vec<serde_json::Value>,
@@ -65,16 +80,151 @@ pub fn print(document: &Path, output: &Path, log: &dyn Fn(&str)) -> Result<Print
 
 /// Prints `value`, a document as the engine reads it, that is stored at `document` (its images resolve
 /// beside it), to `output`.
-pub(crate) fn render(title: &str, mut value: Value, document: &Path, output: &Path, preview_page: Option<u64>, log: &dyn Fn(&str)) -> Result<Printed, AgentError> {
+pub(crate) fn render(title: &str, value: Value, document: &Path, output: &Path, preview_page: Option<u64>, log: &dyn Fn(&str)) -> Result<Printed, AgentError> {
+    render_with_options(title, value, document, output, RenderOptions { preview_page, ..Default::default() }, log)
+}
+
+struct WarmPrinter {
+    app: PathBuf,
+    child: std::process::Child,
+    stdin: std::process::ChildStdin,
+    stdout: std::io::BufReader<std::process::ChildStdout>,
+    _profile: tempfile::TempDir,
+    next_id: u64,
+}
+
+static WARM_PRINTER: std::sync::LazyLock<std::sync::Mutex<Option<WarmPrinter>>> = std::sync::LazyLock::new(|| std::sync::Mutex::new(None));
+static WARM_UNAVAILABLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Stops the warm headless layout/preview worker if one is running.
+pub fn stop_warm_printer() {
+    if let Ok(mut guard) = WARM_PRINTER.lock() {
+        if let Some(mut worker) = guard.take() {
+            let _ = writeln!(worker.stdin, r#"{{"id":0,"quit":true}}"#);
+            let _ = worker.stdin.flush();
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while Instant::now() < deadline && matches!(worker.child.try_wait(), Ok(None)) {
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            let _ = worker.child.kill();
+            let _ = worker.child.wait();
+        }
+    }
+}
+
+fn spawn_warm_printer(app: &Path) -> Option<WarmPrinter> {
+    use std::io::BufRead;
+    let profile = tempfile::Builder::new().prefix("underleaf-export-warm-").tempdir().ok()?;
+    let mut command = Command::new(app);
+    command.arg("--underleaf-export-server");
+    command.env("UNDERLEAF_EXPORT_PROFILE", profile.path().join("profile")).env("UNDERLEAF_EXPORT_PARENT", std::process::id().to_string());
+    if cfg!(target_os = "linux") {
+        command.args(["--ozone-platform=headless", "--no-sandbox"]);
+    }
+    command.env_remove("ELECTRON_RUN_AS_NODE").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+    let mut child = command.spawn().ok()?;
+    let stdin = child.stdin.take()?;
+    let mut stdout = std::io::BufReader::new(child.stdout.take()?);
+    let mut line = String::new();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while Instant::now() < deadline {
+        line.clear();
+        match stdout.read_line(&mut line) {
+            Ok(0) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+            Ok(_) => {
+                if serde_json::from_str::<Value>(line.trim()).is_ok_and(|v| v.get("ready") == Some(&Value::Bool(true))) {
+                    return Some(WarmPrinter { app: app.to_path_buf(), child, stdin, stdout, _profile: profile, next_id: 1 });
+                }
+            }
+            Err(_) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    None
+}
+
+fn try_run_warm(app: &Path, request_file: &Path) -> Option<Result<(), AgentError>> {
+    use std::io::BufRead;
+    if WARM_UNAVAILABLE.load(std::sync::atomic::Ordering::Relaxed) {
+        return None;
+    }
+    let mut guard = WARM_PRINTER.lock().ok()?;
+    if guard.as_mut().is_some_and(|w| w.app != app || !matches!(w.child.try_wait(), Ok(None))) {
+        if let Some(mut old) = guard.take() {
+            let _ = old.child.kill();
+            let _ = old.child.wait();
+        }
+    }
+    if guard.is_none() {
+        match spawn_warm_printer(app) {
+            Some(worker) => *guard = Some(worker),
+            None => {
+                WARM_UNAVAILABLE.store(true, std::sync::atomic::Ordering::Relaxed);
+                return None;
+            }
+        }
+    }
+    let worker = guard.as_mut()?;
+    let id = worker.next_id;
+    worker.next_id += 1;
+    let payload = json!({ "id": id, "requestFile": request_file.to_string_lossy() });
+    if writeln!(worker.stdin, "{payload}").and_then(|_| worker.stdin.flush()).is_err() {
+        if let Some(mut old) = guard.take() {
+            let _ = old.child.kill();
+            let _ = old.child.wait();
+        }
+        return None;
+    }
+    let mut line = String::new();
+    loop {
+        line.clear();
+        match worker.stdout.read_line(&mut line) {
+            Ok(0) | Err(_) => {
+                if let Some(mut old) = guard.take() {
+                    let _ = old.child.kill();
+                    let _ = old.child.wait();
+                }
+                return None;
+            }
+            Ok(_) => {
+                let Ok(v) = serde_json::from_str::<Value>(line.trim()) else { continue };
+                if v.get("id").and_then(Value::as_u64) == Some(id) {
+                    return if v.get("ok") == Some(&Value::Bool(true)) {
+                        Some(Ok(()))
+                    } else {
+                        Some(Err(failed(v["error"].as_str().unwrap_or("Export failed.").to_string())))
+                    };
+                }
+            }
+        }
+    }
+}
+
+/// Runs the headless desktop printer with explicit layout/preview/PDF options.
+pub(crate) fn render_with_options(title: &str, mut value: Value, document: &Path, output: &Path, options: RenderOptions, log: &dyn Fn(&str)) -> Result<Printed, AgentError> {
     let document = std::path::absolute(document).map_err(|e| failed(e.to_string()))?;
     let output = std::path::absolute(output).map_err(|e| failed(e.to_string()))?;
     // Drawings an older engine saved as shapes only are rebuilt, as the editor does when it opens a file.
     underleaf_document::drawing_shapes::compile_missing_drawings(&mut value);
-    let folder = output.parent().map(Path::to_path_buf).unwrap_or_default();
-    std::fs::create_dir_all(&folder).map_err(|e| failed(format!("Could not make the folder {} for the PDF: {}", folder.display(), plain_io(&e))))?;
-    // Written beside the output and renamed onto it at the end: a folder the PDF cannot go to fails now, not after
-    // printing, and two exports to one path each leave a whole PDF (the later one).
-    let staged = tempfile::Builder::new().prefix(".underleaf-pdf-").suffix(".tmp").tempfile_in(&folder).map_err(|e| failed(format!("Could not write the PDF in {}: {}", folder.display(), plain_io(&e))))?;
+    let skip_pdf = options.skip_pdf || options.layout_only;
+    let staged = if skip_pdf {
+        None
+    } else {
+        let folder = output.parent().map(Path::to_path_buf).unwrap_or_default();
+        std::fs::create_dir_all(&folder).map_err(|e| failed(format!("Could not make the folder {} for the PDF: {}", folder.display(), plain_io(&e))))?;
+        // Written beside the output and renamed onto it at the end: a folder the PDF cannot go to fails now, not after
+        // printing, and two exports to one path each leave a whole PDF (the later one).
+        Some(tempfile::Builder::new().prefix(".underleaf-pdf-").suffix(".tmp").tempfile_in(&folder).map_err(|e| failed(format!("Could not write the PDF in {}: {}", folder.display(), plain_io(&e))))?)
+    };
 
     let app = printer(log)?;
     sweep_stale_work();
@@ -87,20 +237,33 @@ pub(crate) fn render(title: &str, mut value: Value, document: &Path, output: &Pa
         "output": printed_file.to_string_lossy(),
         "result": result_file.to_string_lossy(),
     });
-    if let Some(page) = preview_page { request["previewPage"] = json!(page); }
+    if let Some(page) = options.preview_page { request["previewPage"] = json!(page); }
+    if let Some(pages) = &options.preview_pages { request["previewPages"] = json!(pages); }
+    if options.contact_sheet { request["contactSheet"] = json!(true); }
+    if options.layout_only { request["layoutOnly"] = json!(true); }
+    if skip_pdf { request["skipPdf"] = json!(true); }
     let bytes = serde_json::to_vec(&request).unwrap_or_default();
     std::fs::write(&request_file, &bytes).map_err(|e| failed(e.to_string()))?;
-    // One print at a time on this computer: each is a whole Chromium, and a few long documents at once
-    // run a machine out of memory and all fail. The lock goes when this process ends, however it ends.
-    let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(std::env::temp_dir().join("underleaf-export.lock"));
-    if let Ok(lock) = &lock
-        && lock.try_lock().is_err()
-    {
-        log("Waiting for another PDF export on this computer to finish…");
-        let _ = lock.lock();
+
+    let mut stderr = String::new();
+    let handled_warm = if options.use_warm { try_run_warm(&app, &request_file) } else { None };
+    match handled_warm {
+        Some(Ok(())) => {}
+        Some(Err(err)) => return Err(err),
+        None => {
+            // One print at a time on this computer: each is a whole Chromium, and a few long documents at once
+            // run a machine out of memory and all fail. The lock goes when this process ends, however it ends.
+            let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(std::env::temp_dir().join("underleaf-export.lock"));
+            if let Ok(lock) = &lock
+                && lock.try_lock().is_err()
+            {
+                log("Waiting for another PDF export on this computer to finish…");
+                let _ = lock.lock();
+            }
+            stderr = run_app(&app, &request_file, &work.path().join("profile"), print_timeout(bytes.len()))?;
+            drop(lock);
+        }
     }
-    let stderr = run_app(&app, &request_file, &work.path().join("profile"), print_timeout(bytes.len()))?;
-    drop(lock);
     let result: Value = std::fs::read(&result_file).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).ok_or_else(|| {
         let detail = stderr.lines().filter(|l| !l.trim().is_empty() && !l.contains(":ERROR:") && !l.contains(":WARNING:")).last().unwrap_or("").trim().to_string();
         let tail: String = if detail.is_empty() { stderr.lines().rev().take(3).collect::<Vec<_>>().join(" ").chars().take(400).collect() } else { detail };
@@ -109,15 +272,25 @@ pub(crate) fn render(title: &str, mut value: Value, document: &Path, output: &Pa
     if let Some(error) = result.get("error").and_then(Value::as_str) {
         return Err(failed(error.to_string()));
     }
-    let write = |e: std::io::Error| failed(format!("Could not write the PDF to {}: {}", output.display(), plain_io(&e)));
-    std::fs::copy(&printed_file, staged.path()).map_err(write)?;
-    staged.persist(&output).map_err(|e| write(e.error))?;
+    if let Some(staged) = staged {
+        let write = |e: std::io::Error| failed(format!("Could not write the PDF to {}: {}", output.display(), plain_io(&e)));
+        std::fs::copy(&printed_file, staged.path()).map_err(write)?;
+        staged.persist(&output).map_err(|e| write(e.error))?;
+    }
+    let previews = result["previews"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|item| Some((item["page"].as_u64()?, item["dataUrl"].as_str()?.to_string())))
+        .collect();
     Ok(Printed {
         output,
         page_count: result["pageCount"].as_u64().unwrap_or(0),
         byte_length: result["byteLength"].as_u64().unwrap_or(0),
         layout: result["layout"].clone(),
         preview: result["preview"].as_str().map(str::to_string),
+        previews,
+        contact_sheet: result["contactSheet"].as_str().map(str::to_string),
         problems: result["problems"].as_array().cloned().unwrap_or_default(),
     })
 }
