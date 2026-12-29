@@ -4,7 +4,8 @@
  * Settings has a window of its own. Documents, history and agents live in the engine (engine.ts);
  * PDFs are Chromium printing the editor's pages (print.ts).
  */
-import { existsSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, writeFileSync } from "node:fs"
+import { readFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, screen, shell, type BrowserWindowConstructorOptions, type WebContents } from "electron"
@@ -16,7 +17,7 @@ import { APP_ID, registerFileTypes } from "./file-types"
 import { buildMenu, confirmDialog, popupMenu, textContextMenu, type MenuState } from "./menu"
 import * as pdf from "./print"
 import * as pictures from "./pictures"
-import { BASE, documentUrl, forgetLocalMarker, handleScheme, registerScheme, serveHeadless } from "./protocol"
+import { BASE, documentUrl, forgetLocalMarker, forgetOpenPaths, handleScheme, registerScheme, serveHeadless } from "./protocol"
 import { noteOpened, updateJumpList } from "./recent"
 import { documentPath, readSession, writeSession } from "./session"
 import { systemColors, watchSystemColors, stopWatchingSystemColors } from "./system-colors"
@@ -619,7 +620,8 @@ async function pickAttachments(window: BrowserWindow | null, documentPath: strin
   if (chosen.canceled) return []
   const attached: unknown[] = []
   for (const file of chosen.filePaths.slice(0, 50)) {
-    attached.push(await engine.call("agents_attach", { path: documentPath, name: path.basename(file), contentType: "", bytes: readFileSync(file).toString("base64") }))
+    const bytes = await readFile(file)
+    attached.push(await engine.call("agents_attach", { path: documentPath, name: path.basename(file), contentType: "", bytes: bytes.toString("base64") }))
   }
   return attached
 }
@@ -683,6 +685,7 @@ async function answer(sender: WebContents, cmd: string, args: Record<string, unk
   switch (cmd) {
     case "editor_open": {
       const opened = await engine.call("editor_open", args)
+      forgetOpenPaths()
       const file = String(args.path ?? "")
       if (window && file && path.isAbsolute(file)) {
         windowFiles.set(window.id, file)
@@ -691,10 +694,14 @@ async function answer(sender: WebContents, cmd: string, args: Record<string, unk
       void refreshRecent()
       return opened
     }
-    case "editor_close":
-      // Another window may still have the file open.
-      if ([...editors.values()].filter((w) => !w.isDestroyed() && documentKey(w.webContents.getURL()).includes(String(args.path))).length > 1) return null
-      return engine.call("editor_close", args)
+    case "editor_close": {
+      // Another window may still have the file open. Compare exact keys so a shorter path doesn't match a longer sibling.
+      const closing = documentKey(documentUrl(String(args.path)))
+      if ([...editors.values()].filter((w) => !w.isDestroyed() && documentKey(w.webContents.getURL()) === closing).length > 1) return null
+      const closed = await engine.call("editor_close", args)
+      forgetOpenPaths()
+      return closed
+    }
     case "editor_upload":
     case "agents_attach":
     case "library_import":

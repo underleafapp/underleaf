@@ -62,18 +62,29 @@ export function HistoryTab({
     }).finally(() => { if (asked.current === item.id) setLoadingId(null) })
   }, [onOpenVersion])
 
+  const loadedFor = React.useRef<{ documentId: string; attempt: number } | undefined>(undefined)
   React.useEffect(() => {
     let cancelled = false
-    setList((current) => (current.status === 'ready' ? current : { status: 'loading' }))
-    loadVersionHistory(documentId)
-      .then((page) => {
-        if (cancelled) return
-        setList({ status: 'ready', items: page.items, nextCursor: page.nextCursor })
-      })
-      .catch(() => {
-        if (!cancelled) setList({ status: 'error' })
-      })
-    return () => { cancelled = true }
+    const first = loadedFor.current?.documentId !== documentId || loadedFor.current?.attempt !== attempt
+    const load = () => {
+      loadedFor.current = { documentId, attempt }
+      setList((current) => (current.status === 'ready' ? current : { status: 'loading' }))
+      loadVersionHistory(documentId)
+        .then((page) => {
+          if (cancelled) return
+          setList({ status: 'ready', items: page.items, nextCursor: page.nextCursor })
+        })
+        .catch(() => {
+          if (!cancelled) setList({ status: 'error' })
+        })
+    }
+    if (first) {
+      load()
+      return () => { cancelled = true }
+    }
+    // Debounce autosave refreshes so typing with History open doesn't re-parse log.jsonl on every save.
+    const timer = window.setTimeout(load, 2000)
+    return () => { cancelled = true; window.clearTimeout(timer) }
   }, [documentId, savedRevision, attempt])
 
   const items = list.status === 'ready' ? list.items : []

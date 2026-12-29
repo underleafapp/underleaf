@@ -20,6 +20,17 @@ use underleaf_service::repository::{LocalRepository, Snapshot};
 use underleaf_store::history::{iso, record_version, Author, AuthorKind, RecordInput};
 use underleaf_store::io::{file_digest, publish_under_lock, read_bounded, FileLock, WriteOptions};
 
+fn differing_block_ids(current: &DocumentState, mine: &DocumentState) -> Vec<String> {
+    let before: std::collections::HashMap<Option<&str>, &Value> = current.content.iter().map(|b| (b.get("id").and_then(Value::as_str), b)).collect();
+    mine.content
+        .iter()
+        .filter_map(|block| {
+            let id = block.get("id").and_then(Value::as_str)?;
+            (before.get(&Some(id)) != Some(&block)).then(|| id.to_string())
+        })
+        .collect()
+}
+
 pub struct Opened {
     pub document: Value,
     pub file_digest: String,
@@ -126,34 +137,43 @@ impl Editor {
             // copy left, so it is written back where it was instead of being lost.
             return self.recreate(&file, mine);
         }
-        let current = self.snapshot(path)?;
-        let (target, merged, kept) = if current.file_digest == base_digest {
+        let before = read_bounded(&file, 256 * 1024 * 1024).map_err(|e| match e {
+            underleaf_store::StoreError::Io(io) if io.kind() == std::io::ErrorKind::NotFound => AgentError::new("TARGET_NOT_FOUND", "The local document does not exist."),
+            other => AgentError::new("STORAGE_UNAVAILABLE", other.to_string()),
+        })?;
+        let current_digest = file_digest(&before);
+        let current_doc: UnderleafDocument = serde_json::from_slice(&before).map_err(|e| AgentError::new("STORAGE_UNAVAILABLE", format!("The local document could not be read: {e}")))?;
+        let current_state = current_doc.state();
+        let (target, merged, kept) = if current_digest == base_digest {
             (mine, false, vec![])
         } else {
             match self.repository.read_revision(path, base_digest).map(|base| base.state()).or_else(|| recalled(&file, base_digest)) {
                 Some(base) => {
-                    let outcome = merge::merge(&base, &current.document.state(), &mine);
+                    let outcome = merge::merge(&base, &current_state, &mine);
                     (outcome.state, true, outcome.kept_editor_blocks)
                 }
-                // The version the editor started from is gone: the editor's state wins.
-                None => (mine, true, vec![]),
+                // The version the editor started from is gone: the editor's state wins, but report every
+                // block that differed from disk so the editor warns the user instead of silently overwriting.
+                None => {
+                    let kept = differing_block_ids(&current_state, &mine);
+                    (mine, true, kept)
+                }
             }
         };
-        if target == current.document.state() {
-            return Ok(Saved { file_digest: current.file_digest, merged: merged.then(|| document_value(&current.document)), kept_editor_blocks: kept, written: false });
+        if target == current_state {
+            return Ok(Saved { file_digest: current_digest, merged: merged.then(|| document_value(&current_doc)), kept_editor_blocks: kept, written: false });
         }
-        let mut document = current.document.clone();
+        let mut document = current_doc;
         document.content = target.content;
         document.title = target.title;
         document.publishing = target.publishing;
         document.variables = target.variables;
         document.updated_at = iso(OffsetDateTime::now_utc());
         let bytes = document.to_file_bytes();
-        let before = read_bounded(&file, 256 * 1024 * 1024).map_err(|e| AgentError::new("STORAGE_UNAVAILABLE", e.to_string()))?;
-        publish_under_lock(&file, &bytes, &WriteOptions { overwrite: false, expected_digest: Some(current.file_digest.clone()) })
+        publish_under_lock(&file, &bytes, &WriteOptions { overwrite: false, expected_digest: Some(current_digest.clone()) })
             .map_err(|e| AgentError::new("STORAGE_UNAVAILABLE", format!("The file could not be written: {e}")))?;
         // Editor saves fold into one version per editing session.
-        let _ = record_version(
+        if let Err(error) = record_version(
             &file,
             &RecordInput {
                 bytes: &bytes,
@@ -165,9 +185,11 @@ impl Editor {
                 coalesce: summary.is_none(),
                 now: None,
             },
-        );
+        ) {
+            eprintln!("underleaf: could not record version history for {}: {error}", file.display());
+        }
         let digest = file_digest(&bytes);
-        remember(&file, &current.file_digest, current.document.state());
+        remember(&file, &current_digest, current_state);
         remember(&file, &digest, document.state());
         Ok(Saved { file_digest: digest, merged: merged.then(|| document_value(&document)), kept_editor_blocks: kept, written: true })
     }

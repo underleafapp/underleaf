@@ -105,4 +105,15 @@ describe("Undo after a change made outside the editor", () => {
     editor.undo()
     expect(texts(editor)).toEqual(["Top", "One two", "Three"])
   })
+
+  it("preserves redo across unrelated outside changes", () => {
+    const editor = createPlateEditor({ value: [p("a", "Para A"), p("b", "Para B")] })
+    editor.tf.select({ path: [0, 0], offset: 6 })
+    editor.tf.insertText(" mine")
+    editor.undo()
+    expect(texts(editor)).toEqual(["Para A", "Para B"])
+    applyOutsideDocument(editor, doc([p("n", "Header"), p("a", "Para A"), p("b", "Para B by the agent")]))
+    editor.redo()
+    expect(texts(editor)).toEqual(["Header", "Para A mine", "Para B by the agent"])
+  })
 })

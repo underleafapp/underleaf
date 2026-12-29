@@ -118,6 +118,14 @@ fn rewrite_log(file: &Path, entries: &[Entry]) -> Result<()> {
     Ok(())
 }
 
+fn remove_if_unused(file: &Path, entries: &[Entry], object: &str) {
+    if entries.iter().any(|e| e.object == object) {
+        return;
+    }
+    let _ = fs::remove_file(object_file(file, object));
+    let _ = fs::remove_file(compressed_object_file(file, object));
+}
+
 fn remove_unreferenced(file: &Path, entries: &[Entry]) {
     let keep: std::collections::HashSet<&str> = entries.iter().map(|e| e.object.as_str()).collect();
     let Ok(names) = fs::read_dir(history_directory(file).join("objects")) else { return };
@@ -201,10 +209,13 @@ pub fn record_version(file: &Path, input: &RecordInput) -> Result<Entry> {
         && head.author.kind == input.author.kind
         && (now - started).whole_milliseconds() <= EDITOR_SESSION_MS
     {
-        let replaced = Entry { created_at: iso(now), file_digest: digest, object: store_object(file, input.bytes)?, ..head };
+        let replaced = Entry { created_at: iso(now), file_digest: digest, object: store_object(file, input.bytes)?, ..head.clone() };
         *entries.last_mut().unwrap() = replaced.clone();
         rewrite_log(file, &entries)?;
-        remove_unreferenced(file, &entries);
+        // Avoid scanning the entire objects/ directory on every coalesced autosave: only the replaced object can be orphaned.
+        if head.object != replaced.object {
+            remove_if_unused(file, &entries, &head.object);
+        }
         return Ok(replaced);
     }
 

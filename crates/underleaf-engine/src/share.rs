@@ -117,10 +117,11 @@ fn shares_file() -> PathBuf {
 /// Written so only this person can read it: the token signs in as them.
 fn write_private(path: &Path, bytes: &[u8]) -> Result<(), String> {
     std::fs::create_dir_all(path.parent().unwrap_or(Path::new("."))).map_err(|e| e.to_string())?;
-    let temporary = path.with_extension("tmp");
-    {
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
+    let temporary = path.with_file_name(format!(".{name}.tmp.{}", uuid::Uuid::new_v4().simple()));
+    let written = (|| -> Result<(), String> {
         let mut options = std::fs::OpenOptions::new();
-        options.write(true).create(true).truncate(true);
+        options.write(true).create_new(true);
         #[cfg(unix)]
         {
             use std::os::unix::fs::OpenOptionsExt;
@@ -128,8 +129,17 @@ fn write_private(path: &Path, bytes: &[u8]) -> Result<(), String> {
         }
         let mut file = options.open(&temporary).map_err(|e| e.to_string())?;
         file.write_all(bytes).map_err(|e| e.to_string())?;
+        Ok(())
+    })();
+    if let Err(error) = written {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(error);
     }
-    std::fs::rename(&temporary, path).map_err(|e| e.to_string())
+    if let Err(error) = std::fs::rename(&temporary, path) {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(error.to_string());
+    }
+    Ok(())
 }
 
 fn read_account() -> Option<Account> {
@@ -172,9 +182,11 @@ pub(crate) fn moved(before: &str, now: &Path) {
     if after == before || !read_shares().contains_key(before) {
         return;
     }
-    let _ = update_shares(|shares| {
+    if let Err(error) = update_shares(|shares| {
         rekey(shares, before, after);
-    });
+    }) {
+        eprintln!("underleaf: could not update share path after rename: {error}");
+    }
 }
 
 fn rekey<T>(shares: &mut BTreeMap<String, T>, before: &str, after: String) {
@@ -209,6 +221,14 @@ impl From<RequestError> for String {
 }
 
 fn call(method: &str, path: &str, token: Option<&str>, body: Option<&Value>) -> Result<Value, RequestError> {
+    let encoded = match body {
+        Some(value) => Some(serde_json::to_vec(value).map_err(|error| RequestError { status: None, message: error.to_string() })?),
+        None => None,
+    };
+    call_bytes(method, path, token, encoded.as_deref())
+}
+
+fn call_bytes(method: &str, path: &str, token: Option<&str>, body: Option<&[u8]>) -> Result<Value, RequestError> {
     let url = format!("{}{path}", server());
     let agent = agent();
     let mut response = match (method, body) {
@@ -226,7 +246,7 @@ fn call(method: &str, path: &str, token: Option<&str>, body: Option<&Value>) -> 
             if let Some(token) = token {
                 request = request.header("Authorization", &format!("Bearer {token}"));
             }
-            request.send(serde_json::to_vec(body.unwrap_or(&Value::Null)).map_err(|error| RequestError { status: None, message: error.to_string() })?)
+            request.send(body.unwrap_or(b"null"))
         }
     }
     .map_err(|error| RequestError { status: None, message: format!("Could not reach {}: {error}", server()) })?;
@@ -349,8 +369,8 @@ pub fn publish(path: &Path) -> Result<Value, String> {
     let _lock = document_lock(&key)?;
     let document = shareable_document(path)?;
     let title = document.get("title").and_then(Value::as_str).unwrap_or("").to_string();
-    let body = json!({ "document": document, "title": title });
-    let size = serde_json::to_vec(&body).map(|b| b.len()).unwrap_or(0);
+    let body = serde_json::to_vec(&json!({ "document": document, "title": title })).map_err(|error| error.to_string())?;
+    let size = body.len();
     if size > MAX_SHARE_BYTES {
         return Err(format!("This document is {} MB with its pictures; shared documents can be up to {} MB.", size / 1024 / 1024, MAX_SHARE_BYTES / 1024 / 1024));
     }
@@ -359,13 +379,13 @@ pub fn publish(path: &Path) -> Result<Value, String> {
         check_owner(record, &account)?;
     }
     let (reply, updated) = match existing {
-        Some(record) => match call("PUT", &format!("/api/shares/{}", record.id), Some(&account.token), Some(&body)) {
+        Some(record) => match call_bytes("PUT", &format!("/api/shares/{}", record.id), Some(&account.token), Some(&body)) {
             Ok(reply) => (reply, true),
             // Create only when the server confirmed that the previous link is gone.
-            Err(error) if error.status == Some(404) => (call("POST", "/api/shares", Some(&account.token), Some(&body))?, false),
+            Err(error) if error.status == Some(404) => (call_bytes("POST", "/api/shares", Some(&account.token), Some(&body))?, false),
             Err(error) => return Err(error.into()),
         },
-        None => (call("POST", "/api/shares", Some(&account.token), Some(&body))?, false),
+        None => (call_bytes("POST", "/api/shares", Some(&account.token), Some(&body))?, false),
     };
     let id = reply.pointer("/share/id").and_then(Value::as_str).ok_or("underleaf.xyz did not answer with a link.")?.to_string();
     let url = reply.pointer("/share/url").and_then(Value::as_str).ok_or("underleaf.xyz did not answer with a link.")?.to_string();

@@ -11,8 +11,11 @@ const STORE = "documents"
 const KEY = "draft"
 const STAMP_KEY = "draft-stamp"
 
+let cachedDb: Promise<IDBDatabase> | undefined
+
 function openDatabase(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+  if (cachedDb) return cachedDb
+  const pending = new Promise<IDBDatabase>((resolve, reject) => {
     if (typeof indexedDB === "undefined") {
       reject(new Error("This browser cannot store documents"))
       return
@@ -21,24 +24,28 @@ function openDatabase(): Promise<IDBDatabase> {
     request.onupgradeneeded = () => {
       if (!request.result.objectStoreNames.contains(STORE)) request.result.createObjectStore(STORE)
     }
-    request.onsuccess = () => resolve(request.result)
+    request.onsuccess = () => {
+      const db = request.result
+      db.onversionchange = () => { db.close(); if (cachedDb === pending) cachedDb = undefined }
+      db.onclose = () => { if (cachedDb === pending) cachedDb = undefined }
+      resolve(db)
+    }
     request.onerror = () => reject(request.error ?? new Error("Could not open browser storage"))
   })
+  pending.catch(() => { if (cachedDb === pending) cachedDb = undefined })
+  cachedDb = pending
+  return pending
 }
 
 async function withStore(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest[]): Promise<unknown[]> {
   const db = await openDatabase()
-  try {
-    return await new Promise<unknown[]>((resolve, reject) => {
-      const transaction = db.transaction(STORE, mode)
-      const requests = run(transaction.objectStore(STORE))
-      transaction.oncomplete = () => resolve(requests.map((request) => request.result))
-      transaction.onerror = () => reject(transaction.error ?? new Error("Browser storage failed"))
-      transaction.onabort = () => reject(transaction.error ?? new Error("Browser storage failed"))
-    })
-  } finally {
-    db.close()
-  }
+  return await new Promise<unknown[]>((resolve, reject) => {
+    const transaction = db.transaction(STORE, mode)
+    const requests = run(transaction.objectStore(STORE))
+    transaction.oncomplete = () => resolve(requests.map((request) => request.result))
+    transaction.onerror = () => reject(transaction.error ?? new Error("Browser storage failed"))
+    transaction.onabort = () => reject(transaction.error ?? new Error("Browser storage failed"))
+  })
 }
 
 export function createBrowserDocument(): UnderleafDocument {
@@ -82,24 +89,20 @@ export async function browserDocumentStamp(): Promise<string | undefined> {
  */
 export async function saveBrowserDocument(document: UnderleafDocument, stamp: string | undefined): Promise<string | null> {
   const db = await openDatabase()
-  try {
-    return await new Promise<string | null>((resolve, reject) => {
-      const transaction = db.transaction(STORE, "readwrite")
-      const store = transaction.objectStore(STORE)
-      const next = crypto.randomUUID()
-      let written = false
-      const current = store.get(STAMP_KEY)
-      current.onsuccess = () => {
-        if (current.result !== stamp) return
-        store.put(document, KEY)
-        store.put(next, STAMP_KEY)
-        written = true
-      }
-      transaction.oncomplete = () => resolve(written ? next : null)
-      transaction.onerror = () => reject(transaction.error ?? new Error("Browser storage failed"))
-      transaction.onabort = () => reject(transaction.error ?? new Error("Browser storage failed"))
-    })
-  } finally {
-    db.close()
-  }
+  return await new Promise<string | null>((resolve, reject) => {
+    const transaction = db.transaction(STORE, "readwrite")
+    const store = transaction.objectStore(STORE)
+    const next = crypto.randomUUID()
+    let written = false
+    const current = store.get(STAMP_KEY)
+    current.onsuccess = () => {
+      if (current.result !== stamp) return
+      store.put(document, KEY)
+      store.put(next, STAMP_KEY)
+      written = true
+    }
+    transaction.oncomplete = () => resolve(written ? next : null)
+    transaction.onerror = () => reject(transaction.error ?? new Error("Browser storage failed"))
+    transaction.onabort = () => reject(transaction.error ?? new Error("Browser storage failed"))
+  })
 }

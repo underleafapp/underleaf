@@ -103,8 +103,10 @@ pub fn open(sessions: &Sessions, path: String) -> Result<Value, String> {
     }
     let thread_known = known.clone();
     let thread_path = path.clone();
+    let watch_file = directory.join(&name);
     std::thread::spawn(move || {
         let editor = Editor::new(directory);
+        let mut last_stat: Option<(std::time::SystemTime, u64, String)> = None;
         loop {
             // Wait for an event, or poll when none comes; stop when the session closes.
             match changes.recv_timeout(POLL) {
@@ -119,10 +121,31 @@ pub fn open(sessions: &Sessions, path: String) -> Result<Value, String> {
             // Held while the file is read: a save holds it from its write until it records the new digest, so the
             // editor's own write is never read in between and sent back to the page as an outside change.
             let Ok(mut known) = thread_known.lock() else { continue };
-            if let Ok(Some(changed)) = editor.changed_since(&name, &known) {
-                *known = changed.file_digest.clone();
-                drop(known);
-                crate::emit("editor-changed", json!({ "path": thread_path, "document": changed.document, "fileDigest": changed.file_digest }));
+            // Skip reading and hashing up to 256 MiB on every 1s poll tick when the file's mtime and size
+            // haven't moved since we last checked this digest (and mtime is old enough to dodge coarse-granularity races).
+            let stat = std::fs::metadata(&watch_file).ok().and_then(|meta| Some((meta.modified().ok()?, meta.len())));
+            if let (Some((mtime, len)), Some((prev_mtime, prev_len, prev_digest))) = (&stat, &last_stat)
+                && mtime == prev_mtime
+                && len == prev_len
+                && prev_digest == &*known
+                && mtime.elapsed().is_ok_and(|age| age >= Duration::from_secs(2))
+            {
+                continue;
+            }
+            match editor.changed_since(&name, &known) {
+                Ok(Some(changed)) => {
+                    *known = changed.file_digest.clone();
+                    let new_stat = std::fs::metadata(&watch_file).ok().and_then(|meta| Some((meta.modified().ok()?, meta.len())));
+                    last_stat = new_stat.map(|(mtime, len)| (mtime, len, changed.file_digest.clone()));
+                    drop(known);
+                    crate::emit("editor-changed", json!({ "path": thread_path, "document": changed.document, "fileDigest": changed.file_digest }));
+                }
+                Ok(None) => {
+                    last_stat = stat.map(|(mtime, len)| (mtime, len, known.clone()));
+                }
+                Err(_) => {
+                    last_stat = None;
+                }
             }
         }
     });

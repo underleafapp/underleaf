@@ -69,23 +69,37 @@ function transformRange(range: BaseRange | null, ops: BaseOperation[]): BaseRang
   return anchor && focus ? { anchor, focus } : null
 }
 
-/** Moves the person's undo steps past `outside`, operations already applied to the editor without an undo step. */
+/** Moves the person's undo and redo steps past `outside`, operations already applied to the editor without an undo step. */
 export function rebaseHistory(history: History | undefined, outside: BaseOperation[]): void {
   if (!history) return
-  history.redos = []
-  let remote: BaseOperation[] = outside.filter((op) => op.type !== "set_selection")
-  if (remote.length === 0) return
+  const outsideOps = outside.filter((op) => op.type !== "set_selection")
+  if (outsideOps.length === 0) return
+  let remote: BaseOperation[] = outsideOps
   for (let index = history.undos.length - 1; index >= 0; index -= 1) {
     const batch = history.undos[index]!
     const inverse = batch.operations.filter((op) => op.type !== "set_selection").map((op) => Operation.inverse(op)).reverse()
     const moved = transformRuns(inverse, remote)
     if (!moved) {
       history.undos.splice(0, index + 1)
-      return
+      break
     }
     const [undo, before] = moved
     batch.operations = undo.map((op) => Operation.inverse(op)).reverse()
     batch.selectionBefore = transformRange(batch.selectionBefore, before)
     remote = before
+  }
+  let remoteRedo: BaseOperation[] = outsideOps
+  for (let index = history.redos.length - 1; index >= 0; index -= 1) {
+    const batch = history.redos[index]!
+    const forward = batch.operations.filter((op) => op.type !== "set_selection")
+    const moved = transformRuns(forward, remoteRedo)
+    if (!moved) {
+      history.redos.splice(0, index + 1)
+      break
+    }
+    const [redo, after] = moved
+    batch.operations = redo
+    batch.selectionBefore = transformRange(batch.selectionBefore, remoteRedo)
+    remoteRedo = after
   }
 }

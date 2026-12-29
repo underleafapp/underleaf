@@ -80,9 +80,24 @@ export function servePrintFolder(file: string): () => void {
   }
 }
 
+let cachedOpenPaths: { at: number; paths: string[] } | undefined
+
+export function forgetOpenPaths(): void {
+  cachedOpenPaths = undefined
+}
+
 /** The folders of the documents open right now (asked of the engine, which watches them) and those printing. */
 async function openFolders(): Promise<string[]> {
-  const paths = headless ? [] : await engine.call<string[]>("editor_open_paths").catch(() => [] as string[])
+  let paths: string[] = []
+  if (!headless) {
+    const now = Date.now()
+    if (cachedOpenPaths && now - cachedOpenPaths.at < 250) {
+      paths = cachedOpenPaths.paths
+    } else {
+      paths = await engine.call<string[]>("editor_open_paths").catch(() => [] as string[])
+      cachedOpenPaths = { at: now, paths }
+    }
+  }
   return [...new Set([...paths.map((p) => path.dirname(p)), ...printFolders.keys()])].sort()
 }
 
@@ -118,12 +133,18 @@ export async function assetFile(folder: string, relative: string): Promise<strin
   }
 }
 
-async function documentAsset(relative: string): Promise<Response> {
+async function documentAsset(request: Request, relative: string): Promise<Response> {
+  const ifNoneMatch = request.headers.get("if-none-match")
   for (const folder of await openFolders()) {
     const file = await assetFile(folder, relative)
     if (!file) continue
     try {
-      return respond(200, typeOf(file), new Uint8Array(await readFile(file)))
+      const info = await stat(file)
+      const etag = `"${Math.trunc(info.mtimeMs)}-${info.size}"`
+      if (ifNoneMatch === etag) {
+        return new Response(null, { status: 304, headers: { etag, "cache-control": "no-cache" } })
+      }
+      return respond(200, typeOf(file), new Uint8Array(await readFile(file)), { etag })
     } catch {
       // gone meanwhile
     }
@@ -183,13 +204,13 @@ export function handleScheme(): void {
     // address is `/live/file:<path>`.
     if (segments[0] === "live") {
       const asset = segments.length > 2 || (segments.length === 2 && !!segments[1] && !segments[1].startsWith("file:"))
-      return asset ? documentAsset(segments.slice(1).join("/")) : pageShell()
+      return asset ? documentAsset(request, segments.slice(1).join("/")) : pageShell()
     }
     const wanted = segments.join("/")
     if (wanted) {
-      const root = pagesDir()
-      const file = path.join(root, ...wanted.split("/"))
-      if (file.startsWith(root)) {
+      const root = path.resolve(pagesDir())
+      const file = path.resolve(root, ...wanted.split("/"))
+      if (file.startsWith(root + path.sep)) {
         try {
           const body = new Uint8Array(await readFile(file))
           // Built files carry a hash of their content in the name, so they may be kept.

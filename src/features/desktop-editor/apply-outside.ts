@@ -65,9 +65,23 @@ function sameMarks(a: TextLeaf, b: TextLeaf): boolean {
  * Whether the editor's block is the file's. An open slash menu is not a difference: replacing the block for it
  * closed the menu and sent the next keys to the old caret (the editor's own save, read back, did that).
  */
-function same(current: unknown, next: unknown): boolean {
-  if (current === next || JSON.stringify(current) === JSON.stringify(next)) return true
-  return JSON.stringify(persistedForm(current)) === JSON.stringify(persistedForm(next))
+function makeComparer() {
+  const raw = new WeakMap<object, string>()
+  const persisted = new WeakMap<object, string>()
+  const stringify = (value: unknown, cache: WeakMap<object, string>, transform?: (v: unknown) => unknown): string => {
+    if (value && typeof value === "object") {
+      const hit = cache.get(value)
+      if (hit !== undefined) return hit
+      const text = JSON.stringify(transform ? transform(value) : value)
+      cache.set(value, text)
+      return text
+    }
+    return JSON.stringify(transform ? transform(value) : value)
+  }
+  return (current: unknown, next: unknown): boolean => {
+    if (current === next || stringify(current, raw) === stringify(next, raw)) return true
+    return stringify(current, persisted, persistedForm) === stringify(next, persisted, persistedForm)
+  }
 }
 
 /** A point named by its top-level block's id, so it can be found again after blocks move. */
@@ -132,6 +146,7 @@ export function applyOutsideDocument(editor: PlateEditor, document: EditorDocume
 
   const selection = editor.selection
   const anchors = selection ? { anchor: anchorOf(editor, selection.anchor), focus: anchorOf(editor, selection.focus) } : undefined
+  const same = makeComparer()
   const contentChanged = before.length !== next.length || before.some((node, index) => node !== next[index] && !same(node, next[index]))
 
   if (contentChanged) {
@@ -148,6 +163,23 @@ export function applyOutsideDocument(editor: PlateEditor, document: EditorDocume
           const id = idOf(editor.children[index])
           if (id && !wanted.has(id)) editor.tf.removeNodes({ at: [index] })
         }
+        const positions = new Map<string, number>()
+        editor.children.forEach((child, at) => {
+          const id = idOf(child)
+          if (id && !positions.has(id)) positions.set(id, at)
+        })
+        const moveInMap = (from: number, to: number) => {
+          for (const [key, pos] of positions) {
+            if (pos === from) positions.set(key, to)
+            else if (pos >= to && pos < from) positions.set(key, pos + 1)
+          }
+        }
+        const insertInMap = (id: string | undefined, at: number) => {
+          for (const [key, pos] of positions) {
+            if (pos >= at) positions.set(key, pos + 1)
+          }
+          if (id) positions.set(id, at)
+        }
         next.forEach((node, index) => {
           const id = idOf(node)
           const current = editor.children[index] as Block | undefined
@@ -157,9 +189,10 @@ export function applyOutsideDocument(editor: PlateEditor, document: EditorDocume
             }
             return
           }
-          const from = id ? editor.children.findIndex((candidate, at) => at > index && idOf(candidate) === id) : -1
+          const from = id ? (positions.get(id) ?? -1) : -1
           if (from > index) {
             editor.tf.moveNodes({ at: [from], to: [index] })
+            moveInMap(from, index)
             const moved = editor.children[index] as Block
             if (!same(moved, node)) {
               replace(index, node)
@@ -174,6 +207,7 @@ export function applyOutsideDocument(editor: PlateEditor, document: EditorDocume
             return
           }
           editor.tf.insertNodes(node as never, { at: [index], select: false })
+          insertInMap(id, index)
         })
         while (editor.children.length > next.length) editor.tf.removeNodes({ at: [editor.children.length - 1] })
       })
