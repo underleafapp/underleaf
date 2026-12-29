@@ -15,6 +15,10 @@ import { _electron, expect, test, type ElectronApplication, type Page } from "@p
  */
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const electronPath = createRequire(import.meta.url)("electron") as unknown as string
+const bundle = process.platform === "darwin" ? "Underleaf.app" : "Underleaf"
+const executable = process.platform === "darwin"
+  ? path.join("Contents", "MacOS", path.basename(electronPath))
+  : process.platform === "linux" ? "underleaf-desktop" : path.basename(electronPath)
 const NEW = "9.9.9"
 const NOTES = ["Faster pages in long documents", "A calmer updater"]
 
@@ -25,17 +29,17 @@ let pace = 0
 
 test.beforeAll(async () => {
   work = mkdtempSync(path.join(tmpdir(), "underleaf-update-"))
-  // The "installed app": a folder named as the Linux install is, and the release archive that replaces it.
-  const install = path.join(work, "install", "Underleaf")
+  // The updater looks for the running Electron executable inside the platform's install layout.
+  const install = path.join(work, "install", bundle)
   mkdirSync(install, { recursive: true })
-  const pack = path.join(work, "pack", "Underleaf")
-  mkdirSync(pack, { recursive: true })
-  writeFileSync(path.join(pack, "underleaf-desktop"), "#!/bin/sh\n")
+  const pack = path.join(work, "pack", bundle)
+  mkdirSync(path.dirname(path.join(pack, executable)), { recursive: true })
+  writeFileSync(path.join(pack, executable), "#!/bin/sh\n")
   // Random bytes, so the archive is big enough to arrive in many pieces.
   writeFileSync(path.join(pack, "payload.bin"), Buffer.from(Array.from({ length: 3_000_000 }, () => Math.floor(Math.random() * 256))))
-  const asset = `underleaf-desktop-${process.platform}-${process.arch === "arm64" ? "arm64" : "x64"}.tar.gz`
+  const asset = `underleaf-desktop-${process.platform}-${process.arch}.${process.platform === "win32" ? "zip" : "tar.gz"}`
   const archive = path.join(work, asset)
-  execFileSync("tar", ["-czf", archive, "-C", path.join(work, "pack"), "Underleaf"])
+  execFileSync("tar", [process.platform === "win32" ? "-caf" : "-czf", archive, "-C", path.join(work, "pack"), bundle])
   const bytes = readFileSync(archive)
   const sums = `${createHash("sha256").update(bytes).digest("hex")}  ${asset}\n`
   server = createServer((request, response) => {
@@ -82,7 +86,7 @@ async function launch(userData: string): Promise<{ app: ElectronApplication; pag
       UNDERLEAF_USER_DATA: userData,
       UNDERLEAF_NO_MARKETPLACE: "1",
       DO_NOT_TRACK: "1",
-      UNDERLEAF_UPDATE_ROOT: path.join(work, "install", "Underleaf"),
+      UNDERLEAF_UPDATE_ROOT: path.join(work, "install", bundle),
       UNDERLEAF_LATEST_RELEASE_URL: `${base}/latest`,
       UNDERLEAF_RELEASES_URL: `${base}/download`,
     },
@@ -129,7 +133,7 @@ test("a new version downloads with its progress shown, then is offered with what
     expect(bars.some((value) => value > 0 && value < 1), "the Dock or taskbar showed the download").toBe(true)
     expect(bars.at(-1), "and cleared it after").toBe(-1)
     // The staged copy is beside the install, unpacked.
-    expect(readFileSync(path.join(work, "install", ".underleaf-update", "Underleaf", "underleaf-desktop"), "utf8")).toContain("#!/bin/sh")
+    expect(readFileSync(path.join(work, "install", ".underleaf-update", bundle, executable), "utf8")).toContain("#!/bin/sh")
 
     // The Open screen's corner offers it; its card has Later.
     await page.goto("underleaf://localhost/")

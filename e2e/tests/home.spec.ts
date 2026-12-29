@@ -64,6 +64,30 @@ test("New holds every way to start, and a double click opens", async ({ page }) 
   await look(page, "18-templates")
 })
 
+test("trash waits for an open editor to save and stops if it cannot", async ({ electron, page }) => {
+  await home(page)
+  const doc = await library(page, lib => lib.create("Pending edits"))
+  const open = async () => {
+    const opening = electron.app.waitForEvent("window", { predicate: candidate => candidate.url().includes("/live/") })
+    await page.evaluate(url => (window as any).__UNDERLEAF_APP__.openEditor(url), doc.url)
+    const editor = await opening
+    await editor.locator('[data-slate-editor="true"][aria-label="Document editor"]').click()
+    return editor
+  }
+  const failed = await open()
+  await failed.evaluate(() => {
+    ;(window as any).__UNDERLEAF_APP__.editor.onFlush(async () => { throw new Error("save failed") })
+  })
+  await expect(library(page, (lib, path) => lib.trash(path), doc.path)).rejects.toBeTruthy()
+  expect(failed.isClosed()).toBe(false)
+  await failed.close()
+  const editor = await open()
+  await editor.keyboard.type("saved before closing")
+  await library(page, (lib, path) => lib.trash(path), doc.path)
+  await expect.poll(() => editor.isClosed()).toBe(true)
+  expect(readFileSync(fileOf(doc.url), "utf8")).toContain("saved before closing")
+})
+
 test("the trash says when, deletes one or all, and asks once", async ({ electron, page }) => {
   await home(page)
   await emptied(page)

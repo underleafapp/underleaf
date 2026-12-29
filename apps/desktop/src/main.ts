@@ -5,10 +5,12 @@
  * PDFs are Chromium printing the editor's pages (print.ts).
  */
 import { existsSync, writeFileSync } from "node:fs"
-import { readFile } from "node:fs/promises"
-import os from "node:os"
+import { streamAgent } from "./agent-stream"
+import { pickAttachments, closeUnsaved, saveFile } from "./file-dialogs"
+import { createIconController, type AppIcon } from "./preferences"
+import { createUpdateController } from "./update-controller"
 import path from "node:path"
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, screen, shell, type BrowserWindowConstructorOptions, type WebContents } from "electron"
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell, type BrowserWindowConstructorOptions, type WebContents } from "electron"
 import * as attention from "./attention"
 import * as commandLine from "./command-line"
 import { engine } from "./engine"
@@ -22,7 +24,7 @@ import { noteOpened, updateJumpList } from "./recent"
 import { documentPath, readSession, writeSession } from "./session"
 import { systemColors, watchSystemColors, stopWatchingSystemColors } from "./system-colors"
 import * as updater from "./updater"
-import { onScreen, readJsonObject, rectangle, writeJsonObject } from "./json-file"
+import { background, createWindow, loadWindowBounds, overlayTitleBar, restyleWindows, SMALL_TITLEBAR_HEIGHT, TITLEBAR_HEIGHT } from "./windows"
 
 const LAUNCHER_SIZE = { width: 960, height: 640 }
 const LAUNCHER_MIN = { width: 640, height: 420 }
@@ -34,16 +36,6 @@ const EDITOR_SIZE = { width: 1280, height: 860 }
 const EDITOR_MIN = { width: 600, height: 420 }
 const DOCUMENT_EXTENSIONS = [".uleaf", ".underleaf"]
 const mac = process.platform === "darwin"
-/**
- * Windows draws its own caption buttons over the page's header (Window Controls Overlay), so the
- * header is the title bar, as in the system's own apps, and hovering Maximize shows Snap Layouts.
- * `UNDERLEAF_TITLEBAR_OVERLAY=1` turns it on elsewhere (Linux), to look at the layout in tests.
- */
-const overlayTitleBar = process.platform === "win32" || process.env.UNDERLEAF_TITLEBAR_OVERLAY === "1"
-/** The header's height, which the caption buttons match. */
-const TITLEBAR_HEIGHT = 52
-/** The Open and Settings windows' top strip, above their search field and tabs. */
-const SMALL_TITLEBAR_HEIGHT = 40
 
 // Linux installs are plain folders, where Chromium's setuid sandbox helper cannot be set up (and
 // Ubuntu blocks the namespace sandbox for unpackaged apps). The windows only ever load the app's own pages.
@@ -81,105 +73,10 @@ let ready = false
 
 const isDocumentFile = (file: string) => DOCUMENT_EXTENSIONS.includes(path.extname(file).toLowerCase())
 
-/**
- * The platform's window material behind sidebars: macOS vibrancy, Windows 11 (22H2 and later) Mica.
- * Linux has no common one, so its windows stay solid.
- */
-const material: "vibrancy" | "mica" | null =
-  mac ? "vibrancy" : process.platform === "win32" && Number(os.release().split(".")[2] ?? 0) >= 22621 ? "mica" : null
-
-function background(): string {
-  if (material) return "#00000000"
-  return nativeTheme.shouldUseDarkColors ? "#151515" : "#f6f6f6"
-}
-
-/*
- * macOS: the under-window background material (NSVisualEffectMaterialUnderWindowBackground, blended
- * behind the window). It is one of the window-background materials that macOS tints from the desktop
- * picture around the window ("Allow wallpaper tinting in windows"), whatever other windows sit behind
- * it, as Finder and Notes are. The sidebar material instead blurs whatever is directly behind
- * the window, so over another window it turns flat gray. "followWindow" dims it in an inactive window,
- * as AppKit does.
- */
-const materialOptions: BrowserWindowConstructorOptions =
-  material === "vibrancy" ? { vibrancy: "under-window", visualEffectState: "followWindow" }
-  : material === "mica" ? { backgroundMaterial: "mica" }
-  : {}
-
-/** The caption buttons' glyph color for the light or dark theme; their background is the window's own. */
-function titleBarOverlay(height = TITLEBAR_HEIGHT): Electron.TitleBarOverlayOptions {
-  const dark = nativeTheme.shouldUseDarkColors
-  return { color: material ? "#00000000" : background(), symbolColor: dark ? "#ffffff" : "#1a1a1a", height }
-}
-
-/** The caption buttons' height in each window: the editor's header, or the shorter top strip of the Open and Settings windows. */
-const overlayHeights = new WeakMap<BrowserWindow, number>()
-
-function frameOptions(overlayHeight: number): BrowserWindowConstructorOptions {
-  if (mac) return { titleBarStyle: "hidden", trafficLightPosition: { x: 18, y: 18 } }
-  if (overlayTitleBar) return { titleBarStyle: "hidden", titleBarOverlay: titleBarOverlay(overlayHeight) }
-  return { autoHideMenuBar: false }
-}
-
-/** Follows the theme: the window's background and, on Windows, the caption buttons' glyphs. */
-function restyleWindows(): void {
-  for (const window of BrowserWindow.getAllWindows()) {
-    window.setBackgroundColor(background())
-    if (overlayTitleBar) {
-      try {
-        window.setTitleBarOverlay(titleBarOverlay(overlayHeights.get(window)))
-      } catch {
-        // a window without the overlay
-      }
-    }
-  }
-}
-
-// ---- windows ------------------------------------------------------------------
-
-/** Sizes and places editor windows had, so each document reopens where it was. */
-const boundsFile = () => path.join(app.getPath("userData"), "window-bounds.json")
-const savedBounds: Record<string, Electron.Rectangle> = {}
-for (const [key, value] of Object.entries(readJsonObject(boundsFile()))) {
-  const bounds = rectangle(value)
-  if (bounds) savedBounds[key] = bounds
-}
-function rememberBounds(key: string, window: BrowserWindow): void {
-  if (window.isDestroyed() || window.isFullScreen() || window.isMaximized()) return
-  savedBounds[key] = window.getBounds()
-  writeJsonObject(boundsFile(), savedBounds)
-}
-
-/** Saved bounds that still land on a screen; a window whose screen is gone opens centred instead. */
-function visibleBounds(key: string): Electron.Rectangle | undefined {
-  const bounds = savedBounds[key]
-  if (!bounds) return undefined
-  return onScreen(bounds, screen.getAllDisplays().map((display) => display.workArea)) ? bounds : undefined
-}
+const { rememberBounds, visibleBounds } = loadWindowBounds()
 
 function makeWindow(options: BrowserWindowConstructorOptions, overlayHeight = TITLEBAR_HEIGHT): BrowserWindow {
-  const window = new BrowserWindow({
-    title: "Underleaf",
-    show: false,
-    backgroundColor: background(),
-    ...materialOptions,
-    ...frameOptions(overlayHeight),
-    webPreferences: {
-      preload: path.join(app.getAppPath(), "build", "preload.cjs"),
-      contextIsolation: true,
-      sandbox: true,
-      spellcheck: true,
-      backgroundThrottling: false,
-      additionalArguments: [
-        `--underleaf-material=${material ?? "none"}`,
-        `--underleaf-accent=${systemColors().accent ?? ""}`,
-        `--underleaf-highlight=${systemColors().highlight ?? ""}`,
-        `--underleaf-titlebar=${mac ? "mac" : overlayTitleBar ? "overlay" : "none"}`,
-      ],
-    },
-    ...options,
-  })
-  overlayHeights.set(window, overlayHeight)
+  const window = createWindow(options, overlayHeight)
   const contents = window.webContents
   contents.on("preload-error", (_event, file, error) => console.error(`preload ${file}: ${error.stack ?? error.message}`))
   // Links to the app's own pages stay in this window; the rest open in the browser.
@@ -191,7 +88,7 @@ function makeWindow(options: BrowserWindowConstructorOptions, overlayHeight = TI
   // Electron shows no prompt for a page's beforeunload guard, which the editor raises only for edits it
   // can't save (the others it writes on pagehide): ask, rather than losing them or keeping the window open.
   contents.on("will-prevent-unload", (event) => {
-    if (trashing.has(window) || closeUnsaved(window)) return event.preventDefault()
+    if (closeUnsaved(window)) return event.preventDefault()
     quitting = false
     restarting = false
   })
@@ -215,10 +112,10 @@ function makeWindow(options: BrowserWindowConstructorOptions, overlayHeight = TI
   })
   contents.on("did-finish-load", () => {
     void refreshRecent()
-    contents.send("underleaf:emit", "update-status", updateStatus)
+    contents.send("underleaf:emit", "update-status", updates.status)
   })
   window.once("ready-to-show", () => window.show())
-  if (!mac && appIcon === "dark") applyAppIcon([window])
+  if (!mac && icons.icon === "dark") icons.applyAppIcon([window])
   return window
 }
 
@@ -484,67 +381,9 @@ function rebuildMenu(): void {
   )
 }
 
-// ---- updates ------------------------------------------------------------------
-
-/*
- * Updates are quiet: the app looks every 6 hours and downloads a new version by itself. While one
- * waits, the windows show a small Update button (the page's `UpdateButton`) and the app menu offers
- * Restart to Update; Settings > About shows where things stand. No notifications, no alerts.
- */
-let updateStatus: updater.UpdateStatus = { state: "idle", current: app.getVersion() }
-let lastProgressSent = 0
-
-function setUpdateStatus(next: Partial<updater.UpdateStatus>): void {
-  const before = updateStatus.state
-  updateStatus = { ...updateStatus, ...next, current: app.getVersion() }
-  const busy = updateStatus.state === "checking" || updateStatus.state === "downloading" || updateStatus.state === "verifying"
-  // The Dock icon (macOS) and taskbar button (Windows, some Linux docks) show the download as the system shows one.
-  const fraction = updateStatus.state === "downloading" && updateStatus.progress?.total ? updateStatus.progress.received / updateStatus.progress.total : updateStatus.state === "verifying" ? 2 : -1
-  for (const window of BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.setProgressBar(fraction > 1 ? 2 : fraction, { mode: fraction > 1 ? "indeterminate" : "normal" })
-  if (updateStatus.state !== before || !busy) {
-    menuState.checking = busy
-    menuState.updateLabel = updateStatus.state === "downloading" || updateStatus.state === "verifying" ? "Downloading Update…" : undefined
-    menuState.updateReady = updateStatus.state === "ready" ? updateStatus.version ?? null : updater.updateReady()
-    rebuildMenu()
-  }
-  for (const window of BrowserWindow.getAllWindows()) {
-    window.webContents.send("underleaf:emit", "update-status", updateStatus)
-  }
-}
-
-async function checkForUpdates(): Promise<updater.UpdateStatus> {
-  if (menuState.checking) return updateStatus
-  if (updater.updateReady()) return updateStatus
-  setUpdateStatus({ state: "checking", message: undefined, progress: undefined })
-  try {
-    const result = await updater.checkForUpdate({
-      download(version, notes, received, total) {
-        // At most ten updates a second reach the windows.
-        const now = Date.now()
-        if (received !== 0 && received !== total && now - lastProgressSent < 100) return
-        lastProgressSent = now
-        setUpdateStatus({ state: "downloading", version, notes, progress: { received, total } })
-      },
-      verify(version) {
-        setUpdateStatus({ state: "verifying", version })
-      },
-    })
-    if (result.kind === "ready") setUpdateStatus({ state: "ready", version: result.version, notes: result.notes, progress: undefined, checkedAt: Date.now() })
-    else if (result.kind === "current") setUpdateStatus({ state: "current", version: undefined, notes: undefined, progress: undefined, checkedAt: Date.now() })
-    else setUpdateStatus({ state: "unavailable", version: undefined, message: result.reason })
-  } catch (error) {
-    setUpdateStatus({ state: "error", version: undefined, progress: undefined, message: error instanceof Error ? error.message : String(error) })
-  }
-  return updateStatus
-}
-
-/** After an update, the first window says so once; the version that ran last is kept in app-prefs.json. */
-function noteVersionChange(): void {
-  const prefs = readPrefs()
-  const current = app.getVersion()
-  if (prefs.lastVersion && updater.compareVersions(current, prefs.lastVersion) > 0) updateStatus = { ...updateStatus, updatedFrom: prefs.lastVersion }
-  if (prefs.lastVersion !== current) writePrefs({ lastVersion: current })
-}
+const icons = createIconController()
+const updates = createUpdateController(menuState, rebuildMenu)
+const { checkForUpdates, noteVersionChange } = updates
 
 let restarting = false
 function restartToUpdate(): void {
@@ -553,119 +392,37 @@ function restartToUpdate(): void {
   app.quit()
 }
 
-// ---- app icon -----------------------------------------------------------------
-
-/*
- * The light icon is the app's own; the dark one (Settings > General) is drawn over it while the app
- * runs: the Dock icon on macOS, each window's icon on Windows and Linux. The choice is kept in
- * `app-prefs.json`.
- */
-type AppIcon = "light" | "dark"
-const prefsFile = () => path.join(app.getPath("userData"), "app-prefs.json")
-function readPrefs(): { icon?: AppIcon; lastVersion?: string } {
-  const prefs = readJsonObject(prefsFile())
-  return {
-    ...(prefs.icon === "dark" || prefs.icon === "light" ? { icon: prefs.icon } : {}),
-    ...(typeof prefs.lastVersion === "string" ? { lastVersion: prefs.lastVersion } : {}),
-  }
-}
-function writePrefs(change: { icon?: AppIcon; lastVersion?: string }): void {
-  // Kept for this run when it can't be written.
-  writeJsonObject(prefsFile(), { ...readJsonObject(prefsFile()), ...change })
-}
-let appIcon: AppIcon = readPrefs().icon === "dark" ? "dark" : "light"
-const iconImage = () => nativeImage.createFromPath(path.join(app.getAppPath(), "build", appIcon === "dark" ? "icon-dark.png" : "icon.png"))
-
-function applyAppIcon(windows: BrowserWindow[] = BrowserWindow.getAllWindows()): void {
-  const image = iconImage()
-  if (image.isEmpty()) return
-  if (mac) {
-    // The bundle's icon is the light one; only a change needs drawing.
-    if (appIcon === "dark" || app.isReady()) app.dock?.setIcon(image)
-  } else {
-    for (const window of windows) if (!window.isDestroyed()) window.setIcon(image)
-  }
-}
-
-function setAppIcon(icon: AppIcon): AppIcon {
-  appIcon = icon === "dark" ? "dark" : "light"
-  writePrefs({ icon: appIcon })
-  applyAppIcon()
-  for (const window of BrowserWindow.getAllWindows()) window.webContents.send("underleaf:emit", "app-icon", appIcon)
-  return appIcon
-}
-
 // ---- the page's calls ---------------------------------------------------------
 
 const ENGINE_COMMANDS = new Set([
   "editor_save_delta", "editor_review", "editor_versions", "editor_version", "editor_checkpoint",
   "editor_chats", "editor_save_chats", "markdown_parse_paste", "markdown_export", "document_parse_bibtex", "document_compile_drawing_shapes",
   "library_list", "library_preview", "library_templates", "library_defaults", "library_set_defaults", "library_create", "library_open", "library_rename", "library_duplicate",
-  "library_trash", "library_restore", "library_search", "library_import_file",
+  "library_restore", "library_search", "library_import_file",
   "agents_list", "agents_cancel", "agents_approve", "agents_setup_cancel", "inline_ai", "inline_ai_cancel", "mcp_server",
   "account_status", "account_sign_out", "account_delete", "share_status", "share_publish", "share_unpublish", "share_list", "share_turn_off",
 ])
-
-/** Chipi's attach button: files chosen in the system's Open panel, saved beside the document like pasted ones. */
-async function pickAttachments(window: BrowserWindow | null, documentPath: string): Promise<unknown[]> {
-  const options = {
-    title: "Attach files",
-    buttonLabel: "Attach",
-    properties: ["openFile" as const, "multiSelections" as const],
-    filters: [
-      { name: "Images, PDFs, documents and text", extensions: ["png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff", "svg", "heic", "avif", "pdf", "docx", "txt", "md", "markdown", "csv", "tsv", "json", "yaml", "yml", "toml", "xml", "html", "htm", "tex", "bib", "rtf", "py", "js", "ts", "rs", "r", "log"] },
-    ],
-  }
-  const chosen = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options)
-  if (chosen.canceled) return []
-  const attached: unknown[] = []
-  for (const file of chosen.filePaths.slice(0, 50)) {
-    const bytes = await readFile(file)
-    attached.push(await engine.call("agents_attach", { path: documentPath, name: path.basename(file), contentType: "", bytes: bytes.toString("base64") }))
-  }
-  return attached
-}
-
-/** Windows closed because their document is going to the trash: nothing to ask about. */
-const trashing = new WeakSet<BrowserWindow>()
-
-function closeUnsaved(window: BrowserWindow): boolean {
-  return dialog.showMessageBoxSync(window, {
-    type: "warning",
-    message: "Your latest changes aren’t saved",
-    detail: "Underleaf couldn’t write them to the file. Closing now loses them.",
-    buttons: ["Cancel", "Close Without Saving"],
-    defaultId: 0,
-    cancelId: 0,
-  }) === 1
-}
 
 /** Closes the document's window, if it has one, and waits for the last edits it writes as it goes. */
 async function closeEditorOf(file: string): Promise<void> {
   const window = editors.get(documentKey(documentUrl(file)))
   if (!window || window.isDestroyed()) return
-  const closed = new Promise<void>((resolve) => window.once("closed", () => resolve()))
-  trashing.add(window)
-  window.close()
-  await closed
-  // The save it sent on the way out reaches the app's process just after.
-  await new Promise((resolve) => setTimeout(resolve, 250))
-}
-
-/** A download from the page, saved where the person chooses; false when they cancel. */
-async function saveFile(owner: BrowserWindow | null, name: string, bytes: Buffer): Promise<boolean> {
-  const stem = path.basename(name)
-  // Tests save without a Save panel.
-  if (process.env.UNDERLEAF_SAVE_DIR) {
-    writeFileSync(path.join(process.env.UNDERLEAF_SAVE_DIR, stem), bytes)
-    return true
-  }
-  const extension = path.extname(stem).slice(1)
-  const options = { defaultPath: path.join(app.getPath("documents"), stem), ...(extension ? { filters: [{ name: extension.toUpperCase(), extensions: [extension] }] } : {}) }
-  const chosen = owner ? await dialog.showSaveDialog(owner, options) : await dialog.showSaveDialog(options)
-  if (chosen.canceled || !chosen.filePath) return false
-  writeFileSync(chosen.filePath, bytes)
-  return true
+  // The renderer drains pending edits, including any typed during an in-flight save.
+  // A failed flush rejects the library operation before closing or removing the file.
+  await window.webContents.executeJavaScript("window.__UNDERLEAF_APP__.editor.flushBeforeClose()")
+  if (window.isDestroyed()) return
+  await new Promise<void>((resolve, reject) => {
+    const contents = window.webContents
+    const closed = () => resolve()
+    const cancelled = (event: Electron.Event) => {
+      if (event.defaultPrevented) return
+      window.removeListener("closed", closed)
+      reject(new Error("The document is still open."))
+    }
+    window.once("closed", closed)
+    contents.once("will-prevent-unload", cancelled)
+    window.close()
+  })
 }
 
 /** Where a document of the library is on disk. */
@@ -714,19 +471,13 @@ async function answer(sender: WebContents, cmd: string, args: Record<string, unk
       const id = String(args.template)
       return pictures.templatePicture(id, await engine.call("library_template", { template: id }), () => !sender.isDestroyed())
     }
-    case "library_trash": {
-      const file = await libraryFile(String(args.path))
-      // An open window would go on saving into a document that is in the trash.
-      if (file) await closeEditorOf(file)
-      return engine.call(cmd, args)
-    }
+    case "library_trash":
     case "library_delete": {
       const file = await libraryFile(String(args.path))
-      // Nor may it write the file back once it is gone.
       if (file) await closeEditorOf(file)
-      const deleted = await engine.call(cmd, args)
-      if (file) pictures.forgetPicture(file)
-      return deleted
+      const result = await engine.call(cmd, args)
+      if (file && cmd === "library_delete") pictures.forgetPicture(file)
+      return result
     }
     case "library_export": {
       const packed = await engine.call<{ name: string; bytes: string }>("library_export", args)
@@ -737,27 +488,8 @@ async function answer(sender: WebContents, cmd: string, args: Record<string, unk
       return true
     }
     case "agents_run":
-    case "agents_setup": {
-      const id = args.__stream
-      const { __stream: _, ...rest } = args
-      const send = (channel: string, ...payload: unknown[]) => { if (!sender.isDestroyed()) sender.send(channel, id, ...payload) }
-      // The reply to `invoke` and these messages travel on different channels and may arrive in either order, so the
-      // stream ends with a message of its own, after its last event; the page waits for both (preload.ts).
-      const running = engine.call(cmd, rest, (event) => send("underleaf:stream", event)).finally(() => send("underleaf:stream-end"))
-      if (cmd === "agents_run") {
-        // A window closed mid-run takes its agent with it: nothing may keep writing to a document with no Stop button.
-        const { sessionId } = (rest.request ?? {}) as { sessionId?: string }
-        const stop = () => void engine.call("agents_cancel", { sessionId }).catch(() => {})
-        const forget = () => { sender.removeListener("destroyed", stop) }
-        sender.once("destroyed", stop)
-        running.then(forget, forget)
-        // A turn that ends while the person is in another app gets a notification.
-        running.then(() => attention.agentFinished(window, false), (error) => {
-          if (!/cancel/i.test(String(error))) attention.agentFinished(window, true)
-        })
-      }
-      return running
-    }
+    case "agents_setup":
+      return streamAgent(sender, window, cmd, args)
     case "account_sign_in":
       // The engine waits on a loopback address for underleaf.xyz to send the sign-in back; the browser goes to Google.
       return engine.call("account_sign_in", {}, (event) => {
@@ -817,20 +549,20 @@ async function answer(sender: WebContents, cmd: string, args: Record<string, unk
       return { enabled, locked }
     }
     case "update_status":
-      return updateStatus
+      return updates.status
     case "update_check":
       return checkForUpdates()
     case "update_seen":
-      updateStatus = { ...updateStatus, updatedFrom: undefined }
+      updates.markSeen()
       return null
     case "command_line_status":
       return commandLine.status()
     case "install_command_line":
       return commandLine.install()
     case "app_icon":
-      return appIcon
+      return icons.icon
     case "set_app_icon":
-      return setAppIcon(args.icon as AppIcon)
+      return icons.setAppIcon(args.icon as AppIcon)
     case "close_window":
       return window?.close()
     case "show_app_menu":
@@ -915,7 +647,7 @@ if (exportRequest || exportServerMode) {
   app.whenReady().then(() => {
     handleScheme()
     rebuildMenu()
-    if (appIcon === "dark") applyAppIcon()
+    if (icons.icon === "dark") icons.applyAppIcon()
     nativeTheme.on("updated", restyleWindows)
     watchSystemColors((colors) => {
       for (const window of BrowserWindow.getAllWindows()) if (!window.webContents.isDestroyed()) window.webContents.send("underleaf:emit", "system-colors", colors)

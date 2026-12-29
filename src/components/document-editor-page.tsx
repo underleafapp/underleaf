@@ -147,9 +147,9 @@ function DocumentEditor({ document, liveSessionId }: DocumentEditorProps) {
     value: document.initialContent ?? [{ type: 'p', children: [{ text: '' }] }],
   });
   const inBrowser = liveSessionId === undefined;
-  const { onValueChange, saveNow: saveRoomNow } = useDocumentPersistence();
+  const { onValueChange } = useDocumentPersistence();
   const saveBrowserNow = useBrowserAutosave(editor, inBrowser);
-  const saveNow = inBrowser ? saveBrowserNow : saveRoomNow;
+  const saveNow = inBrowser ? saveBrowserNow : flushDesktopSave;
   useDesktopRoom(editor);
   const [exportOpen, setExportOpenState] = useState(false);
   // Exporting is the app's: in the browser, Export offers the app instead.

@@ -3,6 +3,7 @@
  * loaded only in print mode, so the editor doesn't carry it.
  */
 
+import { RELAYOUT_EVENT } from "@/features/page-view/layout-scheduler"
 import { cutAfter, findTallBlocks, lineStartOn, type TallBlock } from "./print-trim"
 import { measureQuality, type QualityInput } from "./print-quality"
 
@@ -80,7 +81,7 @@ export function whenPrintReady(sheet: () => HTMLElement | null, pageSize: () => 
         if (still && remeasures < MAX_REMEASURES && (remeasures === 0 || changes !== changesAtRemeasure || !fits)) {
           remeasures += 1
           // The first starts over from scratch (features/page-view/use-page-layout.ts), as the editor does on a change of zoom.
-          window.dispatchEvent(new CustomEvent("underleaf:relayout", { detail: { fresh: remeasures === 1 } }))
+          window.dispatchEvent(new CustomEvent(RELAYOUT_EVENT, { detail: { fresh: remeasures === 1 } }))
           // The full measure is synchronous. A mutation restarts the quiet period via the
           // observer before the next tick. An unchanged, fitting sheet is already quiet.
           if (!fits) last = performance.now()

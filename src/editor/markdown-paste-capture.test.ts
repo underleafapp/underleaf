@@ -1,10 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPlateEditor } from 'platejs/react'
 import type { ClipboardEvent } from 'react'
 import { captureMarkdownPaste, countHtmlElements, MAX_PASTED_HTML_ELEMENTS } from './markdown-paste-capture'
 
 const { handle } = vi.hoisted(() => ({ handle: vi.fn() }))
-vi.mock('./markdown-paste', () => ({ handleMarkdownPaste: handle }))
+vi.mock('./markdown-paste', () => ({ planPaste: handle, pasteFallback: vi.fn() }))
 
 function editor() {
   const value = createPlateEditor({ value: [
@@ -25,7 +25,15 @@ function event(data = '**bold**', html = '') {
   } as unknown as ClipboardEvent<HTMLDivElement> & { expire(): void }
 }
 
-beforeEach(() => { handle.mockReset().mockResolvedValue(true) })
+beforeEach(() => {
+  handle.mockReset().mockReturnValue(() => () => {})
+  vi.stubGlobal('DataTransfer', class {
+    data = new Map<string, string>()
+    setData(type: string, text: string) { this.data.set(type, text) }
+    getData(type: string) { return this.data.get(type) ?? '' }
+  })
+})
+afterEach(() => { vi.unstubAllGlobals() })
 
 describe('lazy Markdown clipboard capture', () => {
   it('owns the event and snapshots data before loading the codec', async () => {
@@ -35,21 +43,18 @@ describe('lazy Markdown clipboard capture', () => {
     expect(paste.stopPropagation).toHaveBeenCalledOnce()
     paste.expire()
     await pending
-    const [captured, , , options] = handle.mock.calls[0]
-    expect(captured.clipboardData.getData('text/plain')).toBe('**bold**')
-    expect(options.claimPlainText).toBe(true)
+    const [captured] = handle.mock.calls[0]
+    expect(captured.values.get('text/plain')).toBe('**bold**')
+    expect(captured.claimPlainText).toBe(true)
     expect(e.api.rangeRefs().size).toBe(0)
   })
 
   it('tracks the original caret when it moves before the lazy import resolves', async () => {
     const e = editor()
-    handle.mockImplementation(async (_event, _editor, _id, options) => {
-      expect(options.target.resolve().anchor).toEqual({ path: [0, 0], offset: 1 })
-      return true
-    })
     const pending = captureMarkdownPaste(event(), e)
     e.tf.select({ path: [1, 0], offset: 2 })
     await pending
+    expect(handle.mock.calls[0][0].selection.anchor).toEqual({ path: [0, 0], offset: 1 })
     expect(e.selection?.anchor.path).toEqual([1, 0])
   })
 
@@ -65,7 +70,7 @@ describe('lazy Markdown clipboard capture', () => {
 
   it('hands semantic HTML to native Plate insertion at the original caret', async () => {
     const e = editor(), insert = vi.spyOn(e.tf, 'insertData').mockImplementation(() => {})
-    handle.mockResolvedValue(false)
+    handle.mockReturnValue(null)
     const pending = captureMarkdownPaste(event('bold', '<b>bold</b>'), e)
     e.tf.select({ path: [1, 0], offset: 2 })
     await pending
@@ -76,9 +81,35 @@ describe('lazy Markdown clipboard capture', () => {
 
   it('falls back to native insertion if loading or conversion fails', async () => {
     const e = editor(), insert = vi.spyOn(e.tf, 'insertData').mockImplementation(() => {})
-    handle.mockRejectedValue(new Error('chunk load failed'))
+    handle.mockImplementation(() => { throw new Error('conversion failed') })
     await captureMarkdownPaste(event('source'), e)
     expect(insert.mock.calls[0][0].getData('text/plain')).toBe('source')
+    expect(e.api.rangeRefs().size).toBe(0)
+  })
+
+  it('does not replay the clipboard when a later operation fails after insertion', async () => {
+    const e = editor()
+    const { pasteFallback } = await import('./markdown-paste')
+    const native = vi.spyOn(e.tf, 'insertData')
+    handle.mockReturnValue(() => () => {
+      e.tf.insertText('inserted')
+      throw new Error('metadata rejected')
+    })
+    await captureMarkdownPaste(event('source'), e)
+    expect(e.children[0].children).toEqual([{ text: 'oinsertedne' }])
+    expect(pasteFallback).not.toHaveBeenCalled()
+    expect(native).not.toHaveBeenCalled()
+    expect(e.api.rangeRefs().size).toBe(0)
+  })
+
+  it('cancels a decoded paste when its target disappeared during decoding', async () => {
+    const e = editor(), insert = vi.fn()
+    handle.mockReturnValue(async () => {
+      e.tf.removeNodes({ at: [0] })
+      return insert
+    })
+    await captureMarkdownPaste(event('source'), e)
+    expect(insert).not.toHaveBeenCalled()
     expect(e.api.rangeRefs().size).toBe(0)
   })
 

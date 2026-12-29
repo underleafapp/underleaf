@@ -1,12 +1,11 @@
 import { pasteTableText } from './paste-table'
-import type { ClipboardEvent } from "react"
 import type { PlateEditor } from "platejs/react"
 import { isUrl } from 'platejs'
 import type { TElement, Value } from "platejs"
 import { collectNodeIds, nodeType, uniqueNodeId } from "./document/node-utils"
 import { hasLikelyMarkdownRecoveryHazard, hasUnsafeMarkdownPasteSyntax, isClearlyStructuredMarkdown, tameRawHtml, normalizeBreakTags, normalizePastedMathArtifacts } from "@underleaf/document-export/markdown-paste-heuristics"
 
-import { captureEditorTarget } from "./selection-target"
+import type { PasteRequest, PasteAction } from "./markdown-paste-capture"
 import { preprocessMarkdown } from "@underleaf/document-export/underleaf-md-preprocess"
 import { parseMarkdown } from "@/lib/markdown-parse"
 import { citationKeysOf, hasBibliography, mergeBibtexIntoEditor } from "./markdown-paste-bibtex"
@@ -19,28 +18,6 @@ function mergeFrontMatter(fields: Record<string, unknown>): void {
 }
 
 const SOURCE_NODE_PATTERN = /(?:code|equation|math|mermaid|drawing|source)/i
-
-function hasFiles(clipboard: DataTransfer): boolean {
-  return clipboard.files.length > 0 || Array.from(clipboard.items).some((item) => item.kind === "file")
-}
-
-function hasNativeEditorFragment(clipboard: DataTransfer): boolean {
-  return Array.from(clipboard.types).some((type) => /(?:plate|slate)-fragment/i.test(type))
-}
-
-function isClipboardType(type: string, expected: string): boolean {
-  return type.split(";", 1)[0].trim().toLowerCase() === expected
-}
-
-function getClipboardData(clipboard: DataTransfer, type: string): string {
-  try {
-    const actualType = Array.from(clipboard.types).find(candidate => isClipboardType(candidate, type))
-    // NUL characters (from some apps' clipboards) are never text a document should keep.
-    return ((actualType ? clipboard.getData(actualType) : "") || clipboard.getData(type) || "").replace(/\u0000/g, "")
-  } catch {
-    return ""
-  }
-}
 
 function normalizeClipboardCodeText(value: string): string {
   // Whitespace is left out of the comparison: an HTML document's textContent has no line breaks between its
@@ -263,150 +240,72 @@ function hasImageNode(value: unknown): boolean {
 // Word, Google Docs and LibreOffice HTML (the cleaner itself loads on first such paste).
 const OFFICE_HTML = /urn:schemas-microsoft-com:office|\bmso-|docs-internal-guid|content="LibreOffice|class="?Mso/i
 
-/**
- * Intercept only unambiguously structured Markdown. Presentation-only HTML
- * wrappers still use the Markdown path; semantically rich clipboard data and
- * native Plate fragments keep their default behaviour, while source nodes
- * always receive literal text.
- */
 
-export async function handleMarkdownPaste(
-  event: ClipboardEvent<HTMLDivElement>,
-  editor: PlateEditor,
-  draftId?: string,
-  options: { target?: ReturnType<typeof captureEditorTarget>; claimPlainText?: boolean } = {},
-): Promise<boolean> {
-  const clipboard = event.clipboardData
-  if (!clipboard || hasFiles(clipboard) || hasNativeEditorFragment(clipboard)) return false
-  const target = event.target as Element | null
-  if (editor.api?.isReadOnly?.() || target?.closest?.("input, textarea, select") || target?.closest?.("[contenteditable]")?.getAttribute("contenteditable") === "false") return false
-
-  // Source blocks remain literal even when the codec was loaded asynchronously.
-  const preferredSelection = options.target?.resolve() ?? editor.selection
-  const sourceType = sourceContextType(editor, preferredSelection)
+/** Pick a paste format synchronously. Decoders run before any document mutation. */
+export function planPaste({ editor, values, selection, claimPlainText }: PasteRequest): PasteAction | null {
+  const plain = values.get("text/plain") ?? ""
+  const explicitMarkdown = values.get("text/markdown") ?? ""
+  const sourceType = sourceContextType(editor, selection)
   if (sourceType) {
-    const sourceText = getClipboardData(clipboard, "text/plain") || getClipboardData(clipboard, "text/markdown")
-    if (!sourceText) return false
-
-    event.preventDefault()
-    event.stopPropagation()
-    insertLiteral(editor, sourceText, preferredSelection, /^code_(?:block|line)$/i.test(sourceType) ? "code_line" : null)
-    return true
+    const source = plain || explicitMarkdown
+    if (!source) return null
+    return () => at => insertLiteral(editor, source, at, /^code_(?:block|line)$/i.test(sourceType) ? "code_line" : null)
   }
-
-  const html = getClipboardData(clipboard, "text/html")
-  if (/\bdata-(?:slate|plate)-fragment\s*=/i.test(html)) return false
-  const hasExplicitMarkdown = Array.from(clipboard.types).some((type) => isClipboardType(type, "text/markdown"))
-  const explicitMarkdown = hasExplicitMarkdown ? getClipboardData(clipboard, "text/markdown") : ""
-  const rawText = explicitMarkdown || getClipboardData(clipboard, "text/plain")
-  const text = normalizeBreakTags(normalizePastedMathArtifacts(rawText))
-  // Distribute tab-separated values at the logical cell position, expanding
-  // the destination and unmerging any cells covered by the rectangle.
-  if (!html && !hasExplicitMarkdown && text.includes("\t") && preferredSelection) {
-    const table = editor.api.above?.<TElement>({ at: preferredSelection.anchor, match: node => nodeType(node) === 'table' })
+  const html = values.get("text/html") ?? ""
+  const text = normalizeBreakTags(normalizePastedMathArtifacts(explicitMarkdown || plain))
+  const literal = () => (at: PlateEditor["selection"]) => insertLiteral(editor, text, at)
+  if (!html && !explicitMarkdown && text.includes("\t") && selection) {
+    const tableAt = (at: NonNullable<PlateEditor["selection"]>) =>
+      editor.api?.above?.<TElement>({ at: at.anchor, match: node => nodeType(node) === 'table' })
     const matrix = text.replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n').map(row => row.split('\t'))
-    if (table && matrix.length * Math.max(...matrix.map(row => row.length)) <= 10000) {
-      const usedIds = collectNodeIds(editor.children)
-      event.preventDefault()
-      event.stopPropagation()
-      pasteTableText(editor, matrix, table[0], table[1], preferredSelection.anchor.path, () => nextFragmentId(usedIds))
-      return true
+    if (tableAt(selection) && matrix.every(row => row.length * matrix.length <= 10000)) {
+      return () => at => {
+        // The table may have moved or changed while the paste was pending.
+        const table = at && tableAt(at)
+        if (!at || !table) return
+        const usedIds = collectNodeIds(editor.children)
+        pasteTableText(editor, matrix, table[0], table[1], at.anchor.path, () => nextFragmentId(usedIds))
+      }
     }
   }
-
-  if (!hasExplicitMarkdown && !html && isUrl(text)) return false
-  // Word, Google Docs and LibreOffice: their HTML is tidied first (real lists, headings, marks), then
-  // read by the editor's own HTML paste.
-  if (!hasExplicitMarkdown && html !== "" && OFFICE_HTML.test(html) && !hasClipboardMathMarkup(html)) {
-    event.preventDefault()
-    event.stopPropagation()
-    const tracked = options.target ?? captureEditorTarget(editor)
-    const cleaned = (await import("./office-paste")).cleanOfficeHtml(html)
-    const at = tracked.resolve()
-    const data = {
-      types: ["text/html", "text/plain"],
-      files: [],
-      items: [],
-      getData: (type: string) => (type === "text/html" ? cleaned : type === "text/plain" ? text : ""),
-    } as unknown as DataTransfer
-    editor.tf.withoutNormalizing(() => {
-      if (isValidSelection(editor, at)) editor.tf.select(at)
-      editor.tf.insertData(data)
-    })
-    return true
-  }
-  const hasMathHtml = !hasExplicitMarkdown && (hasClipboardMathMarkup(html) || /\bdata-underleaf-node\s*=/.test(html))
-
-  // Claim MathJax/KaTeX clipboard content synchronously. The codec is loaded
-  // lazily below, but allowing the browser's native paste to run while that
-  // import is pending would insert the duplicate visible/annotation text.
-  if (hasMathHtml) {
-    event.preventDefault()
-    event.stopPropagation()
-  }
-
-  // Preserve semantic HTML whenever available. Browsers add HTML wrappers
-  // around ordinary source text, so that alone must not suppress conversion.
-  if (!text && !hasMathHtml) {
-    // A clipboard holding only RTF (some editors and terminals) would otherwise paste nothing.
-    const rtfSource = html ? "" : getClipboardData(clipboard, "text/rtf")
-    if (!rtfSource.startsWith("{\\rtf")) return false
-    event.preventDefault()
-    event.stopPropagation()
-    const tracked = options.target ?? captureEditorTarget(editor)
-    const rtf = (await import("./office-paste")).rtfToText(rtfSource)
-    if (rtf) insertLiteral(editor, rtf, tracked.resolve())
-    return true
-  }
-
-  if (hasMathHtml) {
-    const tracked = options.target ?? captureEditorTarget(editor)
-    try {
-      let nodes: Value | null = null
-      try {
-        const { htmlToPlateClipboardValue } = await import("@/editor/export/html")
-        nodes = htmlToPlateClipboardValue(html, collectNodeIds(editor.children))
-      } catch {
-        nodes = null
+  if (!explicitMarkdown && !html && isUrl(text)) return null
+  if (!explicitMarkdown && html && OFFICE_HTML.test(html) && !hasClipboardMathMarkup(html)) {
+    return async () => {
+      const data = new DataTransfer()
+      data.setData("text/html", (await import("./office-paste")).cleanOfficeHtml(html))
+      data.setData("text/plain", text)
+      return at => {
+        editor.tf.withoutNormalizing(() => {
+          if (at) editor.tf.select(at)
+          editor.tf.insertData(data)
+        })
       }
-      if (!nodes || nodes.length === 0) {
-        // The event is already owned by this handler. Preserve the available
-        // plain-text flavor rather than losing a paste when an unusual HTML
-        // math wrapper cannot be decoded.
-        if (tracked.hadSelection && !tracked.resolve()) return true
-        insertLiteral(editor, text || clipboardHtmlTextFallback(html), tracked.resolve())
-        return true
-      }
-      try {
-        if (draftId) {
-          await (await import("@/editor/export/markdown-assets")).materializeMarkdownImages(nodes, draftId).catch(() => undefined)
-        }
-        if (tracked.hadSelection && !tracked.resolve()) return true
-        insertNodesAtSelection(editor, nodes, tracked.resolve())
-        return true
-      } catch {
-        if (tracked.hadSelection && !tracked.resolve()) return true
-        insertLiteral(editor, text || clipboardHtmlTextFallback(html), tracked.resolve())
-        return true
-      }
-    } finally { if (!options.target) tracked.release() }
+    }
   }
-
-  if (!text || (hasPreservableRichHtml(html, text) && !hasExplicitMarkdown)) return false
-
+  if (!explicitMarkdown && (hasClipboardMathMarkup(html) || /\bdata-underleaf-node\s*=/.test(html))) {
+    return async draftId => {
+      const { htmlToPlateClipboardValue } = await import("@/editor/export/html")
+      const nodes = htmlToPlateClipboardValue(html, collectNodeIds(editor.children))
+      if (!nodes?.length) throw new Error("Empty math clipboard")
+      return prepareFragment(editor, nodes, draftId)
+    }
+  }
+  if (!text) {
+    const source = values.get("text/rtf")
+    if (html || !source?.startsWith("{\\rtf")) return null
+    return async () => {
+      const rtf = (await import("./office-paste")).rtfToText(source)
+      return at => { if (rtf) insertLiteral(editor, rtf, at) }
+    }
+  }
+  if (!explicitMarkdown && hasPreservableRichHtml(html, text)) return null
   let markdown = normalizeBreakTags(explicitMarkdown) || text
-  // Preserve the literal paragraph-per-line fallback for ambiguous multiline prose.
-  const claimPlainText = options.claimPlainText === true && !html && !/[\r\n]/.test(markdown)
-  if (claimPlainText && !isClearlyStructuredMarkdown(markdown) && !/[*_~`\[\]$]/.test(markdown)) {
-    event.preventDefault()
-    event.stopPropagation()
-    insertLiteral(editor, text, preferredSelection)
-    return true
-  }
+  const claim = claimPlainText && !html && !/[\r\n]/.test(markdown)
+  if (claim && !isClearlyStructuredMarkdown(markdown) && !/[*_~`\[\]$]/.test(markdown)) return literal
   // Underleaf-only syntax ({#id}, @{key}, ```bibtex) is rewritten into plain
   // Markdown first, so the safety heuristics judge what the parser will see.
-  let prepared = preprocessMarkdown(markdown)
-  const isStructuredMarkdown = !!explicitMarkdown || claimPlainText || prepared.fences > 0 || isClearlyStructuredMarkdown(prepared.source)
+  const prepared = preprocessMarkdown(markdown)
+  const isStructuredMarkdown = !!explicitMarkdown || claim || prepared.fences > 0 || isClearlyStructuredMarkdown(prepared.source)
   let hasUnsafeSyntax = hasUnsafeMarkdownPasteSyntax(prepared.source)
   if (hasUnsafeSyntax && isStructuredMarkdown) {
     // A stray tag in otherwise clear Markdown: keep the structure, show the tag as text.
@@ -414,7 +313,6 @@ export async function handleMarkdownPaste(
     const tamedPrepared = preprocessMarkdown(tamed)
     if (!hasUnsafeMarkdownPasteSyntax(tamedPrepared.source)) {
       markdown = tamed
-      prepared = tamedPrepared
       hasUnsafeSyntax = false
     }
   }
@@ -424,72 +322,39 @@ export async function handleMarkdownPaste(
     // HTML has been ruled out, literal insertion is the lossless fallback for
     // unsafe content and any multiline plain-text payload.
     if (hasUnsafeSyntax || /[\r\n]/.test(text) || (!isStructuredMarkdown && hasLikelyMarkdownRecoveryHazard(markdown))) {
-      event.preventDefault()
-      event.stopPropagation()
-      insertLiteral(editor, text, preferredSelection)
-      return true
+      return literal
     }
-    return false
+    return null
   }
+  return async draftId => {
+    const pasted = await parseMarkdown({
+      markdown,
+      existingIds: Array.from(collectNodeIds(editor.children)),
+      citationKeys: citationKeysOf(editor.children),
+      hasBibliography: hasBibliography(editor.children),
+    })
+    if (!pasted || (!pasted.nodes.length && !pasted.bibtexImports?.length && !pasted.frontMatter)) return literal()
+    return prepareFragment(editor, pasted.nodes as Value, draftId, pasted.bibtexImports, pasted.frontMatter)
+  }
+}
 
-  event.preventDefault()
-  // This handler is installed in the container's capture phase. Once we take
-  // ownership of an unambiguous Markdown paste, prevent Plate's later native
-  // paste plugins from consuming the same clipboard event first.
-  event.stopPropagation()
-  const tracked = options.target ?? captureEditorTarget(editor)
-  try {
-    let nodes: Value | null = null
-    let bibtexImports: string[] = []
-    let frontMatter: Record<string, unknown> | undefined
-    try {
-      // `isStructuredMarkdown` and `hasUnsafeSyntax` were settled above: this is Markdown to parse.
-      const pasted = await parseMarkdown({
-        markdown,
-        existingIds: Array.from(collectNodeIds(editor.children)),
-        citationKeys: citationKeysOf(editor.children),
-        hasBibliography: hasBibliography(editor.children),
-      })
-      nodes = (pasted?.nodes as Value | undefined) ?? null
-      bibtexImports = pasted?.bibtexImports ?? []
-      frontMatter = pasted?.frontMatter
-      if (nodes && draftId && hasImageNode(nodes)) {
-        // Use the same asset materializer as .md imports. Failure is non-fatal:
-        // the parsed document is still inserted with its original image URL so
-        // a bad network response never discards the user's pasted text.
-        const { materializeMarkdownImages } = await import("@/editor/export/markdown-assets")
-        await materializeMarkdownImages(nodes, draftId).catch(() => undefined)
-      }
-    } catch {
-      if (tracked.hadSelection && !tracked.resolve()) return true
-      insertLiteral(editor, text, tracked.resolve())
-      return true
+async function prepareFragment(editor: PlateEditor, nodes: Value, draftId?: string,
+  bibliography: string[] = [], frontMatter?: Record<string, unknown>) {
+  if (draftId && hasImageNode(nodes)) {
+    const { materializeMarkdownImages } = await import("@/editor/export/markdown-assets")
+    await materializeMarkdownImages(nodes, draftId).catch(() => undefined)
+  }
+  return async (at: PlateEditor["selection"]) => {
+    if (nodes.length) insertNodesAtSelection(editor, nodes, at)
+    if (bibliography.length) await mergeBibtexIntoEditor(editor, bibliography)
+    if (frontMatter) {
+      mergeFrontMatter(frontMatter)
+      moveTitleBlockIntoCover(editor, { overwrite: true, frontMatter })
     }
-    if (!nodes || (nodes.length === 0 && bibtexImports.length === 0 && !frontMatter)) {
-      if (tracked.hadSelection && !tracked.resolve()) return true
-      insertLiteral(editor, text, tracked.resolve())
-      return true
-    }
+  }
+}
 
-    try {
-      // The selection at paste time is authoritative. Async media
-      // materialization can take long enough for the caret to move; using the
-      // later selection would insert the original paste into an unrelated block.
-      if (tracked.hadSelection && !tracked.resolve()) return true
-      if (nodes.length > 0) insertNodesAtSelection(editor, nodes, tracked.resolve())
-      if (bibtexImports.length > 0) await mergeBibtexIntoEditor(editor, bibtexImports)
-      if (frontMatter) {
-        mergeFrontMatter(frontMatter)
-        // A document with a cover block has no title block: the pasted title and authors go on the cover instead.
-        moveTitleBlockIntoCover(editor, { overwrite: true, frontMatter })
-      }
-      return true
-    } catch {
-      // The clipboard has already been intercepted, so preserve the original
-      // input rather than losing it if a plugin rejects the parsed fragment.
-      if (tracked.hadSelection && !tracked.resolve()) return true
-      insertLiteral(editor, text, tracked.resolve())
-      return true
-    }
-  } finally { if (!options.target) tracked.release() }
+export function pasteFallback({ editor, values }: PasteRequest, at: PlateEditor["selection"]) {
+  const text = values.get("text/markdown") || values.get("text/plain")
+  insertLiteral(editor, text ? normalizeBreakTags(normalizePastedMathArtifacts(text)) : clipboardHtmlTextFallback(values.get("text/html") ?? ""), at)
 }

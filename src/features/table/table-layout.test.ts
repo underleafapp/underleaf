@@ -31,6 +31,10 @@ describe("table layout policy", () => {
     expect(resolveTableColumnSizes([], -1)).toEqual([])
   })
 
+  it("fills missing widths after a paste expands a sized table", () => {
+    expect(resolveTableColumnSizes([80, 150], 3)).toEqual([80, 150, TABLE_DEFAULT_COLUMN_WIDTH])
+  })
+
   it("fills the available width in the stored proportions", () => {
     expect(fitTableColumnSizes([100, 300], 600)).toEqual([150, 450])
     expect(fitTableColumnSizes([100, 300], 0)).toEqual([100, 300])

@@ -14,7 +14,12 @@ vi.mock("@platejs/math", async () => {
   }
 })
 
-import { handleMarkdownPaste } from "./markdown-paste"
+import * as codec from "./markdown-paste"
+import { captureMarkdownPaste } from "./markdown-paste-capture"
+
+function handleMarkdownPaste(event: React.ClipboardEvent<HTMLDivElement>, editor: PlateEditor, draftId?: string, { claimPlainText = false } = {}) {
+  return captureMarkdownPaste(event, editor, draftId, { codec, claimPlainText })
+}
 
 // Measure clipboard behavior after Vitest transforms the optional codec graph;
 // cold module transformation is substantially slower than browser chunk loading.
@@ -476,6 +481,22 @@ describe('Browser audit paste regressions', () => {
     expect(editor.children).toHaveLength(1)
     expect(editor.children[0].type).toBe('callout')
     expect(editor.api.string([0])).toBe('Inside')
+  })
+  it('applies TSV to the latest table after another cell changes and the table moves', async () => {
+    const { createPlateEditor } = await import('platejs/react')
+    const { TablePlugin, TableRowPlugin, TableCellPlugin } = await import('@platejs/table/react')
+    const cells = ['a', 'b', 'c'].map(text => ({ type: 'td', children: [{ type: 'p', children: [{ text }] }] }))
+    const editor = createPlateEditor({
+      plugins: [TablePlugin, TableRowPlugin, TableCellPlugin],
+      value: [{ id: 'table', type: 'table', children: [{ type: 'tr', children: cells }] }],
+    })
+    editor.tf.select({ path: [0, 0, 0, 0, 0], offset: 0 })
+    const pending = handleMarkdownPaste(pasteEvent('A\tB'), editor)
+    editor.tf.insertText(' edited', { at: { path: [0, 0, 2, 0, 0], offset: 1 } })
+    editor.tf.insertNodes({ id: 'before', type: 'p', children: [{ text: 'keep' }] }, { at: [0] })
+    await pending
+    expect(editor.api.string([0])).toBe('keep')
+    expect([0, 1, 2].map(i => editor.api.string([1, 0, i]))).toEqual(['A', 'B', 'c edited'])
   })
   it('B07: TSV expands a table and distributes cells as a rectangle', async () => {
     const { createPlateEditor } = await import('platejs/react')

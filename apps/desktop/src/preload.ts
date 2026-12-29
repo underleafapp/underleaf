@@ -52,6 +52,7 @@ type SystemColors = { accent: string | null, highlight: string | null }
 let systemColors = (ipcRenderer.sendSync("underleaf:system-colors") as SystemColors | null) ?? { accent: color(flag("accent")), highlight: color(flag("highlight")) }
 const print = new URLSearchParams(location.search).get("print")
 
+let flushEditor: (() => Promise<void>) | undefined
 contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
   version: 4,
   appVersion: ipcRenderer.sendSync("underleaf:version") as string,
@@ -115,6 +116,14 @@ contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
     print: (request: unknown) => invoke("pdf_print", { request }),
   },
   editor: {
+    onFlush: (flush: () => Promise<void>) => {
+      flushEditor = flush
+      return () => { if (flushEditor === flush) flushEditor = undefined }
+    },
+    flushBeforeClose: async () => {
+      if (!flushEditor) throw new Error("Wait for the document to open before removing it.")
+      await flushEditor()
+    },
     open: (path: string) => invoke("editor_open", { path }),
     saveDelta: (path: string, delta: unknown, baseDigest: string) => invoke("editor_save_delta", { path, delta, baseDigest }),
     close: (path: string) => invoke("editor_close", { path }),

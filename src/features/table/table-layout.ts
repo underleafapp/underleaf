@@ -58,10 +58,9 @@ export function resolveTableColumnSizes(
   columnCount: number,
   fallback = TABLE_DEFAULT_COLUMN_WIDTH,
 ): number[] {
-  if (columnSizes.length > 0) {
-    return columnSizes.map((size) => size || fallback)
-  }
-  return Array.from({ length: Math.max(0, columnCount) }, () => fallback)
+  // Pasting a wider rectangle can leave a table with only its original widths.
+  const length = Math.max(columnSizes.length, columnCount)
+  return Array.from({ length }, (_, index) => columnSizes[index] || fallback)
 }
 
 /**

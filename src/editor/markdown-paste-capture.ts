@@ -17,53 +17,80 @@ export function countHtmlElements(html: string, limit = MAX_PASTED_HTML_ELEMENTS
   return count
 }
 
-/** Own the event before loading parsers; clipboard data may expire after dispatch. */
-export async function captureMarkdownPaste(
-  event: ClipboardEvent<HTMLDivElement>,
-  editor: PlateEditor,
-  draftId?: string,
-): Promise<boolean> {
+export interface PasteRequest {
+  editor: PlateEditor
+  values: ReadonlyMap<string, string>
+  selection: PlateEditor['selection']
+  claimPlainText: boolean
+}
+type Insert = (at: PlateEditor['selection']) => void | Promise<void>
+export type PasteAction = (draftId?: string) => Insert | Promise<Insert>
+type Codec = typeof import('./markdown-paste')
+
+function snapshot(event: ClipboardEvent<HTMLDivElement>, editor: PlateEditor) {
   const clipboard = event.clipboardData
   const target = event.target as Element | null
-  if (!clipboard || clipboard.files?.length || Array.from(clipboard.items ?? []).some(item => item.kind === 'file') || Array.from(clipboard.types).some(type => /^(?:files|application\/x-(?:slate|plate)-fragment)$/i.test(type.split(';')[0].trim()))) return false
-  if (editor.api.isReadOnly() || target?.closest?.('input, textarea, select') || target?.closest?.('[contenteditable]')?.getAttribute('contenteditable') === 'false') return false
+  if (!clipboard || clipboard.files?.length || Array.from(clipboard.items ?? []).some(item => item.kind === 'file')) return
+  if (editor.api?.isReadOnly?.() || target?.closest?.('input, textarea, select') || target?.closest?.('[contenteditable]')?.getAttribute('contenteditable') === 'false') return
   const types = Array.from(clipboard.types)
+  if (types.some(type => /^(?:files|application\/x-(?:slate|plate)-fragment)$/i.test(type.split(';')[0].trim()))) return
   const values = new Map<string, string>()
-  for (const type of new Set([...types, 'text/plain', 'text/html', 'text/markdown'])) {
-    try { values.set(type, clipboard.getData(type)) } catch { values.set(type, '') }
+  for (const type of new Set([...types, 'text/plain', 'text/html', 'text/markdown', 'text/rtf'])) {
+    try {
+      const value = clipboard.getData(type)?.replace(/\u0000/g, '')
+      if (value) values.set(type.split(';')[0].trim().toLowerCase(), value)
+    } catch { /* An unavailable flavor does not invalidate other formats. */ }
   }
-  if (/\bdata-(?:slate|plate)-fragment\s*=/i.test(values.get('text/html') ?? '')) return false
-  if (![...values.values()].some(Boolean)) return false
+  if (values.size && !/\bdata-(?:slate|plate)-fragment\s*=/i.test(values.get('text/html') ?? '')) return values
+}
+
+/** Lazy capture owns the event before clipboard data expires. With a loaded
+ * codec, native formats can instead pass straight through to the browser. */
+export async function captureMarkdownPaste(
+  event: ClipboardEvent<HTMLDivElement>, editor: PlateEditor, draftId?: string,
+  eager?: { codec: Codec; claimPlainText: boolean },
+): Promise<boolean> {
+  const values = snapshot(event, editor)
+  if (!values) return false
+  const claim = () => { event.preventDefault(); event.stopPropagation() }
   if (countHtmlElements(values.get('text/html') ?? '') > MAX_PASTED_HTML_ELEMENTS) {
-    event.preventDefault()
-    event.stopPropagation()
+    claim()
     toast.error('That is too much to paste at once', { description: 'Paste it in smaller parts, such as a few thousand table cells at a time.' })
     return true
   }
-  const tracked = captureEditorTarget(editor)
-  if (tracked.hadSelection && !tracked.resolve()) { tracked.release(); return false }
-  const dataTransfer = { types, files: [], items: [], getData: (type: string) => values.get(type) ?? '' } as unknown as DataTransfer
-  const capturedEvent = { target: event.target, clipboardData: dataTransfer, preventDefault() {}, stopPropagation() {} } as unknown as ClipboardEvent<HTMLDivElement>
-  event.preventDefault()
-  event.stopPropagation()
-  const insertNative = () => {
-    if (editor.api.isReadOnly()) return
-    const range = tracked.resolve()
-    if (tracked.hadSelection && !range) return
-    editor.tf.withoutNormalizing(() => {
-      if (range) editor.tf.select(range)
-      editor.tf.insertData(dataTransfer)
-    })
-  }
+  const target = captureEditorTarget(editor)
+  const stale = () => editor.api?.isReadOnly?.() || (target.hadSelection && !target.resolve())
   try {
-    const { handleMarkdownPaste } = await import('./markdown-paste')
-    if (editor.api.isReadOnly() || (tracked.hadSelection && !tracked.resolve())) return true
-    const handled = await handleMarkdownPaste(capturedEvent, editor, draftId, { target: tracked, claimPlainText: true })
-    if (!handled) insertNative()
-  } catch {
-    // Chunk/network failure must still preserve the clipboard through Plate's
-    // standard HTML/plain-text insertion path.
-    insertNative()
-  } finally { tracked.release() }
-  return true
+    if (stale()) return false
+    if (!eager) claim()
+    const codec = eager?.codec ?? await import('./markdown-paste').catch(() => null)
+    if (stale()) return true
+    const request = { editor, values, selection: target.resolve(), claimPlainText: eager?.claimPlainText ?? true }
+    let action: PasteAction | null = null
+    try { action = codec?.planPaste(request) ?? null }
+    catch { /* Plate can still insert the original clipboard. */ }
+    if (!action || !codec) {
+      if (eager) return false
+      const data = new DataTransfer()
+      values.forEach((value, type) => data.setData(type, value))
+      editor.tf.withoutNormalizing(() => {
+        if (request.selection) editor.tf.select(request.selection)
+        editor.tf.insertData(data)
+      })
+      return true
+    }
+    if (eager) claim()
+    let insert: Insert
+    try { insert = await action(draftId) }
+    catch { insert = at => codec.pasteFallback(request, at) }
+    if (stale()) return true
+    // A failed metadata update must never replay a fragment already inserted.
+    const before = editor.children
+    try { await insert(target.resolve()) }
+    catch {
+      if (editor.children === before && !stale()) codec.pasteFallback(request, target.resolve())
+      else toast.error('Could not finish pasting. Check the inserted content.')
+    }
+    return true
+  } finally { target.release() }
 }

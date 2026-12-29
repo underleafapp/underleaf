@@ -307,7 +307,6 @@
       }
     },
     { "files": ["src/components/ui/block-draggable.tsx"], "rules": { "max-lines": ["error", { "max": 562 }] } },
-    { "files": ["src/components/ui/table-node.tsx"], "rules": { "max-lines": ["error", { "max": 1133 }] } },
     { "files": ["src/vendor/stageshow/kit/act.ts"], "rules": { "max-lines": ["error", { "max": 669 }] } },
     { "files": ["src/vendor/stageshow/kit/stage.tsx"], "rules": { "max-lines": ["error", { "max": 612 }] } },
     { "files": ["src/features/local/local-document-card.tsx"], "rules": { "underleaf/design-arbitrary-font-size": ["error", { "max": 4 }] } },

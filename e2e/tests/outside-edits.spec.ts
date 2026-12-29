@@ -135,8 +135,7 @@ test("closing a window whose edits can't be saved asks first", async ({ app, ele
     dialog.showMessageBoxSync = (() => { g.asked++; return 0 }) as typeof dialog.showMessageBoxSync
   })
   writeFileSync(app.path, "{ not a document")
-  await app.editor.getByText("Kept").click()
-  await page.keyboard.press("End")
+  await app.clickEndOf(JSON.parse(good).content[0].id)
   await page.keyboard.type(" typed")
   await expect(page.getByRole("button", { name: "Try Again" })).toBeVisible()
   await electron.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().forEach((w) => w.close()))

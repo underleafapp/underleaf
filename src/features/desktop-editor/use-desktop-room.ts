@@ -55,7 +55,7 @@ export function useDesktopRoom(editor: PlateEditor): void {
     let base = baseDigests.get(sessionId) ?? ""
     let timer: ReturnType<typeof setTimeout> | undefined
     let waitingSince = 0
-    let saving = false
+    let saving: Promise<void> | undefined
     let again = false
     let applying = false
     let closed = false
@@ -99,9 +99,7 @@ export function useDesktopRoom(editor: PlateEditor): void {
       timer = setTimeout(() => { timer = undefined; void save() }, delay)
     }
 
-    const save = async () => {
-      if (saving) { again = true; return }
-      saving = true
+    const performSave = async () => {
       const revision = store().globalRevision
       store().setSaveStatus("saving")
       try {
@@ -137,9 +135,15 @@ export function useDesktopRoom(editor: PlateEditor): void {
         failures += 1
         if (!closed) { clearTimeout(timer); timer = setTimeout(() => { timer = undefined; void save() }, Math.min(30_000, 2_000 * failures)) }
       } finally {
-        saving = false
+        saving = undefined
         if (again) { again = false; schedule() }
       }
+    }
+
+    const save = () => {
+      if (saving) { again = true; return saving }
+      saving = performSave()
+      return saving
     }
 
     store().setLiveMode("live")
@@ -171,20 +175,40 @@ export function useDesktopRoom(editor: PlateEditor): void {
       else void save()
     }
     window.addEventListener("pagehide", flush)
-    const flushNow = async () => {
-      const deadline = Date.now() + FLUSH_TIMEOUT_MS
+    const drain = async (signal: AbortSignal) => {
       while (dirty() || saving || timer !== undefined) {
+        signal.throwIfAborted()
         if (closed) throw new Error("The document was closed before your latest edits were saved.")
         if (store().saveStatus === "error") throw new Error("Your latest edits aren't saved yet. Try again once they are.")
-        if (Date.now() > deadline) throw new Error("Saving your latest edits is taking too long. Try again in a moment.")
-        if (!saving && (timer !== undefined || dirty())) { clearTimeout(timer); timer = undefined; void save() }
-        await new Promise((resolve) => setTimeout(resolve, 40))
+        // While a write is in flight, pagehide needs the timer to see newer edits.
+        if (saving) {
+          await saving
+          continue
+        }
+        clearTimeout(timer)
+        timer = undefined
+        await save()
       }
+      if (closed) throw new Error("The document closed during the save.")
+    }
+    const flushNow = async () => {
+      const controller = new AbortController()
+      let timeout: ReturnType<typeof setTimeout> | undefined
+      const deadline = new Promise<never>((_, reject) => {
+        timeout = setTimeout(() => {
+          controller.abort()
+          reject(new Error("Saving your latest edits is taking too long. Try again in a moment."))
+        }, FLUSH_TIMEOUT_MS)
+      })
+      try { await Promise.race([drain(controller.signal), deadline]) }
+      finally { clearTimeout(timeout) }
     }
     activeFlush = flushNow
+    const unregisterFlush = app.onFlush?.(flushNow)
 
     return () => {
       closed = true
+      unregisterFlush?.()
       if (activeFlush === flushNow) activeFlush = undefined
       window.removeEventListener("pagehide", flush)
       unsubscribe()

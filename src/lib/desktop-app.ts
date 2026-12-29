@@ -140,6 +140,7 @@ export interface DesktopApp {
   editor?: {
     open(path: string): Promise<{ document: EditorDocument; fileDigest: string }>
     saveDelta(path: string, delta: DocumentDeltaRequest, baseDigest: string): Promise<EditorSaveResult>
+    onFlush?(flush: () => Promise<void>): () => void
     close(path: string): Promise<void>
     /** Publishes the highlight to the MCP server that opened this page. Available in the served editor. */
     setContext?(path: string, visibleBlocks: string[] | null): Promise<void>

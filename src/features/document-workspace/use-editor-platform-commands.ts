@@ -2,7 +2,6 @@ import { useEffect, useMemo, type Dispatch, type SetStateAction } from "react"
 import type { PlateEditor } from "platejs/react"
 import { BlockSelectionPlugin } from "@platejs/selection/react"
 import { isDocumentEditingLocked, useDocumentStore } from "@/editor/document/store"
-import type { UseDocumentAutosaveResult } from "@/editor/document/use-document-persistence"
 import { toast } from "sonner"
 import { desktopApp } from "@/lib/desktop-app"
 import { errorText } from "@/lib/error-text"
@@ -14,7 +13,7 @@ import { installKeyboardCommandAdapter, type KeyboardCommandBinding } from "@/fe
 
 interface EditorPlatformCommandsOptions {
   editor: PlateEditor
-  saveNow: UseDocumentAutosaveResult["saveNow"]
+  saveNow: () => Promise<void>
   setExportOpen: Dispatch<SetStateAction<boolean>>
   setVersionHistoryOpen: Dispatch<SetStateAction<boolean>>
   setPageSettingsOpen?: Dispatch<SetStateAction<boolean>>
@@ -31,7 +30,10 @@ export function useEditorPlatformCommands({ editor, saveNow, setExportOpen, setV
         execute: () => {
           // Edits save as you type; Save makes a version and says so, so the key never feels dead.
           if (isLocked()) return true;
-          void saveNow().then(() => toast.success("All changes saved", { id: "manual-save", duration: 1500 }));
+          void saveNow().then(
+            () => toast.success("All changes saved", { id: "manual-save", duration: 1500 }),
+            (error) => toast.error("Couldn't save changes", { id: "manual-save", description: String(error) }),
+          );
           return true;
         },
       }),
