@@ -78,12 +78,16 @@ export function wordCountReserve(deskWidth: number): number {
 export function WordCount({ className, style }: { className?: string; style?: CSSProperties }) {
   const editor = useEditorRef();
   const value = useEditorSelector((current) => current.children, []);
-  const selection = useEditorSelector((current) => current.selection, []);
+  const selectionKey = useEditorSelector((current) => {
+    const sel = current.selection;
+    if (!sel || current.api.isCollapsed()) return '';
+    return `${sel.anchor.path.join(',')}:${sel.anchor.offset}-${sel.focus.path.join(',')}:${sel.focus.offset}`;
+  }, []);
   const [counts, setCounts] = useState(() => ({ words: countWords(value), selected: undefined as number | undefined }));
   useEffect(() => {
     const timer = window.setTimeout(() => setCounts({ words: countWords(editor.children), selected: selectedWords(editor) }), COUNT_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [editor, value, selection]);
+  }, [editor, value, selectionKey]);
   const { words, selected } = counts;
   const total = `${NUMBER.format(words)} ${words === 1 ? 'word' : 'words'}`;
   return (

@@ -198,7 +198,7 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
           breakBefore: chapterBreaks && types.get(id) === "h1",
           // A block that starts a page keeps its top margin there, as it does in print.
           topMargin: marginTop,
-          ...(isRowKind(kind) ? { repeat: headerRowHeight(inner, zoom) } : {}),
+          ...(isRowKind(kind) && types.get(id) === "table" ? { repeat: headerRowHeight(inner, zoom) } : {}),
         })
       }
 
@@ -392,6 +392,7 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
     const mutations = new MutationObserver(() => schedule())
     schedule()
     void document.fonts?.ready.then(() => {
+      if (disposed) return
       forceMeasureAll = true
       schedule()
     })

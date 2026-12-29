@@ -335,20 +335,13 @@
  */
 /* Scrolled text softens into the title bar; the tint uses the writing surface on an empty canvas. */
 @utility editor-title-fade {
-  &::before,
   &::after {
     content: '';
     position: absolute;
     inset: 0;
-  }
-  &::before {
-    backdrop-filter: blur(6px);
-    mask-image: linear-gradient(black 55%, transparent);
-  }
-  &::after {
-    backdrop-filter: blur(18px);
+    backdrop-filter: blur(14px);
     background: color-mix(in oklab, var(--title-fade-surface) 88%, transparent);
-    mask-image: linear-gradient(black 45%, transparent 90%);
+    mask-image: linear-gradient(black 48%, transparent 95%);
   }
 }
 

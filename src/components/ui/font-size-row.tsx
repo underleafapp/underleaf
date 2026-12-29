@@ -44,7 +44,10 @@ export function FontSizeRow({ className }: { className?: string }) {
     return pixels === undefined ? undefined : pointsOf(pixels);
   }, []);
   const blockType = useEditorSelector((editor) => editor.api.block<TElement>()?.[0]?.type, []);
-  const where = useEditorSelector((editor) => JSON.stringify(editor.selection), []);
+  const where = useEditorSelector((editor) => {
+    const sel = editor.selection;
+    return sel ? `${sel.anchor.path.join(',')}:${sel.anchor.offset}-${sel.focus.path.join(',')}:${sel.focus.offset}` : '';
+  }, []);
   const hasOwn = useEditorSelector(
     (editor) => !!editor.selection && editor.api.some({ match: (node) => (node as { fontSize?: unknown }).fontSize !== undefined }),
     [],
