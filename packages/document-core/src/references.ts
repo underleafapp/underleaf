@@ -30,8 +30,8 @@ export const BIBLIOGRAPHY_ENTRY_TYPES = modelConstants.bibliographyEntryTypes as
  * real-world keys such as ACM's 10.1145/3290605.3300233 import unchanged.
  * Every such key resolves end to end (`#cite(label("…"))` → Hayagriva JSON).
  */
-export const CITATION_KEY_PATTERN = /^[!$&'()*+\-./0-9:;<=>?@A-Z[\]^_`a-z|]{1,128}$/
-export const CITATION_KEY_RULE = "Citation keys are 1-128 printable ASCII characters without spaces or any of , { } \" # % ~ \\"
+export const CITATION_KEY_PATTERN = new RegExp(modelConstants.citationKeyPattern)
+export const CITATION_KEY_RULE = modelConstants.citationKeyRule
 export const CITATION_KEY_SCHEMA = z.string().regex(CITATION_KEY_PATTERN, CITATION_KEY_RULE)
 
 const SHORT = z.string().trim().min(1).max(300)
@@ -95,14 +95,9 @@ export const REF_NODE_DATA_SCHEMA = z.object({
 }).passthrough()
 
 /** What each referenceable node type renders as when cited by a ref. */
-export const REFERENCE_TARGET_KINDS: Readonly<Record<string, "heading" | "equation" | "figure" | "table" | "theorem">> = Object.freeze({
-  h1: "heading", h2: "heading", h3: "heading", h4: "heading", h5: "heading", h6: "heading",
-  equation: "equation",
-  img: "figure", mermaid: "figure", drawing: "figure", barchart: "figure", plot: "figure", terminal: "figure",
-  table: "table",
-  // A proof is a `theorem` node too, but it is unnumbered: see `referenceTypeOf`.
-  theorem: "theorem",
-})
+export const REFERENCE_TARGET_KINDS: Readonly<Record<string, "heading" | "equation" | "figure" | "table" | "theorem">> = Object.freeze(
+  modelConstants.referenceTargetKinds as Record<string, "heading" | "equation" | "figure" | "table" | "theorem">,
+)
 export type ReferenceTargetKind = (typeof REFERENCE_TARGET_KINDS)[string]
 
 export interface ReferenceIndex {

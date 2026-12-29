@@ -118,5 +118,23 @@
     "a3": [297, 420],
     "a5": [148, 210],
     "b5": [176, 250]
-  }
+  },
+  "elementTypes": [
+    "p", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "hr", "pagebreak",
+    "code_block", "code_line", "code_syntax", "table", "tr", "td", "th",
+    "table_row", "table_cell", "table_header_cell", "equation", "inline_equation",
+    "callout", "toc", "img", "video", "audio", "file", "media_embed", "placeholder",
+    "mermaid", "drawing", "barchart", "plot", "terminal", "toggle", "column_group", "column",
+    "footnoteDefinition", "footnoteReference", "footnoteInput", "footnote", "li", "lic", "a", "date",
+    "ref", "cite", "bibliography", "theorem", "entry"
+  ],
+  "referenceTargetKinds": {
+    "h1": "heading", "h2": "heading", "h3": "heading", "h4": "heading", "h5": "heading", "h6": "heading",
+    "equation": "equation",
+    "img": "figure", "mermaid": "figure", "drawing": "figure", "barchart": "figure", "plot": "figure", "terminal": "figure",
+    "table": "table",
+    "theorem": "theorem"
+  },
+  "citationKeyPattern": "^[!$&'()*+\\-./0-9:;<=>?@A-Z\\[\\]^_`a-z|]{1,128}$",
+  "citationKeyRule": "Citation keys are 1-128 printable ASCII characters without spaces or any of , { } \" # % ~ \\"
 }

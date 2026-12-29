@@ -19,14 +19,7 @@ pub struct ReferenceIssue {
 }
 
 fn target_kind(kind: &str) -> Option<&'static str> {
-    Some(match kind {
-        "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => "heading",
-        "equation" => "equation",
-        "img" | "mermaid" | "drawing" | "barchart" | "plot" | "terminal" => "figure",
-        "table" => "table",
-        "theorem" => "theorem",
-        _ => return None,
-    })
+    crate::constants::reference_target_kind(kind)
 }
 
 /// The type a ref sees for a node: a proof is unnumbered, so it reads as "proof".

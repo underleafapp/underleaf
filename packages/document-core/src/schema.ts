@@ -92,15 +92,15 @@ export const PUBLISHING_SCHEMA = z.object({
 }).passthrough()
 export type PublishingSettings = z.infer<typeof PUBLISHING_SCHEMA>
 
-export const CANONICAL_ELEMENT_TYPES = [
-  "p", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "hr", "pagebreak",
-  "code_block", "code_line", "code_syntax", "table", "tr", "td", "th",
-  "table_row", "table_cell", "table_header_cell", "equation", "inline_equation",
-  "callout", "toc", "img", "video", "audio", "file", "media_embed", "placeholder",
-  "mermaid", "drawing", "barchart", "plot", "terminal", "toggle", "column_group", "column",
-  "footnoteDefinition", "footnoteReference", "footnoteInput", "footnote", "li", "lic", "a", "date",
-  "ref", "cite", "bibliography", "theorem", "entry",
-] as const
+export type ElementType =
+  | "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "blockquote" | "hr" | "pagebreak"
+  | "code_block" | "code_line" | "code_syntax" | "table" | "tr" | "td" | "th"
+  | "table_row" | "table_cell" | "table_header_cell" | "equation" | "inline_equation"
+  | "callout" | "toc" | "img" | "video" | "audio" | "file" | "media_embed" | "placeholder"
+  | "mermaid" | "drawing" | "barchart" | "plot" | "terminal" | "toggle" | "column_group" | "column"
+  | "footnoteDefinition" | "footnoteReference" | "footnoteInput" | "footnote" | "li" | "lic" | "a" | "date"
+  | "ref" | "cite" | "bibliography" | "theorem" | "entry"
+export const CANONICAL_ELEMENT_TYPES = modelConstants.elementTypes as unknown as readonly [ElementType, ...ElementType[]]
 export const ELEMENT_TYPE_SCHEMA = z.enum(CANONICAL_ELEMENT_TYPES)
 
 export const DRAWING_STROKE_SCHEMA = z.object({

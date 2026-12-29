@@ -11,12 +11,9 @@ pub const MAX_NODES: usize = 100_000;
 pub const MAX_DEPTH: usize = 100;
 pub const MAX_TITLE_CHARACTERS: usize = 500;
 
-pub const ELEMENT_TYPES: &[&str] = &[
-    "p", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "hr", "pagebreak", "code_block", "code_line", "code_syntax", "table", "tr", "td", "th",
-    "table_row", "table_cell", "table_header_cell", "equation", "inline_equation", "callout", "toc", "img", "video", "audio", "file", "media_embed",
-    "placeholder", "mermaid", "drawing", "barchart", "plot", "terminal", "toggle", "column_group", "column", "footnoteDefinition", "footnoteReference",
-    "footnoteInput", "footnote", "li", "lic", "a", "date", "ref", "cite", "bibliography", "theorem", "entry",
-];
+pub fn element_types() -> &'static [&'static str] {
+    crate::constants::element_types()
+}
 
 fn node_count(node: &Value) -> usize {
     1 + node.get("children").and_then(Value::as_array).map_or(0, |children| children.iter().map(node_count).sum())
@@ -76,9 +73,9 @@ fn element_error(node: &Value, top_level: bool) -> Option<String> {
         return None;
     }
     let kind = map.get("type").and_then(Value::as_str);
-    if !kind.is_some_and(|k| ELEMENT_TYPES.contains(&k)) {
+    if !kind.is_some_and(|k| element_types().contains(&k)) {
         // Zod's wording, so both engines tell agents the same thing.
-        let options: Vec<String> = ELEMENT_TYPES.iter().map(|t| format!("\"{t}\"")).collect();
+        let options: Vec<String> = element_types().iter().map(|t| format!("\"{t}\"")).collect();
         return Some(format!("Invalid option: expected one of {}", options.join("|")));
     }
     match map.get("id") {

@@ -14,14 +14,14 @@ pub fn citation_styles() -> &'static [&'static str] { crate::constants::citation
 pub fn bibliography_entry_types() -> &'static [&'static str] { crate::constants::bibliography_entry_types() }
 pub fn theorem_kinds() -> &'static [&'static str] { crate::constants::theorem_kinds() }
 
-static CITATION_KEY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[!$&'()*+\-./0-9:;<=>?@A-Z\[\]^_`a-z|]{1,128}$").unwrap());
-pub const CITATION_KEY_RULE: &str = "Citation keys are 1-128 printable ASCII characters without spaces or any of , { } \" # % ~ \\";
+static CITATION_KEY: LazyLock<Regex> = LazyLock::new(|| Regex::new(crate::constants::citation_key_pattern()).unwrap());
+pub fn citation_key_rule() -> &'static str { crate::constants::citation_key_rule() }
 static PAGES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[0-9A-Za-z]+(?:\s*[-–]\s*[0-9A-Za-z]+)?$").unwrap());
 static DOI: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^10\.[0-9]{4,9}/\S+$").unwrap());
 static ISO_DATE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$").unwrap());
 
 pub fn citation_key() -> S {
-    S::Str { min: None, max: None, pattern: Some((&CITATION_KEY, CITATION_KEY_RULE)) }
+    S::Str { min: None, max: None, pattern: Some((&CITATION_KEY, citation_key_rule())) }
 }
 fn trimmed(min: usize, max: usize) -> S {
     S::Trimmed { min: Some(min), max: Some(max), pattern: None }

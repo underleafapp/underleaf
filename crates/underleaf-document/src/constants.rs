@@ -37,6 +37,10 @@ pub struct ModelConstants {
     pub theorem_kinds: &'static [&'static str],
     pub callout_variants: &'static [&'static str],
     pub paper_sizes: &'static [&'static str],
+    pub element_types: &'static [&'static str],
+    pub reference_target_kinds: Vec<(&'static str, &'static str)>,
+    pub citation_key_pattern: &'static str,
+    pub citation_key_rule: &'static str,
 }
 
 fn leak_str(s: &str) -> &'static str {
@@ -101,6 +105,12 @@ fn load() -> ModelConstants {
     let paper_sizes: &'static [&'static str] = Box::leak(
         raw["paperSizesMm"].as_object().expect("paperSizesMm").keys().map(|k| leak_str(k)).collect::<Vec<_>>().into_boxed_slice(),
     );
+    let reference_target_kinds: Vec<(&'static str, &'static str)> = raw["referenceTargetKinds"]
+        .as_object()
+        .expect("referenceTargetKinds")
+        .iter()
+        .map(|(k, v)| (leak_str(k), leak_str(v.as_str().expect("reference target kind"))))
+        .collect();
 
     ModelConstants {
         default_theme_id: leak_str(raw["defaultThemeId"].as_str().expect("defaultThemeId")),
@@ -120,6 +130,10 @@ fn load() -> ModelConstants {
         theorem_kinds: leak_strings(&raw["theoremKinds"]),
         callout_variants: leak_strings(&raw["calloutVariants"]),
         paper_sizes,
+        element_types: leak_strings(&raw["elementTypes"]),
+        reference_target_kinds,
+        citation_key_pattern: leak_str(raw["citationKeyPattern"].as_str().expect("citationKeyPattern")),
+        citation_key_rule: leak_str(raw["citationKeyRule"].as_str().expect("citationKeyRule")),
     }
 }
 
@@ -140,3 +154,9 @@ pub fn bibliography_entry_types() -> &'static [&'static str] { CONSTANTS.bibliog
 pub fn theorem_kinds() -> &'static [&'static str] { CONSTANTS.theorem_kinds }
 pub fn callout_variants() -> &'static [&'static str] { CONSTANTS.callout_variants }
 pub fn paper_sizes() -> &'static [&'static str] { CONSTANTS.paper_sizes }
+pub fn element_types() -> &'static [&'static str] { CONSTANTS.element_types }
+pub fn reference_target_kind(kind: &str) -> Option<&'static str> {
+    CONSTANTS.reference_target_kinds.iter().find(|(k, _)| *k == kind).map(|(_, v)| *v)
+}
+pub fn citation_key_pattern() -> &'static str { CONSTANTS.citation_key_pattern }
+pub fn citation_key_rule() -> &'static str { CONSTANTS.citation_key_rule }

@@ -350,7 +350,7 @@ fn fence_node_issue(nodes: &[Value]) -> Option<String> {
     let mut pending: Vec<&Value> = nodes.iter().rev().collect();
     while let Some(node) = pending.pop() {
         let Some(kind) = node.get("type").and_then(Value::as_str) else { continue };
-        if !underleaf_document::validate::ELEMENT_TYPES.contains(&kind) {
+        if !underleaf_document::validate::element_types().contains(&kind) {
             return Some(format!("The underleaf fence holds a \"{}\" block, which is not an Underleaf block type; it was kept as a code block. The block types are in underleaf://guide/authoring.", kind.chars().take(40).collect::<String>()));
         }
         let issue = if matches!(kind, "equation" | "inline_equation") {

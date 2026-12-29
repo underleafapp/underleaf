@@ -11,7 +11,7 @@ use regex::Regex;
 use serde_json::{Map, Value, json};
 
 use crate::bibtex_text::{clean_latex, is_js_space, month_macro, month_number, normalize_doi, normalize_name, split_names};
-use crate::node_schemas::{CITATION_KEY_RULE, bibliography_entry, citation_key};
+use crate::node_schemas::{citation_key_rule, bibliography_entry, citation_key};
 use crate::schema::check;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -308,7 +308,7 @@ fn convert_entry(kind: &str, key: &str, fields: &Fields, diagnostics: &mut Vec<B
             code: "bibtex-invalid-entry",
             key: Some(key.to_string()),
             severity: "error",
-            message: format!("Citation key \"{}\" is invalid: {CITATION_KEY_RULE}. The entry was skipped.", head(key, 80)),
+            message: format!("Citation key \"{}\" is invalid: {}. The entry was skipped.", head(key, 80), citation_key_rule()),
         });
         return None;
     }
