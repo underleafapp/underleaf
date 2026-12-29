@@ -4,7 +4,6 @@ import { ResizableProvider } from '@platejs/resizable';
 import { TableIcon } from "@/components/ui/icons";
 import { ChartDataSheet } from '@/features/chart-data/chart-data-sheet';
 import { cn } from '@/lib/utils';
-import { AgentEditingVeil } from './agent-editing-veil';
 import { useAgentEditing } from '@/features/local-agent/use-agent-editing';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { BLOCK_EDIT_GROUP, BlockEditorPopover } from './block-editor-popover';
@@ -24,11 +23,7 @@ const CHART_TYPE_LABELS: Record<ChartType, string> = {
   pie: 'Pie',
   donut: 'Donut',
 };
-import {
-  mediaResizeHandleVariants,
-  Resizable,
-  ResizeHandle,
-} from './resize-handle';
+import { FigureFrame } from './figure-frame';
 
 function ChartElementBase({
   attributes,
@@ -43,7 +38,6 @@ function ChartElementBase({
   const agentEditing = useAgentEditing(JSON.stringify(element));
 
   const { labels, datasets } = readChartData(element);
-  const align = element.align === 'left' || element.align === 'right' ? element.align : 'center';
   const caption = typeof element.caption === 'string' ? element.caption : '';
 
   const [isEditingData, setIsEditingData] = React.useState(false);
@@ -80,45 +74,30 @@ function ChartElementBase({
       }}
       {...props}
     >
-      <figure ref={figureRef} className={cn(BLOCK_EDIT_GROUP, 'group relative m-0 w-full cursor-default')} contentEditable={false}>
-        <AgentEditingVeil active={agentEditing} />
-        <Resizable
-          align={align}
-          className="group"
-          options={{ align, maxWidth: '100%', minWidth: 92, readOnly }}
-        >
-          <ResizeHandle
-            className={mediaResizeHandleVariants({ direction: 'left' })}
-            options={{ direction: 'left' }}
-          />
-          <div className="w-full">
-            {!readOnly && (
-              <BlockEditorPopover open={isEditingData} onOpenChange={setIsEditingData} label="Edit chart data" icon={<TableIcon />} anchor={figureRef} className="w-auto min-w-72 max-w-[min(44rem,calc(100vw-1.5rem))]">
-                <div className="mb-2 flex items-center justify-between gap-3">
-                  <span className="text-ui font-medium text-foreground">Chart data</span>
-                  <Select value={chartTypeOf(element)} onValueChange={(next) => { if (next) setChartType(next as ChartType); }}>
-                    <SelectTrigger size="sm" aria-label="Chart type" className="h-7 text-ui">
-                      <SelectValue>{CHART_TYPE_LABELS[chartTypeOf(element)]}</SelectValue>
-                    </SelectTrigger>
-                    <SelectContent align="end">
-                      {CHART_TYPES.map((type) => <SelectItem key={type} value={type}>{CHART_TYPE_LABELS[type]}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <ChartDataSheet labels={labels} datasets={datasets} onChange={updateData} />
-              </BlockEditorPopover>
-            )}
+      <FigureFrame ref={figureRef} align={element.align} agentEditing={agentEditing} readOnly={readOnly} className={BLOCK_EDIT_GROUP}>
+        <div className="w-full">
+          {!readOnly && (
+            <BlockEditorPopover open={isEditingData} onOpenChange={setIsEditingData} label="Edit chart data" icon={<TableIcon />} anchor={figureRef} className="w-auto min-w-72 max-w-[min(44rem,calc(100vw-1.5rem))]">
+              <div className="mb-2 flex items-center justify-between gap-3">
+                <span className="text-ui font-medium text-foreground">Chart data</span>
+                <Select value={chartTypeOf(element)} onValueChange={(next) => { if (next) setChartType(next as ChartType); }}>
+                  <SelectTrigger size="sm" aria-label="Chart type" className="h-7 text-ui">
+                    <SelectValue>{CHART_TYPE_LABELS[chartTypeOf(element)]}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent align="end">
+                    {CHART_TYPES.map((type) => <SelectItem key={type} value={type}>{CHART_TYPE_LABELS[type]}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <ChartDataSheet labels={labels} datasets={datasets} onChange={updateData} />
+            </BlockEditorPopover>
+          )}
 
-            <ChartPreview element={element} />
+          <ChartPreview element={element} />
 
-            <FigureCaption name="Chart caption" value={caption} onValueChange={updateCaption} readOnly={readOnly} />
-          </div>
-          <ResizeHandle
-            className={mediaResizeHandleVariants({ direction: 'right' })}
-            options={{ direction: 'right' }}
-          />
-        </Resizable>
-      </figure>
+          <FigureCaption name="Chart caption" value={caption} onValueChange={updateCaption} readOnly={readOnly} />
+        </div>
+      </FigureFrame>
       {children}
     </PlateElement>
   );

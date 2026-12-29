@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { continuousColumn } from "@/components/document-editor-canvas"
+import { continuousColumn } from '@/features/page-view/use-page-placement';
 import { viewModeFromUrl } from "./view-mode-store"
 
 describe("continuous view", () => {

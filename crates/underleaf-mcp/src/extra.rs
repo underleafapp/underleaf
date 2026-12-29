@@ -2,7 +2,7 @@
 
 use serde_json::{json, Map, Value};
 
-use crate::actions::{def, operation_id, path_of, write, ActionDef};
+use crate::actions::{Access::*, def, operation_id, path_of, write, ActionDef};
 use crate::{asset_ops, template_ops};
 use underleaf_service::history::History;
 use crate::input::{opt, req, with_default, Ty, OPERATION_ID, TARGET};
@@ -24,46 +24,41 @@ fn string(input: &Input, key: &str) -> String {
 
 pub fn actions() -> Vec<ActionDef> {
     vec![
-        def(READ, "history_list", vec![req("target", TARGET), opt("cursor", Ty::Str { min: 0, max: 1024 }), with_default("limit", Ty::Int { min: 1, max: 100 }, json!(20))], |rt, i| {
+        def(Scoped, READ, "history_list", vec![req("target", TARGET), opt("cursor", Ty::Str { min: 0, max: 1024 }), with_default("limit", Ty::Int { min: 1, max: 100 }, json!(20))], |rt, i| {
             History::new(&rt.repository).list(&path_of(&i), i.get("cursor").and_then(Value::as_str), number(&i, "limit", 20))
         }),
-        def(
-            READ,
+        def(Scoped, READ,
             "history_read",
             vec![req("target", TARGET), req("snapshotId", Ty::Str { min: 1, max: 256 }), with_default("offset", Ty::Int { min: 0, max: 1_000_000 }, json!(0)), with_default("limit", Ty::Int { min: 1, max: 100 }, json!(20)), with_default("maxBytes", Ty::Int { min: 1024, max: 2_000_000 }, json!(250_000))],
             |rt, i| History::new(&rt.repository).read(&path_of(&i), &string(&i, "snapshotId"), number(&i, "offset", 0), number(&i, "limit", 20), number(&i, "maxBytes", 250_000)),
         ),
-        def(READ, "history_diff", vec![req("target", TARGET), req("fromSnapshotId", Ty::Str { min: 1, max: 256 }), opt("toSnapshotId", Ty::Str { min: 1, max: 256 })], |rt, i| {
+        def(Scoped, READ, "history_diff", vec![req("target", TARGET), req("fromSnapshotId", Ty::Str { min: 1, max: 256 }), opt("toSnapshotId", Ty::Str { min: 1, max: 256 })], |rt, i| {
             History::new(&rt.repository).diff(&path_of(&i), &string(&i, "fromSnapshotId"), i.get("toSnapshotId").and_then(Value::as_str))
         }),
-        write(
-            HISTORY,
+        write(Scoped, HISTORY,
             "snapshot",
             vec![req("target", TARGET), req("expectedRevision", Ty::Revision), opt("operationId", OPERATION_ID), opt("reason", Ty::Str { min: 0, max: 500 })],
             |rt, i| History::new(&rt.repository).create(&path_of(&i), &i["expectedRevision"], &operation_id(&i), i.get("reason").and_then(Value::as_str), &rt.actor()),
         ),
-        write(
-            HISTORY,
+        write(Scoped, HISTORY,
             "undo",
             vec![req("target", TARGET), req("expectedRevision", Ty::Revision), with_default("steps", Ty::Int { min: 1, max: 50 }, json!(1)), opt("operationId", OPERATION_ID), opt("reason", Ty::Str { min: 0, max: 500 })],
             |rt, i| History::new(&rt.repository).undo(&path_of(&i), &i["expectedRevision"], number(&i, "steps", 1), &operation_id(&i), &rt.actor()),
         ),
-        write(
-            HISTORY,
+        write(Library, HISTORY,
             "restore",
             vec![req("target", TARGET), req("snapshotId", Ty::Str { min: 1, max: 256 }), req("expectedRevision", Ty::Revision), opt("operationId", OPERATION_ID), opt("reason", Ty::Str { min: 0, max: 500 })],
             |rt, i| History::new(&rt.repository).restore(&path_of(&i), &string(&i, "snapshotId"), &i["expectedRevision"], &operation_id(&i), &rt.actor()),
         ),
-        def(READ, "asset_list", vec![req("target", TARGET), opt("cursor", Ty::Str { min: 0, max: 1024 }), with_default("limit", Ty::Int { min: 1, max: 100 }, json!(50))], |rt, i| {
+        def(Scoped, READ, "asset_list", vec![req("target", TARGET), opt("cursor", Ty::Str { min: 0, max: 1024 }), with_default("limit", Ty::Int { min: 1, max: 100 }, json!(50))], |rt, i| {
             asset_ops::list(rt, &path_of(&i), i.get("cursor").and_then(Value::as_str), number(&i, "limit", 50) as usize)
         }),
-        def(
-            ASSET,
+        def(Scoped, ASSET,
             "read",
             vec![req("target", TARGET), req("assetId", Ty::Str { min: 1, max: 512 }), req("destinationPath", Ty::Str { min: 1, max: 4096 }), with_default("overwrite", Ty::Bool, json!(false))],
             |rt, i| asset_ops::save(rt, &path_of(&i), &string(&i, "assetId"), &string(&i, "destinationPath"), i.get("overwrite").and_then(Value::as_bool).unwrap_or(false)),
         ),
-        write(ASSET, "put", vec![
+        write(Scoped, ASSET, "put", vec![
             req("target", TARGET), req("expectedRevision",Ty::Revision), opt("operationId",OPERATION_ID),
             opt("nodeId", Ty::Str {min:1,max:256}),opt("assetId", Ty::Str {min:1,max:512}),
             req("sourcePath",Ty::Str {min:1,max:4096}), opt("mimeType", Ty::Str {min:1,max:256}), opt("fileName",Ty::Str {min:1,max:512}),
@@ -76,32 +71,28 @@ pub fn actions() -> Vec<ActionDef> {
                 (None, Some(_), None) => asset_ops::replace(rt,&path,&i["expectedRevision"],&operation_id(&i),&string(&i,"assetId"),&source,mime),
                 _ => Err(underleaf_service::contracts::AgentError::new("INVALID_INPUT","Use nodeId and optional fileName to add, or assetId to replace.")),
             }
-        }),
-        write(
-            ASSET,
+        }).requires_choice("nodeId", "assetId"),
+        write(Scoped, ASSET,
             "remove",
             vec![req("target", TARGET), req("expectedRevision", Ty::Revision), opt("operationId", OPERATION_ID), req("assetId", Ty::Str { min: 1, max: 512 })],
             |rt, i| asset_ops::remove(rt, &path_of(&i), &i["expectedRevision"], &operation_id(&i), &string(&i, "assetId")),
         ),
-        def(READ, "template_list", vec![opt("source",Ty::Enum(&["personal","bundled"])),opt("starter", Ty::Str {min:1,max:80}),opt("query", Ty::Str { min: 0, max: 200 }), opt("cursor", Ty::Str { min: 0, max: 1024 }), with_default("limit", Ty::Int { min: 1, max: 100 }, json!(20))], |_, i| {
+        def(Library, READ, "template_list", vec![opt("source",Ty::Enum(&["personal","bundled"])),opt("starter", Ty::Str {min:1,max:80}),opt("query", Ty::Str { min: 0, max: 200 }), opt("cursor", Ty::Str { min: 0, max: 1024 }), with_default("limit", Ty::Int { min: 1, max: 100 }, json!(20))], |_, i| {
             if i.get("source").is_some_and(|v| v == "bundled") || i.contains_key("starter") { return crate::continuity::starters(i); }
             template_ops::list(i.get("query").and_then(Value::as_str).filter(|q| !q.is_empty()), i.get("cursor").and_then(Value::as_str), number(&i, "limit", 20) as usize)
         }),
-        def(READ, "template_read", vec![req("templateId", Ty::Str { min: 1, max: 256 })], |_, i| template_ops::read(&string(&i, "templateId"))),
-        def(
-            DOCUMENT,
+        def(Library, READ, "template_read", vec![req("templateId", Ty::Str { min: 1, max: 256 })], |_, i| template_ops::read(&string(&i, "templateId"))),
+        def(Library, DOCUMENT,
             "template_save",
             vec![opt("templateId", Ty::Str { min: 1, max: 256 }), opt("expectedRevision", Ty::Str { min: 1, max: 1000 }), opt("operationId", OPERATION_ID), req("definition", Ty::Obj)],
             |_, i| template_ops::save(i.get("templateId").and_then(Value::as_str), i.get("expectedRevision").and_then(Value::as_str), &operation_id(&i), &i["definition"]),
         ),
-        write(
-            DOCUMENT,
+        write(Library, DOCUMENT,
             "template_apply",
             vec![req("templateId", Ty::Str { min: 1, max: 256 }), req("target", TARGET), req("expectedRevision", Ty::Revision), opt("operationId", OPERATION_ID)],
             |rt, i| template_ops::apply(rt, &string(&i, "templateId"), &path_of(&i), &i["expectedRevision"], &operation_id(&i)),
         ),
-        def(
-            DOCUMENT,
+        def(CliOnly, DOCUMENT,
             "template_delete",
             vec![req("templateId", Ty::Str { min: 1, max: 256 }), req("expectedRevision", Ty::Str { min: 1, max: 1000 }), opt("operationId", OPERATION_ID)],
             |_, i| template_ops::delete(&string(&i, "templateId"), &string(&i, "expectedRevision"), &operation_id(&i)),

@@ -49,11 +49,12 @@ test("continuous view and the title bar follow the workspace together", async ({
   const fade = page.locator(".editor-title-fade")
   await expect(header).toHaveCSS("border-bottom-width", "0px")
   await expect(header).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+  // The title bar uses a single masked layer to keep scrolling inexpensive.
   const layers = await fade.evaluate(el => [getComputedStyle(el, "::before"), getComputedStyle(el, "::after")]
-    .map(style => ({ blur: Number.parseFloat(style.backdropFilter.slice(5)), mask: style.maskImage })))
-  expect(layers[0]!.blur).toBeGreaterThan(0)
-  expect(layers[1]!.blur).toBeGreaterThan(layers[0]!.blur)
-  for (const layer of layers) expect(layer.mask).toContain("linear-gradient")
+    .map(style => ({ filter: style.backdropFilter, mask: style.maskImage })))
+  expect(layers[0]!.filter).toBe("none")
+  expect(layers[1]!.filter).toBe("blur(14px)")
+  expect(layers[1]!.mask).toContain("linear-gradient")
   const initial = await page.evaluate(() => document.documentElement.classList.contains("dark"))
   try {
     for (const dark of [false, true]) {

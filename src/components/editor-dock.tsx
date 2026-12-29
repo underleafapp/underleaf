@@ -14,7 +14,7 @@ import { InsertToolbarButton } from '@/components/ui/insert-toolbar-button';
 import { BulletedListToolbarButton, NumberedListToolbarButton } from '@/components/ui/list-toolbar-button';
 import { Toolbar } from '@/components/ui/toolbar';
 import { TextStyleToolbarButton, useTextContext } from '@/components/ui/text-style-toolbar-button';
-import type { PagePlacement } from '@/components/document-editor-canvas';
+import type { PagePlacement } from '@/features/page-view/use-page-placement';
 import { cn } from '@/lib/utils';
 
 /**

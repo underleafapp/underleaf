@@ -32,10 +32,19 @@ export const SelectionSyncPlugin = createPlatePlugin({
         syncSelection(editor);
       };
       const onClipboard = () => syncSelection(editor);
+      // A sidebar render before Slate's throttled selectionchange can put the
+      // previous caret back over the word the browser just selected.
+      const onDoubleClick = (event: MouseEvent) => {
+        if (event.target instanceof Element && event.target.closest('[data-slate-string]') && !window.getSelection()?.isCollapsed) {
+          syncSelection(editor);
+        }
+      };
+      document.addEventListener('dblclick', onDoubleClick, true);
       document.addEventListener('keydown', onKey, true);
       document.addEventListener('copy', onClipboard, true);
       document.addEventListener('cut', onClipboard, true);
       return () => {
+        document.removeEventListener('dblclick', onDoubleClick, true);
         document.removeEventListener('keydown', onKey, true);
         document.removeEventListener('copy', onClipboard, true);
         document.removeEventListener('cut', onClipboard, true);

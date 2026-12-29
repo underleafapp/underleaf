@@ -13,39 +13,8 @@ export type AccountStatus = { signedIn: true; email: string; name: string | null
 export interface SharedLink { id: string; url: string; title: string; updatedAt: string; path?: string }
 export type ShareStatus = { shared: true; id: string; url: string } | { shared: false }
 
-/** A document as the app reads it from its file. */
-export interface EditorDocument {
-  id: string
-  createdAt: string
-  title: string
-  content: unknown[]
-  publishing: Record<string, unknown>
-  variables: Array<{ key: string; value: string }>
-}
-
-export interface EditorSaveResult {
-  fileDigest: string
-  /** The file's content with the editor's changes merged in, when the file had changed meanwhile. */
-  merged: EditorDocument | null
-  keptEditorBlocks: string[]
-  written: boolean
-}
-
-export interface BlockPatch {
-  index: number
-  node: unknown
-}
-
-export interface DocumentDeltaRequest {
-  reset?: boolean
-  order?: string[]
-  updated: BlockPatch[]
-  title?: string
-  publishing?: Record<string, unknown>
-  variables?: unknown[]
-  /** What this save is, in the version history (a restore); otherwise "Edited in the editor". */
-  summary?: string
-}
+import type { EditorCommands, EditorDocument } from "@underleaf/contracts/editor-commands"
+export type { EditorDocument, EditorSaveResult, BlockPatch, DocumentDeltaRequest, BibtexParseRequest, BibtexParseResult, MarkdownPasteRequest } from "@underleaf/contracts/editor-commands"
 
 export interface RenderedPdf {
   /** Names the PDF the app keeps until `pdf.save`. */
@@ -61,25 +30,6 @@ export interface CommandLineStatus {
   path: string
   installed: boolean
   onPath: boolean
-}
-
-export interface BibtexParseRequest {
-  source: string
-  existing?: unknown[]
-  replaceExisting?: boolean
-}
-
-export interface BibtexParseResult {
-  entries: unknown[]
-  diagnostics: Array<{ code: string; key: string | null; severity: "warning" | "error"; message: string }>
-  merged?: { entries: unknown[]; added: string[]; replaced: string[]; skipped: string[] }
-}
-
-export interface MarkdownPasteRequest {
-  markdown: string
-  existingIds?: string[]
-  citationKeys?: string[]
-  hasBibliography?: boolean
 }
 
 export interface LaunchDraft {
@@ -137,24 +87,15 @@ export interface DesktopApp {
     print?(request: { title: string; document: { title: string; content: unknown[]; publishing: unknown; variables: unknown[] }; documentPath: string }): Promise<boolean>
   }
   /** The open document: the app reads, saves and watches the file (the app). */
-  editor?: {
-    open(path: string): Promise<{ document: EditorDocument; fileDigest: string }>
-    saveDelta(path: string, delta: DocumentDeltaRequest, baseDigest: string): Promise<EditorSaveResult>
+  editor?: Omit<EditorCommands["editor"], "review"> & {
+    review?: EditorCommands["editor"]["review"]
     onFlush?(flush: () => Promise<void>): () => void
-    close(path: string): Promise<void>
     /** Publishes the highlight to the MCP server that opened this page. Available in the served editor. */
     setContext?(path: string, visibleBlocks: string[] | null): Promise<void>
     setSelection?(path: string, selection: EditorSelection | null): Promise<void>
-    /** The file's version history, newest first: a page older than `before`. */
-    review?(path: string, request: Record<string, unknown>): Promise<unknown>
-    versions(path: string, before?: string, limit?: number): Promise<unknown>
-    version(path: string, version: number): Promise<unknown>
-    checkpoint(path: string, label: string): Promise<void>
     /** The Agent panel's saved conversations for the file (null when there are none). */
     chats(path: string): Promise<unknown | null>
     saveChats(path: string, chats: unknown): Promise<void>
-    /** Stores an image beside the document (`<name>.assets/`); returns its relative url. */
-    upload(path: string, key: string, contentType: string, bytes: ArrayBuffer): Promise<{ url: string, contentType: string, key: string }>
     /** Called when the file changes outside the editor; returns the unsubscribe. */
     onChanged(listener: (change: { path: string; document: EditorDocument; fileDigest: string }) => void): () => void
   }
@@ -238,15 +179,8 @@ export interface DesktopApp {
     server(): Promise<{ command: string; args: string[] }>
   }
   /** The shared Underleaf Markdown codec, off the UI thread (the app). */
-  markdown?: {
-    parsePaste?(request: MarkdownPasteRequest): Promise<{ nodes: unknown[]; bibtexImports: string[] } | null>
-    serialize?(request: { content: unknown[]; publishing: unknown }): Promise<string | null>
-  }
-  /** Shared Rust document helpers (BibTeX parsing/merging, drawing shape compilation). */
-  document?: {
-    parseBibtex?(request: BibtexParseRequest): Promise<BibtexParseResult>
-    compileDrawingShapes?(request: { shapes: unknown[] }): Promise<Array<Record<string, unknown>>>
-  }
+  markdown?: Partial<EditorCommands["markdown"]>
+  document?: Partial<EditorCommands["document"]>
   /** System menus and alerts drawn by the operating system instead of the page (`src/lib/native-ui.ts`). */
   native?: {
     /** Shows a menu at `x`, `y` (CSS pixels in the window) or at the pointer; the chosen row's id, or null when dismissed. */

@@ -3,50 +3,10 @@
 use crate::{Runtime, actions::ActionDef, assets, input::Ty};
 use serde_json::{Map, Value, json};
 
-// Administrative actions stay in the local CLI. Never dispatch them from MCP.
-pub(crate) fn cli_only(name: &str) -> bool {
-    matches!(
-        name,
-        "star" | "delete" | "template_delete" | "close_session" | "receipt"
-    )
-}
-
-pub(crate) fn available_in_app(action: &ActionDef) -> bool {
-    matches!(
-        action.name,
-        "document_read"
-            | "document_check"
-            | "document_preview"
-            | "drawing_preview"
-            | "document_layout"
-            | "reference"
-            | "comment_list"
-            | "asset_list"
-            | "history_list"
-            | "history_read"
-            | "history_diff"
-            | "operations"
-            | "compose_brief"
-            | "optimize_layout"
-            | "insert_markdown"
-            | "replace_markdown"
-            | "comment"
-            | "comment_resolve"
-            | "suggest_change"
-            | "export_pdf"
-            | "snapshot"
-            | "undo"
-            | "read"
-            | "put"
-            | "remove"
-    )
-}
-
 // Keep a flat object for clients that cannot consume conditional schemas. Put
 // each action's required fields beside the enum where agents choose the action.
 fn build_tool(meta: &Value, common_descs: &Map<String, Value>, actions: &[&ActionDef], scoped: bool) -> Value {
     let name = meta["name"].as_str().expect("tool name");
-    let implicit_target = scoped && name != "underleaf_read";
     let field_descs = meta.get("fieldDescriptions").and_then(Value::as_object);
     let field_schemas = meta.get("fieldSchemas").and_then(Value::as_object);
     let mut props = Map::new();
@@ -54,13 +14,8 @@ fn build_tool(meta: &Value, common_descs: &Map<String, Value>, actions: &[&Actio
     props.insert("action".into(), json!({ "type": "string", "enum": action_names }));
 
     let mut seen_revision = false;
-    for field in actions.iter().flat_map(|a| &a.fields) {
-        if scoped
-            && (matches!(field.name, "reviewId" | "overwrite")
-                || (field.name == "target" && implicit_target))
-        {
-            continue;
-        }
+    let exposed: Vec<_> = actions.iter().map(|a| a.public_fields(scoped).collect::<Vec<_>>()).collect();
+    for field in exposed.iter().flatten() {
         let is_revision = matches!(field.ty, Ty::Revision);
         if props.contains_key(field.name) && !(is_revision && !seen_revision) {
             continue;
@@ -85,25 +40,17 @@ fn build_tool(meta: &Value, common_descs: &Map<String, Value>, actions: &[&Actio
         props.insert(field.name.into(), schema);
     }
 
-    let required_field = |field: &crate::input::Field| {
-        field.required && !(scoped && field.name == "target") && props.contains_key(field.name)
-    };
-    let signatures = action_names
+    let signatures = actions
         .iter()
-        .map(|action_name| {
-            let action = actions.iter().find(|a| a.name == *action_name).unwrap();
-            let mut fields = action
-                .fields
+        .zip(&exposed)
+        .map(|(action, arguments)| {
+            let mut fields = arguments
                 .iter()
-                .filter(|f| required_field(f))
+                .filter(|f| f.required)
                 .map(|f| f.name)
                 .collect::<Vec<_>>();
-            // These alternatives are checked together by the action handlers.
-            match (action.tool, action.name) {
-                ("underleaf_apply", "comment") => fields.push("blockId or threadId"),
-                ("underleaf_asset", "put") => fields.push("nodeId or assetId"),
-                _ => {}
-            }
+            let choice = action.choice.map(|names| names.join(" or "));
+            fields.extend(choice.as_deref());
             format!("{}({})", action.name, fields.join(", "))
         })
         .collect::<Vec<_>>()
@@ -113,10 +60,8 @@ fn build_tool(meta: &Value, common_descs: &Map<String, Value>, actions: &[&Actio
         .keys()
         .filter(|key| {
             key.as_str() == "action"
-                || actions.iter().all(|a| {
-                    a.fields
-                        .iter()
-                        .any(|f| f.name == key.as_str() && required_field(f))
+                || exposed.iter().all(|fields| {
+                    fields.iter().any(|f| f.name == key.as_str() && f.required)
                 })
         })
         .cloned()
@@ -146,7 +91,7 @@ pub(crate) fn tools(runtime: &Runtime) -> Value {
             .actions
             .iter()
             .filter(|a| {
-                a.tool == name && !cli_only(a.name) && (!scoped || available_in_app(a))
+                a.tool == name && !a.cli_only() && (!scoped || a.available_in_app())
             })
             .collect();
         let mut tool = build_tool(meta, common_descs, &actions, scoped);
@@ -194,7 +139,7 @@ mod tests {
             let actions: Vec<_> = rt
                 .actions
                 .iter()
-                .filter(|a| a.tool == name && !cli_only(a.name))
+                .filter(|a| a.tool == name && !a.cli_only())
                 .collect();
             assert!(!actions.is_empty());
             for action in tool["inputSchema"]["properties"]["action"]["enum"]
@@ -228,7 +173,7 @@ mod tests {
             recorded,
             rt.actions
                 .iter()
-                .filter(|a| !cli_only(a.name))
+                .filter(|a| !a.cli_only())
                 .map(|a| (a.tool, a.name))
                 .collect()
         );
@@ -255,7 +200,7 @@ mod tests {
             for a in rt.actions.iter().filter(|a| tool["name"] == a.tool) {
                 assert_eq!(
                     actions.as_array().unwrap().iter().any(|v| v == a.name),
-                    available_in_app(a)
+                    a.available_in_app()
                 );
             }
         }

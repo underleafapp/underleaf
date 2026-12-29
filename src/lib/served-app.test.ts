@@ -52,7 +52,7 @@ describe("served-app", () => {
     expect(calls.lastIndexOf("/api/call/editor_open")).toBeLessThan(calls.lastIndexOf("/api/call/editor_save_delta"))
   })
 
-  it("keeps asking when the server goes away again while the files are read, and counts events from its hello", async () => {
+  it.each(["unavailable", "open error"])("keeps saves queued during resync (%s) and counts events from hello", async (failure) => {
     let up = false
     let openFails = 1
     const asked: string[] = []
@@ -63,7 +63,7 @@ describe("served-app", () => {
         return jsonResponse({ instance: "n", documents: ["/a.underleaf"], events: 12 })
       }
       if (url === "/api/call/editor_open" && asked.includes("/api/hello")) {
-        if (openFails-- > 0) return new Response("", { status: 503 })
+        if (openFails-- > 0) return failure === "unavailable" ? new Response("", { status: 503 }) : jsonResponse({ err: "Can't open file" })
         return jsonResponse({ ok: { fileDigest: "d1", document: {} } })
       }
       if (url.startsWith("/api/events")) {
@@ -80,6 +80,8 @@ describe("served-app", () => {
     up = true
     const saved = app.editor!.saveDelta("/a.underleaf", { updated: [] }, "d0")
     await expect(saved).resolves.toEqual({ fileDigest: "d2" })
+    expect(asked.filter(url => url === "/api/call/editor_open")).toHaveLength(3)
+    expect(asked.indexOf("/api/call/editor_save_delta")).toBeGreaterThan(asked.lastIndexOf("/api/call/editor_open"))
     expect(app.connection.get().state).toBe("connected")
     await vi.waitFor(() => expect(asked).toContain("/api/events?after=12"))
     stop()
@@ -87,8 +89,11 @@ describe("served-app", () => {
 
   it("reads the files again when another server answers for events, and asks it from its own count", async () => {
     const asked: string[] = []
-    const fetchImpl = vi.fn(async (url: string) => {
+    const sessions: string[] = []
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
       asked.push(url)
+      if (url === "/api/hello") return jsonResponse({ instance: "b", documents: ["/a.underleaf"], sessions: { "/a.underleaf": "fresh" }, events: 3 })
+      if (url === "/api/call/editor_set_selection") sessions.push(JSON.parse(String(init?.body)).sessionId)
       if (url === "/api/call/editor_open") return jsonResponse({ ok: { fileDigest: "d9", document: {} } })
       if (url.startsWith("/api/events")) {
         if (asked.filter((u) => u.startsWith("/api/events")).length === 1) return jsonResponse({ next: 3, events: [], instance: "b" })
@@ -96,13 +101,15 @@ describe("served-app", () => {
       }
       return jsonResponse({ ok: null })
     })
-    const app = createServedApp({ key: "k", events: 40, instance: "a" }, fetchImpl as unknown as typeof fetch)
+    const app = createServedApp({ key: "k", events: 40, instance: "a", editorSessionId: "old" }, fetchImpl as unknown as typeof fetch)
     await app.editor!.open("/a.underleaf")
     const changes: unknown[] = []
     const stop = app.editor!.onChanged((change) => changes.push(change))
     await vi.waitFor(() => expect(changes).toEqual([{ path: "/a.underleaf", fileDigest: "d9", document: {} }]))
     expect(asked).toContain("/api/events?after=40")
     await vi.waitFor(() => expect(asked).toContain("/api/events?after=3"))
+    await app.editor!.setSelection!("/a.underleaf", null)
+    expect(sessions).toEqual(["fresh"])
     stop()
   })
 
@@ -134,6 +141,7 @@ describe("served-app", () => {
     const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
       if (!up) throw new TypeError("Failed to fetch")
       if (url === "/api/hello") return jsonResponse({ instance: "new", documents: ["/a.underleaf"], sessions: { "/a.underleaf": "fresh" } })
+      if (url === "/api/call/editor_open") return jsonResponse({ ok: { fileDigest: "d1", document: {} } })
       if (url === "/api/call/editor_set_selection") bodies.push(JSON.parse(String(init?.body)))
       if (url.startsWith("/api/events")) return new Promise<Response>((resolve) => setTimeout(() => resolve(jsonResponse({ next: 1, events: [], instance: "new" })), 20))
       return jsonResponse({ ok: null })

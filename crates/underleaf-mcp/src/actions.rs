@@ -11,7 +11,38 @@ use crate::runtime::Runtime;
 type Input = Map<String, Value>;
 type Run = fn(&Runtime, Input) -> Result<Value, AgentError>;
 
+/// Each action explicitly opts into the surfaces that can dispatch it.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Access {
+    CliOnly,
+    Library,
+    Scoped, // Also available to the agent restricted to the open document.
+}
+use Access::*;
+
+impl ActionDef {
+    pub(crate) fn cli_only(&self) -> bool { self.access == CliOnly }
+    pub(crate) fn available_in_app(&self) -> bool { self.access == Scoped }
+
+    /// The advertised schema and the error hints must describe the same arguments.
+    pub(crate) fn public_fields(&self, scoped: bool) -> impl Iterator<Item = Field> + '_ {
+        self.fields.iter().filter(move |f| {
+            !scoped || (!matches!(f.name, "reviewId" | "overwrite") && (f.name != "target" || self.tool == READ))
+        }).cloned().map(move |mut field| {
+            if scoped && field.name == "target" { field.required = false; }
+            field
+        })
+    }
+
+    pub(crate) fn requires_choice(mut self, first: &'static str, second: &'static str) -> Self {
+        self.choice = Some([first, second]);
+        self
+    }
+}
+
 pub struct ActionDef {
+    access: Access,
+    pub(crate) choice: Option<[&'static str; 2]>,
     pub tool: &'static str,
     pub name: &'static str,
     pub fields: Vec<Field>,
@@ -24,12 +55,12 @@ const READ: &str = "underleaf_read";
 const DOCUMENT: &str = "underleaf_document";
 const APPLY: &str = "underleaf_apply";
 
-pub(crate) fn def(tool: &'static str, name: &'static str, fields: Vec<Field>, run: Run) -> ActionDef {
-    ActionDef { tool, name, fields, resolve_revision: false, run }
+pub(crate) fn def(access: Access, tool: &'static str, name: &'static str, fields: Vec<Field>, run: Run) -> ActionDef {
+    ActionDef { access, choice: None, tool, name, fields, resolve_revision: false, run }
 }
 
-pub(crate) fn write(tool: &'static str, name: &'static str, fields: Vec<Field>, run: Run) -> ActionDef {
-    ActionDef { tool, name, fields, resolve_revision: true, run }
+pub(crate) fn write(access: Access, tool: &'static str, name: &'static str, fields: Vec<Field>, run: Run) -> ActionDef {
+    ActionDef { resolve_revision: true, ..def(access, tool, name, fields, run) }
 }
 
 fn lifecycle_fields() -> Vec<Field> {
@@ -60,22 +91,22 @@ fn page(input: &Input) -> Input {
 
 pub fn all() -> Vec<ActionDef> {
     let mut actions = vec![
-        def(READ, "document_preview", vec![
+        def(Scoped, READ, "document_preview", vec![
             req("target", TARGET),
             opt("expectedRevision", Ty::Revision),
             opt("page", Ty::Int { min: 1, max: 100000 }),
             opt("pages", Ty::Arr { max: 24 }),
             opt("contactSheet", Ty::Bool),
         ], crate::inspect::preview),
-        def(READ, "drawing_preview", vec![req("target", TARGET), req("nodeId", OPERATION_ID)], crate::inspect::drawing_preview),
-        def(READ, "document_layout", vec![req("target", TARGET), opt("expectedRevision", Ty::Revision),
+        def(Scoped, READ, "drawing_preview", vec![req("target", TARGET), req("nodeId", OPERATION_ID)], crate::inspect::drawing_preview),
+        def(Scoped, READ, "document_layout", vec![req("target", TARGET), opt("expectedRevision", Ty::Revision),
             opt("quality", Ty::Bool), opt("contactSheet", Ty::Bool),
             with_default("offset", Ty::Int { min: 0, max: 1000000 }, json!(0)),
             with_default("limit", Ty::Int { min: 1, max: 1000 }, json!(200))], |rt, mut input| {
                 if input.get("contactSheet") == Some(&Value::Bool(true)) { input.insert("quality".into(), json!(true)); }
                 crate::inspect::render(rt, input)
             }),
-        def(READ, "reference", vec![
+        def(Scoped, READ, "reference", vec![
             with_default("topic", Ty::Enum(&["capabilities","operation","node_schema","fonts","formats","quick"]), json!("capabilities")),
             opt("operationId", OPERATION_ID), opt("nodeType", OPERATION_ID),
         ], |rt, input| match text(&input, "topic") {
@@ -94,8 +125,7 @@ pub fn all() -> Vec<ActionDef> {
             _ => Ok(rt.capabilities_summary()),
         }),
         // --- documents: reading ---
-        def(
-            READ,
+        def(Library, READ,
             "document_list",
             vec![
                 opt("scope", Ty::Scope),
@@ -111,8 +141,7 @@ pub fn all() -> Vec<ActionDef> {
                 rt.lifecycle().list(&Value::Object(input), &rt.actor()).map_err(Into::into)
             },
         ),
-        def(
-            READ,
+        def(Scoped, READ,
             "document_read",
             vec![
                 req("target", TARGET),
@@ -148,12 +177,12 @@ pub fn all() -> Vec<ActionDef> {
                 Ok(rt.shape_read(read, compact))
             },
         ),
-        def(READ, "document_check", vec![req("target", TARGET)], |rt, input| rt.check(&path_of(&input))),
-        def(READ, "editor_context", vec![opt("target", TARGET)], |rt, input| {
+        def(Scoped, READ, "document_check", vec![req("target", TARGET)], |rt, input| rt.check(&path_of(&input))),
+        def(Library, READ, "editor_context", vec![opt("target", TARGET)], |rt, input| {
             let path = input.contains_key("target").then(|| rt.resolve(&path_of(&input))).transpose()?;
             crate::editor_server::context(rt, path.as_deref())
         }),
-        def(READ, "receipt", vec![req("target", TARGET), req("operationId", Ty::Str { min: 1, max: 128 })], |rt, input| {
+        def(CliOnly, READ, "receipt", vec![req("target", TARGET), req("operationId", Ty::Str { min: 1, max: 128 })], |rt, input| {
             let (path, id) = (path_of(&input), text(&input, "operationId").unwrap_or_default().to_string());
             if let Some(receipt) = rt.repository.find_mutation_receipt(&path, &id)? {
                 return Ok(json!({ "operationId": receipt.operation_id, "requestHash": receipt.request_hash, "result": receipt.result, "recordedAt": receipt.recorded_at }));
@@ -164,7 +193,7 @@ pub fn all() -> Vec<ActionDef> {
             }
         }),
         // --- documents: lifecycle ---
-        def(DOCUMENT, "create", create_fields(), |rt, mut input| {
+        def(Library, DOCUMENT, "create", create_fields(), |rt, mut input| {
             input.entry("scope").or_insert_with(|| json!({"kind":"local","rootPath":rt.root}));
             let output = input.remove("outputPath");
             if let Some(path) = output.as_ref().and_then(Value::as_str) {
@@ -185,15 +214,15 @@ pub fn all() -> Vec<ActionDef> {
             }
             Ok(result)
         }),
-        def(DOCUMENT, "open", vec![req("target", TARGET), with_default("view", Ty::Enum(&["pages", "continuous"]), json!("continuous"))], open_editor),
-        def(DOCUMENT, "close_session", vec![req("sessionId", Ty::Uuid)], |_, input| {
+        def(Library, DOCUMENT, "open", vec![req("target", TARGET), with_default("view", Ty::Enum(&["pages", "continuous"]), json!("continuous"))], open_editor),
+        def(CliOnly, DOCUMENT, "close_session", vec![req("sessionId", Ty::Uuid)], |_, input| {
             let id = input["sessionId"].as_str().unwrap_or_default();
             if !crate::editor_server::close(id) {
                 return Err(AgentError::new("TARGET_NOT_FOUND", "No editor was opened with this sessionId: use the sessionId that open returned."));
             }
             Ok(json!({ "sessionId": id, "closed": true }))
         }),
-        def(DOCUMENT, "share_status", vec![req("target", TARGET)], |rt, input| {
+        def(Library, DOCUMENT, "share_status", vec![req("target", TARGET)], |rt, input| {
             let path = rt.resolve(&path_of(&input))?;
             let status = underleaf_engine::share::share_status(&path);
             Ok(json!({
@@ -204,7 +233,7 @@ pub fn all() -> Vec<ActionDef> {
                 "source": "local",
             }))
         }),
-        def(DOCUMENT, "share", vec![req("target", TARGET), req("enabled", Ty::Bool)], |rt, input| {
+        def(Library, DOCUMENT, "share", vec![req("target", TARGET), req("enabled", Ty::Bool)], |rt, input| {
             if input["enabled"] == false {
                 let mut off = underleaf_engine::share::unpublish(&rt.resolve(&path_of(&input))?).map_err(share_error)?;
                 off["target"] = input["target"].clone();
@@ -220,29 +249,28 @@ pub fn all() -> Vec<ActionDef> {
                 "note": "Give shareUrl to the person: anyone with it can read the document as it is now, as one continuous page, without signing in; nobody can edit it. Share again after changes to update the same link; share with enabled=false turns it off.",
             }))
         }),
-        def(DOCUMENT, "export_pdf", vec![req("target", TARGET), opt("outputPath", Ty::Str { min: 1, max: 1024 })], export_pdf),
-        write(DOCUMENT, "rename", { let mut f = lifecycle_fields(); f.push(req("title", Ty::Str { min: 0, max: 500 })); f }, |rt, input| {
+        def(Scoped, DOCUMENT, "export_pdf", vec![req("target", TARGET), opt("outputPath", Ty::Str { min: 1, max: 1024 })], export_pdf),
+        write(Library, DOCUMENT, "rename", { let mut f = lifecycle_fields(); f.push(req("title", Ty::Str { min: 0, max: 500 })); f }, |rt, input| {
             let mut request = lifecycle_request(&input);
             request.insert("title".into(), input["title"].clone());
             Ok(rt.lifecycle().rename(&Value::Object(request), &rt.actor())?)
         }),
-        write(DOCUMENT, "duplicate", lifecycle_fields(), |rt, input| Ok(rt.lifecycle().duplicate(&Value::Object(lifecycle_request(&input)), &rt.actor())?)),
-        write(DOCUMENT, "star", { let mut f = lifecycle_fields(); f.push(req("starred", Ty::Bool)); f }, |rt, input| {
+        write(Library, DOCUMENT, "duplicate", lifecycle_fields(), |rt, input| Ok(rt.lifecycle().duplicate(&Value::Object(lifecycle_request(&input)), &rt.actor())?)),
+        write(CliOnly, DOCUMENT, "star", { let mut f = lifecycle_fields(); f.push(req("starred", Ty::Bool)); f }, |rt, input| {
             let mut request = lifecycle_request(&input);
             request.insert("starred".into(), input["starred"].clone());
             Ok(rt.lifecycle().set_starred(&Value::Object(request), &rt.actor())?)
         }),
-        write(DOCUMENT, "trash", lifecycle_fields(), |rt, input| Ok(rt.lifecycle().trash(&Value::Object(lifecycle_request(&input)), &rt.actor())?)),
-        write(DOCUMENT, "restore", lifecycle_fields(), |rt, input| Ok(rt.lifecycle().restore(&Value::Object(lifecycle_request(&input)), &rt.actor())?)),
-        write(DOCUMENT, "delete", { let mut f = lifecycle_fields(); f.push(req("confirmPermanent", Ty::True)); f }, |rt, input| Ok(rt.lifecycle().delete(&Value::Object(lifecycle_request(&input)), &rt.actor())?)),
+        write(Library, DOCUMENT, "trash", lifecycle_fields(), |rt, input| Ok(rt.lifecycle().trash(&Value::Object(lifecycle_request(&input)), &rt.actor())?)),
+        write(Library, DOCUMENT, "restore", lifecycle_fields(), |rt, input| Ok(rt.lifecycle().restore(&Value::Object(lifecycle_request(&input)), &rt.actor())?)),
+        write(CliOnly, DOCUMENT, "delete", { let mut f = lifecycle_fields(); f.push(req("confirmPermanent", Ty::True)); f }, |rt, input| Ok(rt.lifecycle().delete(&Value::Object(lifecycle_request(&input)), &rt.actor())?)),
         // --- applying operations ---
-        write(APPLY, "compose_brief", vec![req("target", TARGET), req("expectedRevision", Ty::Revision),
+        write(Scoped, APPLY, "compose_brief", vec![req("target", TARGET), req("expectedRevision", Ty::Revision),
             req("brief", Ty::Obj), opt("reviewId", OPERATION_ID), opt("reason", Ty::Str { min: 1, max: 200 })], crate::brief::apply),
-        write(APPLY, "optimize_layout", vec![req("target", TARGET), req("expectedRevision", Ty::Revision),
+        write(Scoped, APPLY, "optimize_layout", vec![req("target", TARGET), req("expectedRevision", Ty::Revision),
             with_default("dryRun", Ty::Bool, json!(true)), opt("targetPages", Ty::Int { min: 1, max: 100000 }),
             opt("reviewId", OPERATION_ID), opt("reason", Ty::Str { min: 1, max: 200 })], crate::optimize::run),
-        write(
-            APPLY,
+        write(Scoped, APPLY,
             "operations",
             vec![
                 with_default("apiVersion", Ty::Int { min: 1, max: 1 }, json!(1)),
@@ -261,19 +289,19 @@ pub fn all() -> Vec<ActionDef> {
                 apply(rt, &input, operations)
             },
         ),
-        write(APPLY, "insert_markdown", markdown_fields(&["afterId", "beforeId"]), |rt, input| {
+        write(Scoped, APPLY, "insert_markdown", markdown_fields(&["afterId", "beforeId"]), |rt, input| {
             apply_markdown(rt, &input, "insertMarkdown", &["markdown", "afterId", "beforeId"])
         }),
-        write(APPLY, "replace_markdown", markdown_fields(&["nodeIds"]), |rt, input| {
+        write(Scoped, APPLY, "replace_markdown", markdown_fields(&["nodeIds"]), |rt, input| {
             apply_markdown(rt, &input, "replaceWithMarkdown", &["markdown", "nodeIds"])
         }),
     ];
-    actions.push(def(READ, "comment_list", vec![req("target", TARGET)], comment));
+    actions.push(def(Scoped, READ, "comment_list", vec![req("target", TARGET)], comment));
     let string = Ty::Str {min:1,max:8000};
-    actions.push(def(APPLY, "comment", vec![req("target",TARGET), opt("blockId",string),
-        opt("quote",string),opt("threadId",Ty::Uuid),req("text",string)], comment));
-    actions.push(def(APPLY, "comment_resolve", vec![req("target",TARGET),req("threadId",Ty::Uuid)], comment));
-    actions.push(def(APPLY, "suggest_change", vec![req("target",TARGET),req("blockId",string),
+    actions.push(def(Scoped, APPLY, "comment", vec![req("target",TARGET), opt("blockId",string),
+        opt("quote",string),opt("threadId",Ty::Uuid),req("text",string)], comment).requires_choice("blockId", "threadId"));
+    actions.push(def(Scoped, APPLY, "comment_resolve", vec![req("target",TARGET),req("threadId",Ty::Uuid)], comment));
+    actions.push(def(Scoped, APPLY, "suggest_change", vec![req("target",TARGET),req("blockId",string),
         req("quote",string),req("replacement",Ty::Str {min:0,max:8000}),req("text",string)], comment));
     actions.extend(crate::extra::actions());
     actions

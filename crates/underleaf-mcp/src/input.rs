@@ -277,9 +277,10 @@ pub fn validate(fields: &[Field], input: &Map<String, Value>) -> Result<Map<Stri
 }
 
 /// `name{field?:a|b,...}`, the signature shown to the agent in the error's hint.
-pub fn signature(action: &str, fields: &[Field]) -> String {
-    let parts: Vec<String> = fields
+pub fn signature(action: &str, fields: &[Field], choice: Option<[&str; 2]>) -> String {
+    let mut parts: Vec<String> = fields
         .iter()
+        .filter(|f| !choice.is_some_and(|c| c.contains(&f.name)))
         .map(|f| {
             let detail = match f.ty {
                 Ty::Enum(options) if options.len() <= 8 => format!(":{}", options.join("|")),
@@ -288,6 +289,7 @@ pub fn signature(action: &str, fields: &[Field]) -> String {
             format!("{}{}{detail}", f.name, if f.required { "" } else { "?" })
         })
         .collect();
+    if let Some(choice) = choice { parts.push(choice.join(" or ")); }
     format!("{action}{{{}}}", parts.join(","))
 }
 

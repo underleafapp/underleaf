@@ -6,17 +6,12 @@ import { Draw as DrawCanvas, type DrawHandle, type Stroke } from 'drawesome';
 import deepEqual from 'fast-deep-equal';
 import { advanceStrokeIdCounter, DEFAULT_DRAWING_INK, drawingBoard, MAX_BOARD_HEIGHT, MIN_BOARD_HEIGHT, renderDrawingSvg, sanitizeStrokes } from '@/lib/drawing';
 import { cn } from '@/lib/utils';
-import { AgentEditingVeil } from './agent-editing-veil';
 import { useAgentEditing } from '@/features/local-agent/use-agent-editing';
 import { useViewPublishing } from '@/features/page-view/view-publishing';
 import { resolveTheme } from '@underleaf/document-core/theme';
 import { FigureCaption } from './figure-caption';
 import { DrawingTextButton, DrawingTextLayer, textToStrokes } from './drawing-text-tool';
-import {
-  mediaResizeHandleVariants,
-  Resizable,
-  ResizeHandle,
-} from './resize-handle';
+import { FigureFrame } from './figure-frame';
 
 function DrawingElementBase({
   attributes,
@@ -33,7 +28,6 @@ function DrawingElementBase({
 
   const rawStrokes = element.strokes;
   const strokes = React.useMemo(() => sanitizeStrokes(rawStrokes), [rawStrokes]);
-  const align = element.align === 'left' || element.align === 'right' ? element.align : 'center';
   const caption = typeof element.caption === 'string' ? element.caption : '';
   const figureRef = React.useRef<HTMLElement>(null);
   // At rest the block is the drawing as it prints. The canvas and its tools
@@ -135,73 +129,58 @@ function DrawingElementBase({
       }}
       {...props}
     >
-      <figure ref={figureRef} className="group relative m-0 w-full cursor-default" contentEditable={false}>
-        <AgentEditingVeil active={agentEditing} />
-        <Resizable
-          align={align}
-          className="group"
-          options={{ align, maxWidth: '100%', minWidth: 92, readOnly }}
-        >
-          <ResizeHandle
-            className={mediaResizeHandleVariants({ direction: 'left' })}
-            options={{ direction: 'left' }}
-          />
-          <div className="w-full">
-            <div
-              className={cn(
-                'relative w-full',
-                isEditing && 'z-40 rounded-sm outline outline-1 outline-ring/50 outline-offset-2'
-              )}
-              style={{ aspectRatio: `${board.w} / ${board.h}` }}
-            >
-              <DrawingFillStyles shapes={element.shapes} />
-              {isEditing && (
-                <>
-                  <DrawingTextButton active={textTool} size={textSize} onToggle={() => setTextTool((on) => !on)} onSize={setTextSize} />
-                  {textTool && <DrawingTextLayer size={textSize} color={ink} onCommit={addText} />}
-                </>
-              )}
-              {isEditing ? (
-                <DrawCanvas
-                  ref={drawingRef}
-                  board={board}
-                  background="transparent"
-                  initialStrokes={strokes}
-                  onChange={handleChange}
-                  className="drawing-canvas size-full"
-                  placement="bottom"
-                  shortcuts={false}
-                  settings="tool"
-                  controls={{ minimize: false }}
-                />
-              ) : readOnly ? (
+      <FigureFrame ref={figureRef} align={element.align} agentEditing={agentEditing} readOnly={readOnly}>
+        <div className="w-full">
+          <div
+            className={cn(
+              'relative w-full',
+              isEditing && 'z-40 rounded-sm outline outline-1 outline-ring/50 outline-offset-2'
+            )}
+            style={{ aspectRatio: `${board.w} / ${board.h}` }}
+          >
+            <DrawingFillStyles shapes={element.shapes} />
+            {isEditing && (
+              <>
+                <DrawingTextButton active={textTool} size={textSize} onToggle={() => setTextTool((on) => !on)} onSize={setTextSize} />
+                {textTool && <DrawingTextLayer size={textSize} color={ink} onCommit={addText} />}
+              </>
+            )}
+            {isEditing ? (
+              <DrawCanvas
+                ref={drawingRef}
+                board={board}
+                background="transparent"
+                initialStrokes={strokes}
+                onChange={handleChange}
+                className="drawing-canvas size-full"
+                placement="bottom"
+                shortcuts={false}
+                settings="tool"
+                controls={{ minimize: false }}
+              />
+            ) : readOnly ? (
+              <DrawingPreview svg={previewSvg} />
+            ) : (
+              <button
+                type="button"
+                aria-label={strokes.length > 0 ? 'Edit drawing' : 'Start drawing'}
+                onClick={() => setEditing(true)}
+                className="group/drawing relative block size-full cursor-pointer rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              >
                 <DrawingPreview svg={previewSvg} />
-              ) : (
-                <button
-                  type="button"
-                  aria-label={strokes.length > 0 ? 'Edit drawing' : 'Start drawing'}
-                  onClick={() => setEditing(true)}
-                  className="group/drawing relative block size-full cursor-pointer rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                >
-                  <DrawingPreview svg={previewSvg} />
-                  {strokes.length === 0 && (
-                    <span className="absolute inset-0 flex items-center justify-center rounded-sm border border-dashed border-(--ul-rule,var(--border)) font-sans text-muted-foreground text-xs transition-colors group-hover/drawing:bg-muted/40 print:hidden">
-                      Click to draw
-                    </span>
-                  )}
-                </button>
-              )}
-              {!readOnly && <HeightHandle height={board.h} preview={setDragHeight} commit={commitHeight} />}
-            </div>
-
-            <FigureCaption name="Drawing caption" value={caption} onValueChange={updateCaption} readOnly={readOnly} placeholder="Add a figure caption…" />
+                {strokes.length === 0 && (
+                  <span className="absolute inset-0 flex items-center justify-center rounded-sm border border-dashed border-(--ul-rule,var(--border)) font-sans text-muted-foreground text-xs transition-colors group-hover/drawing:bg-muted/40 print:hidden">
+                    Click to draw
+                  </span>
+                )}
+              </button>
+            )}
+            {!readOnly && <HeightHandle height={board.h} preview={setDragHeight} commit={commitHeight} />}
           </div>
-          <ResizeHandle
-            className={mediaResizeHandleVariants({ direction: 'right' })}
-            options={{ direction: 'right' }}
-          />
-        </Resizable>
-      </figure>
+
+          <FigureCaption name="Drawing caption" value={caption} onValueChange={updateCaption} readOnly={readOnly} placeholder="Add a figure caption…" />
+        </div>
+      </FigureFrame>
       {children}
     </PlateElement>
   );

@@ -2,6 +2,7 @@
  * What the page sees of the app: `window.__UNDERLEAF_APP__` (src/lib/desktop-app.ts reads it).
  * Every call goes to the main process (main.ts), which answers it or hands it to the engine.
  */
+import { editorCommands } from "@underleaf/contracts/editor-commands"
 import { contextBridge, ipcRenderer, webUtils } from "electron"
 
 type Listener = (payload: unknown) => void
@@ -52,6 +53,7 @@ type SystemColors = { accent: string | null, highlight: string | null }
 let systemColors = (ipcRenderer.sendSync("underleaf:system-colors") as SystemColors | null) ?? { accent: color(flag("accent")), highlight: color(flag("highlight")) }
 const print = new URLSearchParams(location.search).get("print")
 
+const commands = editorCommands(invoke, (bytes) => new Uint8Array(bytes))
 let flushEditor: (() => Promise<void>) | undefined
 contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
   version: 4,
@@ -124,16 +126,9 @@ contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
       if (!flushEditor) throw new Error("Wait for the document to open before removing it.")
       await flushEditor()
     },
-    open: (path: string) => invoke("editor_open", { path }),
-    saveDelta: (path: string, delta: unknown, baseDigest: string) => invoke("editor_save_delta", { path, delta, baseDigest }),
-    close: (path: string) => invoke("editor_close", { path }),
-    review: (path: string, request: unknown) => invoke("editor_review", { path, request }),
-    versions: (path: string, before?: string, limit?: number) => invoke("editor_versions", { path, before, limit }),
-    version: (path: string, version: number) => invoke("editor_version", { path, version }),
-    checkpoint: (path: string, label: string) => invoke("editor_checkpoint", { path, label }),
+    ...commands.editor,
     chats: (path: string) => invoke("editor_chats", { path }),
     saveChats: (path: string, chats: unknown) => invoke("editor_save_chats", { path, chats }),
-    upload: (path: string, key: string, contentType: string, bytes: ArrayBuffer) => invoke("editor_upload", { path, key, contentType, bytes: new Uint8Array(bytes) }),
     onChanged: (listener: Listener) => listen("editor-changed", listener),
   },
   /** Underleaf account and share links (crates/underleaf-engine/src/share.rs). */
@@ -200,14 +195,8 @@ contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
     menu: (items: unknown, x?: number, y?: number) => invoke("native_menu", { items, x, y }),
     confirm: (request: unknown) => invoke("native_confirm", { request }),
   },
-  markdown: {
-    parsePaste: (request: unknown) => invoke("markdown_parse_paste", { request }),
-    serialize: (request: unknown) => invoke("markdown_export", { request }),
-  },
-  document: {
-    parseBibtex: (request: unknown) => invoke("document_parse_bibtex", { request }),
-    compileDrawingShapes: (request: unknown) => invoke("document_compile_drawing_shapes", { request }),
-  },
+  markdown: commands.markdown,
+  document: commands.document,
 })
 
 // Empty space marked data-app-drag moves the window like a title bar; controls inside it opt out.

@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./editor-commands": "./src/editor-commands.ts",
     "./errors": "./src/errors.ts",
     "./config/policy": "./src/config/policy.ts",
     "./document-integrity": "./src/document-integrity.ts",

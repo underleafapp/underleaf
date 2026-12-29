@@ -12,6 +12,7 @@
  *
  * It must run before anything reads `desktopApp()`: `main.tsx` imports `served-app-install.ts` first.
  */
+import { editorCommands } from "@underleaf/contracts/editor-commands"
 import type { DesktopApp } from "@/lib/desktop-app"
 
 export interface ServedMarker {
@@ -83,7 +84,7 @@ export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = 
   /** Bumped at each reconnection: the event loop then counts from `resumeAfter`, the new server's number. */
   let generation = 0
   let resumeAfter: number | null = null
-  let waiting: Array<() => void> = []
+  let recovery: Promise<void> | undefined
   const opened = new Set<string>()
   const listeners = new Map<string, Set<Listener>>()
   const emit = (name: string, payload: unknown) => listeners.get(name)?.forEach((listener) => listener(payload))
@@ -105,37 +106,33 @@ export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = 
   const resync = async () => {
     for (const path of [...opened]) {
       const answer = await send("editor_open", { path }).catch((): typeof DOWN => DOWN)
-      if (answer === DOWN) return wentAway()
-      if (typeof answer === "object" && "ok" in answer) emit("editor-changed", { path, ...(answer.ok as object) })
+      if (answer === DOWN) return false
+      if ("err" in answer || !answer.ok || typeof answer.ok !== "object") {
+        setConnection({ state: "missing", since: connection.since })
+        return false
+      }
+      emit("editor-changed", { path, ...answer.ok })
     }
+    return true
   }
 
-  let probing = false
   const probe = async () => {
-    if (probing) return
-    probing = true
     const started = Date.now()
-    while (connection.state !== "connected") {
+    for (;;) {
       try {
         const response = await fetchImpl("/api/hello", { headers })
         if (response.ok) {
           const hello = await response.json() as { instance?: string; documents?: string[]; sessions?: Record<string, string>; events?: number }
           const serves = new Set(hello.documents ?? [])
           if ([...opened].every((path) => serves.has(path))) {
+            if (!await resync()) { await sleep(PROBE_FAST_MS); continue }
             instance = hello.instance
             // The new server gave each document its own editor session: the selection goes to that one.
             sessionIds = hello.sessions ?? {}
             // Counted before the files are read again: a change made in between still arrives as an event.
             resumeAfter = typeof hello.events === "number" ? hello.events : null
             generation += 1
-            setConnection({ state: "connected", since: 0 })
-            await resync()
-            // It went away again while the files were read: keep asking.
-            if ((connection.state as ServedConnection["state"]) !== "connected") { await sleep(PROBE_FAST_MS); continue }
-            const resume = waiting
-            waiting = []
-            resume.forEach((go) => go())
-            break
+            return
           }
           setConnection({ state: "missing", since: connection.since })
         }
@@ -144,18 +141,20 @@ export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = 
       }
       await sleep(Date.now() - started < PROBE_FAST_FOR_MS ? PROBE_FAST_MS : PROBE_SLOW_MS)
     }
-    probing = false
   }
   function wentAway() {
-    if (connection.state === "connected") setConnection({ state: "reconnecting", since: Date.now() })
-    void probe()
+    if (recovery) return
+    recovery = probe().then(() => {
+      recovery = undefined
+      setConnection({ state: "connected", since: 0 })
+    })
+    setConnection({ state: "reconnecting", since: Date.now() })
   }
-  const whenBack = () => connection.state === "connected" ? Promise.resolve() : new Promise<void>((resolve) => { waiting.push(resolve) })
 
   /** `args` may be a function, read again at each attempt: what it sends can change once the server is back. */
   const call = async <T = unknown>(cmd: string, args: Record<string, unknown> | (() => Record<string, unknown>) = {}, keepalive?: boolean): Promise<T> => {
     for (;;) {
-      await whenBack()
+      if (recovery) { await recovery; continue }
       const answer = await send(cmd, typeof args === "function" ? args() : args, keepalive)
       if (answer === DOWN) { wentAway(); continue }
       if ("err" in answer) throw answer.err
@@ -170,7 +169,7 @@ export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = 
     let after: number | null = typeof marker.events === "number" ? marker.events : null
     let counted = generation
     while ([...listeners.values()].some((set) => set.size > 0)) {
-      await whenBack()
+      if (recovery) { await recovery; continue }
       if (counted !== generation) { counted = generation; after = resumeAfter }
       let response: Response
       try {
@@ -184,13 +183,13 @@ export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = 
         if (!response.ok) throw new Error(String(response.status))
         const answer = await response.json() as { next: number; events: Array<{ name: string; payload: unknown }>; instance?: string }
         if (typeof answer.next !== "number" || !Array.isArray(answer.events)) throw new Error("not an answer for events")
-        after = answer.next
+        if (counted !== generation || recovery) continue
         if (answer.instance && instance && answer.instance !== instance) {
-          // Another server took the address over between two questions: read the files again.
-          instance = answer.instance
-          void resync()
+          // A seamless handoff also needs fresh session IDs and an event cursor.
+          wentAway()
           continue
         }
+        after = answer.next
         instance ??= answer.instance
         for (const event of answer.events) emit(event.name, event.payload)
       } catch {
@@ -207,6 +206,7 @@ export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = 
     return () => { listeners.get(name)?.delete(listener) }
   }
 
+  const commands = editorCommands(call, toBase64)
   let recentUserChanges: string[] = []
   let contextSequence = 0
   const pageId = marker.editorSessionId ? crypto.randomUUID() : undefined
@@ -220,13 +220,14 @@ export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = 
       subscribe: (watcher) => { watchers.add(watcher); return () => { watchers.delete(watcher) } },
     },
     editor: {
-      open: (path) => { opened.add(path); return call("editor_open", { path }) },
+      ...commands.editor,
+      open: (path) => { opened.add(path); return commands.editor.open(path) },
       saveDelta: (path, delta, baseDigest) => {
         if (!delta.reset) recentUserChanges = delta.updated.flatMap(({ node }) => {
           const id = (node as { id?: unknown })?.id
           return typeof id === "string" ? [id] : []
         }).slice(0, 50)
-        return call("editor_save_delta", { path, delta, baseDigest })
+        return commands.editor.saveDelta(path, delta, baseDigest)
       },
       setContext: pageId ? (path, visibleBlocks) => {
         const sequence = ++contextSequence
@@ -235,7 +236,7 @@ export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = 
           context: visibleBlocks ? { visibleBlocks, recentUserChanges } : null,
         }), !visibleBlocks)
       } : undefined,
-      close: (path) => { opened.delete(path); return call("editor_close", { path }) },
+      close: (path) => { opened.delete(path); return commands.editor.close(path) },
       setSelection: pageId ? (path, selection) => {
         const sequence = ++selectionSequence
         // The session is looked up at each attempt: a server that came back meanwhile gave the document a new one.
@@ -243,24 +244,13 @@ export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = 
           path, sessionId: sessionIds[path] ?? marker.editorSessionId, pageId, sequence, selection,
         }), selection === null)
       } : undefined,
-      review: (path, request) => call("editor_review", { path, request }),
-      versions: (path, before, limit) => call("editor_versions", { path, before, limit }),
-      version: (path, version) => call("editor_version", { path, version }),
-      checkpoint: (path, label) => call("editor_checkpoint", { path, label }),
       // The Agent panel is not offered here (the agent is the one that opened the page), so it has no chats.
       chats: () => Promise.resolve(null),
       saveChats: () => Promise.resolve(),
-      upload: (path, key, contentType, bytes) => call("editor_upload", { path, key, contentType, bytes: toBase64(bytes) }),
       onChanged: (listener) => listen("editor-changed", listener as Listener),
     },
-    markdown: {
-      parsePaste: (request) => call("markdown_parse_paste", { request }),
-      serialize: (request) => call("markdown_export", { request }),
-    },
-    document: {
-      parseBibtex: (request) => call("document_parse_bibtex", { request }),
-      compileDrawingShapes: (request) => call("document_compile_drawing_shapes", { request }),
-    },
+    markdown: commands.markdown,
+    document: commands.document,
     pdf: {
       render: (request) => call("pdf_render", { request }),
       save: (token) => {

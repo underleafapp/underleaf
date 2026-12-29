@@ -1,5 +1,5 @@
 /**
- * Shortens a paragraph taller than a page in each page's print copy (src/lib/print-ready.ts): the text a page after
+ * Shortens a paragraph taller than a page in each page's print copy (src/lib/print-pages.ts): the text a page after
  * the page goes. Without it every page's copy lays out the whole paragraph: a 900,000 character paragraph over 240
  * pages never finished printing. Where each page's first line starts in the text is found once, on the laid-out
  * original, before anything is copied.

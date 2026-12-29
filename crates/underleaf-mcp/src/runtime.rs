@@ -58,7 +58,7 @@ impl Runtime {
         if definition.name == "share" {
             return Err(AgentError::new("FORBIDDEN", format!("In the app an agent can't share {name} or turn its link off. Ask the person to press Share in the header.")));
         }
-        if !crate::surface::available_in_app(definition) {
+        if !definition.available_in_app() {
             return Err(AgentError::new("FORBIDDEN", format!("This agent can edit only {name}. To use {}, ask the person to run it from the library or CLI.", definition.name)));
         }
         if definition.tool == "underleaf_read" { return Ok(()); }
@@ -128,7 +128,7 @@ impl Runtime {
         let (definition, mut input) = {
             let selected = args.get("action").and_then(Value::as_str);
             let Some(definition) = definitions.iter().find(|a| Some(a.name) == selected) else {
-                let visible = |a: &ActionDef| (!mcp || !crate::surface::cli_only(a.name)) && (self.only.is_none() || crate::surface::available_in_app(a));
+                let visible = |a: &ActionDef| (!mcp || !a.cli_only()) && (self.only.is_none() || a.available_in_app());
                 let alternatives: Vec<_> = self.actions.iter()
                     .filter(|a| Some(a.name) == selected && visible(a))
                     .map(|a| format!("{} {}", a.tool, self.signature(a)))
@@ -152,7 +152,7 @@ impl Runtime {
         if mcp && definition.name == "document_read" {
             input.entry("format").or_insert_with(|| json!("markdown"));
         }
-        if mcp && crate::surface::cli_only(definition.name) {
+        if mcp && definition.cli_only() {
             return Err(AgentError::new("FORBIDDEN","This action is available only from the local command line."));
         }
         if let Some(path) = &self.only && definition.fields.iter().any(|f| f.name == "target") {
@@ -194,16 +194,8 @@ impl Runtime {
     }
 
     fn signature(&self, action: &ActionDef) -> String {
-        if self.only.is_none() {
-            return input::signature(action.name, &action.fields);
-        }
-        let fields = action.fields.iter()
-            .filter(|f| !matches!(f.name, "reviewId" | "overwrite") && (f.name != "target" || action.tool == "underleaf_read"))
-            .cloned().map(|mut f| {
-                if f.name == "target" { f.required = false; }
-                f
-            }).collect::<Vec<_>>();
-        input::signature(action.name, &fields)
+        let fields = action.public_fields(self.only.is_some()).collect::<Vec<_>>();
+        input::signature(action.name, &fields, action.choice)
     }
 
     fn input_error(&self, issues: Vec<String>, hint: &str) -> AgentError {

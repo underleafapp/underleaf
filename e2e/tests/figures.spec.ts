@@ -3,6 +3,20 @@ import { heartDocument, layoutProblems, resetView, zoomTo } from "../support/lay
 
 test.afterEach(async ({ page }) => resetView(page))
 
+for (const [type, label, before, after] of [
+  ["terminal", "Terminal text", "$ pwd", "$ pwd\n/home"],
+  ["mermaid", "Mermaid source", "graph TD\nA --> B", "graph TD\nA --> C"],
+] as const) {
+  test(`a buffered ${type} edit reaches the saved document`, async ({ app, page }) => {
+    await app.open([{ type, id: "source-block", source: before }])
+    await page.locator("figure button[title^='Edit']").first().click()
+    const source = page.getByRole("textbox", { name: label })
+    await source.fill(after)
+    await source.blur()
+    expect((await app.saved()).content.find(node => node.id === "source-block")?.source).toBe(after)
+  })
+}
+
 /** Drags a figure's edge handle sideways by `dx` and returns the drawing's size before and after. */
 async function dragHandle(page: import("@playwright/test").Page, figure: import("@playwright/test").Locator, side: "left" | "right", dx: number) {
   // The drawing itself, not an icon: the largest picture in the figure.

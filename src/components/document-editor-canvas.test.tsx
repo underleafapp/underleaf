@@ -7,7 +7,8 @@ import { MediaKit } from '@/components/editor/plugins/media-kit'
 import { DndKit, PlateDndProvider } from '@/components/editor/plugins/dnd-kit'
 import * as uploadService from '@/lib/upload-service'
 import { useUploadStore } from '@/lib/upload-store'
-import { DocumentEditorCanvas, placePage } from './document-editor-canvas'
+import { DocumentEditorCanvas } from '@/components/document-editor-canvas';
+import { placePage } from '@/features/page-view/use-page-placement';
 
 vi.mock('react-tweet', () => ({ Tweet: () => null }))
 
