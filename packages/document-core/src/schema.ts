@@ -1,5 +1,4 @@
 import { z } from "zod"
-import { DRAWING_SHAPES_SCHEMA } from "./drawing-shapes"
 import { DOCUMENT_POLICY } from "@underleaf/contracts/config/policy"
 import { documentIntegrityIssues } from "@underleaf/contracts/document-integrity"
 import { FRONT_MATTER_SCHEMA } from "./front-matter"
@@ -7,6 +6,38 @@ import { STYLE_OVERRIDES_SCHEMA, STYLE_REF_SCHEMA, THEME_ID_SCHEMA } from "./the
 import { THEOREM_NODE_DATA_SCHEMA } from "./theorem"
 import { ENTRY_NODE_DATA_SCHEMA } from "./entry"
 import { BIBLIOGRAPHY_NODE_DATA_SCHEMA, CITE_NODE_DATA_SCHEMA, REF_NODE_DATA_SCHEMA } from "./references"
+
+const SHAPE_COORD = z.number().finite().min(-50).max(300)
+const SHAPE_PAIR = z.tuple([SHAPE_COORD, SHAPE_COORD])
+const SHAPE_POINTS = z.array(SHAPE_PAIR).max(500)
+const SHAPE_OFFSET = z.number().min(-200).max(200).optional()
+const SHAPE_POINT = z.union([SHAPE_PAIR, z.string().trim().min(1).max(160), z.strictObject({
+  ref: z.string().trim().min(1).max(128),
+  anchor: z.string().trim().min(1).max(32).optional(),
+  dx: SHAPE_OFFSET,
+  dy: SHAPE_OFFSET,
+})])
+const SHAPE_COLOR = z.string().trim().min(1).max(64)
+const SHAPE_COMMON = {
+  id: z.string().trim().min(1).max(128).optional(),
+  color: SHAPE_COLOR.optional(),
+  weight: z.number().finite().min(0.5).max(20).optional(),
+  dashed: z.boolean().optional(),
+  fill: SHAPE_COLOR.optional(),
+  label: z.string().max(200).optional(),
+  labelSize: z.number().finite().min(1).max(20).optional(),
+}
+const SHAPE_EXTENT = z.number().finite().positive().max(200)
+const DRAWING_SHAPES_SCHEMA = z.array(z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("line"), from: SHAPE_POINT, to: SHAPE_POINT, ...SHAPE_COMMON }).strict(),
+  z.object({ kind: z.literal("arrow"), from: SHAPE_POINT, to: SHAPE_POINT, head: z.enum(["end", "start", "both"]).optional(), ...SHAPE_COMMON }).strict(),
+  z.object({ kind: z.literal("rect"), at: SHAPE_POINT, size: z.tuple([SHAPE_EXTENT, SHAPE_EXTENT]), radius: z.number().finite().min(0).max(50).optional(), ...SHAPE_COMMON }).strict(),
+  z.object({ kind: z.literal("ellipse"), center: SHAPE_POINT, radius: z.union([SHAPE_EXTENT, z.tuple([SHAPE_EXTENT, SHAPE_EXTENT])]), ...SHAPE_COMMON }).strict(),
+  z.object({ kind: z.literal("polygon"), points: SHAPE_POINTS.min(3), ...SHAPE_COMMON }).strict(),
+  z.object({ kind: z.literal("polyline"), points: SHAPE_POINTS.min(2), ...SHAPE_COMMON }).strict(),
+  z.object({ kind: z.literal("curve"), points: SHAPE_POINTS.min(2), closed: z.boolean().optional(), ...SHAPE_COMMON }).strict(),
+  z.object({ kind: z.literal("text"), at: SHAPE_POINT, text: z.string().min(1).max(500), size: z.number().finite().min(1).max(20).optional(), align: z.enum(["left", "center", "right"]).optional(), ...SHAPE_COMMON }).strict(),
+])).max(500)
 
 /** Runtime-neutral native V2 document schema and validation helpers. */
 export const CURRENT_DOCUMENT_VERSION = 2 as const

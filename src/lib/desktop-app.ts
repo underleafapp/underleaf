@@ -244,6 +244,7 @@ export interface DesktopApp {
   /** Shared Rust document helpers (BibTeX parsing/merging, drawing shape compilation). */
   document?: {
     parseBibtex?(request: BibtexParseRequest): Promise<BibtexParseResult>
+    compileDrawingShapes?(request: { shapes: unknown[] }): Promise<Array<Record<string, unknown>>>
   }
   /** System menus and alerts drawn by the operating system instead of the page (`src/lib/native-ui.ts`). */
   native?: {

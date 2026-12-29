@@ -71,6 +71,15 @@ pub unsafe extern "C" fn parse_bibtex(ptr: *const u8, len: usize) {
     answer(ptr, len, underleaf_document::bibtex::parse_bibtex_request);
 }
 
+/// `document_compile_drawing_shapes`: `{ shapes }` to compiled stroke array.
+///
+/// # Safety
+/// `ptr` and `len` name a JSON request written into memory from `alloc`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn compile_drawing_shapes(ptr: *const u8, len: usize) {
+    answer(ptr, len, underleaf_document::drawing_shapes::compile_drawing_shapes_request);
+}
+
 #[cfg(target_arch = "wasm32")]
 mod random {
     #[link(wasm_import_module = "env")]
@@ -118,5 +127,20 @@ mod tests {
         assert_eq!(answer["entries"][0]["key"], "a");
         assert_eq!(answer["merged"]["added"], serde_json::json!(["a"]));
         assert_eq!(answer["merged"]["entries"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn drawing_shapes_compile_through_memory() {
+        let request = br##"{"shapes":[{"kind":"text","text":"Hi","at":[10,20],"size":3,"color":"#111111"}]}"##;
+        let ptr = alloc(request.len());
+        unsafe {
+            std::ptr::copy_nonoverlapping(request.as_ptr(), ptr, request.len());
+            compile_drawing_shapes(ptr, request.len());
+            dealloc(ptr, request.len());
+        }
+        let answer: serde_json::Value = serde_json::from_slice(unsafe { std::slice::from_raw_parts(result_ptr(), result_len()) }).unwrap();
+        let strokes = answer.as_array().unwrap();
+        assert!(!strokes.is_empty());
+        assert_eq!(strokes[0]["color"], "#111111");
     }
 }

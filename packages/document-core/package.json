@@ -15,7 +15,6 @@
     "./code-language": "./src/code-language.ts",
     "./theme": "./src/theme.ts",
     "./style": "./src/style.ts",
-    "./drawing-shapes": "./src/drawing-shapes.ts",
     "./function-expression": "./src/function-expression.ts",
     "./equation-tag": "./src/equation-tag.ts",
     "./numbering": "./src/numbering.ts",

@@ -783,6 +783,12 @@ pub fn compile_drawing_shapes(shapes: &[Value]) -> Vec<Value> {
     strokes
 }
 
+/// `document_compile_drawing_shapes`: `{ shapes }` to compiled stroke array.
+pub fn compile_drawing_shapes_request(request: &Value) -> Value {
+    let shapes = request.get("shapes").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]);
+    Value::Array(compile_drawing_shapes(shapes))
+}
+
 /// The drawing node with its shape strokes rebuilt from `shapes`; hand-drawn strokes stay on top.
 /// Nodes without a shapes array pass through unchanged.
 pub fn with_compiled_shapes(node: &mut Value) {

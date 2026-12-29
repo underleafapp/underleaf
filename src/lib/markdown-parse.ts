@@ -18,6 +18,7 @@ type Exports = {
   parse_paste(ptr: number, len: number): void
   export_markdown(ptr: number, len: number): void
   parse_bibtex(ptr: number, len: number): void
+  compile_drawing_shapes(ptr: number, len: number): void
 }
 
 let loading: Promise<Exports> | null = null
@@ -50,7 +51,7 @@ function load(): Promise<Exports> {
 }
 
 /** Calls one function of the WebAssembly engine with a JSON request and returns its JSON answer. */
-async function call<T>(name: "parse_paste" | "export_markdown" | "parse_bibtex", request: unknown): Promise<T> {
+async function call<T>(name: "parse_paste" | "export_markdown" | "parse_bibtex" | "compile_drawing_shapes", request: unknown): Promise<T> {
   const engine = await load()
   const input = new TextEncoder().encode(JSON.stringify(request))
   const ptr = engine.alloc(input.length)
@@ -83,4 +84,11 @@ export async function parseBibtex(request: BibtexParseRequest): Promise<BibtexPa
   const app = desktopApp()?.document?.parseBibtex
   if (app) return app(request)
   return call<BibtexParseResult>("parse_bibtex", request)
+}
+
+/** Compile agent drawing shapes to strokes via the single Rust implementation (engine or WASM). */
+export async function compileDrawingShapes(shapes: unknown[]): Promise<Array<Record<string, unknown>>> {
+  const app = desktopApp()?.document?.compileDrawingShapes
+  if (app) return app({ shapes })
+  return call<Array<Record<string, unknown>>>("compile_drawing_shapes", { shapes })
 }

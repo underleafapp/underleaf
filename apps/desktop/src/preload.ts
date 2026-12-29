@@ -197,6 +197,7 @@ contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
   },
   document: {
     parseBibtex: (request: unknown) => invoke("document_parse_bibtex", { request }),
+    compileDrawingShapes: (request: unknown) => invoke("document_compile_drawing_shapes", { request }),
   },
 })
 

@@ -103,8 +103,17 @@ function DrawingElementBase({
   };
 
   const addText = (text: string, at: [number, number]) => {
-    const added = textToStrokes(text, at, textSize, DEFAULT_DRAWING_INK, strokes, board.h);
-    if (added.length > 0) handleChange([...strokes, ...added] as Stroke[]);
+    if (readOnly) return;
+    void textToStrokes(text, at, textSize, DEFAULT_DRAWING_INK, strokes, board.h).then((added) => {
+      if (added.length === 0) return;
+      const currentPath = editorRef.api.findPath(element);
+      if (!currentPath) return;
+      const live = editorRef.api.node(currentPath)?.[0];
+      const existing = sanitizeStrokes(live?.strokes ?? strokes);
+      const top = existing.reduce((max, stroke) => Math.max(max, Math.floor(stroke.id)), 0);
+      const renumbered = added.map((stroke, index) => ({ ...stroke, id: top + 1 + index }));
+      editorRef.tf.setNodes({ strokes: [...existing, ...renumbered] as Stroke[] }, { at: currentPath });
+    });
   };
 
   const updateCaption = (caption: string) => {

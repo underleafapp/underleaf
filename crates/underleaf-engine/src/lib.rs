@@ -116,6 +116,7 @@ pub fn dispatch(id: &Value, cmd: &str, args: &Value) -> Result<Value, String> {
         "markdown_parse_paste" => Ok(underleaf_markdown::paste::parse_paste(&arg(args, "request")?)),
         "markdown_export" => Ok(underleaf_markdown::export::export_markdown(args.get("request").unwrap_or(&Value::Null))),
         "document_parse_bibtex" => Ok(underleaf_document::bibtex::parse_bibtex_request(args.get("request").unwrap_or(&Value::Null))),
+        "document_compile_drawing_shapes" => Ok(underleaf_document::drawing_shapes::compile_drawing_shapes_request(args.get("request").unwrap_or(&Value::Null))),
         "library_list" => library::list(&e.sessions, arg(args, "trashed")?),
         "library_search" => library::search(arg(args, "query")?),
         "library_preview" => library::preview(arg(args, "path")?),

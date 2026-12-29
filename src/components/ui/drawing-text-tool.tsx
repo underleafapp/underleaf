@@ -1,7 +1,9 @@
 import * as React from 'react';
-import { compileDrawingShapes, DRAWING_GRID } from '@underleaf/document-core/drawing-shapes';
 import { cn } from '@/lib/utils';
 import { DRAWING_BOARD } from '@/lib/drawing';
+import { compileDrawingShapes } from '@/lib/markdown-parse';
+
+const DRAWING_GRID = { width: 100, height: 75 } as const;
 
 const SIZES = [
   { label: 'S', size: 2 },
@@ -14,11 +16,11 @@ const SIZES = [
  * The lettering is the one agents get from a `text` shape; the result is ordinary strokes with fresh ids,
  * so it can be erased, moved or undone like anything drawn by hand.
  */
-export function textToStrokes(text: string, at: readonly [number, number], size: number, color: string, existing: readonly unknown[], boardHeight = DRAWING_BOARD.h): Record<string, unknown>[] {
+export async function textToStrokes(text: string, at: readonly [number, number], size: number, color: string, existing: readonly unknown[], boardHeight = DRAWING_BOARD.h): Promise<Record<string, unknown>[]> {
   const content = text.trim();
   if (!content) return [];
   const gridHeight = DRAWING_GRID.height * boardHeight / DRAWING_BOARD.h;
-  const compiled = compileDrawingShapes([{ kind: 'text', text: content, at: [at[0] * DRAWING_GRID.width, at[1] * gridHeight], size, color }]);
+  const compiled = await compileDrawingShapes([{ kind: 'text', text: content, at: [at[0] * DRAWING_GRID.width, at[1] * gridHeight], size, color }]);
   const top = existing.reduce<number>((max, stroke) => {
     const id = (stroke as { id?: unknown } | null)?.id;
     return typeof id === 'number' && Number.isFinite(id) ? Math.max(max, Math.floor(id)) : max;

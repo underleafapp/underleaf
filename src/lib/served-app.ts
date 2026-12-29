@@ -259,6 +259,7 @@ export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = 
     },
     document: {
       parseBibtex: (request) => call("document_parse_bibtex", { request }),
+      compileDrawingShapes: (request) => call("document_compile_drawing_shapes", { request }),
     },
     pdf: {
       render: (request) => call("pdf_render", { request }),

@@ -1,4 +1,4 @@
-// Mirrors GLYPHS in packages/document-core/src/drawing-shapes.ts; change both together.
+// Stroke glyph definitions for agent-drawn text shapes.
 pub type Path = &'static [(f64, f64)];
 
 /// Width and strokes of one lettering glyph.
