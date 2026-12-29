@@ -117,3 +117,22 @@ fn opencode_installs_and_runs_over_acp() {
     let commands = install_commands(Agent::OpenCode, false, Some("/h"), &|_| None);
     assert!(commands[0].join(" ").contains("opencode.ai"));
 }
+
+#[test]
+fn claude_partial_deltas_stream_without_duplicating_final_text() {
+    let mut state = LineStream::default();
+    let start = r#"{"type":"stream_event","event":{"type":"message_start"}}"#;
+    let delta1 = r#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Hello "}}}"#;
+    let delta2 = r#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"world"}}}"#;
+    let final_msg = r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Hello world"},{"type":"tool_use","id":"t1","name":"mcp__underleaf__underleaf_read","input":{"action":"document_read"}}]}}"#;
+    assert!(parse_line_with_state(Agent::Claude, start, &mut state).is_empty());
+    assert_eq!(serde_json::to_value(parse_line_with_state(Agent::Claude, delta1, &mut state)).unwrap(), serde_json::json!([{"type": "text", "text": "Hello "}]));
+    assert_eq!(serde_json::to_value(parse_line_with_state(Agent::Claude, delta2, &mut state)).unwrap(), serde_json::json!([{"type": "text", "text": "world"}]));
+    assert_eq!(
+        serde_json::to_value(parse_line_with_state(Agent::Claude, final_msg, &mut state)).unwrap(),
+        serde_json::json!([{"type": "tool", "id": "t1", "name": "underleaf_read", "action": "document_read"}])
+    );
+    // Without partial events, the full assistant text block is still emitted.
+    let no_stream = parse_line_with_state(Agent::Claude, final_msg, &mut state);
+    assert_eq!(no_stream.len(), 2);
+}

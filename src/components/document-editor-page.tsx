@@ -7,6 +7,7 @@ import { AgentSessionContext, AskAgentContext, type AskAgentOptions } from '@/fe
 import { ReviewMarks } from '@/features/review/review-marks';
 import { usableAgents, useEnabledAgents } from '@/features/local-agent/enabled-agents';
 import { listLocalAgents } from '@/features/local-agent/local-agent-client';
+import { CommandApprovals } from '@/features/local-agent/command-approvals';
 import { Plate } from 'platejs/react';
 import { DndPlugin } from '@platejs/dnd';
 import { SpinnerGapIcon } from '@underleaf/document-export/product-icons';
@@ -226,7 +227,7 @@ function DocumentEditor({ document, liveSessionId }: DocumentEditorProps) {
         const store = useLocalAgentStore.getState();
         await store.openSession(agentSessionId);
         const result = await listLocalAgents().catch(() => null);
-        const agents = usableAgents(result?.agents, useEnabledAgents.getState().off);
+        const agents = usableAgents(result?.agents, useEnabledAgents.getState().off).filter((a) => a.signedIn !== false);
         const current = useLocalAgentStore.getState();
         if (current.liveSessionId !== agentSessionId) return;
         const offered = agents.some((a) => a.id === current.agent);
@@ -234,7 +235,7 @@ function DocumentEditor({ document, liveSessionId }: DocumentEditorProps) {
           setPanelTab('agent');
           setPagePanelOpen(true);
           current.requestFocus(prompt);
-          toast.info('Choose an available agent to send your request.');
+          toast.info('Choose an available signed-in agent to send your request.');
           return;
         }
         if (!offered) current.setAgent(agents[0]!.id);
@@ -360,6 +361,15 @@ function DocumentEditor({ document, liveSessionId }: DocumentEditorProps) {
                     <WordCount className={cn('absolute bottom-[1.375rem] z-30', !outlineOpen && 'bg-background/85 backdrop-blur-sm', SIDEBAR_EASE)} style={{ left: (sidebarSide === 'left' ? panelPx : 0) + 10 }} />
                   )}
                   <EditorDock placement={pagePlacement} leftReservePx={wordCountReserve(pagePlacement?.deskWidthPx ?? 0)} className={SIDEBAR_EASE} style={sidebarSide === 'right' ? { right: panelPx } : { left: panelPx }} />
+                  {agentSessionId && !(panelTab === 'agent' && (pagePanelDocked || (pagePanelSheetOpen && !pagePanelFits))) && (
+                    <div
+                      data-underleaf-ui
+                      className={cn('pointer-events-auto fixed bottom-16 z-40 w-[min(26rem,calc(100vw-2rem))] print:hidden', sidebarSide === 'right' ? 'right-4' : 'left-4')}
+                      style={sidebarSide === 'right' ? { right: panelPx + 16 } : { left: panelPx + 16 }}
+                    >
+                      <CommandApprovals session={agentSessionId} />
+                    </div>
+                  )}
                   </div>
                 </div>
               </div>

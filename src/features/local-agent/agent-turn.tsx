@@ -398,7 +398,9 @@ function RevealMarkdown({ text, live, superseded }: { text: string; live: boolea
   const whole = superseded || shown >= text.length;
   useEffect(() => {
     if (whole) return;
-    const step = Math.max(6, Math.ceil(text.length / 54));
+    // Catch up quickly so real streamed chunks never lag far behind the agent.
+    const remaining = text.length - shown;
+    const step = Math.max(8, Math.ceil(remaining / 12));
     const frame = requestAnimationFrame(() => {
       let next = Math.min(text.length, shown + step);
       const space = text.indexOf(' ', next);

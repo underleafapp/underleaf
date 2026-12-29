@@ -1,13 +1,16 @@
 import { IconButton } from '@/components/ui/icon-button';
-import { NotePencilIcon } from '@underleaf/document-export/product-icons';
+import { Button } from '@/components/ui/button';
+import { NotePencilIcon, WarningCircleIcon } from '@underleaf/document-export/product-icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BlockSelectionPlugin } from '@platejs/selection/react';
 import { useEditorRef, useEditorSelector, usePluginOption } from 'platejs/react';
 import {
+  LOCAL_AGENT_NAMES,
   LOCAL_AGENT_PROMPT_MAX,
   type LocalAgentInfo,
 } from '@underleaf/contracts/agent/local-agent';
 import { readEditorSelection } from '@/editor/read-selection';
+import { useSettingsStore } from '@/features/settings/settings-store';
 
 import {
   MessageScroller,
@@ -52,50 +55,64 @@ let lastAgents: LocalAgentInfo[] | undefined;
  */
 export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
   const editor = useEditorRef();
-  const state = useLocalAgentStore();
-  const {
-    agent,
-    models,
-    efforts,
-    turns,
-    chats,
-    queue,
-    queuePaused,
-    running,
-    focusRequest,
-    setAgent,
-    setModel,
-    setEffort,
-    send,
-    stop,
-    reset,
-    editQueued,
-    removeQueued,
-    resumeQueue,
-    openSession,
-    openChat,
-    deleteChat,
-  } = state;
-  const openChatRow = currentChat(state);
+  const agent = useLocalAgentStore((s) => s.agent);
+  const models = useLocalAgentStore((s) => s.models);
+  const efforts = useLocalAgentStore((s) => s.efforts);
+  const storeSessionId = useLocalAgentStore((s) => s.liveSessionId);
+  const turns = useLocalAgentStore((s) => s.turns);
+  const chatId = useLocalAgentStore((s) => s.chatId);
+  const chatCreatedAt = useLocalAgentStore((s) => s.chatCreatedAt);
+  const resume = useLocalAgentStore((s) => s.resume);
+  const foreign = useLocalAgentStore((s) => s.foreign);
+  const chatsLocked = useLocalAgentStore((s) => s.chatsLocked);
+  const chats = useLocalAgentStore((s) => s.chats);
+  const queue = useLocalAgentStore((s) => s.queue);
+  const queuePaused = useLocalAgentStore((s) => s.queuePaused);
+  const running = useLocalAgentStore((s) => s.running);
+  const focusRequest = useLocalAgentStore((s) => s.focusRequest);
+  const setAgent = useLocalAgentStore((s) => s.setAgent);
+  const setModel = useLocalAgentStore((s) => s.setModel);
+  const setEffort = useLocalAgentStore((s) => s.setEffort);
+  const send = useLocalAgentStore((s) => s.send);
+  const stop = useLocalAgentStore((s) => s.stop);
+  const reset = useLocalAgentStore((s) => s.reset);
+  const editQueued = useLocalAgentStore((s) => s.editQueued);
+  const removeQueued = useLocalAgentStore((s) => s.removeQueued);
+  const resumeQueue = useLocalAgentStore((s) => s.resumeQueue);
+  const openSession = useLocalAgentStore((s) => s.openSession);
+  const openChat = useLocalAgentStore((s) => s.openChat);
+  const deleteChat = useLocalAgentStore((s) => s.deleteChat);
+  const busyElsewhere = running && storeSessionId !== undefined && storeSessionId !== liveSessionId;
+  const shownTurns = busyElsewhere ? [] : turns;
+  const shownChats = busyElsewhere ? [] : chats;
+  const openChatRow = useMemo(() => (busyElsewhere ? undefined : currentChat(useLocalAgentStore.getState())), [busyElsewhere, agent, chatId, chatCreatedAt, resume, foreign, turns]);
   const [agents, setAgents] = useState<LocalAgentInfo[] | undefined>(lastAgents);
   const [draft, setDraft] = useState('');
   const [includeSelection, setIncludeSelection] = useState(true);
   const selectionPreview = useSelectionPreview();
-  const suggestion = useRotatingSuggestion(!draft && !running && turns.length > 0);
+  const suggestion = useRotatingSuggestion(!draft && !running && shownTurns.length > 0);
   const composerRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     let current = true;
-    listLocalAgents().then(
-      (result) => {
-        lastAgents = result.agents;
-        setAgents(result.agents);
-      },
-      () => {
-        if (current) setAgents([]);
-      },
-    );
-    return () => { current = false; };
+    const refresh = () => {
+      listLocalAgents().then(
+        (result) => {
+          if (!current) return;
+          lastAgents = result.agents;
+          setAgents(result.agents);
+        },
+        () => {
+          if (current) setAgents([]);
+        },
+      );
+    };
+    refresh();
+    window.addEventListener('focus', refresh);
+    return () => {
+      current = false;
+      window.removeEventListener('focus', refresh);
+    };
   }, []);
 
   useEffect(() => {
@@ -116,17 +133,20 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
   }, [selectionPreview]);
 
   const current = agents?.find((candidate) => candidate.id === agent);
-  const available = current?.available ?? false;
+  const signedOut = Boolean(current?.available && current.signedIn === false);
+  const available = Boolean(current?.available && !signedOut && !busyElsewhere);
   const off = useEnabledAgents((store) => store.off);
   const usable = useMemo(() => usableAgents(agents, off), [agents, off]);
+  const readyUsable = useMemo(() => usable.filter((candidate) => candidate.signedIn !== false), [usable]);
   const noneInstalled = agents !== undefined && usable.length === 0;
 
-  // Start on whichever assistant is installed and switched on, without asking.
+  // Start on whichever assistant is installed, signed in, and switched on, without asking.
   const offered = usable.some((candidate) => candidate.id === agent);
   useEffect(() => {
-    if (!agents || (available && offered) || running || turns.length > 0) return;
-    if (usable[0]) setAgent(usable[0].id);
-  }, [agents, available, offered, usable, running, turns.length, setAgent]);
+    if (!agents || (available && offered) || running || shownTurns.length > 0) return;
+    if (readyUsable[0]) setAgent(readyUsable[0].id);
+    else if (!offered && usable[0]) setAgent(usable[0].id);
+  }, [agents, available, offered, readyUsable, usable, running, shownTurns.length, setAgent]);
 
   const pickIdea = (idea: string) => {
     setDraft(idea);
@@ -158,16 +178,16 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {(turns.length > 0 || chats.length > 0) && (
+      {(shownTurns.length > 0 || shownChats.length > 0) && (
         <div className="flex h-8 shrink-0 items-center gap-0.5 pr-2.5 pl-3.5" data-underleaf-ui>
           <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={openChatRow?.title}>
             {openChatRow?.title ?? 'New chat'}
           </p>
-          <AgentHistory chats={chats} current={openChatRow} disabled={running} onOpen={openChat} onDelete={deleteChat} />
+          <AgentHistory chats={shownChats} current={openChatRow} disabled={running} onOpen={openChat} onDelete={deleteChat} />
           <IconButton
             type="button"
             onClick={reset}
-            disabled={running || turns.length === 0}
+            disabled={running || shownTurns.length === 0}
             aria-label="New chat"
             tooltip="New chat"
           >
@@ -175,8 +195,29 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
           </IconButton>
         </div>
       )}
+      {!busyElsewhere && (chatsLocked || foreign || signedOut) && (
+        <div className="mx-2.5 mb-1.5 flex shrink-0 items-start gap-2 rounded-lg bg-fill-hover px-2.5 py-2 text-xs text-muted-foreground" data-underleaf-ui role="status">
+          <WarningCircleIcon className="mt-px size-3.5 shrink-0 text-destructive" />
+          <div className="min-w-0 flex-1">
+            {signedOut ? (
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <span>Sign in to {LOCAL_AGENT_NAMES[agent]} to send requests.</span>
+                <Button size="xs" variant="outline" type="button" onClick={() => useSettingsStore.getState().openSettings('agents')}>Sign in</Button>
+              </div>
+            ) : chatsLocked ? (
+              <span>Saved chats could not be read, so they are left untouched and new messages will not overwrite them.</span>
+            ) : (
+              <span>This conversation came from another copy of the document. Its history and source folders are not sent to the assistant.</span>
+            )}
+          </div>
+        </div>
+      )}
       <div className="relative min-h-0 flex-1">
-        {turns.length === 0 ? (
+        {busyElsewhere ? (
+          <div className="flex h-full items-center justify-center px-4 text-center text-ui text-muted-foreground">
+            Chipi is finishing a request on another document.
+          </div>
+        ) : shownTurns.length === 0 ? (
           <div className="h-full overflow-y-auto overscroll-contain [scrollbar-width:thin]">
             {noneInstalled ? (
               <AgentSetup />
@@ -193,12 +234,12 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
             <MessageScroller>
               <MessageScrollerViewport aria-label="Conversation">
                 <MessageScrollerContent aria-busy={running} className="gap-4 px-3 pt-1 pb-4">
-                  {turns.flatMap((turn, index) => [
+                  {shownTurns.flatMap((turn, index) => [
                     <MessageScrollerItem key={turn.id} messageId={turn.id} scrollAnchor>
                       <Request turn={turn} />
                     </MessageScrollerItem>,
                     <MessageScrollerItem key={`${turn.id}:reply`} messageId={`${turn.id}:reply`}>
-                      <Reply turn={turn} isLatest={index === turns.length - 1} />
+                      <Reply turn={turn} isLatest={index === shownTurns.length - 1} />
                     </MessageScrollerItem>,
                   ])}
                 </MessageScrollerContent>
@@ -216,10 +257,10 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
         model={models[agent]}
         effort={efforts[agent]}
         agents={agents}
-        turns={turns}
-        queue={queue}
+        turns={shownTurns}
+        queue={busyElsewhere ? [] : queue}
         queuePaused={queuePaused}
-        running={running}
+        running={busyElsewhere ? false : running}
         available={available}
         noneInstalled={noneInstalled}
         draft={draft}

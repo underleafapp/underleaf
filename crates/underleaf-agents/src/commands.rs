@@ -41,7 +41,7 @@ pub fn agent_arguments(agent: Agent, mcp: &McpCommand, options: &ArgumentOptions
     match agent {
         Agent::Claude => {
             let config = json!({ "mcpServers": { "underleaf": { "type": "stdio", "command": mcp.command, "args": mcp.args } } }).to_string();
-            let mut args = strings(&["-p", "--output-format", "stream-json", "--verbose", "--mcp-config"]);
+            let mut args = strings(&["-p", "--output-format", "stream-json", "--include-partial-messages", "--verbose", "--mcp-config"]);
             args.push(config);
             args.extend(strings(&["--strict-mcp-config", "--tools", "", "--allowedTools", "mcp__underleaf"]));
             args.extend(model);
@@ -198,23 +198,54 @@ pub fn clip(text: &str, max: usize) -> String {
     format!("{}…", single.chars().take(max - 1).collect::<String>())
 }
 
+/// Per-turn state for streaming parsers so partial deltas are not duplicated when the full block arrives.
+#[derive(Default)]
+pub struct LineStream {
+    claude_streamed_text: bool,
+}
+
 /// Turns one line of an agent's JSON output into editor events.
 pub fn parse_line(agent: Agent, line: &str) -> Vec<AgentEvent> {
+    parse_line_with_state(agent, line, &mut LineStream::default())
+}
+
+/// Turns one line of an agent's JSON output into editor events while tracking streamed text blocks.
+pub fn parse_line_with_state(agent: Agent, line: &str, state: &mut LineStream) -> Vec<AgentEvent> {
     let Ok(value) = serde_json::from_str::<Value>(line) else { return vec![] };
     let Some(map) = value.as_object() else { return vec![] };
-    if agent == Agent::Claude { claude_events(map) } else { codex_events(map) }
+    if agent == Agent::Claude { claude_events(map, state) } else { codex_events(map) }
 }
 
 fn str_of<'a>(map: &'a serde_json::Map<String, Value>, key: &str) -> Option<&'a str> {
     map.get(key).and_then(Value::as_str)
 }
 
-fn claude_events(event: &serde_json::Map<String, Value>) -> Vec<AgentEvent> {
+fn claude_events(event: &serde_json::Map<String, Value>, state: &mut LineStream) -> Vec<AgentEvent> {
     let kind = str_of(event, "type");
     if kind == Some("system") && str_of(event, "subtype") == Some("init") {
         if let Some(id) = str_of(event, "session_id") {
             return vec![AgentEvent::Session { id: id.into() }];
         }
+    }
+    if kind == Some("stream_event") {
+        let Some(inner) = event.get("event").and_then(Value::as_object) else { return vec![] };
+        match str_of(inner, "type") {
+            Some("message_start") => {
+                state.claude_streamed_text = false;
+            }
+            Some("content_block_delta") => {
+                if let Some(delta) = inner.get("delta").and_then(Value::as_object) {
+                    if str_of(delta, "type") == Some("text_delta") {
+                        if let Some(text) = str_of(delta, "text").filter(|t| !t.is_empty()) {
+                            state.claude_streamed_text = true;
+                            return vec![AgentEvent::Text { text: text.into() }];
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+        return vec![];
     }
     if kind == Some("result") {
         if event.get("is_error") != Some(&Value::Bool(true)) {
@@ -227,11 +258,12 @@ fn claude_events(event: &serde_json::Map<String, Value>) -> Vec<AgentEvent> {
     if kind != Some("assistant") && kind != Some("user") {
         return vec![];
     }
+    let skip_text = kind == Some("assistant") && std::mem::take(&mut state.claude_streamed_text);
     let content: Vec<&serde_json::Map<String, Value>> = event.get("message").and_then(Value::as_object).and_then(|m| m.get("content")).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_object).collect()).unwrap_or_default();
     let mut events = Vec::new();
     for block in content {
         let block_kind = str_of(block, "type");
-        if kind == Some("assistant") && block_kind == Some("text") && str_of(block, "text").is_some_and(|t| !t.trim().is_empty()) {
+        if kind == Some("assistant") && block_kind == Some("text") && !skip_text && str_of(block, "text").is_some_and(|t| !t.trim().is_empty()) {
             events.push(AgentEvent::Text { text: str_of(block, "text").unwrap_or_default().into() });
         } else if kind == Some("assistant") && block_kind == Some("tool_use") {
             if let (Some(id), Some(name)) = (str_of(block, "id"), str_of(block, "name")) {

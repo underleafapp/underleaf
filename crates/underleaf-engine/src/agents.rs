@@ -171,7 +171,7 @@ impl Agents {
         };
         let material = Material::gather(&file, &request.attachments, &request.sources);
         material.add_to(&mut server, &file);
-        let host = host_with(server);
+        let host = self.shared().with_mcp(server);
         let mut prompt = material.prompt(request.prompt);
         if let Some(selection) = &request.selection
             && let Ok(Some(snapshot)) = underleaf_service::repository::LocalRepository::new(&root).read(&key)

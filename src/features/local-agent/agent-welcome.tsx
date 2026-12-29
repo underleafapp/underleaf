@@ -144,8 +144,10 @@ export function AgentWelcome({
 }
 
 const INSTALLS = [
-  { name: 'Claude', command: 'npm install -g @anthropic-ai/claude-code' },
+  { name: 'Claude', command: 'curl -fsSL https://claude.ai/install.sh | bash' },
   { name: 'Codex', command: 'npm install -g @openai/codex' },
+  { name: 'Antigravity', command: 'curl -fsSL https://antigravity.google/cli/install.sh | bash' },
+  { name: 'OpenCode', command: 'curl -fsSL https://opencode.ai/v2/install | bash' },
 ] as const;
 
 /** Neither assistant was found on this computer: open Settings or copy a command. */

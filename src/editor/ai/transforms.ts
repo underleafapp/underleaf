@@ -11,13 +11,18 @@ export interface RunAiOptions {
   action: AiAction;
   customPrompt?: string;
   context?: 'text' | 'code' | 'math' | 'table' | 'mermaid';
+  agent?: string;
+  signal?: AbortSignal;
 }
 
 export async function requestInlineAi(
   text: string,
   options: RunAiOptions
 ): Promise<string> {
-  const local = desktopInlineAi({ text, action: options.action, prompt: options.customPrompt, context: options.context || 'text' });
+  const local = desktopInlineAi(
+    { text, action: options.action, prompt: options.customPrompt, context: options.context || 'text', ...(options.agent ? { agent: options.agent } : {}) },
+    options.signal,
+  );
   if (local) return (await local).result;
   requireApp('ai_toolbar');
   throw new Error('AI request failed');
@@ -38,8 +43,9 @@ export async function executeAiTransform(
     if (!initial) return;
     const selectedText = editor.api.string(initial);
     if (!selectedText && options.action !== 'custom') return;
+    if (options.signal?.aborted) return;
     const result = await requestInlineAi(selectedText, options);
-    if (!result || (confirm && !(await confirm(result)))) return;
+    if (options.signal?.aborted || !result || (confirm && !(await confirm(result)))) return;
 
     const nodes = /[*_`~[\]$#|>-]|\n/.test(result) ? await parseAiContent(editor, result) : null;
     const at = target.resolve();

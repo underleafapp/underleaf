@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -52,7 +52,7 @@ pub struct Host {
     mcp: McpCommand,
     env: Environment,
     models_env: Env,
-    status: Mutex<HashMap<Agent, (Instant, Probe)>>,
+    status: Arc<Mutex<HashMap<Agent, (Instant, Probe)>>>,
 }
 
 /// What opening a session on an ACP agent showed: whether it is signed in, and what it lets you pick.
@@ -65,7 +65,11 @@ struct Probe {
 impl Host {
     /// `mcp` is how an agent starts this app's headless MCP server.
     pub fn new(mcp: McpCommand) -> Host {
-        Host { mcp, env: child_environment(), models_env: Env::from_process(), status: Mutex::new(HashMap::new()) }
+        Host { mcp, env: child_environment(), models_env: Env::from_process(), status: Arc::new(Mutex::new(HashMap::new())) }
+    }
+
+    pub fn with_mcp(&self, mcp: McpCommand) -> Host {
+        Host { mcp, env: self.env.clone(), models_env: self.models_env.clone(), status: self.status.clone() }
     }
 
     pub fn with_environment(mut self, env: Environment, models_env: Env) -> Host {
@@ -178,8 +182,10 @@ impl Host {
         let folder = request.file.parent().map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
         let prompt = agent_prompt(&request.prompt, request.selection.as_ref(), request.resume.is_some(), &request.file.to_string_lossy());
         if request.agent.uses_acp() {
-            let selects = self.probe(request.agent).selects;
-            let (model, effort) = acp_pick(&self.models(request.agent, &selects), request.model.as_deref(), request.effort.as_deref());
+            // Pass the requested model and effort directly: `acp::conversation` validates both against the live
+            // session options, avoiding a second throwaway ACP cold-start solely to read `selects`.
+            let model = request.model.filter(|m| m != DEFAULT_MODEL);
+            let effort = request.effort.filter(|e| e != DEFAULT_MODEL);
             // The ACP client reports through a `Send` closure; events are collected over a channel.
             let (tx, rx) = std::sync::mpsc::channel::<AgentEvent>();
             let options = AcpOptions { command: executable, cwd: folder, env: self.env.clone(), name: name.into(), mcp: Some(self.mcp.clone()), resume: request.resume.clone(), prompt: Some(prompt), deny_all: false, model, effort, cancel: cancel.clone(), timeout: None };
@@ -192,14 +198,21 @@ impl Host {
                 }
                 worker.join().unwrap_or_default()
             });
+            if !result.selects.is_empty() {
+                if let Ok(mut cache) = self.status.lock() {
+                    let signed_in = if request.agent == Agent::OpenCode { None } else if result.signed_out { Some(false) } else if result.ok { Some(true) } else { cache.get(&request.agent).and_then(|(_, p)| p.signed_in) };
+                    cache.insert(request.agent, (Instant::now(), Probe { signed_in, selects: result.selects }));
+                }
+            }
             send(if result.ok { AgentEvent::done_ok() } else if result.cancelled { AgentEvent::cancelled() } else { AgentEvent::failed(result.error.unwrap_or_else(|| format!("{name} stopped with an error."))) });
             return;
         }
         let (model, effort) = pick_model(&self.models(request.agent, &[]), request.model.as_deref(), request.effort.as_deref());
         let arguments = agent_arguments(request.agent, &self.mcp, &ArgumentOptions { resume: request.resume.as_deref(), model: model.as_deref(), effort: effort.as_deref() });
         let mut understood = 0usize;
+        let mut stream = LineStream::default();
         let exit = run_streaming(&executable, &arguments, &prompt, &folder, &self.env, cancel, None, &mut |line| {
-            for event in parse_line(request.agent, line) {
+            for event in parse_line_with_state(request.agent, line, &mut stream) {
                 understood += 1;
                 send(event);
             }
@@ -269,8 +282,7 @@ impl Host {
         let helper = |command: &str| find_on_path(command, &self.env).map(|p| p.to_string_lossy().into_owned());
         let commands = install_commands(agent, cfg!(windows), env.get("HOME").map(String::as_str), &helper);
         if commands.is_empty() {
-            let message = if agent == Agent::Codex { "Codex installs with npm, which was not found. Install Node.js from nodejs.org, then try again.".to_string() } else { format!("{name} can't be installed from here.") };
-            fail(emit, message);
+            fail(emit, format!("{name} can't be installed from here."));
             self.forget_status();
             return;
         }
@@ -296,14 +308,6 @@ impl Host {
         fail(emit, error.unwrap_or_else(|| format!("{name} could not be installed.")));
         self.forget_status();
     }
-}
-
-/// The model and level to set on an ACP agent: a model it lists, and a level the page asked for (the
-/// agent drops one the model does not take).
-fn acp_pick(models: &[Model], model: Option<&str>, effort: Option<&str>) -> (Option<String>, Option<String>) {
-    let model = model.filter(|m| *m != DEFAULT_MODEL).filter(|m| models.iter().any(|c| c.choice.id == *m)).map(String::from);
-    let effort = effort.filter(|e| *e != DEFAULT_MODEL).map(String::from);
-    (model, effort)
 }
 
 enum StepResult {

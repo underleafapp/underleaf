@@ -129,8 +129,7 @@ type Emit = Box<dyn FnMut(AgentEvent) + Send>;
 
 #[derive(Default)]
 struct Shared {
-    /// What the agent has said since its last tool call; sent as one `text` event.
-    message: String,
+    /// What the agent has said so far (for one-shot completions).
     answer: String,
     replaying: bool,
     tools: std::collections::HashSet<String>,
@@ -150,20 +149,6 @@ impl Reporter {
         }
     }
 
-    fn flush(&self) {
-        let text = {
-            let Ok(mut shared) = self.shared.lock() else { return };
-            let text = std::mem::take(&mut shared.message);
-            if !text.trim().is_empty() {
-                shared.answer.push_str(&text);
-            }
-            text
-        };
-        if !text.trim().is_empty() {
-            self.send(AgentEvent::Text { text });
-        }
-    }
-
     fn update(&self, update: SessionUpdate) {
         if self.shared.lock().map(|s| s.replaying).unwrap_or(false) {
             return;
@@ -171,18 +156,25 @@ impl Reporter {
         match update {
             SessionUpdate::AgentMessageChunk(chunk) => {
                 if let ContentBlock::Text(text) = chunk.content {
-                    if let Ok(mut shared) = self.shared.lock() {
+                    let emit = {
+                        let Ok(mut shared) = self.shared.lock() else { return };
                         if text.text.trim_start().starts_with(EXECUTOR_ERROR) {
                             // Pages of the rejected call's raw source; not something to read.
                             shared.broke_down = true;
+                            None
+                        } else if !text.text.is_empty() {
+                            shared.answer.push_str(&text.text);
+                            Some(text.text)
                         } else {
-                            shared.message.push_str(&text.text);
+                            None
                         }
+                    };
+                    if let Some(text) = emit {
+                        self.send(AgentEvent::Text { text });
                     }
                 }
             }
             SessionUpdate::ToolCall(call) => {
-                self.flush();
                 let id = call.tool_call_id.to_string();
                 if let Ok(mut shared) = self.shared.lock() {
                     shared.tools.insert(id.clone());
@@ -202,7 +194,6 @@ impl Reporter {
                     let id = update.tool_call_id.to_string();
                     let known = self.shared.lock().map(|s| s.tools.contains(&id)).unwrap_or(true);
                     if !known {
-                        self.flush();
                         self.send(AgentEvent::Tool { id: id.clone(), name: tool_name(update.fields.title.as_deref().unwrap_or_default(), update.fields.kind.as_ref()), action: None });
                     }
                     let value = serde_json::to_value(&update.fields).ok();
@@ -398,7 +389,6 @@ async fn run_async(options: AcpOptions, emit: Emit) -> AcpResult {
         Either::Left((outcome, _)) => Some(outcome),
         Either::Right(_) => None,
     };
-    reporter.flush();
     let text = reporter.answer();
     match outcome {
         Some(Ok(result)) => AcpResult { text, ..result },
@@ -456,18 +446,17 @@ async fn conversation(connection: ConnectionTo<Agent>, reporter: Arc<Reporter>, 
     let mut retried = false;
     loop {
         let stop = send_prompt(&connection, &session, &cancel, prompt).await?;
-        reporter.flush();
         let broke_down = reporter.take_breakdown();
         return Ok(match stop {
-            None | Some(StopReason::Cancelled) => AcpResult { cancelled: true, ..Default::default() },
-            Some(StopReason::Refusal) => AcpResult { ok: false, error: Some(format!("{name} declined the request.")), ..Default::default() },
+            None | Some(StopReason::Cancelled) => AcpResult { cancelled: true, selects, ..Default::default() },
+            Some(StopReason::Refusal) => AcpResult { ok: false, error: Some(format!("{name} declined the request.")), selects, ..Default::default() },
             Some(_) if broke_down && !retried => {
                 retried = true;
                 prompt = RETRY_PROMPT.to_string();
                 continue;
             }
-            Some(_) if broke_down => AcpResult { ok: false, error: Some(format!("{name} stopped before finishing: it could not send one of its changes. Some of what you asked may not be done.")), ..Default::default() },
-            Some(_) => AcpResult { ok: true, ..Default::default() },
+            Some(_) if broke_down => AcpResult { ok: false, error: Some(format!("{name} stopped before finishing: it could not send one of its changes. Some of what you asked may not be done.")), selects, ..Default::default() },
+            Some(_) => AcpResult { ok: true, selects, ..Default::default() },
         });
     }
 }

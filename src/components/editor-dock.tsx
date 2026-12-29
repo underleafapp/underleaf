@@ -77,6 +77,12 @@ export function EditorDock({ className, style, placement, leftReservePx }: {
   if (readOnly) return null;
   const shift = placement ? dockShift(placement.centerPx, placement.deskWidthPx, placement.rightReservePx, pillWidth, leftReservePx) : 0;
   const toggleAsk = () => {
+    // While Chipi is already working, reveal the live conversation and Stop control instead of opening an empty box.
+    if (agentWorking) {
+      closeAsk();
+      askAgent?.();
+      return;
+    }
     if (askOpen) { closeAsk(); return; }
     const range = selectedRange();
     setAsksSelection(range !== undefined || readEditorSelection(editor) !== null);

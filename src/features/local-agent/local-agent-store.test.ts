@@ -27,6 +27,18 @@ describe('applyAgentEvent', () => {
     expect(applyAgentEvent(turn, { type: 'done', ok: false, error: 'Not signed in' })).toMatchObject({ status: 'failed', error: 'Not signed in' });
     expect(applyAgentEvent(turn, { type: 'done', ok: false, cancelled: true }).status).toBe('cancelled');
   });
+
+  it('merges consecutive streamed text chunks into one text item', () => {
+    let next = applyAgentEvent(turn, { type: 'text', text: 'Hello ' });
+    next = applyAgentEvent(next, { type: 'text', text: 'world!' });
+    next = applyAgentEvent(next, { type: 'tool', id: 'a', name: 'underleaf_read' });
+    next = applyAgentEvent(next, { type: 'text', text: 'After tool.' });
+    expect(next.items).toEqual([
+      { kind: 'text', text: 'Hello world!' },
+      { kind: 'step', step: { id: 'a', name: 'underleaf_read', status: 'running' } },
+      { kind: 'text', text: 'After tool.' },
+    ]);
+  });
 });
 
 describe('agentStepLabel', () => {

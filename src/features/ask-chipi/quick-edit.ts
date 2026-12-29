@@ -1,6 +1,7 @@
 import type { PlateEditor } from 'platejs/react';
 
 import { executeAiTransform, type AiAction } from '@/editor/ai/transforms';
+import { isEnabled, useEnabledAgents } from '@/features/local-agent/enabled-agents';
 import { useLocalAgentStore } from '@/features/local-agent/local-agent-store';
 import { diffBlocks, textPatch, type BlockNode } from '@/features/local-agent/turn-changes';
 
@@ -25,10 +26,16 @@ export const MORE_QUICK_EDITS: readonly QuickEdit[] = [
  */
 export async function runQuickEdit(editor: PlateEditor, sessionId: string, edit: QuickEdit, signal: AbortSignal): Promise<void> {
   const store = useLocalAgentStore.getState();
+  const preferredAgent = isEnabled(useEnabledAgents.getState().off, store.agent) ? store.agent : undefined;
   const selection = editor.selection ? editor.api.string(editor.selection) : '';
   // The edit holds its own place in the text from here on, whatever happens to the selection meanwhile.
   let before: BlockNode[] | undefined;
-  const run = executeAiTransform(editor, { action: edit.action, ...(edit.action === 'custom' ? { customPrompt: edit.label } : {}) }, () => {
+  const run = executeAiTransform(editor, {
+    action: edit.action,
+    ...(edit.action === 'custom' ? { customPrompt: edit.label } : {}),
+    ...(preferredAgent ? { agent: preferredAgent } : {}),
+    signal,
+  }, () => {
     before = editor.children as BlockNode[];
     return Promise.resolve(!signal.aborted);
   });

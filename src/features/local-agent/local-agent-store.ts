@@ -70,8 +70,14 @@ export interface QueuedMessage {
 /** Fold one event from the run stream into its turn. */
 export function applyAgentEvent(turn: AgentTurn, event: LocalAgentEvent, now: number = Date.now()): AgentTurn {
   switch (event.type) {
-    case 'text':
+    case 'text': {
+      // Consecutive text chunks (token streaming from Claude/ACP) merge into one Markdown block.
+      const last = turn.items.at(-1);
+      if (last?.kind === 'text') {
+        return { ...turn, items: [...turn.items.slice(0, -1), { kind: 'text', text: last.text + event.text }] };
+      }
       return { ...turn, items: [...turn.items, { kind: 'text', text: event.text }] };
+    }
     case 'tool':
       return { ...turn, items: [...turn.items, { kind: 'step', step: { id: event.id, name: event.name, ...(event.action ? { action: event.action } : {}), status: 'running' } }] };
     case 'tool-result':
