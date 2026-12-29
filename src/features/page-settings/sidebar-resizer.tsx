@@ -19,7 +19,7 @@ export function SidebarResizer({ side, width, onResizing }: { side: SidebarSide;
       aria-valuenow={width}
       tabIndex={0}
       data-no-drag
-      className="absolute inset-y-0 z-40 w-2 cursor-col-resize outline-none print:hidden"
+      className="group absolute inset-y-0 z-40 w-2 cursor-col-resize outline-none print:hidden"
       style={side === 'right' ? { right: width - 4 } : { left: width - 4 }}
       onPointerDown={(event) => {
         if (event.button !== 0) return;
@@ -42,6 +42,8 @@ export function SidebarResizer({ side, width, onResizing }: { side: SidebarSide;
         else return;
         event.preventDefault();
       }}
-    />
+    >
+      <span aria-hidden className="pointer-events-none mx-auto block h-full w-px bg-transparent transition-colors group-hover:bg-line-strong group-focus-visible:bg-brand" />
+    </div>
   );
 }

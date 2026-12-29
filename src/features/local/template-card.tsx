@@ -13,6 +13,7 @@ export function TemplateCard({ template, selected, loading, disabled, onSelect, 
     <li className="group relative flex min-w-0 flex-col">
       <button
         type="button"
+        data-open-area
         aria-pressed={selected}
         disabled={disabled}
         onClick={onSelect}

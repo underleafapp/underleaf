@@ -56,6 +56,7 @@ export function DocumentEditorHeader({
   style,
   titleCenterPx,
   onRetrySave,
+  side,
 }: {
   editable: boolean;
   inBrowser?: boolean;
@@ -66,13 +67,15 @@ export function DocumentEditorHeader({
   onRetrySave: () => void;
   /** Margins that keep the title centered on the desk beside the side panel. */
   style?: CSSProperties;
+  /** Which side the panel docks to, so the back link clears left-side header actions outside the desktop app. */
+  side?: SidebarSide;
 }) {
   return (
     <>
       <header
         data-app-drag
         style={style}
-        className={cn('sticky top-0 z-30 relative flex h-13 items-center justify-between px-2.5 sm:px-3.5 shrink-0 mac-app:pl-[84px] sm:mac-app:pl-[84px]', className)}
+        className={cn('sticky top-0 z-30 relative flex h-13 items-center justify-between px-2.5 sm:px-3.5 shrink-0 mac-app:pl-[84px] sm:mac-app:pl-[84px]', !inDesktopApp() && side === 'left' && 'pl-20 sm:pl-20', className)}
       >
         {/* Left: back to the folder's documents; in the desktop app the Open window is a window of its own (File > Open). */}
         {inDesktopApp() ? <AppMenuButton /> : (

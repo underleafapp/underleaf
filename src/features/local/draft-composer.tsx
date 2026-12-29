@@ -37,13 +37,18 @@ export function DraftComposer({ disabled, onBusy }: { disabled: boolean; onBusy(
     if (!brief.trim() || disabled || sending) return
     setSending(true)
     onBusy(true)
+    let createdPath: string | undefined
     try {
       const prompt = [brief.trim(), audience.trim() && 'Audience: ' + audience.trim(), length.trim() && 'Length: ' + length.trim()].filter(Boolean).join('\n')
+      // Read attachments before creating the file so a read error never leaves an orphaned Untitled doc.
+      const payloads = await Promise.all(files.map(async (file) => ({ name: file.name, type: file.type, bytes: await file.arrayBuffer() })))
       const doc = await createLocalDocument("Untitled")
+      createdPath = doc.path
       const attachments: AgentAttachment[] = []
-      for (const file of files) attachments.push(await attach(libraryFile(doc.url), file.name, file.type, await file.arrayBuffer()))
+      for (const file of payloads) attachments.push(await attach(libraryFile(doc.url), file.name, file.type, file.bytes))
       await openEditor(new URL(doc.url, window.location.origin).href, { draft: { prompt, attachments } })
     } catch (error) {
+      if (createdPath) void desktopApp()?.library?.trash?.(createdPath).catch(() => undefined)
       toast.error(error instanceof Error ? error.message : String(error))
     } finally {
       setSending(false)

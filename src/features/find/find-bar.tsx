@@ -41,7 +41,7 @@ function FindBarBody() {
   const input = useRef<HTMLInputElement>(null)
   // Re-read the matches when the text changes under the bar.
   const children = useEditorSelector((e) => e.children, [])
-  const matches = currentMatches(editor)
+  const matches = byMeaning ? [] : currentMatches(editor)
   const total = matches.length
   const index = total === 0 ? 0 : Math.min(current, total - 1)
   const locked = isDocumentEditingLocked(useDocumentStore.getState())
@@ -57,14 +57,17 @@ function FindBarBody() {
   // The matches are drawn by the browser where it can (find-highlights.ts), and again when the text
   // changes under them; elsewhere as decorations, which re-render the blocks.
   useEffect(() => {
-    if (FIND_HIGHLIGHTS) paintFindHighlights(editor, matches)
-  }, [editor, matches, children])
+    if (!FIND_HIGHLIGHTS) return
+    if (byMeaning) clearFindHighlights()
+    else paintFindHighlights(editor, matches)
+  }, [editor, matches, children, byMeaning])
   useEffect(() => {
-    if (FIND_HIGHLIGHTS) markCurrentFind(index)
-  }, [matches, index, children])
+    if (FIND_HIGHLIGHTS && !byMeaning) markCurrentFind(index)
+  }, [matches, index, children, byMeaning])
 
   useEffect(() => {
     if (!FIND_HIGHLIGHTS) editor.api.redecorate()
+    if (byMeaning) return
     const frame = requestAnimationFrame(() => {
       const match = currentMatches(editor)[index]
       // A match in a caption or an equation has no text range: its block is shown instead.
@@ -72,7 +75,7 @@ function FindBarBody() {
       current?.scrollIntoView({ block: "center", behavior: "smooth" })
     })
     return () => cancelAnimationFrame(frame)
-  }, [editor, query, caseSensitive, index, total])
+  }, [editor, query, caseSensitive, index, total, byMeaning])
 
   const go = (direction: 1 | -1) => {
     if (total === 0) return
@@ -139,18 +142,24 @@ function FindBarBody() {
       className="surface-floating pointer-events-auto absolute right-4 top-14 z-30 flex w-[420px] max-w-[calc(100%-2rem)] flex-col gap-1.5 p-1.5 print:hidden"
     >
       <div className="flex items-center gap-1">
-        <IconButton size="xs" type="button" aria-label={replacing ? "Hide replace" : "Show replace"} aria-expanded={replacing} onClick={() => store.getState().toggleReplacing()}>
-          <CaretRightIcon className={cn("size-3.5 transition-transform", replacing && "rotate-90")} />
-        </IconButton>
+        {!byMeaning && (
+          <IconButton size="xs" type="button" aria-label={replacing ? "Hide replace" : "Show replace"} aria-expanded={replacing} onClick={() => store.getState().toggleReplacing()}>
+            <CaretRightIcon className={cn("size-3.5 transition-transform", replacing && "rotate-90")} />
+          </IconButton>
+        )}
         {/* The count sits in the field, so the words typed get the bar's whole width until there is one. */}
         <div className="relative min-w-0 flex-1">
           <Input ref={input} className={cn("h-7 w-full px-2", status && "pr-[4.75rem]")} placeholder={byMeaning ? "Describe what to find" : "Find"} aria-label="Find" value={query} onChange={(event) => { store.getState().setQuery(event.target.value); if (byMeaning) meaning.reset() }} />
           <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-2xs tabular-nums text-muted-foreground" aria-live="polite">{status}</span>
         </div>
         <IconButton size="xs" type="button" aria-label="Find by meaning" aria-pressed={byMeaning} tooltip="Find by meaning" onClick={() => { store.getState().setMode(byMeaning ? "text" : "meaning"); meaning.reset(); editor.api.redecorate(); input.current?.focus() }}><SparkleIcon /></IconButton>
-        <IconButton size="xs" type="button" aria-label="Match case" className="text-xs" aria-pressed={caseSensitive} tooltip="Match case" onClick={() => { store.getState().toggleCase(); input.current?.focus() }}>Aa</IconButton>
-        <IconButton size="xs" type="button" aria-label="Previous match" tooltip="Previous match (Shift+Enter)" disabled={total === 0} onClick={() => go(-1)}><ArrowUpIcon /></IconButton>
-        <IconButton size="xs" type="button" aria-label="Next match" tooltip="Next match (Enter)" disabled={total === 0} onClick={() => go(1)}><ArrowDownIcon /></IconButton>
+        {!byMeaning && (
+          <>
+            <IconButton size="xs" type="button" aria-label="Match case" className="text-xs" aria-pressed={caseSensitive} tooltip="Match case" onClick={() => { store.getState().toggleCase(); input.current?.focus() }}>Aa</IconButton>
+            <IconButton size="xs" type="button" aria-label="Previous match" tooltip="Previous match (Shift+Enter)" disabled={total === 0} onClick={() => go(-1)}><ArrowUpIcon /></IconButton>
+            <IconButton size="xs" type="button" aria-label="Next match" tooltip="Next match (Enter)" disabled={total === 0} onClick={() => go(1)}><ArrowDownIcon /></IconButton>
+          </>
+        )}
         <IconButton size="xs" type="button" aria-label="Close find" tooltip="Close (Escape)" onClick={() => { store.getState().close(); editor.tf.focus() }}><XIcon /></IconButton>
       </div>
       {byMeaning && <MeaningResults state={meaning.state} />}

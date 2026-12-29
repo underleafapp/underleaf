@@ -1,7 +1,7 @@
 import { Spinner } from "@/components/ui/spinner"
 import { EmptyState, PanelHeader, SidebarItem } from "@/components/ui/panel"
 import { SearchField } from "@/components/ui/search-field"
-import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react"
 import { ClockIcon, FilesIcon, FileTextIcon, LinkIcon, SquaresFourIcon, MagnifyingGlassIcon, PlusIcon, TrashIcon, type Icon } from "@underleaf/document-export/product-icons"
 
 import { Button } from "@/components/ui/button"
@@ -73,9 +73,22 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
   const sharedView = view === "shared"
   const [choice, setChoice] = useState<string | null>(null)
   const [query, setQuery] = useState("")
+  const searchRef = useRef<HTMLInputElement>(null)
   useEffect(() => {
     document.documentElement.classList.add("launcher-window")
     return () => document.documentElement.classList.remove("launcher-window")
+  }, [])
+  useEffect(() => {
+    const onFind = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "f") {
+        if (!searchRef.current) return
+        event.preventDefault()
+        searchRef.current.focus()
+        searchRef.current.select()
+      }
+    }
+    window.addEventListener("keydown", onFind)
+    return () => window.removeEventListener("keydown", onFind)
   }, [])
   const [inText, setInText] = useState<ReadonlyMap<string, string | undefined>>(NOTHING)
   const [reading, setReading] = useState(false)
@@ -127,7 +140,15 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
     <main
       className="flex h-screen cursor-default select-none overflow-hidden text-foreground"
       // Keys in a menu or dialog opened from here reach this too, through React.
-      onKeyDown={(event) => { if (event.key === "Enter" && event.currentTarget.contains(event.target as Node) && !(event.target instanceof HTMLTextAreaElement) && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLButtonElement)) { event.preventDefault(); act() } }}
+      // Card buttons (`data-open-area`) select on click and open on double-click or Enter.
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" || !event.currentTarget.contains(event.target as Node)) return
+        const target = event.target
+        if (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement) return
+        if (target instanceof HTMLButtonElement && !target.hasAttribute("data-open-area")) return
+        event.preventDefault()
+        act()
+      }}
       {...dropHandlers}
     >
       <div data-app-drag aria-hidden="true" className="fixed inset-x-0 top-0 z-10 h-12" />
@@ -146,7 +167,7 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
       <section className="flex min-w-0 flex-1 flex-col bg-background">
         <PanelHeader title={title} className="px-6 pb-2 pt-12">
           <UpdateCorner />
-          {sharedView ? null : <SearchField className="w-56 min-w-0 shrink"
+          {sharedView ? null : <SearchField ref={searchRef} className="w-56 min-w-0 shrink"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={(event) => { if (event.key === "Escape") setQuery("") }}

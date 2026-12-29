@@ -9,7 +9,6 @@ import { EDITOR_ACTIONS } from "@/editor/action-registry"
 import type { CommandBus } from "@/features/commands/command-bus"
 import { findMatches } from "@/features/find/find-matches"
 import { currentZoomHook } from "@/features/page-view/zoom-control"
-import { usePageViewMode } from "@/features/page-view/view-mode-store"
 
 const MARKS = [
   [EDITOR_ACTIONS.bold, "bold"],
@@ -65,17 +64,13 @@ export default function PaletteEditingCommands({ editor, commandBus, editable }:
     },
   }))), [editor, editable])
 
-  const mode = usePageViewMode((state) => state.mode)
   const view = useMemo<Command[]>(() => [
     { id: "editor.find", label: "Find", description: "Find words in this document", shortcut: "⌘F", keywords: ["search"], icon: MagnifyingGlassIcon, onSelect: () => { commandBus.execute("editor.find") } },
     ...(editable ? [{ id: "editor.find-replace", label: "Find and Replace", description: "Change words throughout this document", shortcut: "⌘⌥F", keywords: ["search", "substitute"], icon: MagnifyingGlassIcon, searchOnly: true, onSelect: () => { commandBus.execute("editor.find-replace") } }] : []),
-    // The continuous view is always at full size.
-    ...(mode === "continuous" ? [] : [
-      { id: "view.zoom-in", label: "Zoom In", shortcut: "⌘+", keywords: ["bigger", "larger", "scale"], icon: MagnifyingGlassIcon, searchOnly: true, onSelect: () => currentZoomHook()?.step(1) },
-      { id: "view.zoom-out", label: "Zoom Out", shortcut: "⌘−", keywords: ["smaller", "scale"], icon: MagnifyingGlassIcon, searchOnly: true, onSelect: () => currentZoomHook()?.step(-1) },
-      { id: "view.zoom-fit", label: "Zoom to Fit", shortcut: "⌘0", keywords: ["actual size", "window", "reset"], icon: MagnifyingGlassIcon, searchOnly: true, onSelect: () => currentZoomHook()?.fit() },
-    ]),
-  ], [commandBus, editable, mode])
+    { id: "view.zoom-in", label: "Zoom In", shortcut: "⌘+", keywords: ["bigger", "larger", "scale"], icon: MagnifyingGlassIcon, searchOnly: true, onSelect: () => currentZoomHook()?.step(1) },
+    { id: "view.zoom-out", label: "Zoom Out", shortcut: "⌘−", keywords: ["smaller", "scale"], icon: MagnifyingGlassIcon, searchOnly: true, onSelect: () => currentZoomHook()?.step(-1) },
+    { id: "view.zoom-fit", label: "Zoom to Fit", shortcut: "⌘0", keywords: ["actual size", "window", "reset"], icon: MagnifyingGlassIcon, searchOnly: true, onSelect: () => currentZoomHook()?.fit() },
+  ], [commandBus, editable])
 
   const places = useCallback((query: string): Command[] => {
     const shown = new Set<string>()

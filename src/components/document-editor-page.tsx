@@ -316,6 +316,7 @@ function DocumentEditor({ document, liveSessionId }: DocumentEditorProps) {
                 <DocumentEditorHeader
                   editable={!isReadOnly}
                   inBrowser={inBrowser}
+                  side={sidebarSide}
                   titleCenterPx={pagePlacement?.centerPx}
                   onRetrySave={inBrowser ? () => { void saveBrowserNow(); } : retryDesktopSave}
                   className={SIDEBAR_EASE}
@@ -408,7 +409,7 @@ function DocumentEditor({ document, liveSessionId }: DocumentEditorProps) {
                         key={liveSessionId}
                         path={desktopSessionPath(liveSessionId)}
                         className={HEADER_ICON_BUTTON}
-                        rightInset={sidebarSide === 'right' ? panelPx : 0}
+                        rightInset={sidebarSide === 'right' ? panelPx : outlineOpen ? OUTLINE_RAIL_RESERVE_PX : 0}
                       />
                     </Suspense>}
                     {sharePath && <Suspense fallback={null}><ShareButton documentPath={sharePath} saveNow={flushDesktopSave} className={HEADER_ICON_BUTTON} /></Suspense>}

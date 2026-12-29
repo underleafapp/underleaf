@@ -132,10 +132,25 @@ export function InsertToolbarButton() {
           finalFocus={false}
           onEscapeKeyDown={() => editor.tf.focus()}
           onKeyDown={(event) => {
-            if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
-            event.preventDefault();
+            if (!['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
             const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('input, button'));
             const current = items.indexOf(event.target as HTMLElement);
+            if (current < 0 || items.length === 0) return;
+            if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && event.target instanceof HTMLInputElement) return;
+            event.preventDefault();
+            if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+              const step = event.key === 'ArrowRight' ? 1 : -1;
+              items[(current + step + items.length) % items.length]?.focus();
+              return;
+            }
+            const grid = (event.target as HTMLElement).closest('.grid-cols-2');
+            if (grid && event.target instanceof HTMLButtonElement) {
+              const step = event.key === 'ArrowDown' ? 2 : -2;
+              const next = current + step;
+              if (next >= 0 && next < items.length) items[next]?.focus();
+              else items[event.key === 'ArrowDown' ? 0 : items.length - 1]?.focus();
+              return;
+            }
             const step = event.key === 'ArrowDown' ? 1 : -1;
             items[(current + step + items.length) % items.length]?.focus();
           }}
