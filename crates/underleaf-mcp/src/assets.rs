@@ -1,5 +1,6 @@
-//! Static reference data served to agents, edited by hand: the advertised tools, the guides, the operation
-//! catalogue, node schemas, fonts and built-in format specs.
+//! Agent reference data: tool/node/capability metadata hydrated from Rust definitions
+//! (`actions.rs`, `underleaf-document`, `local-templates.json`, and `skills/underleaf/SKILL.md`),
+//! plus static guides, fonts, and format specs.
 
 use std::sync::LazyLock;
 
@@ -69,8 +70,11 @@ pub static CAPABILITIES: LazyLock<Value> = LazyLock::new(|| {
     })
 });
 pub static NODE_SCHEMAS: LazyLock<Value> = LazyLock::new(|| {
+    const DESCRIPTION_SUFFIX: &str = "Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.";
     let raw = parse(include_str!("../assets/node-schemas.json"));
-    let inline_child = &raw["inlineChild"];
+    let mut inline_child = raw["inlineChild"].clone();
+    inline_child["anyOf"][1]["properties"]["type"]["enum"] =
+        serde_json::json!(underleaf_document::validate::element_types());
     let mut nodes = serde_json::Map::new();
     for (kind, meta) in raw["nodes"].as_object().expect("node schema map") {
         let mut properties = serde_json::Map::new();
@@ -107,11 +111,17 @@ pub static NODE_SCHEMAS: LazyLock<Value> = LazyLock::new(|| {
                 for (k, v) in edit { editable.insert(k.clone(), v.clone()); }
             }
         }
+        let prefix = meta["description"].as_str().unwrap_or("");
+        let description = if prefix.is_empty() {
+            DESCRIPTION_SUFFIX.to_string()
+        } else {
+            format!("{prefix} {DESCRIPTION_SUFFIX}")
+        };
 
         nodes.insert(kind.clone(), serde_json::json!({
             "id": kind,
             "label": kind,
-            "description": meta["description"],
+            "description": description,
             "schema": {
                 "$schema": "https://json-schema.org/draft/2020-12/schema",
                 "type": "object",
@@ -214,7 +224,11 @@ mod tests {
         for (kind, entry) in nodes {
             assert_eq!(entry["id"], *kind);
             assert_eq!(entry["schema"]["properties"]["type"]["const"], *kind);
-            assert!(entry["schema"]["$defs"]["__schema0"].is_object());
+            assert_eq!(
+                entry["schema"]["$defs"]["__schema0"]["anyOf"][1]["properties"]["type"]["enum"],
+                serde_json::json!(underleaf_document::validate::element_types())
+            );
+            assert!(entry["description"].as_str().unwrap().ends_with("Editable properties are the fields supported by setElementProperties."));
             if let Some(schema) = underleaf_document::node_schemas::node_data_schema(kind) {
                 let generated = schema.to_json_schema();
                 for (prop, spec) in generated["properties"].as_object().expect("props") {

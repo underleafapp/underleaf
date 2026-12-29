@@ -34,6 +34,22 @@ pub struct Field {
     pub default: Option<Value>,
 }
 
+impl Ty {
+    /// Emit this input validator's MCP JSON Schema representation so `surface.rs` stays in step with `actions.rs`.
+    pub fn json_schema(self) -> Value {
+        match self {
+            Ty::Str { .. } | Ty::Uuid => serde_json::json!({ "type": "string" }),
+            Ty::Bool | Ty::True => serde_json::json!({ "type": "boolean" }),
+            Ty::Int { .. } | Ty::ClampedInt { .. } => serde_json::json!({ "type": "integer" }),
+            Ty::Obj => serde_json::json!({ "type": "object", "additionalProperties": true }),
+            Ty::Arr { max } => serde_json::json!({ "type": "array", "maxItems": max }),
+            Ty::Enum(values) => serde_json::json!({ "type": "string", "enum": values }),
+            Ty::Target | Ty::Scope => serde_json::json!({ "anyOf": [{ "type": "string" }, { "type": "object", "additionalProperties": true }] }),
+            Ty::Revision => serde_json::json!({ "anyOf": [{ "type": "object", "additionalProperties": true }, { "type": "string" }] }),
+        }
+    }
+}
+
 pub fn req(name: &'static str, ty: Ty) -> Field {
     Field { name, ty, required: true, default: None }
 }

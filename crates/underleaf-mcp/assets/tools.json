@@ -1,629 +1,73 @@
-[
-  {
-    "name": "underleaf_read",
-    "description": "Read documents and inspect results. document_list(query?,sort?:recent) searches this root. editor_context(target?) returns active selections, verified passage context and expectedRevision. document_read(target) returns Markdown with IDs. Use mode outline, section with headingId, or metadata for publishing, variables and path. With target: document_check, document_layout(quality?,contactSheet?,offset?,limit?), document_preview(page? or pages?,contactSheet?), drawing_preview(nodeId), comment_list, asset_list, history_list, history_read(snapshotId), history_diff(fromSnapshotId,toSnapshotId?). template_list(source?,query?,starter?) defaults to personal, template_read(templateId). reference(topic?,operationId?,nodeType?) defaults to capabilities (use quick for examples).",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "action": {
-          "type": "string",
-          "enum": [
-            "document_read",
-            "document_list",
-            "editor_context",
-            "document_check",
-            "document_layout",
-            "document_preview",
-            "drawing_preview",
-            "comment_list",
-            "reference",
-            "asset_list",
-            "template_list",
-            "template_read",
-            "history_list",
-            "history_read",
-            "history_diff"
-          ],
-          "description": "Required fields by action (pass as sibling properties): document_read(target), document_list(), editor_context(), document_check(target), document_layout(target), document_preview(target), drawing_preview(target, nodeId), comment_list(target), reference(), asset_list(target), template_list(), template_read(templateId), history_list(target), history_read(target, snapshotId), history_diff(target, fromSnapshotId)."
-        },
-        "operationId": {
-          "type": "string"
-        },
-        "nodeType": {
-          "type": "string"
-        },
-        "nodeId": {
-          "type": "string",
-          "description": "Block ID for drawing_preview"
-        },
-        "scope": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "object",
-              "additionalProperties": true
-            }
-          ],
-          "description": "Root folder path or {kind:\"local\",rootPath}"
-        },
-        "query": {
-          "type": "string"
-        },
-        "cursor": {
-          "type": "string"
-        },
-        "limit": {
-          "type": "integer"
-        },
-        "includeTrashed": {
-          "type": "boolean"
-        },
-        "target": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "object",
-              "additionalProperties": true
-            }
-          ],
-          "description": "Document path or {kind:\"local\",path}"
-        },
-        "expectedRevision": {
-          "anyOf": [{"type":"object","additionalProperties":true},{"type":"string"}],
-          "description": "Optional for document_read. Pass the previous expectedRevision unchanged to ensure the document has not changed between pages."
-        },
-        "offset": {
-          "type": "integer"
-        },
-        "maxBytes": {
-          "type": "integer"
-        },
-        "format": {
-          "type": "string",
-          "enum": [
-            "markdown",
-            "compact",
-            "json"
-          ],
-          "description": "markdown (default) and compact return text: one JSON metadata line with expectedRevision, a blank line, then Markdown with block IDs. Use json for raw Plate nodes."
-        },
-        "templateId": {
-          "type": "string"
-        },
-        "snapshotId": {
-          "type": "string"
-        },
-        "fromSnapshotId": {
-          "type": "string"
-        },
-        "toSnapshotId": {
-          "type": "string"
-        },
-        "headingId": {
-          "type": "string"
-        },
-        "page": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 100000,
-          "description": "One page (default 1). Omit with pages or contactSheet."
-        },
-        "pages": {
-          "type": "array",
-          "items": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 100000
-          },
-          "minItems": 1,
-          "maxItems": 24,
-          "description": "Render multiple pages in one pass for document_preview"
-        },
-        "quality": {
-          "type": "boolean",
-          "description": "document_layout: measure print issues and return suggestions and ranked reviewPages without exporting PDF."
-        },
-        "contactSheet": {
-          "type": "boolean",
-          "description": "document_layout: check quality and tile only flagged pages, if any. document_preview: tile selected pages or the first 24."
-        },
-        "starter": {
-          "type": "string"
-        },
-        "topic": {
-          "type": "string",
-          "enum": [
-            "capabilities",
-            "operation",
-            "node_schema",
-            "fonts",
-            "formats",
-            "quick"
-          ]
-        },
-        "mode": {
-          "type": "string",
-          "enum": [
-            "content",
-            "outline",
-            "section",
-            "metadata"
-          ]
-        },
-        "sort": {
-          "type": "string",
-          "enum": [
-            "recent"
-          ]
-        },
-        "source": {
-          "type": "string",
-          "enum": [
-            "personal",
-            "bundled"
-          ]
-        }
-      },
-      "required": [
-        "action"
-      ],
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "additionalProperties": {}
-    },
-    "annotations": {
-      "readOnlyHint": true,
-      "destructiveHint": false,
-      "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
-    }
+{
+  "fieldDescriptions": {
+    "scope": "Root folder path or {kind:\"local\",rootPath}",
+    "target": "Document path or {kind:\"local\",path}",
+    "expectedRevision": "Use the revision from the latest read or write."
   },
-  {
-    "name": "underleaf_apply",
-    "description": "Edits, each atomic, with expectedRevision. For a new or rewritten section use insert_markdown(markdown, afterId?) or replace_markdown(nodeIds, markdown). For several changes at once use operations=[{name,args}] with replaceText, insertMarkdown, replaceWithMarkdown, updatePublishing or setVariables. Check edited, diagnostics and the new expectedRevision. Without revision: comment(text,blockId,quote?) or comment(text,threadId) for replies, suggest_change(blockId,quote,replacement,text) for approval, comment_resolve(threadId).",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "action": {
-          "type": "string",
-          "enum": [
-            "operations",
-            "compose_brief",
-            "insert_markdown",
-            "replace_markdown",
-            "optimize_layout",
-            "comment",
-            "suggest_change",
-            "comment_resolve"
-          ],
-          "description": "Required fields by action (pass as sibling properties): operations(target, expectedRevision, operations), compose_brief(target, expectedRevision, brief), insert_markdown(target, expectedRevision, markdown), replace_markdown(target, expectedRevision, markdown, nodeIds), optimize_layout(target, expectedRevision), comment(target, text, blockId or threadId), suggest_change(target, blockId, quote, replacement, text), comment_resolve(target, threadId)."
-        },
-        "brief": {
-          "type": "object",
-          "additionalProperties": true,
-          "description": "compose_brief fills a blank document using its existing formatting. Plain text: title, audience?, pages? (measure to fit), decision?, summary?, metrics?:[{value:string,label}], comparison?:{title,headers:string[],rows:string[][]}, chart?:{title,labels:string[],values:number[]}, highlight?, sections?:[{heading,text}]."
-        },
-        "dryRun": {
-          "type": "boolean",
-          "default": true,
-          "description": "optimize_layout measures proposed changes without writing by default. Set false to save a measured improvement."
-        },
-        "targetPages": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 100000,
-          "description": "Optional maximum page count for optimize_layout. Best effort; check targetMet."
-        },
-        "apiVersion": {
-          "type": "integer",
-          "const": 1
-        },
-        "operationId": {
-          "type": "string"
-        },
-        "target": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "object",
-              "additionalProperties": true
-            }
-          ],
-          "description": "Document path or {kind:\"local\",path}"
-        },
-        "expectedRevision": {
-          "anyOf": [
-            {
-              "type": "object",
-              "properties": {},
-              "additionalProperties": {}
-            },
-            {
-              "type": "string"
-            }
-          ],
-          "description": "Use the revision from the latest read or write."
-        },
-        "operations": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "name": {
-                "type": "string"
-              },
-              "args": {
-                "type": "object",
-                "additionalProperties": true
-              }
-            },
-            "required": [
-              "name",
-              "args"
-            ]
-          },
-          "description": "[{name,args}]; see underleaf://guide/operations",
-          "maxItems": 100
-        },
-        "markdown": {
-          "type": "string",
-          "description": "Underleaf Markdown for insert_markdown or replace_markdown"
-        },
-        "afterId": {
-          "type": "string",
-          "description": "Insert after this block; the end of the document when left out"
-        },
-        "beforeId": {
-          "type": "string"
-        },
-        "nodeIds": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "Neighbouring blocks to replace",
-          "maxItems": 100
-        },
-        "reason": {
-          "type": "string"
-        },
-        "blockId": {
-          "type": "string"
-        },
-        "quote": {
-          "type": "string"
-        },
-        "text": {
-          "type": "string"
-        },
-        "replacement": {
-          "type": "string"
-        },
-        "threadId": {
-          "type": "string"
-        },
-        "reviewId": {
-          "type": "string"
-        }
+  "tools": [
+    {
+      "name": "underleaf_read",
+      "description": "Read documents and inspect results. document_list(query?,sort?:recent) searches this root. editor_context(target?) returns active selections, verified passage context and expectedRevision. document_read(target) returns Markdown with IDs. Use mode outline, section with headingId, or metadata for publishing, variables and path. With target: document_check, document_layout(quality?,contactSheet?,offset?,limit?), document_preview(page? or pages?,contactSheet?), drawing_preview(nodeId), comment_list, asset_list, history_list, history_read(snapshotId), history_diff(fromSnapshotId,toSnapshotId?). template_list(source?,query?,starter?) defaults to personal, template_read(templateId). reference(topic?,operationId?,nodeType?) defaults to capabilities (use quick for examples).",
+      "fieldDescriptions": {
+        "nodeId": "Block ID for drawing_preview",
+        "expectedRevision": "Optional for document_read. Pass the previous expectedRevision unchanged to ensure the document has not changed between pages.",
+        "format": "markdown (default) and compact return text: one JSON metadata line with expectedRevision, a blank line, then Markdown with block IDs. Use json for raw Plate nodes.",
+        "page": "One page (default 1). Omit with pages or contactSheet.",
+        "pages": "Render multiple pages in one pass for document_preview",
+        "quality": "document_layout: measure print issues and return suggestions and ranked reviewPages without exporting PDF.",
+        "contactSheet": "document_layout: check quality and tile only flagged pages, if any. document_preview: tile selected pages or the first 24."
       },
-      "required": [
-        "action",
-        "target"
-      ],
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "additionalProperties": {}
+      "fieldSchemas": {
+        "page": { "type": "integer", "minimum": 1, "maximum": 100000 },
+        "pages": { "type": "array", "items": { "type": "integer", "minimum": 1, "maximum": 100000 }, "minItems": 1, "maxItems": 24 }
+      }
     },
-    "annotations": {
-      "readOnlyHint": false,
-      "destructiveHint": true,
-      "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
-    }
-  },
-  {
-    "name": "underleaf_document",
-    "description": "create(scope?,title?,fileName?,markdown?,publishing?,starter?,view?,open?,outputPath?) and open(target,view?) return a private editorUrl. New documents use the person's defaults. Show editorUrl in the built-in browser side panel once per document. Use open=false for file-only creation. export_pdf(target,outputPath?) prints locally. share_status(target) checks local sign-in and returns the saved shareUrl without uploading. Only on request, share(target,enabled) publishes or updates a public read-only link when true and revokes it when false. rename(title), duplicate, trash, restore and template_apply(templateId) need target and expectedRevision. template_save(definition) creates a personal template, include templateId and expectedRevision to update.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "action": {
-          "type": "string",
-          "enum": [
-            "create",
-            "open",
-            "export_pdf",
-            "share_status",
-            "share",
-            "rename",
-            "duplicate",
-            "trash",
-            "restore",
-            "template_save",
-            "template_apply"
-          ],
-          "description": "Required fields by action (pass as sibling properties): create(), open(target), export_pdf(target), share_status(target), share(target, enabled), rename(target, expectedRevision, title), duplicate(target, expectedRevision), trash(target, expectedRevision), restore(target, expectedRevision), template_save(definition), template_apply(templateId, target, expectedRevision)."
-        },
-        "scope": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "object",
-              "additionalProperties": true
-            }
-          ],
-          "description": "Root folder path or {kind:\"local\",rootPath}"
-        },
-        "title": {
-          "type": "string"
-        },
-        "operationId": {
-          "type": "string"
-        },
-        "brief": {
-          "type": "object",
-          "additionalProperties": true,
-          "description": "create: structured plain text as an alternative to markdown. Required title. Optional audience, pages (measure and fit to this maximum), decision, summary, highlight, metrics:[{value:string,label}], comparison:{title,headers:string[],rows:string[][]}, chart:{title,labels:string[],values:number[]}, sections:[{heading,text}]. Include units in the chart title. Add outputPath alongside brief to print a PDF in the same call."
-        },
-        "document": {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": {},
-          "description": "Full UnderleafDocument V2 value"
-        },
-        "fileName": {
-          "type": "string"
-        },
-        "markdown": {
-          "type": "string"
-        },
-        "expectedRevision": {
-          "anyOf": [
-            {
-              "type": "object",
-              "properties": {},
-              "additionalProperties": {}
-            },
-            {
-              "type": "string"
-            }
-          ],
-          "description": "Use the revision from the latest read or write."
-        },
-        "target": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "object",
-              "additionalProperties": true
-            }
-          ],
-          "description": "Document path or {kind:\"local\",path}"
-        },
-        "outputPath": {
-          "type": "string",
-          "description": "export_pdf: where to write the PDF, ending in .pdf"
-        },
-        "view": {
-          "type": "string",
-          "enum": [
-            "pages",
-            "continuous"
-          ],
-          "description": "Continuous by default. Choose pages for print layout."
-        },
-        "starter": {
-          "type": "string",
-          "enum": [
-            "essay",
-            "decision-memo",
-            "report",
-            "paper",
-            "letter",
-            "resume",
-            "notes"
-          ]
-        },
-        "publishing": {
-          "type": "object",
-          "additionalProperties": true,
-          "description": "Optional publishing settings (theme, style, fontSize, margin, columns, etc.) applied before markdown on create."
-        },
-        "open": {
-          "type": "boolean",
-          "default": true,
-          "description": "On create, return the live editor. Set false for unattended or file-only work."
-        },
-        "enabled": {
-          "type": "boolean"
-        },
-        "templateId": {
-          "type": "string"
-        },
-        "definition": {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": {},
-          "description": "{title,description?,state}"
-        }
+    {
+      "name": "underleaf_apply",
+      "description": "Edits, each atomic, with expectedRevision. For a new or rewritten section use insert_markdown(markdown, afterId?) or replace_markdown(nodeIds, markdown). For several changes at once use operations=[{name,args}] with replaceText, insertMarkdown, replaceWithMarkdown, updatePublishing or setVariables. Check edited, diagnostics and the new expectedRevision. Without revision: comment(text,blockId,quote?) or comment(text,threadId) for replies, suggest_change(blockId,quote,replacement,text) for approval, comment_resolve(threadId).",
+      "fieldDescriptions": {
+        "brief": "compose_brief fills a blank document using its existing formatting. Plain text: title, audience?, pages? (measure to fit), decision?, summary?, metrics?:[{value:string,label}], comparison?:{title,headers:string[],rows:string[][]}, chart?:{title,labels:string[],values:number[]}, highlight?, sections?:[{heading,text}].",
+        "dryRun": "optimize_layout measures proposed changes without writing by default. Set false to save a measured improvement.",
+        "targetPages": "Optional maximum page count for optimize_layout. Best effort; check targetMet.",
+        "operations": "[{name,args}]; see underleaf://guide/operations",
+        "markdown": "Underleaf Markdown for insert_markdown or replace_markdown",
+        "afterId": "Insert after this block; the end of the document when left out",
+        "nodeIds": "Neighbouring blocks to replace"
       },
-      "required": [
-        "action"
-      ],
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "additionalProperties": {}
+      "fieldSchemas": {
+        "dryRun": { "type": "boolean", "default": true },
+        "targetPages": { "type": "integer", "minimum": 1, "maximum": 100000 },
+        "apiVersion": { "type": "integer", "const": 1 },
+        "operations": { "type": "array", "items": { "type": "object", "properties": { "name": { "type": "string" }, "args": { "type": "object", "additionalProperties": true } }, "required": ["name", "args"] }, "maxItems": 100 },
+        "nodeIds": { "type": "array", "items": { "type": "string" }, "maxItems": 100 }
+      }
     },
-    "annotations": {
-      "readOnlyHint": false,
-      "destructiveHint": true,
-      "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
-    }
-  },
-  {
-    "name": "underleaf_history",
-    "description": "snapshot(reason?) names a checkpoint. undo(steps?) rolls back changes. restore(snapshotId) restores a version. Each writes a new version.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "action": {
-          "type": "string",
-          "enum": [
-            "snapshot",
-            "undo",
-            "restore"
-          ],
-          "description": "Required fields by action (pass as sibling properties): snapshot(target, expectedRevision), undo(target, expectedRevision), restore(target, snapshotId, expectedRevision)."
-        },
-        "target": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "object",
-              "additionalProperties": true
-            }
-          ],
-          "description": "Document path or {kind:\"local\",path}"
-        },
-        "expectedRevision": {
-          "anyOf": [
-            {
-              "type": "object",
-              "properties": {},
-              "additionalProperties": {}
-            },
-            {
-              "type": "string"
-            }
-          ],
-          "description": "Use the revision from the latest read or write."
-        },
-        "operationId": {
-          "type": "string"
-        },
-        "reason": {
-          "type": "string"
-        },
-        "steps": {
-          "type": "integer"
-        },
-        "snapshotId": {
-          "type": "string"
-        }
+    {
+      "name": "underleaf_document",
+      "description": "create(scope?,title?,fileName?,markdown?,publishing?,starter?,view?,open?,outputPath?) and open(target,view?) return a private editorUrl. New documents use the person's defaults. Show editorUrl in the built-in browser side panel once per document. Use open=false for file-only creation. export_pdf(target,outputPath?) prints locally. share_status(target) checks local sign-in and returns the saved shareUrl without uploading. Only on request, share(target,enabled) publishes or updates a public read-only link when true and revokes it when false. rename(title), duplicate, trash, restore and template_apply(templateId) need target and expectedRevision. template_save(definition) creates a personal template, include templateId and expectedRevision to update.",
+      "fieldDescriptions": {
+        "brief": "create: structured plain text as an alternative to markdown. Required title. Optional audience, pages (measure and fit to this maximum), decision, summary, highlight, metrics:[{value:string,label}], comparison:{title,headers:string[],rows:string[][]}, chart:{title,labels:string[],values:number[]}, sections:[{heading,text}]. Include units in the chart title. Add outputPath alongside brief to print a PDF in the same call.",
+        "document": "Full UnderleafDocument V2 value",
+        "outputPath": "export_pdf: where to write the PDF, ending in .pdf",
+        "view": "Continuous by default. Choose pages for print layout.",
+        "publishing": "Optional publishing settings (theme, style, fontSize, margin, columns, etc.) applied before markdown on create.",
+        "open": "On create, return the live editor. Set false for unattended or file-only work.",
+        "definition": "{title,description?,state}"
       },
-      "required": [
-        "action",
-        "target",
-        "expectedRevision"
-      ],
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "additionalProperties": {}
+      "fieldSchemas": {
+        "open": { "type": "boolean", "default": true }
+      }
     },
-    "annotations": {
-      "readOnlyHint": false,
-      "destructiveHint": true,
-      "openWorldHint": false
+    {
+      "name": "underleaf_history",
+      "description": "snapshot(reason?) names a checkpoint. undo(steps?) rolls back changes. restore(snapshotId) restores a version. Each writes a new version."
     },
-    "execution": {
-      "taskSupport": "forbidden"
+    {
+      "name": "underleaf_asset",
+      "description": "read(assetId,destinationPath,overwrite?) saves a local copy. Writes require expectedRevision. put(sourcePath) with nodeId attaches new media, or with assetId replaces it. remove(assetId) also deletes the owning element.",
+      "fieldDescriptions": {
+        "fileName": "Only when attaching media by nodeId."
+      }
     }
-  },
-  {
-    "name": "underleaf_asset",
-    "description": "read(assetId,destinationPath,overwrite?) saves a local copy. Writes require expectedRevision. put(sourcePath) with nodeId attaches new media, or with assetId replaces it. remove(assetId) also deletes the owning element.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "action": {
-          "type": "string",
-          "enum": [
-            "read",
-            "put",
-            "remove"
-          ],
-          "description": "Required fields by action (pass as sibling properties): read(target, assetId, destinationPath), put(target, expectedRevision, sourcePath, nodeId or assetId), remove(target, expectedRevision, assetId)."
-        },
-        "target": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "object",
-              "additionalProperties": true
-            }
-          ],
-          "description": "Document path or {kind:\"local\",path}"
-        },
-        "assetId": {
-          "type": "string"
-        },
-        "destinationPath": {
-          "type": "string"
-        },
-        "overwrite": {
-          "type": "boolean"
-        },
-        "expectedRevision": {
-          "anyOf": [
-            {
-              "type": "object",
-              "properties": {},
-              "additionalProperties": {}
-            },
-            {
-              "type": "string"
-            }
-          ],
-          "description": "Use the revision from the latest read or write."
-        },
-        "operationId": {
-          "type": "string"
-        },
-        "nodeId": {
-          "type": "string"
-        },
-        "sourcePath": {
-          "type": "string"
-        },
-        "mimeType": {
-          "type": "string"
-        },
-        "fileName": {
-          "type": "string",
-          "description": "Only when attaching media by nodeId."
-        }
-      },
-      "required": [
-        "action",
-        "target"
-      ],
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "additionalProperties": {}
-    },
-    "annotations": {
-      "readOnlyHint": false,
-      "destructiveHint": true,
-      "openWorldHint": false
-    },
-    "execution": {
-      "taskSupport": "forbidden"
-    }
-  }
-]
+  ]
+}

@@ -10,6 +10,10 @@ static STARTERS: LazyLock<Vec<Value>> = LazyLock::new(|| {
     .expect("valid built-in document starters")
 });
 
+pub fn starter_ids() -> Vec<&'static str> {
+    STARTERS.iter().filter_map(|s| s["id"].as_str()).collect()
+}
+
 pub fn starter(id: &str) -> Result<&'static Value, AgentError> {
     STARTERS
         .iter()

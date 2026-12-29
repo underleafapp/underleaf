@@ -1,7 +1,7 @@
-//! Project the recorded tool schemas onto the actions available in this session.
+//! Build and project the advertised tool schemas from `actions.rs` and `assets/tools.json` metadata.
 //! Runtime validation still checks every call, including clients with cached schemas.
-use crate::{Runtime, actions::ActionDef, assets};
-use serde_json::{Value, json};
+use crate::{Runtime, actions::ActionDef, assets, input::Ty};
+use serde_json::{Map, Value, json};
 
 // Administrative actions stay in the local CLI. Never dispatch them from MCP.
 pub(crate) fn cli_only(name: &str) -> bool {
@@ -44,37 +44,54 @@ pub(crate) fn available_in_app(action: &ActionDef) -> bool {
 
 // Keep a flat object for clients that cannot consume conditional schemas. Put
 // each action's required fields beside the enum where agents choose the action.
-fn project(tool: &mut Value, actions: &[&ActionDef], scoped: bool) {
-    let implicit_target = scoped && tool["name"] != "underleaf_read";
-    let schema = &mut tool["inputSchema"];
-    let props = schema["properties"]
-        .as_object_mut()
-        .expect("tool properties");
-    props.retain(|key, _| {
+fn build_tool(meta: &Value, common_descs: &Map<String, Value>, actions: &[&ActionDef], scoped: bool) -> Value {
+    let name = meta["name"].as_str().expect("tool name");
+    let implicit_target = scoped && name != "underleaf_read";
+    let field_descs = meta.get("fieldDescriptions").and_then(Value::as_object);
+    let field_schemas = meta.get("fieldSchemas").and_then(Value::as_object);
+    let mut props = Map::new();
+    let action_names: Vec<&str> = actions.iter().map(|a| a.name).collect();
+    props.insert("action".into(), json!({ "type": "string", "enum": action_names }));
+
+    let mut seen_revision = false;
+    for field in actions.iter().flat_map(|a| &a.fields) {
         if scoped
-            && (matches!(key.as_str(), "reviewId" | "overwrite")
-                || (key == "target" && implicit_target))
+            && (matches!(field.name, "reviewId" | "overwrite")
+                || (field.name == "target" && implicit_target))
         {
-            return false;
+            continue;
         }
-        key == "action"
-            || actions
-                .iter()
-                .any(|a| a.fields.iter().any(|f| f.name == key))
-    });
-    props["action"]["enum"]
-        .as_array_mut()
-        .expect("action names")
-        .retain(|name| actions.iter().any(|a| name == a.name));
+        let is_revision = matches!(field.ty, Ty::Revision);
+        if props.contains_key(field.name) && !(is_revision && !seen_revision) {
+            continue;
+        }
+        if is_revision {
+            seen_revision = true;
+        }
+        let mut schema = field_schemas
+            .and_then(|m| m.get(field.name))
+            .cloned()
+            .unwrap_or_else(|| field.ty.json_schema());
+        if name == "underleaf_document" && field.name == "starter" {
+            schema["enum"] = json!(crate::continuity::starter_ids());
+        }
+        if let Some(desc) = field_descs
+            .and_then(|m| m.get(field.name))
+            .or_else(|| common_descs.get(field.name))
+            .and_then(Value::as_str)
+        {
+            schema["description"] = json!(desc);
+        }
+        props.insert(field.name.into(), schema);
+    }
+
     let required_field = |field: &crate::input::Field| {
         field.required && !(scoped && field.name == "target") && props.contains_key(field.name)
     };
-    let signatures = props["action"]["enum"]
-        .as_array()
-        .unwrap()
+    let signatures = action_names
         .iter()
-        .map(|name| {
-            let action = actions.iter().find(|a| name == a.name).unwrap();
+        .map(|action_name| {
+            let action = actions.iter().find(|a| a.name == *action_name).unwrap();
             let mut fields = action
                 .fields
                 .iter()
@@ -92,7 +109,7 @@ fn project(tool: &mut Value, actions: &[&ActionDef], scoped: bool) {
         .collect::<Vec<_>>()
         .join(", ");
     // Only the intersection belongs in a flat MCP schema. Each action checks its remaining fields.
-    let required: Vec<_> = props
+    let required: Vec<String> = props
         .keys()
         .filter(|key| {
             key.as_str() == "action"
@@ -107,47 +124,58 @@ fn project(tool: &mut Value, actions: &[&ActionDef], scoped: bool) {
     props["action"]["description"] = json!(format!(
         "Required fields by action (pass as sibling properties): {signatures}."
     ));
-    schema["required"] = json!(required);
+    json!({
+        "name": name,
+        "description": meta["description"],
+        "inputSchema": {
+            "type": "object",
+            "properties": props,
+            "required": required,
+            "additionalProperties": false,
+        },
+    })
 }
 
 pub(crate) fn tools(runtime: &Runtime) -> Value {
-    let mut tools = assets::TOOLS.clone();
     let scoped = runtime.only.is_some();
-    for tool in tools.as_array_mut().expect("tool list") {
+    let common_descs = assets::TOOLS["fieldDescriptions"].as_object().expect("fieldDescriptions");
+    let mut out = Vec::new();
+    for meta in assets::TOOLS["tools"].as_array().expect("tool list") {
+        let name = meta["name"].as_str().expect("tool name");
         let actions: Vec<_> = runtime
             .actions
             .iter()
             .filter(|a| {
-                tool["name"] == a.tool && !cli_only(a.name) && (!scoped || available_in_app(a))
+                a.tool == name && !cli_only(a.name) && (!scoped || available_in_app(a))
             })
             .collect();
-        project(tool, &actions, scoped);
-        if !scoped {
-            continue;
+        let mut tool = build_tool(meta, common_descs, &actions, scoped);
+        if scoped {
+            match name {
+                "underleaf_document" => {
+                    tool["description"] = json!("Export the open document as PDF. Optional outputPath.")
+                }
+                "underleaf_asset" => {
+                    tool["description"] = json!(
+                        "read(assetId,destinationPath) saves a new local copy. With expectedRevision: put(sourcePath,nodeId) adds media, put(sourcePath,assetId) replaces it, remove(assetId) also deletes the owning element."
+                    )
+                }
+                "underleaf_history" => {
+                    tool["description"] = json!(
+                        "snapshot(reason?) names a checkpoint. undo(steps?) rolls back edits. Supply expectedRevision."
+                    )
+                }
+                "underleaf_read" => {
+                    tool["description"] = json!(
+                        "Read the open document. document_read returns Markdown and expectedRevision. Use mode outline, section with headingId, or metadata. Inspect with document_check, document_layout(quality?, contactSheet?), drawing_preview(nodeId) or document_preview(page? or pages?, contactSheet?). Lists: comment_list, asset_list, history_list. history_read(snapshotId), history_diff(fromSnapshotId,toSnapshotId?). Use reference with topic quick for examples."
+                    )
+                }
+                _ => {}
+            }
         }
-        match tool["name"].as_str() {
-            Some("underleaf_document") => {
-                tool["description"] = json!("Export the open document as PDF. Optional outputPath.")
-            }
-            Some("underleaf_asset") => {
-                tool["description"] = json!(
-                    "read(assetId,destinationPath) saves a new local copy. With expectedRevision: put(sourcePath,nodeId) adds media, put(sourcePath,assetId) replaces it, remove(assetId) also deletes the owning element."
-                )
-            }
-            Some("underleaf_history") => {
-                tool["description"] = json!(
-                    "snapshot(reason?) names a checkpoint. undo(steps?) rolls back edits. Supply expectedRevision."
-                )
-            }
-            Some("underleaf_read") => {
-                tool["description"] = json!(
-                    "Read the open document. document_read returns Markdown and expectedRevision. Use mode outline, section with headingId, or metadata. Inspect with document_check, document_layout(quality?, contactSheet?), drawing_preview(nodeId) or document_preview(page? or pages?, contactSheet?). Lists: comment_list, asset_list, history_list. history_read(snapshotId), history_diff(fromSnapshotId,toSnapshotId?). Use reference with topic quick for examples."
-                )
-            }
-            _ => {}
-        }
+        out.push(tool);
     }
-    tools
+    Value::Array(out)
 }
 
 #[cfg(test)]
@@ -158,9 +186,10 @@ mod tests {
     #[test]
     fn recorded_tools_match_action_fields_and_requirements() {
         let rt = Runtime::new(".");
-        assert_eq!(assets::TOOLS.as_array().unwrap().len(), 5);
+        let advertised = tools(&rt);
+        assert_eq!(advertised.as_array().unwrap().len(), 5);
         let mut recorded = BTreeSet::new();
-        for tool in assets::TOOLS.as_array().unwrap() {
+        for tool in advertised.as_array().unwrap() {
             let name = tool["name"].as_str().unwrap();
             let actions: Vec<_> = rt
                 .actions
@@ -174,9 +203,6 @@ mod tests {
             {
                 assert!(recorded.insert((name, action.as_str().unwrap())));
             }
-            let mut expected = tool.clone();
-            project(&mut expected, &actions, false);
-            assert_eq!(expected, *tool, "{name}");
             for field in actions.iter().flat_map(|a| &a.fields) {
                 let property = &tool["inputSchema"]["properties"][field.name];
                 if let (crate::input::Ty::Enum(values), Some(advertised)) =

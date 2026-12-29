@@ -39,7 +39,7 @@ Files, history, agents and MCP are Rust, in the root Cargo workspace (`cargo tes
 | `underleaf-wasm` | The browser editor's copy of the Rust code as WebAssembly with no JS glue (`parse_paste` for now; `src/lib/markdown-parse.ts` loads it). Built by `bun run build:wasm` (profile `wasm`, `.cargo/config.toml` gives getrandom the page's crypto) |
 | `underleaf-mcp` | One program, `crates/underleaf-mcp/src/cli.rs`, built as two binaries that behave the same: the MCP server on rmcp (`underleaf-mcp` with no command), the app's engine (`engine`) and the command line (`underleaf`, or `underleaf-mcp <command>`: `mcp serve`, `tool`, `read`, `check`, `export`, which prints a PDF through the desktop app run headless (see AGENTS.md, Exports), `open`, the editor served to any browser (AGENTS.md, Editor in any browser), and `login`/`share`, share links (AGENTS.md, Continuous view and share links)) |
 
-The MCP tool list is the recorded one in `crates/underleaf-mcp/assets/tools.json` (`underleaf_read`, `underleaf_apply`, ...); add capabilities as actions. The app's home screen imports Word (`crates/underleaf-editor/src/docx.rs`, equations in `omml.rs`), Markdown and `.uleaf` files (`import.rs`); there is no import over MCP, and none of HTML or PDF.
+The MCP tool list is built from `crates/underleaf-mcp/src/actions.rs` with descriptions and schema refinements in `assets/tools.json` (`underleaf_read`, `underleaf_apply`, ...); add capabilities as actions. The app's home screen imports Word (`crates/underleaf-editor/src/docx.rs`, equations in `omml.rs`), Markdown and `.uleaf` files (`import.rs`); there is no import over MCP, and none of HTML or PDF.
 
 ## Editor in any browser (`underleaf open`)
 

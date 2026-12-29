@@ -21,60 +21,7 @@
             "minLength": 1
           },
           "type": {
-            "type": "string",
-            "enum": [
-              "p",
-              "h1",
-              "h2",
-              "h3",
-              "h4",
-              "h5",
-              "h6",
-              "blockquote",
-              "hr",
-              "pagebreak",
-              "code_block",
-              "code_line",
-              "code_syntax",
-              "table",
-              "tr",
-              "td",
-              "th",
-              "table_row",
-              "table_cell",
-              "table_header_cell",
-              "equation",
-              "inline_equation",
-              "callout",
-              "toc",
-              "img",
-              "video",
-              "audio",
-              "file",
-              "media_embed",
-              "placeholder",
-              "mermaid",
-              "drawing",
-              "barchart",
-              "plot",
-              "terminal",
-              "toggle",
-              "column_group",
-              "column",
-              "footnoteDefinition",
-              "footnoteReference",
-              "footnoteInput",
-              "footnote",
-              "li",
-              "lic",
-              "a",
-              "date",
-              "ref",
-              "cite",
-              "bibliography",
-              "theorem",
-              "entry"
-            ]
+            "type": "string"
           },
           "children": {
             "type": "array",
@@ -93,7 +40,7 @@
   },
   "nodes": {
     "p": {
-      "description": "In Underleaf Markdown: a paragraph. Lists are paragraphs with listStyleType (disc, decimal, todo) and indent 1, 2, …; write them as - item, 1. item, - [ ] task. Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "In Underleaf Markdown: a paragraph. Lists are paragraphs with listStyleType (disc, decimal, todo) and indent 1, 2, …; write them as - item, 1. item, - [ ] task.",
       "example": {
         "id": "node-id",
         "type": "p",
@@ -166,7 +113,7 @@
       }
     },
     "h1": {
-      "description": "Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "",
       "example": {
         "id": "node-id",
         "type": "h1",
@@ -203,7 +150,7 @@
       }
     },
     "h2": {
-      "description": "Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "",
       "example": {
         "id": "node-id",
         "type": "h2",
@@ -240,7 +187,7 @@
       }
     },
     "h3": {
-      "description": "Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "",
       "example": {
         "id": "node-id",
         "type": "h3",
@@ -277,7 +224,7 @@
       }
     },
     "h4": {
-      "description": "Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "",
       "example": {
         "id": "node-id",
         "type": "h4",
@@ -314,7 +261,7 @@
       }
     },
     "h5": {
-      "description": "Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "",
       "example": {
         "id": "node-id",
         "type": "h5",
@@ -351,7 +298,7 @@
       }
     },
     "h6": {
-      "description": "Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "",
       "example": {
         "id": "node-id",
         "type": "h6",
@@ -388,7 +335,7 @@
       }
     },
     "blockquote": {
-      "description": "In Underleaf Markdown: > quoted text. Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "In Underleaf Markdown: > quoted text.",
       "example": {
         "id": "node-id",
         "type": "blockquote",
@@ -426,7 +373,7 @@
       }
     },
     "hr": {
-      "description": "In Underleaf Markdown: a line of ---. Style one with setElementProperties: variant (solid, thick, double, dashed, dotted, space), color (rule, ink, accent), width (full, short). Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "In Underleaf Markdown: a line of ---. Style one with setElementProperties: variant (solid, thick, double, dashed, dotted, space), color (rule, ink, accent), width (full, short).",
       "example": {
         "id": "node-id",
         "type": "hr",
@@ -466,7 +413,7 @@
       }
     },
     "pagebreak": {
-      "description": "Starts a new page. No Markdown spelling: a ```underleaf fence holding this node. Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "Starts a new page. No Markdown spelling: a ```underleaf fence holding this node.",
       "example": {
         "id": "node-id",
         "type": "pagebreak",
@@ -478,7 +425,7 @@
       }
     },
     "code_block": {
-      "description": "In Underleaf Markdown: a fenced code block with a language. Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "In Underleaf Markdown: a fenced code block with a language.",
       "example": {
         "id": "node-id",
         "type": "code_block",
@@ -513,7 +460,7 @@
       }
     },
     "code_line": {
-      "description": "Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "",
       "example": {
         "id": "node-id",
         "type": "code_line",
@@ -525,7 +472,7 @@
       }
     },
     "code_syntax": {
-      "description": "Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "",
       "example": {
         "id": "node-id",
         "type": "code_syntax",
@@ -543,7 +490,7 @@
       }
     },
     "table": {
-      "description": "In Underleaf Markdown: a GFM table, caption on a Table: line above it. Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "In Underleaf Markdown: a GFM table, caption on a Table: line above it.",
       "example": {
         "id": "node-id",
         "type": "table",
@@ -662,7 +609,7 @@
       }
     },
     "tr": {
-      "description": "Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "",
       "example": {
         "id": "node-id",
         "type": "tr",
@@ -710,7 +657,7 @@
       }
     },
     "td": {
-      "description": "Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "",
       "example": {
         "id": "node-id",
         "type": "td",
@@ -758,7 +705,7 @@
       }
     },
     "th": {
-      "description": "Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "",
       "example": {
         "id": "node-id",
         "type": "th",
@@ -806,7 +753,7 @@
       }
     },
     "table_row": {
-      "description": "Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "",
       "example": {
         "id": "node-id",
         "type": "table_row",
@@ -831,7 +778,7 @@
       }
     },
     "table_cell": {
-      "description": "Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "",
       "example": {
         "id": "node-id",
         "type": "table_cell",
@@ -874,7 +821,7 @@
       }
     },
     "table_header_cell": {
-      "description": "Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "",
       "example": {
         "id": "node-id",
         "type": "table_header_cell",
@@ -917,7 +864,7 @@
       }
     },
     "equation": {
-      "description": "In Underleaf Markdown: $$ … $$ on their own lines; numbered automatically. Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "In Underleaf Markdown: $$ … $$ on their own lines; numbered automatically.",
       "example": {
         "id": "node-id",
         "type": "equation",
@@ -955,7 +902,7 @@
       }
     },
     "inline_equation": {
-      "description": "In Underleaf Markdown: $…$ inside text. Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "In Underleaf Markdown: $…$ inside text.",
       "example": {
         "id": "node-id",
         "type": "inline_equation",
@@ -982,7 +929,7 @@
       }
     },
     "callout": {
-      "description": "In Underleaf Markdown: ::: {.callout variant=\"tip\" icon=\"💡\" title=\"Optional title\"} text or blocks ::: . variant is info, warning, tip, note, success or error; one paragraph is stored as the callout's own text. Keep callouts for the few things readers must not miss. Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "In Underleaf Markdown: ::: {.callout variant=\"tip\" icon=\"💡\" title=\"Optional title\"} text or blocks ::: . variant is info, warning, tip, note, success or error; one paragraph is stored as the callout's own text. Keep callouts for the few things readers must not miss.",
       "example": {
         "id": "node-id",
         "type": "callout",
@@ -1017,7 +964,7 @@
       }
     },
     "toc": {
-      "description": "Table of contents built from the headings. No Markdown spelling: a ```underleaf fence holding this node. Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "Table of contents built from the headings. No Markdown spelling: a ```underleaf fence holding this node.",
       "example": {
         "id": "node-id",
         "type": "toc",
@@ -1029,7 +976,7 @@
       }
     },
     "img": {
-      "description": "In Underleaf Markdown: ![caption](url). Crop with setElementProperties crop {x, y, width, height} in source pixels. Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "In Underleaf Markdown: ![caption](url). Crop with setElementProperties crop {x, y, width, height} in source pixels.",
       "example": {
         "id": "node-id",
         "type": "img",
@@ -1143,7 +1090,7 @@
       }
     },
     "file": {
-      "description": "An attached file; it prints as its name only. Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "An attached file; it prints as its name only.",
       "example": {
         "id": "node-id",
         "type": "file",
@@ -1193,7 +1140,7 @@
       }
     },
     "placeholder": {
-      "description": "Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "",
       "example": {
         "id": "node-id",
         "type": "placeholder",
@@ -1205,7 +1152,7 @@
       }
     },
     "mermaid": {
-      "description": "In Underleaf Markdown: a ```mermaid fence. Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "In Underleaf Markdown: a ```mermaid fence.",
       "example": {
         "id": "node-id",
         "type": "mermaid",
@@ -1219,7 +1166,7 @@
       }
     },
     "drawing": {
-      "description": "In Underleaf Markdown: a ```drawing fence of shapes (underleaf://guide/visuals). Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "In Underleaf Markdown: a ```drawing fence of shapes (underleaf://guide/visuals).",
       "example": {
         "id": "node-id",
         "type": "drawing",
@@ -1327,7 +1274,7 @@
       }
     },
     "barchart": {
-      "description": "In Underleaf Markdown: a ```chart fence of JSON data (underleaf://guide/visuals). Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "In Underleaf Markdown: a ```chart fence of JSON data (underleaf://guide/visuals).",
       "example": {
         "id": "node-id",
         "type": "barchart",
@@ -1409,7 +1356,7 @@
       }
     },
     "plot": {
-      "description": "In Underleaf Markdown: a ```plot fence of JSON (underleaf://guide/visuals). Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "In Underleaf Markdown: a ```plot fence of JSON (underleaf://guide/visuals).",
       "example": {
         "id": "node-id",
         "type": "plot",
@@ -1472,7 +1419,7 @@
       }
     },
     "column_group": {
-      "description": "Side-by-side columns. In Underleaf Markdown: ::: {.columns} holding one ::: {.column width=\"50%\"} … ::: per column; widths are shares of the row (50%/50%, 66.67%/33.33%, three of 33.33%). Columns hold any blocks except other columns. Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "Side-by-side columns. In Underleaf Markdown: ::: {.columns} holding one ::: {.column width=\"50%\"} … ::: per column; widths are shares of the row (50%/50%, 66.67%/33.33%, three of 33.33%). Columns hold any blocks except other columns.",
       "example": {
         "id": "node-id",
         "type": "column_group",
@@ -1525,7 +1472,7 @@
       }
     },
     "column": {
-      "description": "Only inside a column_group; see column_group. Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "Only inside a column_group; see column_group.",
       "example": {
         "id": "node-id",
         "type": "column",
@@ -1558,7 +1505,7 @@
       }
     },
     "footnoteDefinition": {
-      "description": "In Underleaf Markdown: [^1]: footnote text, referenced by [^1] in a paragraph. Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "In Underleaf Markdown: [^1]: footnote text, referenced by [^1] in a paragraph.",
       "example": {
         "id": "node-id",
         "type": "footnoteDefinition",
@@ -1582,7 +1529,7 @@
       }
     },
     "footnoteReference": {
-      "description": "In Underleaf Markdown: [^1] inside text. Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "In Underleaf Markdown: [^1] inside text.",
       "example": {
         "id": "node-id",
         "type": "footnoteReference",
@@ -1601,7 +1548,7 @@
       }
     },
     "footnoteInput": {
-      "description": "Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "",
       "example": {
         "id": "node-id",
         "type": "footnoteInput",
@@ -1619,7 +1566,7 @@
       }
     },
     "footnote": {
-      "description": "Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "",
       "example": {
         "id": "node-id",
         "type": "footnote",
@@ -1637,7 +1584,7 @@
       }
     },
     "li": {
-      "description": "Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "",
       "example": {
         "id": "node-id",
         "type": "li",
@@ -1673,7 +1620,7 @@
       }
     },
     "lic": {
-      "description": "Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "",
       "example": {
         "id": "node-id",
         "type": "lic",
@@ -1709,7 +1656,7 @@
       }
     },
     "a": {
-      "description": "In Underleaf Markdown: [text](https://…). Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "In Underleaf Markdown: [text](https://…).",
       "example": {
         "id": "node-id",
         "type": "a",
@@ -1743,7 +1690,7 @@
       }
     },
     "date": {
-      "description": "An inline date chip, date as YYYY-MM-DD. No Markdown spelling: put it in a paragraph inside a ```underleaf fence, or write the date as text. Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "An inline date chip, date as YYYY-MM-DD. No Markdown spelling: put it in a paragraph inside a ```underleaf fence, or write the date as text.",
       "example": {
         "id": "node-id",
         "type": "date",
@@ -1762,7 +1709,7 @@
       }
     },
     "ref": {
-      "description": "In Underleaf Markdown: @node-id inside text; renders Figure 2, Table 1, Equation (3), Section 2.1. Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "In Underleaf Markdown: @node-id inside text; renders Figure 2, Table 1, Equation (3), Section 2.1.",
       "example": {
         "id": "node-id",
         "type": "ref",
@@ -1775,7 +1722,7 @@
       }
     },
     "cite": {
-      "description": "In Underleaf Markdown: [@smith2020, p. 4] inside text. Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "In Underleaf Markdown: [@smith2020, p. 4] inside text.",
       "example": {
         "id": "node-id",
         "type": "cite",
@@ -1791,7 +1738,7 @@
       }
     },
     "bibliography": {
-      "description": "In Underleaf Markdown: a ```bibtex fence. Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "In Underleaf Markdown: a ```bibtex fence.",
       "example": {
         "id": "node-id",
         "type": "bibliography",
@@ -1820,7 +1767,7 @@
       }
     },
     "theorem": {
-      "description": "In Underleaf Markdown: ::: {.theorem title=\"Optional title\"} blocks ::: ; kinds theorem, lemma, proposition, corollary, definition, remark, example, proof. Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "In Underleaf Markdown: ::: {.theorem title=\"Optional title\"} blocks ::: ; kinds theorem, lemma, proposition, corollary, definition, remark, example, proof.",
       "example": {
         "id": "node-id",
         "type": "theorem",
@@ -1839,7 +1786,7 @@
       }
     },
     "entry": {
-      "description": "In Underleaf Markdown: an ```entry fence of JSON, \"kind\" first. Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "In Underleaf Markdown: an ```entry fence of JSON, \"kind\" first.",
       "example": {
         "id": "node-id",
         "type": "entry",
@@ -1854,7 +1801,7 @@
       }
     },
     "terminal": {
-      "description": "In Underleaf Markdown: a ```terminal fence holding the raw terminal text (ANSI colors allowed). Lines starting with \"$ \" (or user@host:~$, %, ❯, >>>) are commands, the rest is output. Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.",
+      "description": "In Underleaf Markdown: a ```terminal fence holding the raw terminal text (ANSI colors allowed). Lines starting with \"$ \" (or user@host:~$, %, ❯, >>>) are commands, the rest is output.",
       "example": {
         "id": "node-id",
         "type": "terminal",
