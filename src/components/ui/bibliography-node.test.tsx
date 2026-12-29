@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useDocumentStore } from '@/editor/document/store'
@@ -140,8 +140,8 @@ describe('BibliographyElement', () => {
     await user.click(screen.getByLabelText('BibTeX to import'))
     await user.paste('@article{new1, title={Imported}, author={Zed, Zoe}, year=2022, journal={J}}')
     await user.click(screen.getByRole('button', { name: 'Import' }))
-    expect(mocks.setNodes).toHaveBeenCalledWith({ entries: expect.arrayContaining([expect.objectContaining({ key: 'new1', title: 'Imported' })]) }, { at: [1] })
-    expect(screen.getByText(/Imported 1 new/)).toBeInTheDocument()
+    await waitFor(() => expect(mocks.setNodes).toHaveBeenCalledWith({ entries: expect.arrayContaining([expect.objectContaining({ key: 'new1', title: 'Imported' })]) }, { at: [1] }))
+    expect(await screen.findByText(/Imported 1 new/)).toBeInTheDocument()
   })
 
   it('is read-only without editing controls, and flags invalid data', () => {
