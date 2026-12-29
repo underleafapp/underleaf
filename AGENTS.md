@@ -60,9 +60,9 @@ No linter config exists; TS strict mode catches most issues.
 
 ## Maintainability guardrails
 
-- `scripts/test-tier-manifest.mjs` defines the Vitest tiers and `scripts/check-test-tiers.mjs` rejects unclassified tests.
-- `scripts/check-architecture.mjs` checks production module size (default 500 lines), import cycles, directional runtime boundaries, and known duplicate UI/icon package families. Existing exceptions are explicit in `scripts/architecture-baseline.json`; update that file only after reviewing a deliberate exception.
-- `scripts/check-bundle-budget.mjs` keeps the existing shell/editor/CSS budgets and prints route/editor/print/vendor chunk totals plus duplicate UI/icon library impact. `scripts/bundle-budget-baseline.json` is a compact machine-readable before/after reference; refresh it with `node scripts/check-bundle-budget.mjs --update-baseline` after an intentional bundle change.
+- `.oxlintrc.json` (plus `scripts/oxlint-underleaf.mjs` for design-token and IPC AST rules) enforces module size (default 500 lines), import cycles, directional runtime boundaries, banned icon/UI primitive imports, raw `fetch`, and design-token budgets. Existing exceptions live as `overrides` in `.oxlintrc.json`.
+- `scripts/check-bundle-budget.mjs` enforces the three gzip size budgets (shell, initial editor closure, and global CSS) against `dist/bundle-stats.json`.
+- `scripts/check-repo-rules.mjs` checks that `ENGINE_COMMANDS` in `apps/desktop/src/main.ts` matches `crates/underleaf-engine/src/lib.rs` and that paths and scripts named in `AGENTS.md`/`CLAUDE.md` exist.
 
 ## Conventions
 
@@ -75,7 +75,7 @@ No linter config exists; TS strict mode catches most issues.
 - Standard UI icons use `className="size-4"`.
 - Dark mode via `.dark` class on `<html>`, `localStorage` key `"theme"`, default `"system"`.
 - Babel plugin `react-compiler` enabled in vite config (`target: "19"`).
-- `postinstall` patches four dependencies in place (`scripts/patch-*.mjs`, each idempotent and failing the install if its anchor moves): drawesome, react-dom (no selection walk over the contenteditable on each commit), @platejs/slate (undo keeps 1,000 steps, not 100) and slate-react (a caret the person just moved with a navigation key is not put back by a render that lands before Slate's throttled selection read).
+- `patchedDependencies` in `package.json` applies four version-pinned Bun patches under `patches/` (`bun patch`): drawesome (mobile stroke perf/capture/tail/cursor fixes), react-dom (no selection walk over the contenteditable on each commit), @platejs/slate (undo keeps 1,000 steps, not 100) and slate-react (a caret the person just moved with a navigation key is not put back by a render that lands before Slate's throttled selection read).
 - Stale bundle auto-reload: `vite:preloadError` handler in `main.tsx` refreshes with `?_t=` cache-bust (session guard prevents loops).
 
 ## Setup

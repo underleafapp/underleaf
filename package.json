@@ -22,17 +22,9 @@
     "test:run": "vitest run",
     "test:changed": "vitest run --changed",
     "test:coverage": "vitest run --coverage",
-    "test:tiers": "node scripts/check-test-tiers.mjs && vitest run --config vitest.tiers.config.ts",
-    "test:unit": "node scripts/check-test-tiers.mjs && vitest run --config vitest.tiers.config.ts --project unit --project unit-packages",
-    "test:contract": "node scripts/check-test-tiers.mjs && vitest run --config vitest.tiers.config.ts --project contract",
-    "test:adversarial": "node scripts/check-test-tiers.mjs && vitest run --config vitest.tiers.config.ts --project adversarial",
-    "test:integration": "node scripts/check-test-tiers.mjs && vitest run --config vitest.tiers.config.ts --project integration --project integration-node",
     "test:tooling": "node --test scripts/*.test.mjs && bun run check:architecture && node scripts/check-repo-rules.mjs",
-    "check:architecture": "node scripts/check-architecture.mjs",
-    "check:architecture:update-baseline": "node scripts/check-architecture.mjs --write-baseline",
+    "check:architecture": "oxlint --tsconfig=./tsconfig.json src packages",
     "check:bundle": "node scripts/check-bundle-budget.mjs",
-    "check:bundle:update-baseline": "node scripts/check-bundle-budget.mjs --update-baseline",
-    "postinstall": "node scripts/patch-drawesome.mjs && node scripts/patch-react-dom.mjs && node scripts/patch-slate-react.mjs && node scripts/patch-platejs-slate.mjs",
     "build:desktop": "bun scripts/build-desktop-app.ts",
     "app": "bun apps/desktop/build.ts && electron apps/desktop"
   },
@@ -94,11 +86,11 @@
     "pele": "1.13.0",
     "platejs": "53.3.7",
     "posthog-js": "^1.407.0",
-    "react": "^19.1.0",
+    "react": "19.2.7",
     "react-day-picker": "8.10.1",
     "react-dnd": "^16.0.1",
     "react-dnd-html5-backend": "^16.0.1",
-    "react-dom": "^19.1.0",
+    "react-dom": "19.2.7",
     "react-lite-youtube-embed": "^3.6.2",
     "react-markdown": "^10.1.0",
     "react-player": "^3.4.0",
@@ -139,6 +131,7 @@
     "electron": "45.7.0",
     "esbuild": "^0.28.1",
     "jsdom": "^25",
+    "oxlint": "^1.100.0",
     "pdfjs-dist": "5.4.296",
     "tailwindcss": "^4.1.6",
     "typescript": "^7.0.2",
@@ -150,5 +143,11 @@
   },
   "trustedDependencies": [
     "electron"
-  ]
+  ],
+  "patchedDependencies": {
+    "drawesome@0.1.1": "patches/drawesome@0.1.1.patch",
+    "react-dom@19.2.7": "patches/react-dom@19.2.7.patch",
+    "slate-react@0.126.0": "patches/slate-react@0.126.0.patch",
+    "@platejs/slate@53.3.5": "patches/@platejs%2Fslate@53.3.5.patch"
+  }
 }

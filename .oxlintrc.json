@@ -1,0 +1,316 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["import"],
+  "jsPlugins": ["./scripts/oxlint-underleaf.mjs"],
+  "categories": {
+    "correctness": "off"
+  },
+  "ignorePatterns": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/coverage/**",
+    "**/test/**",
+    "**/tests/**",
+    "**/__tests__/**",
+    "**/__fixtures__/**",
+    "**/*.test.*",
+    "**/*.spec.*",
+    "**/*.adversarial.*",
+    "**/*.fragile.*",
+    "**/*.harness.*",
+    "**/*.d.ts",
+    "src/routeTree.gen.ts"
+  ],
+  "rules": {
+    "import/no-cycle": ["error", { "ignoreTypes": true }],
+    "max-lines": ["error", { "max": 500 }],
+    "no-restricted-imports": [
+      "error",
+      {
+        "patterns": [
+          {
+            "group": [
+              "@phosphor-icons/react",
+              "lucide-react",
+              "react-icons",
+              "react-icons/*",
+              "@heroicons/*",
+              "@radix-ui/react-icons",
+              "@tabler/icons-react"
+            ],
+            "message": "Hugeicons is the only icon set."
+          },
+          {
+            "group": ["@ariakit/react", "@radix-ui/*"],
+            "message": "Do not add a competing UI primitive family alongside @base-ui/react."
+          }
+        ]
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["src/**/*.{ts,tsx}"],
+      "rules": {
+        "no-restricted-globals": [
+          "error",
+          { "name": "fetch", "message": "Route network calls through an approved transport module." },
+          { "name": "getApiUrl", "message": "Route API URLs through an approved transport module." }
+        ],
+        "no-restricted-properties": [
+          "error",
+          { "object": "globalThis", "property": "fetch", "message": "Route network calls through an approved transport module." }
+        ],
+        "underleaf/renderer-generic-ipc": "error",
+        "underleaf/ui-all-caps": "error"
+      }
+    },
+    {
+      "files": ["src/vendor/**"],
+      "rules": {
+        "underleaf/ui-all-caps": "off"
+      }
+    },
+    {
+      "files": [
+        "src/lib/served-app.ts",
+        "src/lib/asset-service.ts",
+        "src/lib/markdown-parse.ts",
+        "src/editor/export/markdown-assets.ts",
+        "src/features/shared-view/share-api.ts"
+      ],
+      "rules": {
+        "no-restricted-globals": "off",
+        "no-restricted-properties": "off"
+      }
+    },
+    {
+      "files": ["src/**/*.tsx"],
+      "excludeFiles": [
+        "src/vendor/**",
+        "src/components/landing/**",
+        "src/features/legal/**",
+        "src/routes/index.tsx",
+        "src/routes/terms.tsx",
+        "src/routes/privacy.tsx",
+        "src/routes/blog*.tsx",
+        "src/components/fluid-gradient-text.tsx",
+        "src/components/legal-page-layout.tsx"
+      ],
+      "rules": {
+        "underleaf/design-raw-palette-color": ["error", { "max": 0 }],
+        "underleaf/design-arbitrary-font-size": ["error", { "max": 0 }],
+        "underleaf/design-handwritten-shadow": ["error", { "max": 0 }],
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@phosphor-icons/react",
+                  "lucide-react",
+                  "react-icons",
+                  "react-icons/*",
+                  "@heroicons/*",
+                  "@radix-ui/react-icons",
+                  "@tabler/icons-react"
+                ],
+                "message": "Hugeicons is the only icon set."
+              },
+              {
+                "group": ["@ariakit/react", "@radix-ui/*"],
+                "message": "Do not add a competing UI primitive family alongside @base-ui/react."
+              },
+              {
+                "regex": "/plate/(?:button|command|dropdown-menu|popover|tooltip)(?:$|[\"'])",
+                "message": "Use the shared UI primitives in src/components/ui/ instead of duplicate plate/* wrappers."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/**/*.tsx"],
+      "excludeFiles": [
+        "src/components/ui/**",
+        "src/vendor/**",
+        "src/components/landing/**",
+        "src/features/legal/**",
+        "src/routes/index.tsx",
+        "src/routes/terms.tsx",
+        "src/routes/privacy.tsx",
+        "src/routes/blog*.tsx",
+        "src/components/fluid-gradient-text.tsx",
+        "src/components/legal-page-layout.tsx"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@phosphor-icons/react",
+                  "lucide-react",
+                  "react-icons",
+                  "react-icons/*",
+                  "@heroicons/*",
+                  "@radix-ui/react-icons",
+                  "@tabler/icons-react"
+                ],
+                "message": "Hugeicons is the only icon set."
+              },
+              {
+                "group": ["@ariakit/react", "@radix-ui/*"],
+                "message": "Do not add a competing UI primitive family alongside @base-ui/react."
+              },
+              {
+                "group": ["@base-ui/react", "@base-ui/react/*"],
+                "message": "Compose @base-ui/react primitives inside src/components/ui/."
+              },
+              {
+                "regex": "/plate/(?:button|command|dropdown-menu|popover|tooltip)(?:$|[\"'])",
+                "message": "Use the shared UI primitives in src/components/ui/ instead of duplicate plate/* wrappers."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/features/**/*.tsx"],
+      "excludeFiles": ["src/features/legal/**"],
+      "rules": {
+        "underleaf/design-control-radius": ["error", { "max": 0 }],
+        "underleaf/design-inline-action": "error"
+      }
+    },
+    {
+      "files": ["packages/contracts/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@phosphor-icons/react", "lucide-react", "react-icons", "react-icons/*", "@heroicons/*", "@radix-ui/react-icons", "@tabler/icons-react", "@ariakit/react", "@radix-ui/*"],
+                "message": "Disallowed icon or UI primitive package."
+              },
+              {
+                "regex": "^(?:@/|@underleaf/document-(?:core|export)(?:/|$))|(?:^|/)(?:src|document-core|document-export)(?:/|$)",
+                "message": "packages/contracts may not depend on src, document-core, or document-export."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/document-core/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@phosphor-icons/react", "lucide-react", "react-icons", "react-icons/*", "@heroicons/*", "@radix-ui/react-icons", "@tabler/icons-react", "@ariakit/react", "@radix-ui/*"],
+                "message": "Disallowed icon or UI primitive package."
+              },
+              {
+                "regex": "^(?:@/|@underleaf/document-export(?:/|$))|(?:^|/)(?:src|document-export)(?:/|$)",
+                "message": "packages/document-core may not depend on src or document-export."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/document-export/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@phosphor-icons/react", "lucide-react", "react-icons", "react-icons/*", "@heroicons/*", "@radix-ui/react-icons", "@tabler/icons-react", "@ariakit/react", "@radix-ui/*"],
+                "message": "Disallowed icon or UI primitive package."
+              },
+              {
+                "regex": "^@/|(?:^|/)src(?:/|$)",
+                "message": "packages/document-export may not depend on src."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/contracts/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@phosphor-icons/react", "lucide-react", "react-icons", "react-icons/*", "@heroicons/*", "@radix-ui/react-icons", "@tabler/icons-react", "@ariakit/react", "@radix-ui/*", "@base-ui/react", "@base-ui/react/*"],
+                "message": "Disallowed icon or UI primitive package."
+              },
+              {
+                "regex": "^@/(?:components|routes|hooks|editor|lib)(?:/|$)|\\.\\./(?:components|routes|hooks|editor|lib)(?:/|$)",
+                "message": "src/contracts may not depend on components, routes, hooks, editor, or lib."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/lib/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@phosphor-icons/react", "lucide-react", "react-icons", "react-icons/*", "@heroicons/*", "@radix-ui/react-icons", "@tabler/icons-react", "@ariakit/react", "@radix-ui/*", "@base-ui/react", "@base-ui/react/*"],
+                "message": "Disallowed icon or UI primitive package."
+              },
+              {
+                "regex": "^@/(?:components|routes|hooks)(?:/|$)|\\.\\./(?:components|routes|hooks)(?:/|$)",
+                "message": "src/lib may not depend on components, routes, or hooks."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/editor/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@phosphor-icons/react", "lucide-react", "react-icons", "react-icons/*", "@heroicons/*", "@radix-ui/react-icons", "@tabler/icons-react", "@ariakit/react", "@radix-ui/*", "@base-ui/react", "@base-ui/react/*"],
+                "message": "Disallowed icon or UI primitive package."
+              },
+              {
+                "regex": "^@/(?:routes|hooks)(?:/|$)|\\.\\./(?:routes|hooks)(?:/|$)",
+                "message": "src/editor may not depend on routes or hooks."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    { "files": ["src/components/ui/block-draggable.tsx"], "rules": { "max-lines": ["error", { "max": 562 }] } },
+    { "files": ["src/components/ui/table-node.tsx"], "rules": { "max-lines": ["error", { "max": 1133 }] } },
+    { "files": ["src/vendor/stageshow/kit/act.ts"], "rules": { "max-lines": ["error", { "max": 669 }] } },
+    { "files": ["src/vendor/stageshow/kit/stage.tsx"], "rules": { "max-lines": ["error", { "max": 612 }] } },
+    { "files": ["src/features/local/local-document-card.tsx"], "rules": { "underleaf/design-arbitrary-font-size": ["error", { "max": 4 }] } },
+    { "files": ["src/features/image-crop/image-cropper.tsx"], "rules": { "underleaf/design-handwritten-shadow": ["error", { "max": 2 }] } }
+  ]
+}

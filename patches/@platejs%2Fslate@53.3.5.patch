@@ -1,0 +1,13 @@
+diff --git a/dist/index.js b/dist/index.js
+index 1758522c7d051845a0d8603e6d75991b5d72926e..4e62186520661943ce4f181fc5fcd0e925fc030c 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -2760,7 +2760,7 @@ const withHistory = (editor) => {
+ 				};
+ 				e.writeHistory("undos", batch);
+ 			}
+-			while (undos.length > 100) undos.shift();
++			while (undos.length > 1000) undos.shift(); /* underleaf: longer undo */
+ 			history.redos = [];
+ 		}
+ 		apply$1(op);

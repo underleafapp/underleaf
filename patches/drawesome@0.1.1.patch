@@ -1,0 +1,229 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index c4457524570b59af5ff48c9f1b4329b13a9ba425..335fb19ecb1d171e6bc0cf464dd5c33a34266cd7 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -261,6 +261,11 @@ function walk(points, streamline, step) {
+     }
+     carry = seg - (d - step);
+   }
++  // The smoothing is an exponential moving average, so its terminal value
++  // lags the raw last point; with sparse input (fast flicks, coalesced
++  // events) the stroke would end short of the final finger position. Pin
++  // the tail to the actual last point.
++  smooth[smooth.length - 1] = points[points.length - 1];
+   const last = smooth[smooth.length - 1];
+   const tail = out[out.length - 1];
+   if (dist(tail.p, last) > 0.01) {
+diff --git a/dist/index.js b/dist/index.js
+index 698a805109bce36497bbf9a793955e930d813893..c0ad3920746d5e97e2d6c04c3f6cd08de5ad1252 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -217,6 +217,11 @@ function walk(points, streamline, step) {
+     }
+     carry = seg - (d - step);
+   }
++  // The smoothing is an exponential moving average, so its terminal value
++  // lags the raw last point; with sparse input (fast flicks, coalesced
++  // events) the stroke would end short of the final finger position. Pin
++  // the tail to the actual last point.
++  smooth[smooth.length - 1] = points[points.length - 1];
+   const last = smooth[smooth.length - 1];
+   const tail = out[out.length - 1];
+   if (dist(tail.p, last) > 0.01) {
+@@ -642,7 +647,8 @@ import {
+   useId,
+   useMemo as useMemo2,
+   useRef as useRef2,
+-  useState as useState2
++  useState as useState2,
++  useEffect as useEffect6
+ } from "react";
+ import { Fragment, jsx, jsxs } from "react/jsx-runtime";
+ function runPoints(from, to, pressure) {
+@@ -679,6 +685,105 @@ function DrawSurface({
+   const sawPen = useRef2(false);
+   const straight = useRef2(null);
+   const realPressure = useRef2(false);
++  // Long strokes on phones: recording stays per-pointermove, but the live
++  // preview (full freehand geometry + re-render) is coalesced to one update
++  // per animation frame. Without this the per-event cost grows linearly and
++  // a long stroke saturates the main thread, so the browser paces or drops
++  // the remaining pointer events and the stroke never completes.
++  const previewRaf = useRef2(null);
++  const queuePreview = () => {
++    if (previewRaf.current !== null) return;
++    previewRaf.current = requestAnimationFrame(() => {
++      previewRaf.current = null;
++      setCurrent(pointsRef.current);
++    });
++  };
++  // While a stroke is active, pointer tracking moves to window-level capture
++  // listeners, so the stroke follows the finger even past the canvas edges,
++  // under the toolbar, or when element-level capture is dropped (an iOS
++  // quirk). stopImmediatePropagation keeps the surface's own handlers from
++  // double-processing the same event.
++  const windowLock = useRef2(null);
++  const lockWindow = () => {
++    if (windowLock.current) return;
++    const onMove = (e) => {
++      if (disabled || e.pointerId !== activePointer.current) return;
++      if (e.pointerType === "touch" && sawPen.current) return;
++      const { x, y } = toBoard(e.clientX, e.clientY);
++      if (e.pointerType !== "touch") setHover({ x, y });
++      if (!drawingNow.current) return;
++      if (e.pointerType === "pen" && e.pressure > 0 && e.pressure !== 0.5) {
++        realPressure.current = true;
++      }
++      const pts = pointsRef.current;
++      const pressure = e.pressure || 0.5;
++      if (e.shiftKey) {
++        if (!straight.current) {
++          straight.current = {
++            anchor: pts[pts.length - 1] ?? [x, y, pressure],
++            heading: null,
++            settled: pts
++          };
++        }
++        const st = straight.current;
++        const dx = x - st.anchor[0];
++        const dy = y - st.anchor[1];
++        if (st.heading === null) {
++          if (Math.hypot(dx, dy) < 16) return;
++          st.heading = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * Math.PI / 4;
++        }
++        const cos = Math.cos(st.heading);
++        const sin = Math.sin(st.heading);
++        const along = dx * cos + dy * sin;
++        const tip = [
++          st.anchor[0] + cos * along,
++          st.anchor[1] + sin * along,
++          pressure
++        ];
++        pointsRef.current = [
++          ...st.settled,
++          ...runPoints(st.anchor, tip, pressure)
++        ];
++        queuePreview();
++        e.stopImmediatePropagation();
++        return;
++      }
++      straight.current = null;
++      const last = pts[pts.length - 1];
++      if (last && Math.hypot(x - last[0], y - last[1]) < 1.1) return;
++      pointsRef.current = [...pts, [x, y, pressure]];
++      queuePreview();
++      e.stopImmediatePropagation();
++    };
++    const onEnd = (e) => {
++      if (e.pointerId !== activePointer.current) return;
++      e.stopImmediatePropagation();
++      endGesture();
++    };
++    window.addEventListener("pointermove", onMove, true);
++    window.addEventListener("pointerup", onEnd, true);
++    window.addEventListener("pointercancel", onEnd, true);
++    windowLock.current = () => {
++      window.removeEventListener("pointermove", onMove, true);
++      window.removeEventListener("pointerup", onEnd, true);
++      window.removeEventListener("pointercancel", onEnd, true);
++    };
++  };
++  const unlockWindow = () => {
++    if (windowLock.current) {
++      windowLock.current();
++      windowLock.current = null;
++    }
++  };
++  useEffect6(() => {
++    return () => {
++      if (previewRaf.current !== null) {
++        cancelAnimationFrame(previewRaf.current);
++        previewRaf.current = null;
++      }
++      unlockWindow();
++    };
++  }, []);
+   const toBoard = useCallback2(
+     (clientX, clientY) => {
+       const el = ref.current;
+@@ -717,6 +822,7 @@ function DrawSurface({
+     const p = [x, y, e.pressure || 0.5];
+     pointsRef.current = [p];
+     setCurrent([p]);
++    lockWindow();
+   };
+   const onPointerMove = (e) => {
+     if (ignore(e)) return;
+@@ -755,17 +861,22 @@ function DrawSurface({
+         ...st.settled,
+         ...runPoints(st.anchor, tip, pressure)
+       ];
+-      setCurrent(pointsRef.current);
++      queuePreview();
+       return;
+     }
+     straight.current = null;
+     const last = pts[pts.length - 1];
+     if (last && Math.hypot(x - last[0], y - last[1]) < 1.1) return;
+     pointsRef.current = [...pts, [x, y, pressure]];
+-    setCurrent(pointsRef.current);
++    queuePreview();
+   };
+   const endGesture = (e) => {
+     if (e && e.pointerId !== activePointer.current) return;
++    if (previewRaf.current !== null) {
++      cancelAnimationFrame(previewRaf.current);
++      previewRaf.current = null;
++    }
++    unlockWindow();
+     activePointer.current = null;
+     if (!drawingNow.current) return;
+     drawingNow.current = false;
+@@ -852,7 +963,10 @@ function DrawSurface({
+       onPointerCancel: endGesture,
+       onPointerLeave: (e) => {
+         setHover(null);
+-        endGesture(e);
++        // A stroke must not end just because the pointer crossed the canvas
++        // edge — the window-level listeners track it until pointerup/cancel,
++        // so leaving mid-stroke keeps drawing instead of committing a stub.
++        if (!drawingNow.current) endGesture(e);
+       },
+       onContextMenu: (e) => e.preventDefault(),
+       children: [
+@@ -992,7 +1106,7 @@ function isPale(hex) {
+   const l = 0.299 * (n >> 16 & 255) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255);
+   return l / 255 > 0.72;
+ }
+-var MIN_RADIUS2 = 3.5;
++var MIN_RADIUS2 = 5;
+ function BrushCursor({
+   tool,
+   at,
+@@ -1002,7 +1116,7 @@ function BrushCursor({
+   const hair = 1 / scale;
+   const onDark = !isPale(background) && background !== "transparent";
+   const r2 = Math.max(tool.size / 2, MIN_RADIUS2 / scale);
+-  const stroke = onDark ? "rgba(255,255,255,0.78)" : "rgba(0,0,0,0.62)";
++  const stroke = onDark ? "rgba(255,255,255,0.78)" : "rgba(0,0,0,0.9)";
+   const halo = onDark ? null : /* @__PURE__ */ jsx(
+     "circle",
+     {
+@@ -1025,7 +1139,7 @@ function BrushCursor({
+           r: r2,
+           fill: onDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.05)",
+           stroke,
+-          strokeWidth: hair
++          strokeWidth: hair * 1.5
+         }
+       ),
+       !onDark && /* @__PURE__ */ jsx(
+@@ -1056,7 +1170,7 @@ function BrushCursor({
+         r: r2,
+         fill: "none",
+         stroke,
+-        strokeWidth: hair
++        strokeWidth: hair * 1.5
+       }
+     )
+   ] });

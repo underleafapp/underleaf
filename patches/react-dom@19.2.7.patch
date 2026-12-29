@@ -1,0 +1,52 @@
+diff --git a/cjs/react-dom-client.development.js b/cjs/react-dom-client.development.js
+index 8c860aca7db6a1ca74788209d100f10ae5f085fa..bcedb755eef705e49e594312edd101f9bda3fa3e 100644
+--- a/cjs/react-dom-client.development.js
++++ b/cjs/react-dom-client.development.js
+@@ -13789,7 +13789,7 @@
+       root = root.containerInfo;
+       eventsEnabled = _enabled;
+       root = getActiveElementDeep(root);
+-      if (hasSelectionCapabilities(root)) {
++      if (hasSelectionCapabilities(root) && "true" !== root.contentEditable /* underleaf: no contenteditable selection walk */) {
+         if ("selectionStart" in root)
+           var JSCompiler_temp = {
+             start: root.selectionStart,
+diff --git a/cjs/react-dom-client.production.js b/cjs/react-dom-client.production.js
+index bbeab5ad7211c6fa240c790988898a47967b2469..d26c631dbaac11a28f1043cae33b43d6c57352e9 100644
+--- a/cjs/react-dom-client.production.js
++++ b/cjs/react-dom-client.production.js
+@@ -8843,7 +8843,7 @@ function commitBeforeMutationEffects(root, firstChild) {
+   root = root.containerInfo;
+   eventsEnabled = _enabled;
+   root = getActiveElementDeep(root);
+-  if (hasSelectionCapabilities(root)) {
++  if (hasSelectionCapabilities(root) && "true" !== root.contentEditable /* underleaf: no contenteditable selection walk */) {
+     if ("selectionStart" in root)
+       var JSCompiler_temp = {
+         start: root.selectionStart,
+diff --git a/cjs/react-dom-profiling.development.js b/cjs/react-dom-profiling.development.js
+index 0df4ce8bc7ab7574e6c18fc0356d85303f4970aa..be88bd982a116c687dfbe8c957305a45bd7a44ef 100644
+--- a/cjs/react-dom-profiling.development.js
++++ b/cjs/react-dom-profiling.development.js
+@@ -13797,7 +13797,7 @@
+       root = root.containerInfo;
+       eventsEnabled = _enabled;
+       root = getActiveElementDeep(root);
+-      if (hasSelectionCapabilities(root)) {
++      if (hasSelectionCapabilities(root) && "true" !== root.contentEditable /* underleaf: no contenteditable selection walk */) {
+         if ("selectionStart" in root)
+           var JSCompiler_temp = {
+             start: root.selectionStart,
+diff --git a/cjs/react-dom-profiling.profiling.js b/cjs/react-dom-profiling.profiling.js
+index 91621dbe568cf0f924805e7492ff7f487c8254b5..e1c523e58f7f281134f3e6be098f7655ca2f963c 100644
+--- a/cjs/react-dom-profiling.profiling.js
++++ b/cjs/react-dom-profiling.profiling.js
+@@ -9537,7 +9537,7 @@ function commitBeforeMutationEffects(root, firstChild) {
+   root = root.containerInfo;
+   eventsEnabled = _enabled;
+   root = getActiveElementDeep(root);
+-  if (hasSelectionCapabilities(root)) {
++  if (hasSelectionCapabilities(root) && "true" !== root.contentEditable /* underleaf: no contenteditable selection walk */) {
+     if ("selectionStart" in root)
+       var JSCompiler_temp = {
+         start: root.selectionStart,

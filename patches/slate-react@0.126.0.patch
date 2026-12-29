@@ -1,0 +1,136 @@
+diff --git a/dist/index.es.js b/dist/index.es.js
+index 193ea6f4991a60c0fc996579d8d4a52e627725cf..f10555ee4997679f281b8478e28a71a5e5b8265d 100644
+--- a/dist/index.es.js
++++ b/dist/index.es.js
+@@ -1,3 +1,4 @@
++/* underleaf: keep keyboard-moved caret */
+ import getDirection from 'direction';
+ import debounce from 'lodash/debounce';
+ import throttle from 'lodash/throttle';
+@@ -2629,7 +2630,7 @@ var Editable = /*#__PURE__*/forwardRef((props, forwardedRef) => {
+         });
+         if (range) {
+           if (!ReactEditor.isComposing(editor) && !(androidInputManager !== null && androidInputManager !== void 0 && androidInputManager.hasPendingChanges()) && !(androidInputManager !== null && androidInputManager !== void 0 && androidInputManager.isFlushing())) {
+-            Transforms.select(editor, range);
++            Transforms.select(editor, range); state.ulSynced = editor.selection;
+           } else {
+             androidInputManager === null || androidInputManager === void 0 || androidInputManager.handleUserSelect(range);
+           }
+@@ -2706,7 +2707,7 @@ var Editable = /*#__PURE__*/forwardRef((props, forwardedRef) => {
+           // (e.g. when clicking on contentEditable:false element)
+           suppressThrow: true
+         });
+-        if (slateRange && Range.equals(slateRange, selection)) {
++        if (slateRange && Range.equals(slateRange, selection)) { state.ulSynced = selection;
+           var _anchorNode;
+           if (!state.hasMarkPlaceholder) {
+             return;
+@@ -2729,6 +2730,14 @@ var Editable = /*#__PURE__*/forwardRef((props, forwardedRef) => {
+         return;
+       }
+       // Otherwise the DOM selection is out of sync, so update it.
++      if (!forceChange && selection && state.ulSynced === selection && hasDomSelectionInEditor && performance.now() - (state.ulNavAt || 0) < 1000 && !ReactEditor.isComposing(editor) && !state.isDraggingInternally) {
++        var ulRange = ReactEditor.toSlateRange(editor, domSelection, { exactMatch: false, suppressThrow: true });
++        if (ulRange && ReactEditor.hasRange(editor, ulRange)) {
++          Transforms.select(editor, ulRange);
++          state.ulSynced = editor.selection;
++          return;
++        }
++      }
+       state.isUpdatingSelection = true;
+       var newDomRange = null;
+       try {
+@@ -2752,7 +2761,7 @@ var Editable = /*#__PURE__*/forwardRef((props, forwardedRef) => {
+     };
+     // In firefox if there is more then 1 range and we call setDomSelection we remove the ability to select more cells in a table
+     if (domSelection.rangeCount <= 1) {
+-      setDomSelection();
++      setDomSelection(); state.ulSynced = editor.selection;
+     }
+     var ensureSelection = ((_androidInputManagerR2 = androidInputManagerRef.current) === null || _androidInputManagerR2 === void 0 ? void 0 : _androidInputManagerR2.isFlushing()) === 'action';
+     if (!IS_ANDROID || !ensureSelection) {
+@@ -3106,6 +3115,8 @@ var Editable = /*#__PURE__*/forwardRef((props, forwardedRef) => {
+     // want to fire for any change to the selection inside the editor.
+     // (2019/11/04) https://github.com/facebook/react/issues/5785
+     window.document.addEventListener('selectionchange', onSelectionChange);
++    var ulOnNavKey = e => { if (/^(Arrow|Home$|End$|Page)/.test(e.key)) state.ulNavAt = performance.now(); };
++    window.document.addEventListener('keydown', ulOnNavKey, true);
+     // Listen for dragend and drop globally. In Firefox, if a drop handler
+     // initiates an operation that causes the originally dragged element to
+     // unmount, that element will not emit a dragend event. (2024/06/21)
+@@ -3116,6 +3127,7 @@ var Editable = /*#__PURE__*/forwardRef((props, forwardedRef) => {
+     window.document.addEventListener('drop', stoppedDragging);
+     return () => {
+       window.document.removeEventListener('selectionchange', onSelectionChange);
++      window.document.removeEventListener('keydown', ulOnNavKey, true);
+       window.document.removeEventListener('dragend', stoppedDragging);
+       window.document.removeEventListener('drop', stoppedDragging);
+     };
+diff --git a/dist/index.js b/dist/index.js
+index aa31a1a118a786fb141a20607e14deec55b4feb6..94fc8c9bd39d3de4f215842da21e6d95d63eb0ed 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -1,3 +1,4 @@
++/* underleaf: keep keyboard-moved caret */
+ 'use strict';
+ 
+ var getDirection = require('direction');
+@@ -3088,7 +3089,7 @@ var Editable = /*#__PURE__*/React.forwardRef(function (props, forwardedRef) {
+           });
+           if (range) {
+             if (!ReactEditor.isComposing(editor) && !(androidInputManager !== null && androidInputManager !== void 0 && androidInputManager.hasPendingChanges()) && !(androidInputManager !== null && androidInputManager !== void 0 && androidInputManager.isFlushing())) {
+-              slate.Transforms.select(editor, range);
++              slate.Transforms.select(editor, range); state.ulSynced = editor.selection;
+             } else {
+               androidInputManager === null || androidInputManager === void 0 || androidInputManager.handleUserSelect(range);
+             }
+@@ -3166,7 +3167,7 @@ var Editable = /*#__PURE__*/React.forwardRef(function (props, forwardedRef) {
+           // (e.g. when clicking on contentEditable:false element)
+           suppressThrow: true
+         });
+-        if (slateRange && slate.Range.equals(slateRange, selection)) {
++        if (slateRange && slate.Range.equals(slateRange, selection)) { state.ulSynced = selection;
+           var _anchorNode;
+           if (!state.hasMarkPlaceholder) {
+             return;
+@@ -3189,6 +3190,14 @@ var Editable = /*#__PURE__*/React.forwardRef(function (props, forwardedRef) {
+         return;
+       }
+       // Otherwise the DOM selection is out of sync, so update it.
++      if (!forceChange && selection && state.ulSynced === selection && hasDomSelectionInEditor && performance.now() - (state.ulNavAt || 0) < 1000 && !ReactEditor.isComposing(editor) && !state.isDraggingInternally) {
++        var ulRange = ReactEditor.toSlateRange(editor, domSelection, { exactMatch: false, suppressThrow: true });
++        if (ulRange && ReactEditor.hasRange(editor, ulRange)) {
++          slate.Transforms.select(editor, ulRange);
++          state.ulSynced = editor.selection;
++          return;
++        }
++      }
+       state.isUpdatingSelection = true;
+       var newDomRange = null;
+       try {
+@@ -3212,7 +3221,7 @@ var Editable = /*#__PURE__*/React.forwardRef(function (props, forwardedRef) {
+     };
+     // In firefox if there is more then 1 range and we call setDomSelection we remove the ability to select more cells in a table
+     if (domSelection.rangeCount <= 1) {
+-      setDomSelection();
++      setDomSelection(); state.ulSynced = editor.selection;
+     }
+     var ensureSelection = ((_androidInputManagerR2 = androidInputManagerRef.current) === null || _androidInputManagerR2 === void 0 ? void 0 : _androidInputManagerR2.isFlushing()) === 'action';
+     if (!slateDom.IS_ANDROID || !ensureSelection) {
+@@ -3567,6 +3576,8 @@ var Editable = /*#__PURE__*/React.forwardRef(function (props, forwardedRef) {
+     // want to fire for any change to the selection inside the editor.
+     // (2019/11/04) https://github.com/facebook/react/issues/5785
+     window.document.addEventListener('selectionchange', onSelectionChange);
++    var ulOnNavKey = e => { if (/^(Arrow|Home$|End$|Page)/.test(e.key)) state.ulNavAt = performance.now(); };
++    window.document.addEventListener('keydown', ulOnNavKey, true);
+     // Listen for dragend and drop globally. In Firefox, if a drop handler
+     // initiates an operation that causes the originally dragged element to
+     // unmount, that element will not emit a dragend event. (2024/06/21)
+@@ -3577,6 +3588,7 @@ var Editable = /*#__PURE__*/React.forwardRef(function (props, forwardedRef) {
+     window.document.addEventListener('drop', stoppedDragging);
+     return function () {
+       window.document.removeEventListener('selectionchange', onSelectionChange);
++      window.document.removeEventListener('keydown', ulOnNavKey, true);
+       window.document.removeEventListener('dragend', stoppedDragging);
+       window.document.removeEventListener('drop', stoppedDragging);
+     };
