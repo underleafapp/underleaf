@@ -22,7 +22,52 @@ pub static RESOURCES: LazyLock<Value> = LazyLock::new(|| {
     }));
     resources
 });
-pub static CAPABILITIES: LazyLock<Value> = LazyLock::new(|| parse(include_str!("../assets/capabilities.json")));
+pub static CAPABILITIES: LazyLock<Value> = LazyLock::new(|| {
+    let raw = parse(include_str!("../assets/capabilities.json"));
+    let mut base_publishing = raw["publishingSchema"].clone();
+    if let Some(props) = base_publishing["properties"].as_object_mut() {
+        props.insert("theme".into(), serde_json::json!({ "type": "string", "enum": underleaf_document::theme::theme_ids() }));
+        props.insert("style".into(), underleaf_document::theme::overrides_schema().to_json_schema());
+        props.insert("paperSize".into(), serde_json::json!({ "type": "string", "enum": underleaf_document::design_policy::paper_sizes() }));
+    }
+    let mut set_publishing = base_publishing.clone();
+    if let Some(props) = set_publishing["properties"].as_object_mut() {
+        props.insert("headingNumbering".into(), raw["setPublishingHeadingNumbering"].clone());
+    }
+    let operations: Vec<Value> = raw["operations"]
+        .as_array()
+        .expect("operations list")
+        .iter()
+        .map(|entry| {
+            let mut op = entry.clone();
+            let obj = op.as_object_mut().expect("operation object");
+            obj.entry("targets").or_insert_with(|| serde_json::json!(["local"]));
+            obj.entry("mutates").or_insert_with(|| Value::Bool(true));
+            obj.entry("requiredCapabilities").or_insert_with(|| serde_json::json!([]));
+            obj.entry("maxPayloadBytes").or_insert_with(|| serde_json::json!(20_971_520));
+            if let Some(schema) = obj.get_mut("inputSchema").and_then(Value::as_object_mut) {
+                schema.entry("$schema").or_insert_with(|| Value::from("https://json-schema.org/draft/2020-12/schema"));
+            }
+            match obj.get("id").and_then(Value::as_str) {
+                Some("replaceDocumentState") => {
+                    obj["inputSchema"]["properties"]["state"]["properties"]["publishing"] = base_publishing.clone();
+                }
+                Some("setPublishing") => {
+                    obj["inputSchema"]["properties"]["publishing"] = set_publishing.clone();
+                }
+                _ => {}
+            }
+            op
+        })
+        .collect();
+    serde_json::json!({
+        "apiVersion": raw["apiVersion"],
+        "document": raw["document"],
+        "operations": operations,
+        "limits": raw["limits"],
+        "authoring": raw["authoring"],
+    })
+});
 pub static NODE_SCHEMAS: LazyLock<Value> = LazyLock::new(|| {
     let raw = parse(include_str!("../assets/node-schemas.json"));
     let inline_child = &raw["inlineChild"];
@@ -180,6 +225,24 @@ mod tests {
         }
         for fields in [&nodes["drawing"]["schema"]["properties"], &nodes["drawing"]["editableProperties"]] {
             assert_eq!(fields["shapes"]["items"]["oneOf"][0]["properties"]["from"]["anyOf"][2]["required"], serde_json::json!(["ref"]));
+        }
+    }
+
+    #[test]
+    fn capabilities_hydrate_publishing_schema_from_rust() {
+        let ops = super::CAPABILITIES["operations"].as_array().expect("ops");
+        assert_eq!(ops.len(), 25);
+        for op in ops {
+            assert_eq!(op["targets"], serde_json::json!(["local"]));
+            assert_eq!(op["inputSchema"]["$schema"], "https://json-schema.org/draft/2020-12/schema");
+        }
+        let rds_pub = &ops.iter().find(|o| o["id"] == "replaceDocumentState").unwrap()["inputSchema"]["properties"]["state"]["properties"]["publishing"];
+        let sp_pub = &ops.iter().find(|o| o["id"] == "setPublishing").unwrap()["inputSchema"]["properties"]["publishing"];
+        for pub_schema in [rds_pub, sp_pub] {
+            let body_fonts = pub_schema["properties"]["style"]["properties"]["bodyFont"]["enum"].as_array().unwrap();
+            assert!(!body_fonts.contains(&serde_json::json!("playfair-display")));
+            assert_eq!(pub_schema["properties"]["theme"]["enum"], serde_json::json!(underleaf_document::theme::theme_ids()));
+            assert_eq!(pub_schema["properties"]["paperSize"]["enum"], serde_json::json!(underleaf_document::design_policy::paper_sizes()));
         }
     }
 }

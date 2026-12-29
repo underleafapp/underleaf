@@ -105,7 +105,7 @@ pub fn token_options(token: &str) -> Option<Vec<&'static str>> {
 }
 
 /// `STYLE_OVERRIDES_SCHEMA`: any subset of the tokens, each value checked, nothing else.
-fn overrides_schema() -> S {
+pub fn overrides_schema() -> S {
     strict_object(
         style_token_names()
             .iter()
