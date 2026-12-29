@@ -1,4 +1,5 @@
 import { z } from "zod"
+import modelConstants from "./model-constants.json"
 
 /**
  * Cross-references and citations. Both point at stable identities — a node
@@ -7,21 +8,21 @@ import { z } from "zod"
  * schema failures: deleting a figure must not make a document unsavable.
  */
 
-export const CITATION_STYLES = [
-  "ieee",
-  "apa",
-  "chicago-author-date",
-  "mla",
-  "nature",
-  "vancouver",
-  "harvard-cite-them-right",
-  "association-for-computing-machinery",
-  "american-physics-society",
-  "springer-basic",
-] as const
-export type CitationStyle = (typeof CITATION_STYLES)[number]
+export type CitationStyle =
+  | "ieee"
+  | "apa"
+  | "chicago-author-date"
+  | "mla"
+  | "nature"
+  | "vancouver"
+  | "harvard-cite-them-right"
+  | "association-for-computing-machinery"
+  | "american-physics-society"
+  | "springer-basic"
+export const CITATION_STYLES = modelConstants.citationStyles as unknown as readonly [CitationStyle, ...CitationStyle[]]
 
-export const BIBLIOGRAPHY_ENTRY_TYPES = ["article", "inproceedings", "book", "chapter", "thesis", "report", "web", "misc"] as const
+export type BibliographyEntryType = "article" | "inproceedings" | "book" | "chapter" | "thesis" | "report" | "web" | "misc"
+export const BIBLIOGRAPHY_ENTRY_TYPES = modelConstants.bibliographyEntryTypes as unknown as readonly [BibliographyEntryType, ...BibliographyEntryType[]]
 
 /**
  * Keys are the BibTeX-legal printable ASCII set: no whitespace, comma, braces,

@@ -1,3 +1,5 @@
+import modelConstants from "./model-constants.json"
+
 /** Hex color math for themes: WCAG contrast and mixing. */
 
 export function expandHex(hex: string): string {
@@ -21,7 +23,7 @@ export function contrastRatio(a: string, b: string): number {
 }
 
 /** Links and accented headings must read on the page: WCAG's 3:1 for large text and UI. */
-export const MIN_ACCENT_CONTRAST = 3
+export const MIN_ACCENT_CONTRAST = modelConstants.minAccentContrast
 
 export function mix(hex: string, other: string, amount: number): string {
   const a = expandHex(hex)

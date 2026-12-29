@@ -1,4 +1,5 @@
 import { z } from "zod"
+import modelConstants from "./model-constants.json"
 import newDocument from "./new-document.json"
 import { contrastRatio, expandHex, MIN_ACCENT_CONTRAST, mix } from "./color"
 
@@ -24,43 +25,35 @@ export { contrastRatio, MIN_ACCENT_CONTRAST, mix }
 // ---------------------------------------------------------------------------
 // Surfaces: page background and the text/rule colors that go with it.
 
-export const SURFACES = {
-  white: { label: "White", dark: false, bg: "#ffffff", ink: "#1b1b1b", muted: "#5c5f66", faint: "#8a8d93", rule: "#d7d8db", fill: "#f4f4f5", mark: "#fff3a3" },
-  ivory: { label: "Ivory", dark: false, bg: "#fbf8f1", ink: "#24211c", muted: "#6b6457", faint: "#9a9284", rule: "#e2dacb", fill: "#f2ece0", mark: "#f8e7a1" },
-  mist: { label: "Mist", dark: false, bg: "#f6f8fa", ink: "#1c2128", muted: "#57606a", faint: "#8c959f", rule: "#d0d7de", fill: "#e9edf1", mark: "#fdf0a6" },
-  slate: { label: "Slate", dark: true, bg: "#1f2530", ink: "#e7eaf0", muted: "#a5aebd", faint: "#7b8596", rule: "#3a4253", fill: "#283041", mark: "#5a4d1c" },
-  midnight: { label: "Midnight", dark: true, bg: "#0f172a", ink: "#e2e8f0", muted: "#94a3b8", faint: "#64748b", rule: "#2c3a52", fill: "#1a2540", mark: "#4f461a" },
-  charcoal: { label: "Charcoal", dark: true, bg: "#18181b", ink: "#ececee", muted: "#a1a1aa", faint: "#71717a", rule: "#3a3a40", fill: "#232327", mark: "#4d4419" },
-} as const
-export type SurfaceId = keyof typeof SURFACES
+export interface SurfaceSpec {
+  readonly label: string
+  readonly dark: boolean
+  readonly bg: string
+  readonly ink: string
+  readonly muted: string
+  readonly faint: string
+  readonly rule: string
+  readonly fill: string
+  readonly mark: string
+}
+
+export type SurfaceId = "white" | "ivory" | "mist" | "slate" | "midnight" | "charcoal"
+export const SURFACES = modelConstants.surfaces as Readonly<Record<SurfaceId, SurfaceSpec>>
 export const SURFACE_IDS = Object.keys(SURFACES) as [SurfaceId, ...SurfaceId[]]
 
 // ---------------------------------------------------------------------------
 // Fonts. Ids match the bundled catalog (document-export/fonts.ts); a test
 // checks they stay in sync. `latin-modern` is the built-in default face.
 
-export const THEME_TEXT_FONTS = [
-  "latin-modern", "source-serif-4", "lora", "eb-garamond", "playfair-display",
-  "inter", "source-sans-3", "ibm-plex-sans",
-] as const
-export const THEME_MONO_FONTS = ["jetbrains-mono", "ibm-plex-mono", "source-code-pro"] as const
+export type ThemeTextFont = "latin-modern" | "source-serif-4" | "lora" | "eb-garamond" | "playfair-display" | "inter" | "source-sans-3" | "ibm-plex-sans"
+export type ThemeMonoFont = "jetbrains-mono" | "ibm-plex-mono" | "source-code-pro"
+export const THEME_TEXT_FONTS = modelConstants.textFonts as unknown as readonly [ThemeTextFont, ...ThemeTextFont[]]
+export const THEME_MONO_FONTS = modelConstants.monoFonts as unknown as readonly [ThemeMonoFont, ...ThemeMonoFont[]]
 /** Display faces read well large but tire the eye in body text. */
-const HEADING_ONLY_FONTS = new Set<string>(["playfair-display"])
+const HEADING_ONLY_FONTS = new Set<string>(modelConstants.headingOnlyFonts)
 
-export const THEME_FONT_LABELS: Readonly<Record<string, string>> = {
-  "latin-modern": "Latin Modern Roman",
-  "source-serif-4": "Source Serif 4",
-  lora: "Lora",
-  "eb-garamond": "EB Garamond",
-  "playfair-display": "Playfair Display",
-  inter: "Inter",
-  "source-sans-3": "Source Sans 3",
-  "ibm-plex-sans": "IBM Plex Sans",
-  "jetbrains-mono": "JetBrains Mono",
-  "ibm-plex-mono": "IBM Plex Mono",
-  "source-code-pro": "Source Code Pro",
-}
-const SERIF_FONTS = new Set<string>(["latin-modern", "source-serif-4", "lora", "eb-garamond", "playfair-display"])
+export const THEME_FONT_LABELS: Readonly<Record<string, string>> = modelConstants.fontLabels
+const SERIF_FONTS = new Set<string>(modelConstants.serifFonts)
 
 /** Heading size ratios (h1..h6 in em of the body size). */
 export const TYPE_SCALES = {
@@ -88,19 +81,19 @@ export const STYLE_TOKENS_SCHEMA = z.object({
   headingFont: z.enum(THEME_TEXT_FONTS),
   monoFont: z.enum(THEME_MONO_FONTS),
   /** How much bigger headings are than body text. */
-  typeScale: z.enum(["compact", "standard", "expressive"]),
-  headingWeight: z.enum(["regular", "bold"]),
+  typeScale: z.enum(modelConstants.tokenEnums.typeScale as ["compact", "standard", "expressive"]),
+  headingWeight: z.enum(modelConstants.tokenEnums.headingWeight as ["regular", "bold"]),
   /** `accent` colors h1–h3 with the accent. */
-  headingColor: z.enum(["ink", "accent"]),
+  headingColor: z.enum(modelConstants.tokenEnums.headingColor as ["ink", "accent"]),
   /** `rule` draws a hairline under h1/h2; `bar` puts a short accent bar before h2. */
-  headingStyle: z.enum(["plain", "rule", "bar"]),
-  spacing: z.enum(["tight", "normal", "airy"]),
-  corners: z.enum(["square", "soft", "round"]),
-  tableStyle: z.enum(["minimal", "lined", "striped", "grid"]),
+  headingStyle: z.enum(modelConstants.tokenEnums.headingStyle as ["plain", "rule", "bar"]),
+  spacing: z.enum(modelConstants.tokenEnums.spacing as ["tight", "normal", "airy"]),
+  corners: z.enum(modelConstants.tokenEnums.corners as ["square", "soft", "round"]),
+  tableStyle: z.enum(modelConstants.tokenEnums.tableStyle as ["minimal", "lined", "striped", "grid"]),
   /** `indented` sets paragraphs apart with a first-line indent instead of a gap, as books and humanities papers do. */
-  paragraphStyle: z.enum(["spaced", "indented"]),
+  paragraphStyle: z.enum(modelConstants.tokenEnums.paragraphStyle as ["spaced", "indented"]),
   /** `small-caps` sets h1–h3 in small capitals. */
-  headingCase: z.enum(["normal", "small-caps"]),
+  headingCase: z.enum(modelConstants.tokenEnums.headingCase as ["normal", "small-caps"]),
 }).strict()
 export type StyleTokens = z.infer<typeof STYLE_TOKENS_SCHEMA>
 export type StyleTokenName = keyof StyleTokens
@@ -121,8 +114,10 @@ export type StyleOverrides = z.infer<typeof STYLE_OVERRIDES_SCHEMA>
 // ---------------------------------------------------------------------------
 // Presets.
 
+export type ThemeId = "classic" | "humanities" | "report" | "memo" | "spec" | "editorial"
+
 export interface ThemePreset {
-  id: string
+  id: ThemeId
   label: string
   description: string
   tokens: StyleTokens
@@ -130,42 +125,9 @@ export interface ThemePreset {
   chart: readonly [string, string, string, string, string, string]
 }
 
-export const THEME_PRESETS = [
-  {
-    id: "classic", label: "Classic", description: "Latin Modern on white, the LaTeX look.",
-    tokens: { surface: "white", accent: "#1d4ed8", bodyFont: "latin-modern", headingFont: "latin-modern", monoFont: "jetbrains-mono", typeScale: "standard", headingWeight: "bold", headingColor: "ink", headingStyle: "plain", spacing: "normal", corners: "soft", tableStyle: "minimal", paragraphStyle: "spaced", headingCase: "normal" },
-    chart: ["#1d4ed8", "#0f766e", "#c2410c", "#7c3aed", "#be123c", "#4d7c0f"],
-  },
-  {
-    id: "humanities", label: "Humanities", description: "EB Garamond, small-capital headings in oxblood, indented paragraphs. Essays, history, literature.",
-    tokens: { surface: "white", accent: "#7f1d1d", bodyFont: "eb-garamond", headingFont: "eb-garamond", monoFont: "source-code-pro", typeScale: "standard", headingWeight: "regular", headingColor: "accent", headingStyle: "plain", spacing: "normal", corners: "square", tableStyle: "lined", paragraphStyle: "indented", headingCase: "small-caps" },
-    chart: ["#7f1d1d", "#1e3a5f", "#4d6b2f", "#a16207", "#5b3a7a", "#6b6157"],
-  },
-  {
-    id: "report", label: "Report", description: "Source Serif text under Inter headings, numbered sections, a rule under each chapter.",
-    tokens: { surface: "white", accent: "#1e40af", bodyFont: "source-serif-4", headingFont: "inter", monoFont: "jetbrains-mono", typeScale: "standard", headingWeight: "bold", headingColor: "ink", headingStyle: "rule", spacing: "normal", corners: "soft", tableStyle: "lined", paragraphStyle: "spaced", headingCase: "normal" },
-    chart: ["#1e40af", "#0f766e", "#c2410c", "#7c3aed", "#be123c", "#4d7c0f"],
-  },
-  {
-    id: "memo", label: "Memo", description: "Inter throughout, compact headings, striped tables. Proposals, notes and product docs.",
-    tokens: { surface: "white", accent: "#2563eb", bodyFont: "inter", headingFont: "inter", monoFont: "jetbrains-mono", typeScale: "compact", headingWeight: "bold", headingColor: "ink", headingStyle: "plain", spacing: "normal", corners: "round", tableStyle: "striped", paragraphStyle: "spaced", headingCase: "normal" },
-    chart: ["#2563eb", "#14b8a6", "#f59e0b", "#8b5cf6", "#ec4899", "#64748b"],
-  },
-  {
-    id: "spec", label: "Spec", description: "IBM Plex, three-level numbering, gridded tables. Specifications, runbooks and API docs.",
-    tokens: { surface: "white", accent: "#0f766e", bodyFont: "ibm-plex-sans", headingFont: "ibm-plex-sans", monoFont: "ibm-plex-mono", typeScale: "standard", headingWeight: "bold", headingColor: "ink", headingStyle: "bar", spacing: "tight", corners: "soft", tableStyle: "grid", paragraphStyle: "spaced", headingCase: "normal" },
-    chart: ["#0f766e", "#2563eb", "#d97706", "#7c3aed", "#dc2626", "#475569"],
-  },
-  {
-    id: "editorial", label: "Editorial", description: "Playfair headings over Source Serif on ivory. Essays and reports.",
-    tokens: { surface: "ivory", accent: "#9a3412", bodyFont: "source-serif-4", headingFont: "playfair-display", monoFont: "ibm-plex-mono", typeScale: "expressive", headingWeight: "bold", headingColor: "ink", headingStyle: "rule", spacing: "airy", corners: "square", tableStyle: "lined", paragraphStyle: "spaced", headingCase: "normal" },
-    chart: ["#9a3412", "#3f6212", "#1e3a8a", "#a16207", "#6b21a8", "#57534e"],
-  },
-] as const satisfies readonly ThemePreset[]
-
-export type ThemeId = (typeof THEME_PRESETS)[number]["id"]
+export const THEME_PRESETS = modelConstants.presets as unknown as readonly ThemePreset[]
 export const THEME_IDS = THEME_PRESETS.map((preset) => preset.id) as [ThemeId, ...ThemeId[]]
-export const DEFAULT_THEME_ID: ThemeId = "classic"
+export const DEFAULT_THEME_ID = modelConstants.defaultThemeId as ThemeId
 /** Creation only. The desktop engine reads the same file for blank and agent drafts. */
 export function newDocumentPublishing() {
   return {

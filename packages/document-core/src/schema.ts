@@ -1,4 +1,5 @@
 import { z } from "zod"
+import modelConstants from "./model-constants.json"
 import { DOCUMENT_POLICY } from "@underleaf/contracts/config/policy"
 import { documentIntegrityIssues } from "@underleaf/contracts/document-integrity"
 import { FRONT_MATTER_SCHEMA } from "./front-matter"
@@ -142,7 +143,8 @@ export const TERMINAL_NODE_DATA_SCHEMA = z.object({
 }).passthrough()
 
 /** Every chart kind. The node type stays `barchart` so stored documents keep loading. */
-export const CHART_TYPES = ["bar", "horizontalBar", "stackedBar", "stackedHorizontalBar", "line", "area", "scatter", "pie", "donut"] as const
+export type ChartType = "bar" | "horizontalBar" | "stackedBar" | "stackedHorizontalBar" | "line" | "area" | "scatter" | "pie" | "donut"
+export const CHART_TYPES = modelConstants.chartTypes as unknown as readonly [ChartType, ...ChartType[]]
 export const CHART_TYPE_SCHEMA = z.enum(CHART_TYPES)
 const CHART_POINT_SCHEMA = z.union([
   z.tuple([z.number().finite(), z.number().finite()]),

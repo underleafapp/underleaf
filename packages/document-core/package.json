@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./model-constants.json": "./src/model-constants.json",
     "./schema": "./src/schema.ts",
     "./digest": "./src/digest.ts",
     "./identity": "./src/identity.ts",

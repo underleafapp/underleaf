@@ -432,7 +432,7 @@ pub(crate) fn publishing_patch(current: &Map<String, Value>, patch: &Map<String,
     }
     let mut themed = current.clone();
     if let Some(theme) = theme {
-        let id = theme.as_str().unwrap_or(theme::DEFAULT_THEME_ID);
+        let id = theme.as_str().unwrap_or(theme::default_theme_id());
         themed = match theme::apply_builtin_style(&themed, id) {
             Some(applied) => applied,
             None => theme::apply_style_patch(&themed, ThemeChange::Switch(theme.as_str()), StyleChange::Keep),

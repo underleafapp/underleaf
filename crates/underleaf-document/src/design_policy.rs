@@ -22,8 +22,10 @@ const STRIPPED_ELEMENT_KEYS: [&str; 16] = [
     "fontFamily", "fontSize", "lineSpacing", "lineHeight", "fontWeight", "letterSpacing", "color", "textColor", "backgroundColor", "background", "borderColor", "style", "className", "class", "css", "html",
 ];
 const DIVIDER_COLOR_TOKENS: [&str; 3] = ["rule", "ink", "accent"];
-/// The paper sizes print knows (`PAPER_SIZES_MM`, packages/document-export/src/page-geometry.ts).
-pub const PAPER_SIZES: [&str; 6] = ["a4", "us-letter", "legal", "a3", "a5", "b5"];
+/// The paper sizes print knows (`packages/document-core/src/model-constants.json`).
+pub fn paper_sizes() -> &'static [&'static str] {
+    crate::constants::paper_sizes()
+}
 
 /// A paper size by its name or a common one for it ("Letter", "US Letter", "A4").
 pub fn paper_size(name: &str) -> Option<&'static str> {
@@ -31,7 +33,7 @@ pub fn paper_size(name: &str) -> Option<&'static str> {
     match key.as_str() {
         "letter" | "usletter" => Some("us-letter"),
         "legal" | "uslegal" => Some("legal"),
-        _ => PAPER_SIZES.iter().copied().find(|size| size.replace('-', "") == key),
+        _ => paper_sizes().iter().copied().find(|size| size.replace('-', "") == key),
     }
 }
 
@@ -265,7 +267,7 @@ pub fn enforce_agent_design_policy(before: &DocumentState, after: &DocumentState
                         Some(previous) => next.insert("paperSize".into(), previous.clone()),
                         None => next.shift_remove("paperSize"),
                     };
-                    paper_note = Some(format!("paperSize \"{size}\" is not a paper size, so it was not set. Use one of {}.", PAPER_SIZES.join(", ")));
+                    paper_note = Some(format!("paperSize \"{size}\" is not a paper size, so it was not set. Use one of {}.", paper_sizes().join(", ")));
                 }
             }
         }

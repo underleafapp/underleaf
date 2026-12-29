@@ -16,7 +16,7 @@ use crate::preprocess::{CapturedFence, CitationToken, Preprocessed, preprocess_m
 use crate::shared::{CITE_CLOSE, CITE_OPEN, Diagnostic, FENCE_CLOSE, FENCE_OPEN, ID_CLOSE, ID_OPEN, Json, js_trim, utf16_len};
 use crate::visual_parse::parse_visual_fence;
 use underleaf_document::bibtex::{merge_bibliography_entries, parse_bibtex};
-use underleaf_document::node_schemas::CITATION_STYLES;
+use underleaf_document::node_schemas::citation_styles;
 
 #[derive(Default)]
 pub struct ParseContext {
@@ -542,7 +542,7 @@ fn bibtex_fence(fence: &CapturedFence, state: &mut BibliographyState, next_index
     let title = FENCE_TITLE.captures(&fence.info).and_then(|c| serde_json::from_str::<Value>(&c[1]).ok()).and_then(|v| v.as_str().map(String::from));
     let mut node = Json::new();
     node.insert("type".into(), "bibliography".into());
-    let style = style.filter(|s| CITATION_STYLES.contains(&s.as_str())).unwrap_or_else(|| "ieee".into());
+    let style = style.filter(|s| citation_styles().contains(&s.as_str())).unwrap_or_else(|| "ieee".into());
     node.insert("style".into(), style.into());
     if let Some(title) = title {
         node.insert("title".into(), title.into());

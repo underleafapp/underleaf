@@ -1,4 +1,5 @@
 import { z } from "zod"
+import modelConstants from "./model-constants.json"
 
 /**
  * Theorem-like blocks (amsthm): a container whose children are blocks.
@@ -11,8 +12,8 @@ import { z } from "zod"
  * - proof is unnumbered and cannot be referenced.
  * Counters run through the whole document (they do not reset per section).
  */
-export const THEOREM_KINDS = ["theorem", "lemma", "proposition", "corollary", "definition", "remark", "example", "proof"] as const
-export type TheoremKind = (typeof THEOREM_KINDS)[number]
+export type TheoremKind = "theorem" | "lemma" | "proposition" | "corollary" | "definition" | "remark" | "example" | "proof"
+export const THEOREM_KINDS = modelConstants.theoremKinds as unknown as readonly [TheoremKind, ...TheoremKind[]]
 
 export const THEOREM_NODE_DATA_SCHEMA = z.object({
   kind: z.enum(THEOREM_KINDS),

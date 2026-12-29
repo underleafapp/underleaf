@@ -14,8 +14,13 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-pub const THEOREM_KINDS: [&str; 8] = ["theorem", "lemma", "proposition", "corollary", "definition", "remark", "example", "proof"];
-pub const CALLOUT_VARIANTS: [&str; 6] = ["info", "warning", "tip", "note", "success", "error"];
+pub fn theorem_kinds() -> &'static [&'static str] {
+    underleaf_document::constants::theorem_kinds()
+}
+
+pub fn callout_variants() -> &'static [&'static str] {
+    underleaf_document::constants::callout_variants()
+}
 
 /// `::: {attributes}` at the start of a line. Group 1 is the colon run, group 2 the attributes.
 pub static DIV_OPENER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(:{3,})[ \t]*\{(.*)\}[ \t]*$").unwrap());
@@ -34,7 +39,7 @@ pub struct DivAttributes {
 }
 
 fn is_div_class(value: &str) -> bool {
-    matches!(value, "callout" | "columns" | "column") || THEOREM_KINDS.contains(&value)
+    matches!(value, "callout" | "columns" | "column") || theorem_kinds().contains(&value)
 }
 
 pub fn parse_div_attributes(text: &str) -> Option<DivAttributes> {
@@ -81,7 +86,7 @@ pub fn parse_div_attributes(text: &str) -> Option<DivAttributes> {
         return None;
     }
     if let Some((_, variant)) = values.iter().find(|(k, _)| k == "variant") {
-        if !CALLOUT_VARIANTS.contains(&variant.as_str()) {
+        if !callout_variants().contains(&variant.as_str()) {
             return None;
         }
     }

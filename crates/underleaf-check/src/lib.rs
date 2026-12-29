@@ -589,8 +589,8 @@ fn publishing_value_issues(publishing: Option<&Map<String, Value>>) -> Vec<Diagn
     if let Some(spacing) = publishing.get("lineSpacing").and_then(Value::as_f64).filter(|s| *s > 4.0) {
         add("publishing-line-spacing", format!("lineSpacing {spacing} is more than the page takes, so lines print with the default spacing. Use updatePublishing with a lineSpacing from 1 to 2."));
     }
-    if let Some(paper) = publishing.get("paperSize").and_then(Value::as_str).filter(|p| !underleaf_document::design_policy::PAPER_SIZES.contains(p)) {
-        add("publishing-paper-size", format!("paperSize \"{paper}\" is not a paper size, so the PDF is A4. Use one of {}.", underleaf_document::design_policy::PAPER_SIZES.join(", ")));
+    if let Some(paper) = publishing.get("paperSize").and_then(Value::as_str).filter(|p| !underleaf_document::design_policy::paper_sizes().contains(p)) {
+        add("publishing-paper-size", format!("paperSize \"{paper}\" is not a paper size, so the PDF is A4. Use one of {}.", underleaf_document::design_policy::paper_sizes().join(", ")));
     }
     out
 }

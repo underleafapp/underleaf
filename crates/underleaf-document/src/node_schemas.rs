@@ -10,9 +10,9 @@ use serde_json::Value;
 
 use crate::schema::*;
 
-pub const CITATION_STYLES: &[&str] = &["ieee", "apa", "chicago-author-date", "mla", "nature", "vancouver", "harvard-cite-them-right", "association-for-computing-machinery", "american-physics-society", "springer-basic"];
-pub const BIBLIOGRAPHY_ENTRY_TYPES: &[&str] = &["article", "inproceedings", "book", "chapter", "thesis", "report", "web", "misc"];
-pub const THEOREM_KINDS: &[&str] = &["theorem", "lemma", "proposition", "corollary", "definition", "remark", "example", "proof"];
+pub fn citation_styles() -> &'static [&'static str] { crate::constants::citation_styles() }
+pub fn bibliography_entry_types() -> &'static [&'static str] { crate::constants::bibliography_entry_types() }
+pub fn theorem_kinds() -> &'static [&'static str] { crate::constants::theorem_kinds() }
 
 static CITATION_KEY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[!$&'()*+\-./0-9:;<=>?@A-Z\[\]^_`a-z|]{1,128}$").unwrap());
 pub const CITATION_KEY_RULE: &str = "Citation keys are 1-128 printable ASCII characters without spaces or any of , { } \" # % ~ \\";
@@ -37,7 +37,7 @@ pub fn bibliography_entry() -> S {
     let short = || trimmed(1, 300);
     strict_object(vec![
         ("key", citation_key(), false),
-        ("type", S::Enum(BIBLIOGRAPHY_ENTRY_TYPES), false),
+        ("type", S::Enum(bibliography_entry_types()), false),
         ("title", trimmed(1, 1000), false),
         opt("authors", names()),
         opt("editors", names()),
@@ -62,7 +62,7 @@ pub fn bibliography_entries() -> S {
 }
 
 pub fn bibliography_node() -> S {
-    object(vec![("entries", bibliography_entries(), false), ("style", S::Enum(CITATION_STYLES), true), ("title", S::Trimmed { min: None, max: Some(80), pattern: None }, true)])
+    object(vec![("entries", bibliography_entries(), false), ("style", S::Enum(citation_styles()), true), ("title", S::Trimmed { min: None, max: Some(80), pattern: None }, true)])
 }
 
 pub fn cite_keys() -> S {
@@ -78,7 +78,7 @@ pub fn ref_node() -> S {
     object(vec![("target", ref_target(), false), ("form", S::Enum(&["full", "number", "page"]), true)])
 }
 pub fn theorem_node() -> S {
-    object(vec![("kind", S::Enum(THEOREM_KINDS), false), ("title", string_max(300), true)])
+    object(vec![("kind", S::Enum(theorem_kinds()), false), ("title", string_max(300), true)])
 }
 
 pub fn mermaid_node() -> S {

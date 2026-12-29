@@ -2,7 +2,7 @@
 //! top-level node; anything without a faithful spelling is kept as an
 //! `underleaf` JSON fence, which the parser accepts back unchanged.
 
-use crate::div::{CALLOUT_VARIANTS, THEOREM_KINDS};
+use crate::div::{callout_variants, theorem_kinds};
 use crate::shared::is_empty_text;
 use serde_json::Value;
 use underleaf_document::bibtex::serialize_bibtex_exact;
@@ -300,7 +300,7 @@ fn optional_text(value: Option<&Value>) -> Option<Option<&str>> {
 
 fn theorem_markdown(node: &Json, id: Option<&str>) -> Option<String> {
     let id = id?;
-    let kind = node.get("kind").and_then(Value::as_str).filter(|k| THEOREM_KINDS.contains(k))?;
+    let kind = node.get("kind").and_then(Value::as_str).filter(|k| theorem_kinds().contains(k))?;
     if !has_only(node, &["id", "type", "kind", "title", "children"]) {
         return None;
     }
@@ -317,7 +317,7 @@ fn callout_markdown(node: &Json, id: Option<&str>) -> Option<String> {
     let kids = children(node).filter(|c| !c.is_empty())?;
     let variant = match node.get("variant") {
         None => None,
-        Some(Value::String(v)) if CALLOUT_VARIANTS.contains(&v.as_str()) => Some(v.as_str()),
+        Some(Value::String(v)) if callout_variants().contains(&v.as_str()) => Some(v.as_str()),
         _ => return None,
     };
     let icon = optional_text(node.get("icon"))?;

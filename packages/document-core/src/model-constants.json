@@ -1,0 +1,122 @@
+{
+  "defaultThemeId": "classic",
+  "minAccentContrast": 3,
+  "surfaces": {
+    "white": { "label": "White", "dark": false, "bg": "#ffffff", "ink": "#1b1b1b", "muted": "#5c5f66", "faint": "#8a8d93", "rule": "#d7d8db", "fill": "#f4f4f5", "mark": "#fff3a3" },
+    "ivory": { "label": "Ivory", "dark": false, "bg": "#fbf8f1", "ink": "#24211c", "muted": "#6b6457", "faint": "#9a9284", "rule": "#e2dacb", "fill": "#f2ece0", "mark": "#f8e7a1" },
+    "mist": { "label": "Mist", "dark": false, "bg": "#f6f8fa", "ink": "#1c2128", "muted": "#57606a", "faint": "#8c959f", "rule": "#d0d7de", "fill": "#e9edf1", "mark": "#fdf0a6" },
+    "slate": { "label": "Slate", "dark": true, "bg": "#1f2530", "ink": "#e7eaf0", "muted": "#a5aebd", "faint": "#7b8596", "rule": "#3a4253", "fill": "#283041", "mark": "#5a4d1c" },
+    "midnight": { "label": "Midnight", "dark": true, "bg": "#0f172a", "ink": "#e2e8f0", "muted": "#94a3b8", "faint": "#64748b", "rule": "#2c3a52", "fill": "#1a2540", "mark": "#4f461a" },
+    "charcoal": { "label": "Charcoal", "dark": true, "bg": "#18181b", "ink": "#ececee", "muted": "#a1a1aa", "faint": "#71717a", "rule": "#3a3a40", "fill": "#232327", "mark": "#4d4419" }
+  },
+  "textFonts": [
+    "latin-modern", "source-serif-4", "lora", "eb-garamond", "playfair-display",
+    "inter", "source-sans-3", "ibm-plex-sans"
+  ],
+  "headingOnlyFonts": ["playfair-display"],
+  "monoFonts": ["jetbrains-mono", "ibm-plex-mono", "source-code-pro"],
+  "serifFonts": ["latin-modern", "source-serif-4", "lora", "eb-garamond", "playfair-display"],
+  "fontLabels": {
+    "latin-modern": "Latin Modern Roman",
+    "source-serif-4": "Source Serif 4",
+    "lora": "Lora",
+    "eb-garamond": "EB Garamond",
+    "playfair-display": "Playfair Display",
+    "inter": "Inter",
+    "source-sans-3": "Source Sans 3",
+    "ibm-plex-sans": "IBM Plex Sans",
+    "jetbrains-mono": "JetBrains Mono",
+    "ibm-plex-mono": "IBM Plex Mono",
+    "source-code-pro": "Source Code Pro"
+  },
+  "styleTokenNames": [
+    "surface", "accent", "bodyFont", "headingFont", "monoFont",
+    "typeScale", "headingWeight", "headingColor", "headingStyle",
+    "spacing", "corners", "tableStyle", "paragraphStyle", "headingCase"
+  ],
+  "tokenEnums": {
+    "typeScale": ["compact", "standard", "expressive"],
+    "headingWeight": ["regular", "bold"],
+    "headingColor": ["ink", "accent"],
+    "headingStyle": ["plain", "rule", "bar"],
+    "spacing": ["tight", "normal", "airy"],
+    "corners": ["square", "soft", "round"],
+    "tableStyle": ["minimal", "lined", "striped", "grid"],
+    "paragraphStyle": ["spaced", "indented"],
+    "headingCase": ["normal", "small-caps"]
+  },
+  "presets": [
+    {
+      "id": "classic",
+      "label": "Classic",
+      "description": "Latin Modern on white, the LaTeX look.",
+      "tokens": { "surface": "white", "accent": "#1d4ed8", "bodyFont": "latin-modern", "headingFont": "latin-modern", "monoFont": "jetbrains-mono", "typeScale": "standard", "headingWeight": "bold", "headingColor": "ink", "headingStyle": "plain", "spacing": "normal", "corners": "soft", "tableStyle": "minimal", "paragraphStyle": "spaced", "headingCase": "normal" },
+      "chart": ["#1d4ed8", "#0f766e", "#c2410c", "#7c3aed", "#be123c", "#4d7c0f"],
+      "fontSize": 11,
+      "lineSpacing": 0.65
+    },
+    {
+      "id": "humanities",
+      "label": "Humanities",
+      "description": "EB Garamond, small-capital headings in oxblood, indented paragraphs. Essays, history, literature.",
+      "tokens": { "surface": "white", "accent": "#7f1d1d", "bodyFont": "eb-garamond", "headingFont": "eb-garamond", "monoFont": "source-code-pro", "typeScale": "standard", "headingWeight": "regular", "headingColor": "accent", "headingStyle": "plain", "spacing": "normal", "corners": "square", "tableStyle": "lined", "paragraphStyle": "indented", "headingCase": "small-caps" },
+      "chart": ["#7f1d1d", "#1e3a5f", "#4d6b2f", "#a16207", "#5b3a7a", "#6b6157"],
+      "fontSize": 12,
+      "lineSpacing": 0.65
+    },
+    {
+      "id": "report",
+      "label": "Report",
+      "description": "Source Serif text under Inter headings, numbered sections, a rule under each chapter.",
+      "tokens": { "surface": "white", "accent": "#1e40af", "bodyFont": "source-serif-4", "headingFont": "inter", "monoFont": "jetbrains-mono", "typeScale": "standard", "headingWeight": "bold", "headingColor": "ink", "headingStyle": "rule", "spacing": "normal", "corners": "soft", "tableStyle": "lined", "paragraphStyle": "spaced", "headingCase": "normal" },
+      "chart": ["#1e40af", "#0f766e", "#c2410c", "#7c3aed", "#be123c", "#4d7c0f"],
+      "fontSize": 11,
+      "lineSpacing": 0.65
+    },
+    {
+      "id": "memo",
+      "label": "Memo",
+      "description": "Inter throughout, compact headings, striped tables. Proposals, notes and product docs.",
+      "tokens": { "surface": "white", "accent": "#2563eb", "bodyFont": "inter", "headingFont": "inter", "monoFont": "jetbrains-mono", "typeScale": "compact", "headingWeight": "bold", "headingColor": "ink", "headingStyle": "plain", "spacing": "normal", "corners": "round", "tableStyle": "striped", "paragraphStyle": "spaced", "headingCase": "normal" },
+      "chart": ["#2563eb", "#14b8a6", "#f59e0b", "#8b5cf6", "#ec4899", "#64748b"],
+      "fontSize": 10.5,
+      "lineSpacing": 0.65
+    },
+    {
+      "id": "spec",
+      "label": "Spec",
+      "description": "IBM Plex, three-level numbering, gridded tables. Specifications, runbooks and API docs.",
+      "tokens": { "surface": "white", "accent": "#0f766e", "bodyFont": "ibm-plex-sans", "headingFont": "ibm-plex-sans", "monoFont": "ibm-plex-mono", "typeScale": "standard", "headingWeight": "bold", "headingColor": "ink", "headingStyle": "bar", "spacing": "tight", "corners": "soft", "tableStyle": "grid", "paragraphStyle": "spaced", "headingCase": "normal" },
+      "chart": ["#0f766e", "#2563eb", "#d97706", "#7c3aed", "#dc2626", "#475569"],
+      "fontSize": 10.5,
+      "lineSpacing": 0.65
+    },
+    {
+      "id": "editorial",
+      "label": "Editorial",
+      "description": "Playfair headings over Source Serif on ivory. Essays and reports.",
+      "tokens": { "surface": "ivory", "accent": "#9a3412", "bodyFont": "source-serif-4", "headingFont": "playfair-display", "monoFont": "ibm-plex-mono", "typeScale": "expressive", "headingWeight": "bold", "headingColor": "ink", "headingStyle": "rule", "spacing": "airy", "corners": "square", "tableStyle": "lined", "paragraphStyle": "spaced", "headingCase": "normal" },
+      "chart": ["#9a3412", "#3f6212", "#1e3a8a", "#a16207", "#6b21a8", "#57534e"],
+      "fontSize": 11,
+      "lineSpacing": 0.8
+    }
+  ],
+  "chartTypes": ["bar", "horizontalBar", "stackedBar", "stackedHorizontalBar", "line", "area", "scatter", "pie", "donut"],
+  "entryKinds": ["problem", "stats", "timeline", "memo", "signature", "resume", "invoice", "cover"],
+  "citationStyles": [
+    "ieee", "apa", "chicago-author-date", "mla", "nature", "vancouver",
+    "harvard-cite-them-right", "association-for-computing-machinery",
+    "american-physics-society", "springer-basic"
+  ],
+  "bibliographyEntryTypes": ["article", "inproceedings", "book", "chapter", "thesis", "report", "web", "misc"],
+  "theoremKinds": ["theorem", "lemma", "proposition", "corollary", "definition", "remark", "example", "proof"],
+  "calloutVariants": ["info", "warning", "tip", "note", "success", "error"],
+  "paperSizesMm": {
+    "a4": [210, 297],
+    "us-letter": [215.9, 279.4],
+    "legal": [215.9, 355.6],
+    "a3": [297, 420],
+    "a5": [148, 210],
+    "b5": [176, 250]
+  }
+}

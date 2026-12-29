@@ -1,4 +1,5 @@
 import { z } from "zod"
+import modelConstants from "./model-constants.json"
 
 /**
  * Record blocks ("entries"): content that is a set of named fields rather
@@ -11,8 +12,8 @@ import { z } from "zod"
  *
  * Text fields are plain text. Problem fields also accept inline `$…$` math.
  */
-export const ENTRY_KINDS = ["problem", "stats", "timeline", "memo", "signature", "resume", "invoice", "cover"] as const
-export type EntryKind = (typeof ENTRY_KINDS)[number]
+export type EntryKind = "problem" | "stats" | "timeline" | "memo" | "signature" | "resume" | "invoice" | "cover"
+export const ENTRY_KINDS = modelConstants.entryKinds as unknown as readonly [EntryKind, ...EntryKind[]]
 
 export type EntryFieldInput = "text" | "multiline" | "toggle" | "pairs"
 

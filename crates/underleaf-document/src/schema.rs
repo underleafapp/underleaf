@@ -398,8 +398,6 @@ impl S {
 
 // ---- block data schemas (document-core/src/schema.ts, entry.ts) ----
 
-const CHART_TYPES: &[&str] = &["bar", "horizontalBar", "stackedBar", "stackedHorizontalBar", "line", "area", "scatter", "pie", "donut"];
-const ENTRY_KINDS: &[&str] = &["problem", "stats", "timeline", "memo", "signature", "resume", "invoice", "cover"];
 const SIGNATURE_IMAGE_MAX: usize = 4_000_000;
 static SIGNATURE_IMAGE_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^data:image/(?:png|jpeg|webp|gif|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$").unwrap());
 
@@ -408,7 +406,7 @@ fn chart_point() -> S {
 }
 
 pub fn chart_type() -> S {
-    S::Enum(CHART_TYPES)
+    S::Enum(crate::constants::chart_types())
 }
 pub fn chart_labels() -> S {
     array(string())
@@ -451,7 +449,7 @@ pub fn entry_field(key: &str) -> Option<S> {
     let long = || string_max(20000);
     let opt_short = |k: &'static str| (k, string_max(500), true);
     Some(match key {
-        "kind" => S::Enum(ENTRY_KINDS),
+        "kind" => S::Enum(crate::constants::entry_kinds()),
         "variant" => string_max(40),
         "name" | "title" | "cc" | "date" | "subject" | "to" | "number" | "issued" | "due" | "author" | "college" | "registrationNumber" => short(),
         "links" => array_max(strict_object(vec![("label", string_max(200), false), ("url", string_max(2000), true)]), 20),

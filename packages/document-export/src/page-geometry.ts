@@ -1,17 +1,12 @@
+import modelConstants from "@underleaf/document-core/model-constants.json"
+
 /**
  * Paper sizes and margins, in millimetres. The one table the print
  * stylesheet and the editor pages share.
  */
 export type PublishingMargin = "compact" | "normal" | "wide"
 
-export const PAPER_SIZES_MM: Readonly<Record<string, readonly [width: number, height: number]>> = {
-  a4: [210, 297],
-  "us-letter": [215.9, 279.4],
-  legal: [215.9, 355.6],
-  a3: [297, 420],
-  a5: [148, 210],
-  b5: [176, 250],
-}
+export const PAPER_SIZES_MM: Readonly<Record<string, readonly [width: number, height: number]>> = modelConstants.paperSizesMm as unknown as Readonly<Record<string, readonly [number, number]>>
 
 export const MARGINS_MM: Readonly<Record<PublishingMargin, number>> = { compact: 15, normal: 25, wide: 35 }
 

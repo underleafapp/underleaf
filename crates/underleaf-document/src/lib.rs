@@ -7,6 +7,7 @@
 pub mod canonical;
 pub mod bibtex;
 pub mod bibtex_text;
+pub mod constants;
 pub mod delta;
 pub mod design_policy;
 pub mod drawing_glyphs;

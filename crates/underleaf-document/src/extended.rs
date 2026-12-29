@@ -315,10 +315,10 @@ fn pending_schema(node_type: &str, field: &str) -> Option<crate::schema::S> {
         ("cite", "keys") => crate::node_schemas::cite_keys(),
         ("cite", "locator") => s::S::Trimmed { min: Some(1), max: Some(80), pattern: None },
         ("cite", "form") => s::S::Enum(&["normal", "prose"]),
-        ("theorem", "kind") => s::S::Enum(crate::node_schemas::THEOREM_KINDS),
+        ("theorem", "kind") => s::S::Enum(crate::node_schemas::theorem_kinds()),
         ("theorem", "title") => s::string_max(300),
         ("bibliography", "entries") => crate::node_schemas::bibliography_entries(),
-        ("bibliography", "style") => s::S::Enum(crate::node_schemas::CITATION_STYLES),
+        ("bibliography", "style") => s::S::Enum(crate::node_schemas::citation_styles()),
         ("bibliography", "title") => s::S::Trimmed { min: None, max: Some(80), pattern: None },
         _ => return None,
     })

@@ -8,50 +8,29 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde_json::{Map, Value, json};
 
+use crate::constants::{CONSTANTS, PresetSpec, token_enum};
 use crate::schema::{S, check, strict_object};
 
-pub const SURFACE_IDS: &[&str] = &["white", "ivory", "mist", "slate", "midnight", "charcoal"];
-pub const THEME_TEXT_FONTS: &[&str] = &["latin-modern", "source-serif-4", "lora", "eb-garamond", "playfair-display", "inter", "source-sans-3", "ibm-plex-sans"];
-/// Text faces allowed as the body font: display faces read well large only.
-const BODY_FONTS: &[&str] = &["latin-modern", "source-serif-4", "lora", "eb-garamond", "inter", "source-sans-3", "ibm-plex-sans"];
-pub const THEME_MONO_FONTS: &[&str] = &["jetbrains-mono", "ibm-plex-mono", "source-code-pro"];
-pub const MIN_ACCENT_CONTRAST: f64 = 3.0;
-pub const DEFAULT_THEME_ID: &str = "classic";
-
-/// Token names in schema order.
-pub const STYLE_TOKEN_NAMES: &[&str] = &[
-    "surface", "accent", "bodyFont", "headingFont", "monoFont", "typeScale", "headingWeight", "headingColor", "headingStyle", "spacing", "corners", "tableStyle", "paragraphStyle", "headingCase",
-];
-
-/// (id, label, tokens in `STYLE_TOKEN_NAMES` order, font size and line spacing the built-in style sets)
-pub struct Preset {
-    pub id: &'static str,
-    pub label: &'static str,
-    pub tokens: [&'static str; 14],
-    pub font_size: f64,
-    pub line_spacing: f64,
-}
-
-pub const PRESETS: &[Preset] = &[
-    Preset { id: "classic", label: "Classic", tokens: ["white", "#1d4ed8", "latin-modern", "latin-modern", "jetbrains-mono", "standard", "bold", "ink", "plain", "normal", "soft", "minimal", "spaced", "normal"], font_size: 11.0, line_spacing: 0.65 },
-    Preset { id: "humanities", label: "Humanities", tokens: ["white", "#7f1d1d", "eb-garamond", "eb-garamond", "source-code-pro", "standard", "regular", "accent", "plain", "normal", "square", "lined", "indented", "small-caps"], font_size: 12.0, line_spacing: 0.65 },
-    Preset { id: "report", label: "Report", tokens: ["white", "#1e40af", "source-serif-4", "inter", "jetbrains-mono", "standard", "bold", "ink", "rule", "normal", "soft", "lined", "spaced", "normal"], font_size: 11.0, line_spacing: 0.65 },
-    Preset { id: "memo", label: "Memo", tokens: ["white", "#2563eb", "inter", "inter", "jetbrains-mono", "compact", "bold", "ink", "plain", "normal", "round", "striped", "spaced", "normal"], font_size: 10.5, line_spacing: 0.65 },
-    Preset { id: "spec", label: "Spec", tokens: ["white", "#0f766e", "ibm-plex-sans", "ibm-plex-sans", "ibm-plex-mono", "standard", "bold", "ink", "bar", "tight", "soft", "grid", "spaced", "normal"], font_size: 10.5, line_spacing: 0.65 },
-    Preset { id: "editorial", label: "Editorial", tokens: ["ivory", "#9a3412", "source-serif-4", "playfair-display", "ibm-plex-mono", "expressive", "bold", "ink", "rule", "airy", "square", "lined", "spaced", "normal"], font_size: 11.0, line_spacing: 0.8 },
-];
+pub fn surface_ids() -> &'static [&'static str] { CONSTANTS.surface_ids }
+pub fn text_fonts() -> &'static [&'static str] { CONSTANTS.text_fonts }
+pub fn body_fonts() -> &'static [&'static str] { CONSTANTS.body_fonts }
+pub fn mono_fonts() -> &'static [&'static str] { CONSTANTS.mono_fonts }
+pub fn min_accent_contrast() -> f64 { CONSTANTS.min_accent_contrast }
+pub fn default_theme_id() -> &'static str { CONSTANTS.default_theme_id }
+pub fn style_token_names() -> &'static [&'static str] { CONSTANTS.style_token_names }
+pub fn presets() -> &'static [PresetSpec] { CONSTANTS.presets }
 
 pub fn theme_ids() -> Vec<&'static str> {
-    PRESETS.iter().map(|p| p.id).collect()
+    presets().iter().map(|p| p.id).collect()
 }
 
 /// The preset for an id; an unknown or missing id is the default theme.
-pub fn preset(id: Option<&Value>) -> &'static Preset {
-    id.and_then(Value::as_str).and_then(|id| PRESETS.iter().find(|p| p.id == id)).unwrap_or(&PRESETS[0])
+pub fn preset(id: Option<&Value>) -> &'static PresetSpec {
+    id.and_then(Value::as_str).and_then(|id| presets().iter().find(|p| p.id == id)).unwrap_or(&presets()[0])
 }
 
 fn token_index(name: &str) -> Option<usize> {
-    STYLE_TOKEN_NAMES.iter().position(|n| *n == name)
+    style_token_names().iter().position(|n| *n == name)
 }
 
 // ---------------------------------------------------------------------------
@@ -92,21 +71,12 @@ static HEX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^#(?:[0-9a-f]{3}
 /// The schema of one style token, or `None` for a name that is not a token.
 pub fn token_schema(name: &str) -> Option<S> {
     Some(match name {
-        "surface" => S::Enum(SURFACE_IDS),
+        "surface" => S::Enum(surface_ids()),
         "accent" => S::Trimmed { min: None, max: None, pattern: Some((&HEX, "accent must be a hex color like #1d4ed8")) },
-        "bodyFont" => S::Enum(THEME_TEXT_FONTS),
-        "headingFont" => S::Enum(THEME_TEXT_FONTS),
-        "monoFont" => S::Enum(THEME_MONO_FONTS),
-        "typeScale" => S::Enum(&["compact", "standard", "expressive"]),
-        "headingWeight" => S::Enum(&["regular", "bold"]),
-        "headingColor" => S::Enum(&["ink", "accent"]),
-        "headingStyle" => S::Enum(&["plain", "rule", "bar"]),
-        "spacing" => S::Enum(&["tight", "normal", "airy"]),
-        "corners" => S::Enum(&["square", "soft", "round"]),
-        "tableStyle" => S::Enum(&["minimal", "lined", "striped", "grid"]),
-        "paragraphStyle" => S::Enum(&["spaced", "indented"]),
-        "headingCase" => S::Enum(&["normal", "small-caps"]),
-        _ => return None,
+        "bodyFont" => S::Enum(text_fonts()),
+        "headingFont" => S::Enum(text_fonts()),
+        "monoFont" => S::Enum(mono_fonts()),
+        other => S::Enum(token_enum(other)?),
     })
 }
 
@@ -116,8 +86,8 @@ fn token_issue(token: &str, value: &Value) -> Option<String> {
     if let Some(issue) = check(&schema, value) {
         return Some(issue.message);
     }
-    if token == "bodyFont" && value.as_str() == Some("playfair-display") {
-        return Some("playfair-display is a display face: use it as headingFont only".into());
+    if token == "bodyFont" && value.as_str().is_some_and(|id| !body_fonts().contains(&id)) {
+        return Some(format!("{} is a display face: use it as headingFont only", value.as_str().unwrap()));
     }
     None
 }
@@ -125,7 +95,7 @@ fn token_issue(token: &str, value: &Value) -> Option<String> {
 /// The allowed values of an enum token, for error messages.
 pub fn token_options(token: &str) -> Option<Vec<&'static str>> {
     match token {
-        "bodyFont" => Some(BODY_FONTS.to_vec()),
+        "bodyFont" => Some(body_fonts().to_vec()),
         "accent" => None,
         _ => match token_schema(token)? {
             S::Enum(options) => Some(options.to_vec()),
@@ -137,12 +107,12 @@ pub fn token_options(token: &str) -> Option<Vec<&'static str>> {
 /// `STYLE_OVERRIDES_SCHEMA`: any subset of the tokens, each value checked, nothing else.
 fn overrides_schema() -> S {
     strict_object(
-        STYLE_TOKEN_NAMES
+        style_token_names()
             .iter()
             .map(|name| {
                 let schema = match *name {
                     // The refine on bodyFont is checked apart from the enum.
-                    "bodyFont" => S::Enum(BODY_FONTS),
+                    "bodyFont" => S::Enum(body_fonts()),
                     other => token_schema(other).unwrap(),
                 };
                 (*name, schema, true)
@@ -177,7 +147,7 @@ pub fn style_issues(theme: Option<&Value>, style: Option<&Value>) -> Vec<StyleIs
     let mut issues = Vec::new();
     let theme = theme.filter(|t| !t.is_null());
     if let Some(theme) = theme {
-        let known = theme.as_str().is_some_and(|id| PRESETS.iter().any(|p| p.id == id));
+        let known = theme.as_str().is_some_and(|id| presets().iter().any(|p| p.id == id));
         if !known {
             issues.push(StyleIssue { token: "theme".into(), message: format!("Unknown theme {}. Use one of: {}.", theme, theme_ids().join(", ")) });
         }
@@ -193,7 +163,7 @@ pub fn style_issues(theme: Option<&Value>, style: Option<&Value>) -> Vec<StyleIs
             continue;
         }
         if token_index(token).is_none() {
-            issues.push(StyleIssue { token: token.clone(), message: format!("Unknown style token \"{token}\". Allowed: {}. There is no raw CSS.", STYLE_TOKEN_NAMES.join(", ")) });
+            issues.push(StyleIssue { token: token.clone(), message: format!("Unknown style token \"{token}\". Allowed: {}. There is no raw CSS.", style_token_names().join(", ")) });
             continue;
         }
         if let Some(message) = token_issue(token, value) {
@@ -209,32 +179,18 @@ pub fn style_issues(theme: Option<&Value>, style: Option<&Value>) -> Vec<StyleIs
     let surface_id = overrides.get("surface").and_then(Value::as_str).unwrap_or(chosen.tokens[0]);
     let accent_override = overrides.get("accent").and_then(Value::as_str).filter(|a| !a.is_empty());
     if let Some(accent) = accent_override {
-        let background = surface_background(surface_id);
-        let ratio = contrast_ratio(accent, background);
-        if ratio < MIN_ACCENT_CONTRAST {
-            let shade = if surface_is_dark(surface_id) { "lighter" } else { "darker" };
+        let surface = crate::constants::surface(surface_id).unwrap_or(&crate::constants::CONSTANTS.surfaces[0]);
+        let ratio = contrast_ratio(accent, surface.bg);
+        let min_contrast = min_accent_contrast();
+        if ratio < min_contrast {
+            let shade = if surface.dark { "lighter" } else { "darker" };
             issues.push(StyleIssue {
                 token: "accent".into(),
-                message: format!("Accent {accent} is too faint on the {surface_id} surface (contrast {ratio:.1}:1, needs {MIN_ACCENT_CONTRAST}:1). Pick a {shade} color."),
+                message: format!("Accent {accent} is too faint on the {surface_id} surface (contrast {ratio:.1}:1, needs {min_contrast}:1). Pick a {shade} color."),
             });
         }
     }
     issues
-}
-
-fn surface_background(id: &str) -> &'static str {
-    match id {
-        "ivory" => "#fbf8f1",
-        "mist" => "#f6f8fa",
-        "slate" => "#1f2530",
-        "midnight" => "#0f172a",
-        "charcoal" => "#18181b",
-        _ => "#ffffff",
-    }
-}
-
-fn surface_is_dark(id: &str) -> bool {
-    matches!(id, "slate" | "midnight" | "charcoal")
 }
 
 /// Overrides with invalid entries dropped: what a renderer may trust from stored data.
@@ -275,7 +231,10 @@ pub fn apply_style_patch(publishing: &Map<String, Value>, theme: ThemeChange, st
     if let ThemeChange::Switch(id) = theme {
         next.shift_remove("style");
         match id {
-            None | Some(DEFAULT_THEME_ID) => {
+            None => {
+                next.shift_remove("theme");
+            }
+            Some(id) if id == default_theme_id() => {
                 next.shift_remove("theme");
             }
             Some(id) => {
@@ -321,9 +280,9 @@ fn number(value: f64) -> Value {
 /// A built-in style written into publishing settings (`applyStyleValues` with that style's own values):
 /// the theme and text measures are set, the style overrides cleared and `styleRef` recorded.
 pub fn apply_builtin_style(publishing: &Map<String, Value>, theme_id: &str) -> Option<Map<String, Value>> {
-    let preset = PRESETS.iter().find(|p| p.id == theme_id)?;
+    let preset = presets().iter().find(|p| p.id == theme_id)?;
     let mut next = publishing.clone();
-    if preset.id == DEFAULT_THEME_ID {
+    if preset.id == default_theme_id() {
         next.shift_remove("theme");
     } else {
         next.insert("theme".into(), json!(preset.id));

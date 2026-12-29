@@ -103,10 +103,10 @@ Group writes with one fresh reviewId per request. Use underleaf_document share_s
 pub fn quick_reference(scoped: bool) -> Value {
     use underleaf_document::theme;
     let mut tokens = serde_json::Map::new();
-    for &key in theme::STYLE_TOKEN_NAMES {
+    for &key in theme::style_token_names() {
         tokens.insert(key.into(), match theme::token_options(key) {
             Some(values) => serde_json::json!(values),
-            None => serde_json::json!(format!("#rrggbb (contrast >= {}:1)", theme::MIN_ACCENT_CONTRAST)),
+            None => serde_json::json!(format!("#rrggbb (contrast >= {}:1)", theme::min_accent_contrast())),
         });
     }
     serde_json::json!({
@@ -120,7 +120,7 @@ pub fn quick_reference(scoped: bool) -> Value {
                 "sections":[{"heading":"Next step","text":"Confirm room availability."}]}
         }) },
         "styleTokens": tokens,
-        "paperSizes": underleaf_document::design_policy::PAPER_SIZES,
+        "paperSizes": underleaf_document::design_policy::paper_sizes(),
         "example": "---\ntitle: Field notes\ntheme: report\nstyle:\n  accent: \"#0f766e\"\n  body-font: lora\nmargin: compact\n---\n\n# Findings {#findings}\n\nWe counted thirteen samples.",
         "frontMatterYaml": [
             "title", "subtitle", "author", "affiliation", "abstract", "keywords", "date",
@@ -139,8 +139,8 @@ pub fn quick_reference(scoped: bool) -> Value {
             "entry": "```entry\n{\"kind\":\"stats\",\"figures\":[{\"value\":\"13\",\"label\":\"Samples\"}]}\n```",
             "divs": ["::: {.callout variant=\"tip\" title=\"Tip\"}\nSave a copy.\n:::", "::: {.columns}\n::: {.column width=\"50%\"}\nLeft\n:::\n::: {.column width=\"50%\"}\nRight\n:::\n:::", "::: {.lemma #lemma-one}\nEvery square is a rectangle.\n:::"]
         },
-        "chartTypes": ["bar","horizontalBar","stackedBar","stackedHorizontalBar","line","area","scatter","pie","donut"],
-        "entryKinds": ["stats","timeline","memo","signature","problem","resume","invoice"],
+        "chartTypes": underleaf_document::constants::chart_types(),
+        "entryKinds": underleaf_document::constants::entry_kinds().iter().copied().filter(|k| *k != "cover").collect::<Vec<_>>(),
         "drawing": "Grid: 100 wide, boardHeight / 8 tall. Set boardHeight (integer 80–2400, default 600) in a drawing fence or with setElementProperties. Example: boardHeight 320 gives 100×40. from/to/at/center take [x,y], id.anchor or {ref,anchor,dx?,dy?}. Anchors: center, top, bottom, left, right, top-left, top-right, bottom-left, bottom-right. Use unique shape ids.",
         "workflow": [
             if scoped { "Work in the open document with insert_markdown, replace_markdown or operations. The target is automatic." }

@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::div::{DIV_CLOSER, DIV_OPENER, THEOREM_KINDS, parse_div_attributes};
+use crate::div::{DIV_CLOSER, DIV_OPENER, theorem_kinds, parse_div_attributes};
 use crate::shared::{Diagnostic, image_attributes};
 
 static FENCE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^ {0,3}(`{3,}|~{3,})(.*)$").unwrap());
@@ -17,7 +17,7 @@ static LEADING_ESCAPED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*(?:\
 static CLASS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\.([A-Za-z][\w-]*)").unwrap());
 
 fn div_classes() -> Vec<&'static str> {
-    let mut all: Vec<&str> = THEOREM_KINDS.to_vec();
+    let mut all: Vec<&str> = theorem_kinds().to_vec();
     all.extend(["callout", "columns", "column", "figure"]);
     all
 }
