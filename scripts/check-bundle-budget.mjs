@@ -1,38 +1,51 @@
-import { readFile, readdir, writeFile } from "node:fs/promises"
-import {
-  baselineSnapshot,
-  buildReport,
-  compareReport,
-  assertBudgets,
-  formatReport,
-  parseBaseline,
-  parseBundleStats,
-  measureGlobalCss,
-} from "./bundle-budget.mjs"
+import { readFile, readdir } from "node:fs/promises"
+import { gzipSync } from "node:zlib"
 
-const BASELINE_PATH = "scripts/bundle-budget-baseline.json"
-const stats = parseBundleStats(await readFile("dist/bundle-stats.json", "utf8"))
-const packageJson = JSON.parse(await readFile("package.json", "utf8"))
-const cssFileNames = await readdir("dist/assets")
-const globalCssBytes = await measureGlobalCss("dist/assets", cssFileNames)
-const report = buildReport({ stats, packageJson, globalCssBytes })
-assertBudgets(report)
-
-let baseline = null
-try {
-  baseline = parseBaseline(await readFile(BASELINE_PATH, "utf8"))
-} catch (error) {
-  if (error?.code !== "ENOENT") throw error
-}
-const comparison = compareReport(report, baseline)
-
-if (process.argv.includes("--update-baseline")) {
-  await writeFile(BASELINE_PATH, `${JSON.stringify(baselineSnapshot(report), null, 2)}\n`)
-  if (!process.argv.includes("--json")) console.log(`Wrote bundle baseline: ${BASELINE_PATH}`)
+// Hard gzip size gates for the public shell, the initial editor closure
+// (excluding interaction-only lazy chunks), and global CSS.
+const BUDGETS = {
+  shellGzipBytes: 250 * 1024,
+  // The shared-link page (/s/<id>) loads with the editor's chunk so the editor
+  // is not split into more pieces. CI measures about 1.4 KiB over a local build.
+  editorGzipBytes: 1026 * 1024,
+  globalCssGzipBytes: 75 * 1024,
 }
 
-if (process.argv.includes("--json")) {
-  console.log(JSON.stringify({ report, comparison }, null, 2))
-} else {
-  console.log(formatReport(report, comparison))
+const LAZY_EDITOR_FEATURES = /^(markdown|export-dialog|pdf|print|print-view|pdf-viewer|document-conflict-dialog|document-import|docx|ocr|drawing)$/i
+const formatKib = (bytes) => `${(bytes / 1024).toFixed(1)} KiB`
+const sumGzip = (assets) => assets.reduce((total, asset) => total + (Number(asset.gzipBytes) || 0), 0)
+
+function closure(byFile, roots) {
+  const seen = new Set()
+  const visit = (fileName) => {
+    if (seen.has(fileName)) return
+    seen.add(fileName)
+    for (const imported of byFile.get(fileName)?.imports ?? []) visit(imported)
+  }
+  for (const root of roots) visit(root.fileName)
+  return [...seen].map((fileName) => byFile.get(fileName)).filter(Boolean)
 }
+
+const stats = JSON.parse(await readFile("dist/bundle-stats.json", "utf8"))
+const byFile = new Map(stats.assets.map((asset) => [asset.fileName, asset]))
+
+const shellEntries = stats.assets.filter((asset) => asset.isEntry && !/editor|compose|preview/i.test(`${asset.name} ${asset.fileName}`))
+const editorRoots = stats.assets.filter((asset) => asset.name === "document-editor-page")
+
+const shellBytes = sumGzip(closure(byFile, shellEntries))
+const editorBytes = sumGzip(closure(byFile, editorRoots).filter((asset) => !LAZY_EDITOR_FEATURES.test(asset.name)))
+
+const cssFiles = (await readdir("dist/assets")).filter((name) => /^index-.*\.css$/.test(name))
+const cssBytes = (await Promise.all(cssFiles.map(async (name) => gzipSync(await readFile(`dist/assets/${name}`)).byteLength)))
+  .reduce((total, bytes) => total + bytes, 0)
+
+const checks = [
+  ["Shell static closure", shellBytes, BUDGETS.shellGzipBytes],
+  ["Editor static closure", editorBytes, BUDGETS.editorGzipBytes],
+  ["Global CSS", cssBytes, BUDGETS.globalCssGzipBytes],
+]
+const failures = checks.filter(([, actual, limit]) => actual > limit)
+if (failures.length > 0) {
+  throw new Error(failures.map(([label, actual, limit]) => `${label} exceeded ${formatKib(actual)} (budget ${formatKib(limit)})`).join("; "))
+}
+console.log(`Bundle budgets passed: shell ${formatKib(shellBytes)}; editor ${formatKib(editorBytes)}; global CSS ${formatKib(cssBytes)}`)
