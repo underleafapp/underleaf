@@ -257,6 +257,9 @@ export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = 
       parsePaste: (request) => call("markdown_parse_paste", { request }),
       serialize: (request) => call("markdown_export", { request }),
     },
+    document: {
+      parseBibtex: (request) => call("document_parse_bibtex", { request }),
+    },
     pdf: {
       render: (request) => call("pdf_render", { request }),
       save: (token) => {

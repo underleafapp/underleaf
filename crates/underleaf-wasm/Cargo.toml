@@ -10,6 +10,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 serde_json = { version = "1", features = ["preserve_order"] }
+underleaf-document = { path = "../underleaf-document" }
 underleaf-markdown = { path = "../underleaf-markdown" }
 uuid = { version = "1", features = ["rng-getrandom"] }
 

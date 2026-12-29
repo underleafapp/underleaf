@@ -1,7 +1,7 @@
 import * as React from 'react';
-import { mergeBibliographyEntries, parseBibtex } from '@underleaf/document-core/bibtex';
 import { BIBLIOGRAPHY_NODE_DATA_SCHEMA, type BibliographyEntry } from '@underleaf/document-core/references';
 import { Button } from '@/components/ui/button';
+import { parseBibtex } from '@/lib/markdown-parse';
 
 /** Paste BibTeX; entries merge into the bibliography with the importer's diagnostics shown. */
 export function BibliographyImportPanel({ entries, onImport }: {
@@ -10,25 +10,33 @@ export function BibliographyImportPanel({ entries, onImport }: {
 }) {
   const [bibtex, setBibtex] = React.useState('');
   const [replaceExisting, setReplaceExisting] = React.useState(false);
+  const [importing, setImporting] = React.useState(false);
   const [report, setReport] = React.useState<{ summary: string; lines: string[] } | null>(null);
 
-  const run = () => {
+  const run = async () => {
     // Merging into unreadable data would replace the existing entries with only the imported ones.
     if (!entries) {
       setReport({ summary: 'The existing bibliography data is invalid. Fix it in the data editor before importing.', lines: [] });
       return;
     }
-    const result = parseBibtex(bibtex);
-    const lines = result.diagnostics.map((diagnostic) => `${diagnostic.severity === 'error' ? 'Error' : 'Warning'}${diagnostic.key ? ` (${diagnostic.key})` : ''}: ${diagnostic.message}`);
-    const merge = mergeBibliographyEntries(entries, result.entries, replaceExisting ? 'replace' : 'skip');
-    lines.push(...merge.skipped.map((key) => `Warning (${key}): kept the existing entry; tick "Replace existing" to overwrite.`));
-    if (result.entries.length === 0 || merge.added.length + merge.replaced.length === 0 || !BIBLIOGRAPHY_NODE_DATA_SCHEMA.safeParse({ entries: merge.entries }).success) {
-      setReport({ summary: result.entries.length === 0 ? 'No importable entries found.' : merge.added.length + merge.replaced.length === 0 ? 'Every imported key already exists; nothing changed.' : 'The merged bibliography is invalid or too large.', lines });
-      return;
+    setImporting(true);
+    try {
+      const result = await parseBibtex({ source: bibtex, existing: entries as unknown[], replaceExisting });
+      const merge = result.merged!;
+      const lines = result.diagnostics.map((diagnostic) => `${diagnostic.severity === 'error' ? 'Error' : 'Warning'}${diagnostic.key ? ` (${diagnostic.key})` : ''}: ${diagnostic.message}`);
+      lines.push(...merge.skipped.map((key) => `Warning (${key}): kept the existing entry; tick "Replace existing" to overwrite.`));
+      if (result.entries.length === 0 || merge.added.length + merge.replaced.length === 0 || !BIBLIOGRAPHY_NODE_DATA_SCHEMA.safeParse({ entries: merge.entries }).success) {
+        setReport({ summary: result.entries.length === 0 ? 'No importable entries found.' : merge.added.length + merge.replaced.length === 0 ? 'Every imported key already exists; nothing changed.' : 'The merged bibliography is invalid or too large.', lines });
+        return;
+      }
+      onImport(merge.entries as BibliographyEntry[]);
+      setReport({ summary: `Imported ${merge.added.length} new and ${merge.replaced.length} replaced; ${merge.skipped.length} kept as-is.`, lines });
+      setBibtex('');
+    } catch (error) {
+      setReport({ summary: 'Could not import BibTeX.', lines: [error instanceof Error ? error.message : String(error)] });
+    } finally {
+      setImporting(false);
     }
-    onImport(merge.entries);
-    setReport({ summary: `Imported ${merge.added.length} new and ${merge.replaced.length} replaced; ${merge.skipped.length} kept as-is.`, lines });
-    setBibtex('');
   };
 
   return (
@@ -57,7 +65,7 @@ export function BibliographyImportPanel({ entries, onImport }: {
           <input type="checkbox" checked={replaceExisting} onChange={(event) => setReplaceExisting(event.target.checked)} />
           Replace existing keys
         </label>
-        <Button type="button" size="sm" disabled={!bibtex.trim()} onClick={run}>Import</Button>
+        <Button type="button" size="sm" disabled={!bibtex.trim() || importing} onClick={() => void run()}>Import</Button>
       </div>
     </div>
   );

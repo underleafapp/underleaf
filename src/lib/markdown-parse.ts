@@ -4,7 +4,7 @@
  * WebAssembly (crates/underleaf-wasm, built by `bun run build:wasm` into src/generated/), loaded on
  * first use. There is no second parser in TypeScript to drift from it.
  */
-import { desktopApp, type MarkdownPasteRequest } from "@/lib/desktop-app"
+import { desktopApp, type BibtexParseRequest, type BibtexParseResult, type MarkdownPasteRequest } from "@/lib/desktop-app"
 
 /** `frontMatter`: the paste's YAML front matter (title, authors, abstract…), for the document's title block. */
 export type ParsedMarkdown = { nodes: unknown[]; bibtexImports: string[]; frontMatter?: Record<string, unknown> }
@@ -17,6 +17,7 @@ type Exports = {
   result_len(): number
   parse_paste(ptr: number, len: number): void
   export_markdown(ptr: number, len: number): void
+  parse_bibtex(ptr: number, len: number): void
 }
 
 let loading: Promise<Exports> | null = null
@@ -49,7 +50,7 @@ function load(): Promise<Exports> {
 }
 
 /** Calls one function of the WebAssembly engine with a JSON request and returns its JSON answer. */
-async function call<T>(name: "parse_paste" | "export_markdown", request: unknown): Promise<T> {
+async function call<T>(name: "parse_paste" | "export_markdown" | "parse_bibtex", request: unknown): Promise<T> {
   const engine = await load()
   const input = new TextEncoder().encode(JSON.stringify(request))
   const ptr = engine.alloc(input.length)
@@ -75,4 +76,11 @@ export async function serializeMarkdown(content: unknown[], publishing: unknown)
   const result = serialize ? await serialize(request) : await call<string | null>("export_markdown", request)
   if (typeof result !== "string") throw new Error("The Markdown codec could not read this document.")
   return result
+}
+
+/** Parse (and optionally merge) BibTeX via the single Rust implementation (engine or WASM). */
+export async function parseBibtex(request: BibtexParseRequest): Promise<BibtexParseResult> {
+  const app = desktopApp()?.document?.parseBibtex
+  if (app) return app(request)
+  return call<BibtexParseResult>("parse_bibtex", request)
 }

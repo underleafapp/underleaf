@@ -17,7 +17,6 @@
     "./style": "./src/style.ts",
     "./drawing-shapes": "./src/drawing-shapes.ts",
     "./function-expression": "./src/function-expression.ts",
-    "./bibtex": "./src/bibtex.ts",
     "./equation-tag": "./src/equation-tag.ts",
     "./numbering": "./src/numbering.ts",
     "./citation-format": "./src/citation-format.ts",

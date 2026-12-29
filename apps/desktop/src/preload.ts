@@ -195,6 +195,9 @@ contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
     parsePaste: (request: unknown) => invoke("markdown_parse_paste", { request }),
     serialize: (request: unknown) => invoke("markdown_export", { request }),
   },
+  document: {
+    parseBibtex: (request: unknown) => invoke("document_parse_bibtex", { request }),
+  },
 })
 
 // Empty space marked data-app-drag moves the window like a title bar; controls inside it opt out.

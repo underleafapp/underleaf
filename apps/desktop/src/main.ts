@@ -599,7 +599,7 @@ function setAppIcon(icon: AppIcon): AppIcon {
 
 const ENGINE_COMMANDS = new Set([
   "editor_save_delta", "editor_review", "editor_versions", "editor_version", "editor_checkpoint",
-  "editor_chats", "editor_save_chats", "markdown_parse_paste", "markdown_export",
+  "editor_chats", "editor_save_chats", "markdown_parse_paste", "markdown_export", "document_parse_bibtex",
   "library_list", "library_preview", "library_templates", "library_defaults", "library_set_defaults", "library_create", "library_open", "library_rename", "library_duplicate",
   "library_trash", "library_restore", "library_search", "library_import_file",
   "agents_list", "agents_cancel", "agents_approve", "agents_setup_cancel", "inline_ai", "inline_ai_cancel", "mcp_server",

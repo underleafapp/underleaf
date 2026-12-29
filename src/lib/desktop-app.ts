@@ -63,6 +63,18 @@ export interface CommandLineStatus {
   onPath: boolean
 }
 
+export interface BibtexParseRequest {
+  source: string
+  existing?: unknown[]
+  replaceExisting?: boolean
+}
+
+export interface BibtexParseResult {
+  entries: unknown[]
+  diagnostics: Array<{ code: string; key: string | null; severity: "warning" | "error"; message: string }>
+  merged?: { entries: unknown[]; added: string[]; replaced: string[]; skipped: string[] }
+}
+
 export interface MarkdownPasteRequest {
   markdown: string
   existingIds?: string[]
@@ -228,6 +240,10 @@ export interface DesktopApp {
   markdown?: {
     parsePaste?(request: MarkdownPasteRequest): Promise<{ nodes: unknown[]; bibtexImports: string[] } | null>
     serialize?(request: { content: unknown[]; publishing: unknown }): Promise<string | null>
+  }
+  /** Shared Rust document helpers (BibTeX parsing/merging, drawing shape compilation). */
+  document?: {
+    parseBibtex?(request: BibtexParseRequest): Promise<BibtexParseResult>
   }
   /** System menus and alerts drawn by the operating system instead of the page (`src/lib/native-ui.ts`). */
   native?: {

@@ -62,6 +62,15 @@ pub unsafe extern "C" fn export_markdown(ptr: *const u8, len: usize) {
     answer(ptr, len, underleaf_markdown::export::export_markdown);
 }
 
+/// `document_parse_bibtex`: `{ source, existing?, replaceExisting? }` to `{ entries, diagnostics, merged? }`.
+///
+/// # Safety
+/// `ptr` and `len` name a JSON request written into memory from `alloc`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn parse_bibtex(ptr: *const u8, len: usize) {
+    answer(ptr, len, underleaf_document::bibtex::parse_bibtex_request);
+}
+
 #[cfg(target_arch = "wasm32")]
 mod random {
     #[link(wasm_import_module = "env")]
@@ -94,5 +103,20 @@ mod tests {
         let answer: serde_json::Value = serde_json::from_slice(unsafe { std::slice::from_raw_parts(result_ptr(), result_len()) }).unwrap();
         assert_eq!(answer["nodes"][0]["type"], "h1");
         assert_eq!(answer["nodes"][1]["children"][1]["bold"], true);
+    }
+
+    #[test]
+    fn bibtex_parse_and_merge_round_trips_through_memory() {
+        let request = br#"{"source":"@article{a, title={Alpha}, author={Doe, Jane}, year={2025}}","existing":[{"key":"b","type":"misc","title":"Beta"}],"replaceExisting":false}"#;
+        let ptr = alloc(request.len());
+        unsafe {
+            std::ptr::copy_nonoverlapping(request.as_ptr(), ptr, request.len());
+            parse_bibtex(ptr, request.len());
+            dealloc(ptr, request.len());
+        }
+        let answer: serde_json::Value = serde_json::from_slice(unsafe { std::slice::from_raw_parts(result_ptr(), result_len()) }).unwrap();
+        assert_eq!(answer["entries"][0]["key"], "a");
+        assert_eq!(answer["merged"]["added"], serde_json::json!(["a"]));
+        assert_eq!(answer["merged"]["entries"].as_array().unwrap().len(), 2);
     }
 }

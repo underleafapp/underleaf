@@ -2976,6 +2976,7 @@ version = "0.0.0"
 dependencies = [
  "getrandom 0.4.3",
  "serde_json",
+ "underleaf-document",
  "underleaf-markdown",
  "uuid",
 ]

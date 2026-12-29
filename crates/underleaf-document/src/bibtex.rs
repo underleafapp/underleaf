@@ -613,6 +613,31 @@ pub fn serialize_bibtex(entries: &[Value]) -> String {
     blocks.join("\n\n")
 }
 
+pub fn parse_bibtex_request(request: &Value) -> Value {
+    let source = request.get("source").and_then(Value::as_str).unwrap_or("");
+    let parsed = parse_bibtex(source);
+    let diagnostics: Vec<Value> = parsed
+        .diagnostics
+        .iter()
+        .map(|d| serde_json::json!({ "code": d.code, "key": d.key, "severity": d.severity, "message": d.message }))
+        .collect();
+    let mut out = serde_json::json!({
+        "entries": parsed.entries,
+        "diagnostics": diagnostics,
+    });
+    if let Some(existing) = request.get("existing").and_then(Value::as_array) {
+        let replace = request.get("replaceExisting").and_then(Value::as_bool).unwrap_or(false);
+        let merged = merge_bibliography_entries(existing, &parsed.entries, replace);
+        out["merged"] = serde_json::json!({
+            "entries": merged.entries,
+            "added": merged.added,
+            "replaced": merged.replaced,
+            "skipped": merged.skipped,
+        });
+    }
+    out
+}
+
 /// Serialized BibTeX that parses back to exactly `entries`, or `None`.
 pub fn serialize_bibtex_exact(entries: &[Value]) -> Option<String> {
     if entries.is_empty() {

@@ -477,7 +477,7 @@ export async function handleMarkdownPaste(
       // later selection would insert the original paste into an unrelated block.
       if (tracked.hadSelection && !tracked.resolve()) return true
       if (nodes.length > 0) insertNodesAtSelection(editor, nodes, tracked.resolve())
-      mergeBibtexIntoEditor(editor, bibtexImports)
+      if (bibtexImports.length > 0) await mergeBibtexIntoEditor(editor, bibtexImports)
       if (frontMatter) {
         mergeFrontMatter(frontMatter)
         // A document with a cover block has no title block: the pasted title and authors go on the cover instead.

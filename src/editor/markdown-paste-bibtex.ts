@@ -1,7 +1,7 @@
 import type { PlateEditor } from "platejs/react"
 import type { Value } from "platejs"
-import { mergeBibliographyEntries, parseBibtex } from "@underleaf/document-core/bibtex"
 import { BIBLIOGRAPHY_NODE_DATA_SCHEMA } from "@underleaf/document-core/references"
+import { parseBibtex } from "@/lib/markdown-parse"
 
 type Block = { id?: unknown; type?: unknown; entries?: unknown }
 
@@ -20,13 +20,16 @@ export function hasBibliography(content: Value): boolean {
  * A pasted ```bibtex fence merges into the document's single bibliography
  * with the same semantics as the importBibtex operation (existing keys win).
  */
-export function mergeBibtexIntoEditor(editor: PlateEditor, texts: readonly string[]): void {
+export async function mergeBibtexIntoEditor(editor: PlateEditor, texts: readonly string[]): Promise<void> {
   for (const bibtex of texts) {
     const index = (editor.children as Block[]).findIndex((node) => node.type === "bibliography")
     if (index < 0) return
     const current = BIBLIOGRAPHY_NODE_DATA_SCHEMA.safeParse(editor.children[index])
-    const imported = parseBibtex(bibtex).entries
-    if (!current.success || imported.length === 0) continue
-    editor.tf.setNodes({ entries: mergeBibliographyEntries(current.data.entries, imported).entries } as never, { at: [index] })
+    if (!current.success) continue
+    const result = await parseBibtex({ source: bibtex, existing: current.data.entries, replaceExisting: false })
+    if (result.entries.length === 0 || !result.merged) continue
+    const latestIndex = (editor.children as Block[]).findIndex((node) => node.type === "bibliography")
+    if (latestIndex < 0) return
+    editor.tf.setNodes({ entries: result.merged.entries } as never, { at: [latestIndex] })
   }
 }
