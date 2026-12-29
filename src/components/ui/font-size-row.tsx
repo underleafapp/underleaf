@@ -8,6 +8,7 @@ import { KEYS, type TElement } from 'platejs';
 import { useEditorPlugin, useEditorSelector, type PlateEditor } from 'platejs/react';
 
 import { useDocumentStore } from '@/editor/document/store';
+import { selectionKey } from '@/editor/selection-key';
 import { cn } from '@/lib/utils';
 
 import { fontSizePixels, parsePointsInput, pointsOf, stepPoints } from './font-size-value';
@@ -44,10 +45,7 @@ export function FontSizeRow({ className }: { className?: string }) {
     return pixels === undefined ? undefined : pointsOf(pixels);
   }, []);
   const blockType = useEditorSelector((editor) => editor.api.block<TElement>()?.[0]?.type, []);
-  const where = useEditorSelector((editor) => {
-    const sel = editor.selection;
-    return sel ? `${sel.anchor.path.join(',')}:${sel.anchor.offset}-${sel.focus.path.join(',')}:${sel.focus.offset}` : '';
-  }, []);
+  const where = useEditorSelector((editor) => selectionKey(editor.selection), []);
   const hasOwn = useEditorSelector(
     (editor) => !!editor.selection && editor.api.some({ match: (node) => (node as { fontSize?: unknown }).fontSize !== undefined }),
     [],

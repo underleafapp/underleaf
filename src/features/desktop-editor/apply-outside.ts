@@ -163,22 +163,35 @@ export function applyOutsideDocument(editor: PlateEditor, document: EditorDocume
           const id = idOf(editor.children[index])
           if (id && !wanted.has(id)) editor.tf.removeNodes({ at: [index] })
         }
-        const positions = new Map<string, number>()
+        // Track unplaced initial blocks with a Fenwick tree so lookups and updates stay O(log N).
+        const initialCount = editor.children.length
+        const origPos = new Map<string, number>()
         editor.children.forEach((child, at) => {
           const id = idOf(child)
-          if (id && !positions.has(id)) positions.set(id, at)
+          if (id && !origPos.has(id)) origPos.set(id, at)
         })
-        const moveInMap = (from: number, to: number) => {
-          for (const [key, pos] of positions) {
-            if (pos === from) positions.set(key, to)
-            else if (pos >= to && pos < from) positions.set(key, pos + 1)
+        const tree = new Int32Array(initialCount + 1)
+        const alive = new Uint8Array(initialCount)
+        alive.fill(1)
+        const add = (pos: number, delta: number) => {
+          for (let i = pos + 1; i <= initialCount; i += i & -i) tree[i] = tree[i]! + delta
+        }
+        const prefixBefore = (pos: number) => {
+          let sum = 0
+          for (let i = pos; i > 0; i -= i & -i) sum += tree[i]!
+          return sum
+        }
+        for (let i = 0; i < initialCount; i += 1) add(i, 1)
+        let cursor = 0
+        const markPlaced = (pos: number) => {
+          if (pos >= 0 && pos < initialCount && alive[pos]) {
+            alive[pos] = 0
+            add(pos, -1)
           }
         }
-        const insertInMap = (id: string | undefined, at: number) => {
-          for (const [key, pos] of positions) {
-            if (pos >= at) positions.set(key, pos + 1)
-          }
-          if (id) positions.set(id, at)
+        const firstAlive = () => {
+          while (cursor < initialCount && !alive[cursor]) cursor += 1
+          return cursor < initialCount ? cursor : -1
         }
         next.forEach((node, index) => {
           const id = idOf(node)
@@ -187,27 +200,33 @@ export function applyOutsideDocument(editor: PlateEditor, document: EditorDocume
             if (!same(current, node)) {
               replace(index, node)
             }
+            const pos = origPos.get(id)
+            if (pos !== undefined && alive[pos]) markPlaced(pos)
+            else markPlaced(firstAlive())
             return
           }
-          const from = id ? (positions.get(id) ?? -1) : -1
-          if (from > index) {
-            editor.tf.moveNodes({ at: [from], to: [index] })
-            moveInMap(from, index)
-            const moved = editor.children[index] as Block
-            if (!same(moved, node)) {
-              replace(index, node)
+          const orig = id ? origPos.get(id) : undefined
+          if (orig !== undefined && alive[orig]) {
+            const from = index + prefixBefore(orig)
+            if (from > index) {
+              editor.tf.moveNodes({ at: [from], to: [index] })
+              const moved = editor.children[index] as Block
+              if (!same(moved, node)) {
+                replace(index, node)
+              }
+              markPlaced(orig)
+              return
             }
-            return
           }
           if (current && !id && !idOf(current)) {
             // Neither has an id: matched by place.
             if (!same(current, node)) {
               replace(index, node)
             }
+            markPlaced(firstAlive())
             return
           }
           editor.tf.insertNodes(node as never, { at: [index], select: false })
-          insertInMap(id, index)
         })
         while (editor.children.length > next.length) editor.tf.removeNodes({ at: [editor.children.length - 1] })
       })

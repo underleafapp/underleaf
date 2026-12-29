@@ -37,14 +37,45 @@ function openDatabase(): Promise<IDBDatabase> {
   return pending
 }
 
+function isInvalidStateError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === "InvalidStateError"
+}
+
+async function runTransaction<T>(
+  mode: IDBTransactionMode,
+  executor: (store: IDBObjectStore) => () => T,
+): Promise<T> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const db = await openDatabase()
+    try {
+      return await new Promise<T>((resolve, reject) => {
+        let transaction: IDBTransaction
+        try {
+          transaction = db.transaction(STORE, mode)
+        } catch (error) {
+          reject(error)
+          return
+        }
+        const readResult = executor(transaction.objectStore(STORE))
+        transaction.oncomplete = () => resolve(readResult())
+        transaction.onerror = () => reject(transaction.error ?? new Error("Browser storage failed"))
+        transaction.onabort = () => reject(transaction.error ?? new Error("Browser storage failed"))
+      })
+    } catch (error) {
+      if (attempt === 0 && isInvalidStateError(error)) {
+        cachedDb = undefined
+        continue
+      }
+      throw error
+    }
+  }
+  throw new Error("Browser storage failed")
+}
+
 async function withStore(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest[]): Promise<unknown[]> {
-  const db = await openDatabase()
-  return await new Promise<unknown[]>((resolve, reject) => {
-    const transaction = db.transaction(STORE, mode)
-    const requests = run(transaction.objectStore(STORE))
-    transaction.oncomplete = () => resolve(requests.map((request) => request.result))
-    transaction.onerror = () => reject(transaction.error ?? new Error("Browser storage failed"))
-    transaction.onabort = () => reject(transaction.error ?? new Error("Browser storage failed"))
+  return runTransaction(mode, (store) => {
+    const requests = run(store)
+    return () => requests.map((request) => request.result)
   })
 }
 
@@ -88,10 +119,7 @@ export async function browserDocumentStamp(): Promise<string | undefined> {
  * returns null. The check and the write are one transaction, so two tabs cannot both pass it.
  */
 export async function saveBrowserDocument(document: UnderleafDocument, stamp: string | undefined): Promise<string | null> {
-  const db = await openDatabase()
-  return await new Promise<string | null>((resolve, reject) => {
-    const transaction = db.transaction(STORE, "readwrite")
-    const store = transaction.objectStore(STORE)
+  return runTransaction("readwrite", (store) => {
     const next = crypto.randomUUID()
     let written = false
     const current = store.get(STAMP_KEY)
@@ -101,8 +129,6 @@ export async function saveBrowserDocument(document: UnderleafDocument, stamp: st
       store.put(next, STAMP_KEY)
       written = true
     }
-    transaction.oncomplete = () => resolve(written ? next : null)
-    transaction.onerror = () => reject(transaction.error ?? new Error("Browser storage failed"))
-    transaction.onabort = () => reject(transaction.error ?? new Error("Browser storage failed"))
+    return () => (written ? next : null)
   })
 }

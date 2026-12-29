@@ -57,6 +57,7 @@ export function DocumentEditorHeader({
   titleCenterPx,
   onRetrySave,
   side,
+  panelDocked,
 }: {
   editable: boolean;
   inBrowser?: boolean;
@@ -69,13 +70,19 @@ export function DocumentEditorHeader({
   style?: CSSProperties;
   /** Which side the panel docks to, so the back link clears left-side header actions outside the desktop app. */
   side?: SidebarSide;
+  /** Whether the side panel is docked beside the editor column (already offsetting the header via margin). */
+  panelDocked?: boolean;
 }) {
   return (
     <>
       <header
         data-app-drag
         style={style}
-        className={cn('sticky top-0 z-30 relative flex h-13 items-center justify-between px-2.5 sm:px-3.5 shrink-0 mac-app:pl-[84px] sm:mac-app:pl-[84px]', !inDesktopApp() && side === 'left' && 'pl-20 sm:pl-20', className)}
+        className={cn(
+          'sticky top-0 z-30 relative flex h-13 items-center justify-between px-2.5 sm:px-3.5 shrink-0 mac-app:pl-[84px] sm:mac-app:pl-[84px]',
+          !inDesktopApp() && side === 'left' && !panelDocked && (editable ? 'pl-[88px] sm:pl-[92px]' : 'pl-12 sm:pl-[52px]'),
+          className,
+        )}
       >
         {/* Left: back to the folder's documents; in the desktop app the Open window is a window of its own (File > Open). */}
         {inDesktopApp() ? <AppMenuButton /> : (

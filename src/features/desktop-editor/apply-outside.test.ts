@@ -61,6 +61,32 @@ describe("taking in a change made outside the editor", () => {
     expect((editor.children[0] as { children: { text: string }[] }).children[0]!.text).toBe("CLIFRONT Para A. T0 T1 T2")
   })
 
+  it("reconciles mixed deletions, insertions, moves, edits, and id-less blocks accurately", () => {
+    const editor = createPlateEditor({
+      value: [p("a", "A"), p("b", "B"), { type: "p", children: [{ text: "no-id-1" }] }, p("c", "C"), p("d", "D"), p("e", "E")],
+    })
+    applyOutsideDocument(
+      editor,
+      doc([
+        p("x", "X"),
+        p("e", "E-edited"),
+        p("b", "B"),
+        { type: "p", children: [{ text: "no-id-1-edited" }] },
+        p("y", "Y"),
+        p("c", "C"),
+      ]),
+    )
+    expect(editor.children.map((n) => (n as { id?: string }).id ?? null)).toEqual(["x", "e", "b", null, "y", "c"])
+    expect(editor.children.map((n) => (n as { children: { text: string }[] }).children[0]!.text)).toEqual([
+      "X",
+      "E-edited",
+      "B",
+      "no-id-1-edited",
+      "Y",
+      "C",
+    ])
+  })
+
   it("maps an offset across text added or removed around it", () => {
     expect(mapOffset("abc", "Xabc", 3)).toBe(4)
     expect(mapOffset("abc", "abcX", 3)).toBe(3)

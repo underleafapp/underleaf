@@ -39,6 +39,7 @@ function FindBarBody() {
   const meaning = useMeaningSearch(editor)
   const store = useFindStore
   const input = useRef<HTMLInputElement>(null)
+  const replaceInput = useRef<HTMLInputElement>(null)
   // Re-read the matches when the text changes under the bar.
   const children = useEditorSelector((e) => e.children, [])
   const matches = byMeaning ? [] : currentMatches(editor)
@@ -124,9 +125,14 @@ function FindBarBody() {
       store.getState().close()
       editor.tf.focus()
     } else if (event.key === "Enter") {
-      event.preventDefault()
-      if (event.target === input.current) { if (byMeaning) void meaning.search(query); else go(event.shiftKey ? -1 : 1) }
-      else replaceCurrent()
+      if (event.target === input.current) {
+        event.preventDefault()
+        if (byMeaning) void meaning.search(query)
+        else go(event.shiftKey ? -1 : 1)
+      } else if (event.target === replaceInput.current) {
+        event.preventDefault()
+        replaceCurrent()
+      }
     }
   }
 
@@ -152,7 +158,7 @@ function FindBarBody() {
           <Input ref={input} className={cn("h-7 w-full px-2", status && "pr-[4.75rem]")} placeholder={byMeaning ? "Describe what to find" : "Find"} aria-label="Find" value={query} onChange={(event) => { store.getState().setQuery(event.target.value); if (byMeaning) meaning.reset() }} />
           <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-2xs tabular-nums text-muted-foreground" aria-live="polite">{status}</span>
         </div>
-        <IconButton size="xs" type="button" aria-label="Find by meaning" aria-pressed={byMeaning} tooltip="Find by meaning" onClick={() => { store.getState().setMode(byMeaning ? "text" : "meaning"); meaning.reset(); editor.api.redecorate(); input.current?.focus() }}><SparkleIcon /></IconButton>
+        <IconButton size="xs" type="button" aria-label="Find by meaning" aria-pressed={byMeaning} tooltip="Find by meaning" onClick={() => { store.getState().setMode(byMeaning ? "text" : "meaning"); meaning.reset(); if (!FIND_HIGHLIGHTS) editor.api.redecorate(); input.current?.focus() }}><SparkleIcon /></IconButton>
         {!byMeaning && (
           <>
             <IconButton size="xs" type="button" aria-label="Match case" className="text-xs" aria-pressed={caseSensitive} tooltip="Match case" onClick={() => { store.getState().toggleCase(); input.current?.focus() }}>Aa</IconButton>
@@ -165,7 +171,7 @@ function FindBarBody() {
       {byMeaning && <MeaningResults state={meaning.state} />}
       {replacing && !byMeaning && (
         <div className="flex items-center gap-1 pl-7">
-          <Input className="h-7 flex-1 px-2" placeholder="Replace with" aria-label="Replace with" value={replacement} onChange={(event) => store.getState().setReplacement(event.target.value)} />
+          <Input ref={replaceInput} className="h-7 flex-1 px-2" placeholder="Replace with" aria-label="Replace with" value={replacement} onChange={(event) => store.getState().setReplacement(event.target.value)} />
           <Button size="xs" variant="ghost" type="button" disabled={locked || total === 0} onClick={replaceCurrent}>Replace</Button>
           <Button size="xs" variant="ghost" type="button" disabled={locked || total === 0} onClick={replaceAll}>All</Button>
         </div>

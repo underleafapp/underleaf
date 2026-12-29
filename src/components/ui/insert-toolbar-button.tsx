@@ -133,26 +133,61 @@ export function InsertToolbarButton() {
           onEscapeKeyDown={() => editor.tf.focus()}
           onKeyDown={(event) => {
             if (!['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
-            const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('input, button'));
-            const current = items.indexOf(event.target as HTMLElement);
-            if (current < 0 || items.length === 0) return;
-            if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && event.target instanceof HTMLInputElement) return;
+            const root = event.currentTarget;
+            const target = event.target as HTMLElement;
+            const input = root.querySelector<HTMLInputElement>('input');
+            const sections = Array.from(root.querySelectorAll<HTMLElement>('.grid-cols-2'))
+              .map((grid) => Array.from(grid.querySelectorAll<HTMLButtonElement>('button')))
+              .filter((buttons) => buttons.length > 0);
+            if (sections.length === 0) return;
+
+            if (target === input) {
+              if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') return;
+              event.preventDefault();
+              if (event.key === 'ArrowDown') sections[0]![0]?.focus();
+              else {
+                const last = sections[sections.length - 1]!;
+                last[last.length - 1]?.focus();
+              }
+              return;
+            }
+
+            if (!(target instanceof HTMLButtonElement)) return;
+            const g = sections.findIndex((buttons) => buttons.includes(target));
+            if (g < 0) return;
+            const buttons = sections[g]!;
+            const i = buttons.indexOf(target);
             event.preventDefault();
-            if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+
+            if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+              const all = sections.flat();
+              const flat = all.indexOf(target);
               const step = event.key === 'ArrowRight' ? 1 : -1;
-              items[(current + step + items.length) % items.length]?.focus();
+              all[(flat + step + all.length) % all.length]?.focus();
               return;
             }
-            const grid = (event.target as HTMLElement).closest('.grid-cols-2');
-            if (grid && event.target instanceof HTMLButtonElement) {
-              const step = event.key === 'ArrowDown' ? 2 : -2;
-              const next = current + step;
-              if (next >= 0 && next < items.length) items[next]?.focus();
-              else items[event.key === 'ArrowDown' ? 0 : items.length - 1]?.focus();
+
+            const col = i % 2;
+            if (event.key === 'ArrowDown') {
+              if (i + 2 < buttons.length) buttons[i + 2]?.focus();
+              else if (g + 1 < sections.length) {
+                const next = sections[g + 1]!;
+                next[Math.min(col, next.length - 1)]?.focus();
+              } else if (input) input.focus();
+              else sections[0]![Math.min(col, sections[0]!.length - 1)]?.focus();
               return;
             }
-            const step = event.key === 'ArrowDown' ? 1 : -1;
-            items[(current + step + items.length) % items.length]?.focus();
+            if (i - 2 >= 0) buttons[i - 2]?.focus();
+            else if (g - 1 >= 0) {
+              const prev = sections[g - 1]!;
+              const lastRowStart = Math.floor((prev.length - 1) / 2) * 2;
+              prev[Math.min(lastRowStart + col, prev.length - 1)]?.focus();
+            } else if (input) input.focus();
+            else {
+              const last = sections[sections.length - 1]!;
+              const lastRowStart = Math.floor((last.length - 1) / 2) * 2;
+              last[Math.min(lastRowStart + col, last.length - 1)]?.focus();
+            }
           }}
           className="surface-floating flex h-[min(30rem,65dvh,var(--available-height))] w-[min(23rem,94vw)] flex-col overflow-hidden p-0"
         >

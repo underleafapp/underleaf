@@ -317,6 +317,7 @@ function DocumentEditor({ document, liveSessionId }: DocumentEditorProps) {
                   editable={!isReadOnly}
                   inBrowser={inBrowser}
                   side={sidebarSide}
+                  panelDocked={pagePanelDocked}
                   titleCenterPx={pagePlacement?.centerPx}
                   onRetrySave={inBrowser ? () => { void saveBrowserNow(); } : retryDesktopSave}
                   className={SIDEBAR_EASE}

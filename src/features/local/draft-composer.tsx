@@ -40,15 +40,21 @@ export function DraftComposer({ disabled, onBusy }: { disabled: boolean; onBusy(
     let createdPath: string | undefined
     try {
       const prompt = [brief.trim(), audience.trim() && 'Audience: ' + audience.trim(), length.trim() && 'Length: ' + length.trim()].filter(Boolean).join('\n')
-      // Read attachments before creating the file so a read error never leaves an orphaned Untitled doc.
-      const payloads = await Promise.all(files.map(async (file) => ({ name: file.name, type: file.type, bytes: await file.arrayBuffer() })))
+      // Probe each file with a 1-byte read before creating the document without buffering all attachments in RAM.
+      await Promise.all(files.map((file) => (typeof file.slice === 'function' ? file.slice(0, 1).arrayBuffer() : Promise.resolve(undefined))))
       const doc = await createLocalDocument("Untitled")
       createdPath = doc.path
       const attachments: AgentAttachment[] = []
-      for (const file of payloads) attachments.push(await attach(libraryFile(doc.url), file.name, file.type, file.bytes))
+      for (const file of files) attachments.push(await attach(libraryFile(doc.url), file.name, file.type, await file.arrayBuffer()))
       await openEditor(new URL(doc.url, window.location.origin).href, { draft: { prompt, attachments } })
     } catch (error) {
-      if (createdPath) void desktopApp()?.library?.trash?.(createdPath).catch(() => undefined)
+      if (createdPath) {
+        try {
+          await desktopApp()?.library?.trash?.(createdPath)
+        } catch {
+          toast.error("Could not remove the unfinished draft document.")
+        }
+      }
       toast.error(error instanceof Error ? error.message : String(error))
     } finally {
       setSending(false)

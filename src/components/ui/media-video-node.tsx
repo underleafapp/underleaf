@@ -1,7 +1,24 @@
-import { lazy, Suspense } from 'react';
+import { Component, lazy, Suspense, type ReactNode } from 'react';
 import LiteYouTubeEmbed from 'react-lite-youtube-embed';
 
 const ReactPlayer = lazy(() => import('react-player'));
+
+class VideoEmbedErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    if (this.state.failed) {
+      return (
+        <div className="flex min-h-24 items-center justify-center rounded-sm bg-muted px-3 py-4 text-xs text-muted-foreground">
+          This video could not be loaded.
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 import type { TResizableProps, TVideoElement } from 'platejs';
 import type { PlateElementProps } from 'platejs/react';
@@ -113,14 +130,16 @@ export const VideoElement = withHOC(
 
               {shouldRenderEmbedPlayer && (
                 <div ref={handleRef}>
-                  <Suspense fallback={null}>
-                    <ReactPlayer
-                      height="100%"
-                      src={safeUrl}
-                      width="100%"
-                      controls
-                    />
-                  </Suspense>
+                  <VideoEmbedErrorBoundary key={safeUrl}>
+                    <Suspense fallback={null}>
+                      <ReactPlayer
+                        height="100%"
+                        src={safeUrl}
+                        width="100%"
+                        controls
+                      />
+                    </Suspense>
+                  </VideoEmbedErrorBoundary>
                 </div>
               )}
             </div>

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useEditorRef, useEditorSelector } from 'platejs/react';
 
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { selectionKey } from '@/editor/selection-key';
 import { cn } from '@/lib/utils';
 import { useDocumentStore, type SaveState } from '@/editor/document/store';
 import { countWords, documentStats } from './document-stats';
@@ -78,16 +79,12 @@ export function wordCountReserve(deskWidth: number): number {
 export function WordCount({ className, style }: { className?: string; style?: CSSProperties }) {
   const editor = useEditorRef();
   const value = useEditorSelector((current) => current.children, []);
-  const selectionKey = useEditorSelector((current) => {
-    const sel = current.selection;
-    if (!sel || current.api.isCollapsed()) return '';
-    return `${sel.anchor.path.join(',')}:${sel.anchor.offset}-${sel.focus.path.join(',')}:${sel.focus.offset}`;
-  }, []);
+  const rangeKey = useEditorSelector((current) => (!current.selection || current.api.isCollapsed() ? '' : selectionKey(current.selection)), []);
   const [counts, setCounts] = useState(() => ({ words: countWords(value), selected: undefined as number | undefined }));
   useEffect(() => {
     const timer = window.setTimeout(() => setCounts({ words: countWords(editor.children), selected: selectedWords(editor) }), COUNT_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [editor, value, selectionKey]);
+  }, [editor, value, rangeKey]);
   const { words, selected } = counts;
   const total = `${NUMBER.format(words)} ${words === 1 ? 'word' : 'words'}`;
   return (

@@ -80,8 +80,11 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
   }, [])
   useEffect(() => {
     const onFind = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return
       if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "f") {
         if (!searchRef.current) return
+        // Leave Find alone when an overlay/dialog is open above the launcher.
+        if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return
         event.preventDefault()
         searchRef.current.focus()
         searchRef.current.select()
@@ -145,7 +148,8 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
         if (event.key !== "Enter" || !event.currentTarget.contains(event.target as Node)) return
         const target = event.target
         if (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement) return
-        if (target instanceof HTMLButtonElement && !target.hasAttribute("data-open-area")) return
+        const button = target instanceof Element ? target.closest("button") : null
+        if (button && !button.hasAttribute("data-open-area")) return
         event.preventDefault()
         act()
       }}

@@ -63,10 +63,14 @@ export function HistoryTab({
   }, [onOpenVersion])
 
   const loadedFor = React.useRef<{ documentId: string; attempt: number } | undefined>(undefined)
+  const refreshTimer = React.useRef<number | undefined>(undefined)
+  const lastLoadAt = React.useRef(0)
   React.useEffect(() => {
     let cancelled = false
     const first = loadedFor.current?.documentId !== documentId || loadedFor.current?.attempt !== attempt
     const load = () => {
+      refreshTimer.current = undefined
+      lastLoadAt.current = Date.now()
       loadedFor.current = { documentId, attempt }
       setList((current) => (current.status === 'ready' ? current : { status: 'loading' }))
       loadVersionHistory(documentId)
@@ -79,12 +83,23 @@ export function HistoryTab({
         })
     }
     if (first) {
+      if (refreshTimer.current !== undefined) window.clearTimeout(refreshTimer.current)
       load()
       return () => { cancelled = true }
     }
-    // Debounce autosave refreshes so typing with History open doesn't re-parse log.jsonl on every save.
-    const timer = window.setTimeout(load, 2000)
-    return () => { cancelled = true; window.clearTimeout(timer) }
+    // Throttle autosave refreshes (max once every 2s, plus a trailing load) so continuous typing never starves History.
+    const elapsed = Date.now() - lastLoadAt.current
+    const delay = Math.max(0, 2000 - elapsed)
+    if (refreshTimer.current === undefined) {
+      refreshTimer.current = window.setTimeout(load, delay)
+    }
+    return () => {
+      cancelled = true
+      if (refreshTimer.current !== undefined) {
+        window.clearTimeout(refreshTimer.current)
+        refreshTimer.current = undefined
+      }
+    }
   }, [documentId, savedRevision, attempt])
 
   const items = list.status === 'ready' ? list.items : []
