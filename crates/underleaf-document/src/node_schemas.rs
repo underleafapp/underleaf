@@ -190,10 +190,9 @@ pub fn drawing_node() -> S {
     object(vec![("strokes", drawing_strokes(), false), ("shapes", drawing_shapes(), true), ("boardHeight", drawing_height(), true), ("caption", string(), true)])
 }
 
-/// The first problem a node's own data has, by node type (`NODE_SPECIFIC_SCHEMAS`).
-pub fn node_data_issue(node: &Value) -> Option<Issue> {
-    let kind = node.get("type")?.as_str()?;
-    let schema = match kind {
+/// The node-specific data schema (`NODE_SPECIFIC_SCHEMAS`), shared by validation and MCP JSON Schema output.
+pub fn node_data_schema(kind: &str) -> Option<S> {
+    Some(match kind {
         "mermaid" => mermaid_node(),
         "terminal" => terminal_node(),
         "drawing" => drawing_node(),
@@ -205,7 +204,13 @@ pub fn node_data_issue(node: &Value) -> Option<Issue> {
         "theorem" => theorem_node(),
         "entry" => entry_node(),
         _ => return None,
-    };
+    })
+}
+
+/// The first problem a node's own data has, by node type (`NODE_SPECIFIC_SCHEMAS`).
+pub fn node_data_issue(node: &Value) -> Option<Issue> {
+    let kind = node.get("type")?.as_str()?;
+    let schema = node_data_schema(kind)?;
     let issue = check(&schema, node);
     if issue.is_some() || kind != "bibliography" {
         return issue;

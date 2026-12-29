@@ -6,7 +6,7 @@ use crate::js::{js_trim, utf16_len};
 use std::sync::LazyLock;
 
 use regex::Regex;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 pub enum S {
     Str { min: Option<usize>, max: Option<usize>, pattern: Option<(&'static LazyLock<Regex>, &'static str)> },
@@ -302,6 +302,98 @@ pub fn first_issue(schema: &S, value: Option<&Value>, path: &mut Vec<String>) ->
 
 pub fn check(schema: &S, value: &Value) -> Option<Issue> {
     first_issue(schema, Some(value), &mut Vec::new())
+}
+
+fn json_num(n: f64) -> Value {
+    if n.is_finite() && n.fract() == 0.0 && n >= i64::MIN as f64 && n <= i64::MAX as f64 {
+        Value::from(if n == 0.0 { 0i64 } else { n as i64 })
+    } else {
+        serde_json::Number::from_f64(n).map(Value::Number).unwrap_or(Value::Null)
+    }
+}
+
+impl S {
+    /// Emit this validator as a Draft 2020-12 JSON Schema so MCP serves the exact same rules Rust enforces.
+    pub fn to_json_schema(&self) -> Value {
+        let mut out = Map::new();
+        match self {
+            S::Str { min, max, pattern } | S::Trimmed { min, max, pattern } => {
+                out.insert("type".into(), "string".into());
+                if let Some(min) = min { out.insert("minLength".into(), (*min).into()); }
+                if let Some(max) = max { out.insert("maxLength".into(), (*max).into()); }
+                if let Some((re, desc)) = pattern {
+                    out.insert("pattern".into(), re.as_str().into());
+                    out.insert("description".into(), (*desc).into());
+                }
+            }
+            S::HttpUrl { max } => {
+                out.insert("type".into(), "string".into());
+                out.insert("format".into(), "uri".into());
+                out.insert("maxLength".into(), (*max).into());
+                out.insert("pattern".into(), "^https?://".into());
+            }
+            S::IntRange { min, max } => {
+                out.insert("type".into(), "integer".into());
+                if let Some(min) = min { out.insert("minimum".into(), json_num(*min)); }
+                if let Some(max) = max { out.insert("maximum".into(), json_num(*max)); }
+            }
+            S::Num { min, exclusive_min, max } => {
+                out.insert("type".into(), "number".into());
+                if let Some(min) = min { out.insert("minimum".into(), json_num(*min)); }
+                if let Some(ex) = exclusive_min { out.insert("exclusiveMinimum".into(), json_num(*ex)); }
+                if let Some(max) = max { out.insert("maximum".into(), json_num(*max)); }
+            }
+            S::Bool => { out.insert("type".into(), "boolean".into()); }
+            S::Enum(values) => {
+                out.insert("type".into(), "string".into());
+                out.insert("enum".into(), Value::Array(values.iter().map(|v| Value::from(*v)).collect()));
+            }
+            S::Literal(value) => {
+                out.insert("type".into(), "string".into());
+                out.insert("const".into(), (*value).into());
+            }
+            S::LitNum(n) => {
+                out.insert("type".into(), "number".into());
+                out.insert("const".into(), json_num(*n));
+            }
+            S::Record => {
+                out.insert("type".into(), "object".into());
+                out.insert("additionalProperties".into(), Value::Object(Map::new()));
+            }
+            S::Arr { item, min, max } => {
+                out.insert("type".into(), "array".into());
+                out.insert("items".into(), item.to_json_schema());
+                if let Some(min) = min { out.insert("minItems".into(), (*min).into()); }
+                if let Some(max) = max { out.insert("maxItems".into(), (*max).into()); }
+            }
+            S::Union(options) => {
+                out.insert("anyOf".into(), Value::Array(options.iter().map(S::to_json_schema).collect()));
+            }
+            S::Obj { fields, strict } => {
+                let mut properties = Map::new();
+                let mut required = Vec::new();
+                for (name, schema, optional) in fields {
+                    properties.insert((*name).into(), schema.to_json_schema());
+                    if !optional { required.push(Value::from(*name)); }
+                }
+                out.insert("type".into(), "object".into());
+                out.insert("properties".into(), Value::Object(properties));
+                if !required.is_empty() { out.insert("required".into(), Value::Array(required)); }
+                if *strict { out.insert("additionalProperties".into(), Value::Bool(false)); }
+            }
+            S::Tuple(items) => {
+                out.insert("type".into(), "array".into());
+                out.insert("prefixItems".into(), Value::Array(items.iter().map(S::to_json_schema).collect()));
+                out.insert("minItems".into(), items.len().into());
+                out.insert("maxItems".into(), items.len().into());
+                out.insert("items".into(), Value::Bool(false));
+            }
+            S::Tagged { variants, .. } => {
+                out.insert("oneOf".into(), Value::Array(variants.iter().map(|(_, s)| s.to_json_schema()).collect()));
+            }
+        }
+        Value::Object(out)
+    }
 }
 
 // ---- block data schemas (document-core/src/schema.ts, entry.ts) ----

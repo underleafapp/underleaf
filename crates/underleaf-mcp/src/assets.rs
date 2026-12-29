@@ -24,29 +24,63 @@ pub static RESOURCES: LazyLock<Value> = LazyLock::new(|| {
 });
 pub static CAPABILITIES: LazyLock<Value> = LazyLock::new(|| parse(include_str!("../assets/capabilities.json")));
 pub static NODE_SCHEMAS: LazyLock<Value> = LazyLock::new(|| {
-    let mut nodes = parse(include_str!("../assets/node-schemas.json"));
-    // Share the point alternatives across both recorded copies of each shape.
-    // Sizes, radii and polygon vertices still require literal coordinates.
-    for path in ["/drawing/schema/properties/shapes", "/drawing/editableProperties/shapes"] {
-        let shapes = nodes.pointer_mut(path).expect("drawing schema");
-        for shape in shapes["items"]["oneOf"].as_array_mut().expect("shape variants") {
-            for key in ["at", "center", "from", "to"] {
-                let Some(point) = shape["properties"].get_mut(key) else { continue };
-                point["minItems"] = 2.into();
-                point["maxItems"] = 2.into();
-                *point = serde_json::json!({"anyOf":[point,
-                    {"type":"string","minLength":1,"maxLength":160,"description":"shapeId.anchor, e.g. client.right"},
-                    {"type":"object","required":["ref"],"additionalProperties":false,"properties":{
-                        "ref":{"type":"string","minLength":1,"maxLength":128},
-                        "anchor":{"type":"string","minLength":1,"maxLength":32},
-                        "dx":{"type":"number","minimum":-200,"maximum":200},
-                        "dy":{"type":"number","minimum":-200,"maximum":200}
-                    }}
-                ]});
+    let raw = parse(include_str!("../assets/node-schemas.json"));
+    let inline_child = &raw["inlineChild"];
+    let mut nodes = serde_json::Map::new();
+    for (kind, meta) in raw["nodes"].as_object().expect("node schema map") {
+        let mut properties = serde_json::Map::new();
+        properties.insert("id".into(), serde_json::json!({"type": "string", "minLength": 1}));
+        properties.insert("type".into(), serde_json::json!({"type": "string", "const": kind}));
+        properties.insert("children".into(), serde_json::json!({"type": "array", "items": {"$ref": "#/$defs/__schema0"}}));
+        let mut required = vec![Value::from("id"), Value::from("type"), Value::from("children")];
+        let mut editable = serde_json::Map::new();
+
+        if let Some(schema) = underleaf_document::node_schemas::node_data_schema(kind) {
+            let generated = schema.to_json_schema();
+            if let Some(props) = generated.get("properties").and_then(Value::as_object) {
+                for (k, v) in props {
+                    properties.insert(k.clone(), v.clone());
+                    editable.insert(k.clone(), v.clone());
+                }
+            }
+            if let Some(req) = generated.get("required").and_then(Value::as_array) {
+                required.extend(req.iter().cloned());
+            }
+            if let Some(extra) = meta.get("extraEditableProperties").and_then(Value::as_object) {
+                for (k, v) in extra {
+                    editable.insert(k.clone(), v.clone());
+                }
+            }
+        } else {
+            if let Some(props) = meta.get("properties").and_then(Value::as_object) {
+                for (k, v) in props { properties.insert(k.clone(), v.clone()); }
+            }
+            if let Some(req) = meta.get("required").and_then(Value::as_array) {
+                required.extend(req.iter().cloned());
+            }
+            if let Some(edit) = meta.get("editableProperties").and_then(Value::as_object) {
+                for (k, v) in edit { editable.insert(k.clone(), v.clone()); }
             }
         }
+
+        nodes.insert(kind.clone(), serde_json::json!({
+            "id": kind,
+            "label": kind,
+            "description": meta["description"],
+            "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": properties,
+                "required": required,
+                "additionalProperties": {},
+                "$defs": { "__schema0": inline_child },
+            },
+            "example": meta["example"],
+            "editableProperties": editable,
+            "metadata": { "documentVersion": 2 },
+        }));
     }
-    nodes
+    Value::Object(nodes)
 });
 pub static FONTS: LazyLock<Value> = LazyLock::new(|| parse(include_str!("../assets/fonts.json")));
 pub static FORMATS: LazyLock<Value> = LazyLock::new(|| parse(include_str!("../assets/formats.json")));
@@ -126,5 +160,26 @@ mod tests {
         assert!(!scoped.contains("underleaf_document share"), "{scoped}");
         assert!(!scoped.contains("create(") && !scoped.contains("undo/restore"), "{scoped}");
         assert!(super::server_instructions("/docs", None).contains("underleaf_document share"));
+    }
+
+    #[test]
+    fn node_schemas_hydrate_from_rust_validators() {
+        let nodes = super::NODE_SCHEMAS.as_object().expect("object");
+        assert_eq!(nodes.len(), 47);
+        for (kind, entry) in nodes {
+            assert_eq!(entry["id"], *kind);
+            assert_eq!(entry["schema"]["properties"]["type"]["const"], *kind);
+            assert!(entry["schema"]["$defs"]["__schema0"].is_object());
+            if let Some(schema) = underleaf_document::node_schemas::node_data_schema(kind) {
+                let generated = schema.to_json_schema();
+                for (prop, spec) in generated["properties"].as_object().expect("props") {
+                    assert_eq!(&entry["schema"]["properties"][prop], spec, "{kind}.{prop}");
+                    assert_eq!(&entry["editableProperties"][prop], spec, "{kind}.{prop}");
+                }
+            }
+        }
+        for fields in [&nodes["drawing"]["schema"]["properties"], &nodes["drawing"]["editableProperties"]] {
+            assert_eq!(fields["shapes"]["items"]["oneOf"][0]["properties"]["from"]["anyOf"][2]["required"], serde_json::json!(["ref"]));
+        }
     }
 }
