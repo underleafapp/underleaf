@@ -71,9 +71,8 @@ jobs:
       matrix:
         include:
           - { runner: macos-15, platform: darwin-arm64, exe: underleaf-mcp }
-          # Cross-built on Apple silicon: the Intel runners are about half as fast and often not available.
-          # The smoke test runs the Intel app through Rosetta.
-          - { runner: macos-15, platform: darwin-x64, exe: underleaf-mcp, arch: x64, rust_target: x86_64-apple-darwin }
+          # Smoke-test the Intel app and its headless printer natively.
+          - { runner: macos-15-intel, platform: darwin-x64, exe: underleaf-mcp }
           - { runner: ubuntu-24.04, platform: linux-x64, exe: underleaf-mcp }
           - { runner: ubuntu-24.04-arm, platform: linux-arm64, exe: underleaf-mcp }
           - { runner: windows-2025, platform: win32-x64, exe: underleaf-mcp.exe }
@@ -92,8 +91,6 @@ jobs:
           node-version: 24.21.0
       - run: bun install --frozen-lockfile
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.rust_target }}
       - uses: actions/download-artifact@v8
         with:
           name: pages
@@ -122,7 +119,7 @@ jobs:
       # beside it (macOS: ad-hoc signed). The same program, under another name, is the `underleaf` command line.
       - name: Build the desktop app
         shell: bash
-        run: bun scripts/build-desktop-app.ts --version ${{ needs.version.outputs.version }} --arch "${{ matrix.arch || runner.arch == 'ARM64' && 'arm64' || 'x64' }}" --skip-pages --out desktop
+        run: bun scripts/build-desktop-app.ts --version ${{ needs.version.outputs.version }} --skip-pages --out desktop
       - name: Launch the desktop app
         shell: bash
         run: |
@@ -136,7 +133,7 @@ jobs:
         run: |
           ext=""
           if [ "$RUNNER_OS" = Windows ]; then ext=".exe"; fi
-          cp "target/${{ matrix.rust_target }}/release/${{ matrix.exe }}" "desktop/underleaf-cli-${{ matrix.platform }}$ext"
+          cp "target/release/${{ matrix.exe }}" "desktop/underleaf-cli-${{ matrix.platform }}$ext"
           if [ "$RUNNER_OS" = macOS ]; then codesign --force --sign - "desktop/underleaf-cli-${{ matrix.platform }}$ext"; fi
           "desktop/underleaf-cli-${{ matrix.platform }}$ext" version
       - uses: actions/upload-artifact@v7
