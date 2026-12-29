@@ -1,3 +1,4 @@
+import { newDocumentPublishing } from "@underleaf/document-core/theme"
 import { CURRENT_DOCUMENT_SCHEMA_REVISION, CURRENT_DOCUMENT_VERSION, UNDERLEAF_DOCUMENT_SCHEMA, createEmptyContent, toIsoTimestamp, type UnderleafDocument } from "@/editor/document/schema"
 
 /**
@@ -49,7 +50,7 @@ export function createBrowserDocument(): UnderleafDocument {
     title: "Untitled document",
     content: createEmptyContent(crypto.randomUUID()) as UnderleafDocument["content"],
     variables: [],
-    publishing: {},
+    publishing: newDocumentPublishing(),
     createdAt: now,
     updatedAt: now,
   }

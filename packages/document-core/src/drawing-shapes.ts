@@ -2,7 +2,7 @@ import { z } from "zod"
 import { resolveDrawingShapes, type ResolvedShape } from "./drawing-anchors"
 
 /**
- * Agent-native drawing. Agents describe a drawing as shapes on a 100 × 75
+ * Agent-native drawing. Agents describe a drawing as shapes on a 100-wide
  * grid (origin top-left, y grows downward) and this module compiles them into
  * the freehand strokes the editor and every exporter already understand. The
  * shapes stay on the node as the source of truth: recompiling replaces only
@@ -10,10 +10,10 @@ import { resolveDrawingShapes, type ResolvedShape } from "./drawing-anchors"
  */
 
 export const DRAWING_GRID = { width: 100, height: 75 } as const
-/** Board units per grid unit; the drawing board is 800 × 600. */
+/** Board units per grid unit; the drawing board defaults to 800 × 600. */
 const SCALE = 8
 
-const COORD = z.number().finite().min(-50).max(200)
+const COORD = z.number().finite().min(-50).max(300)
 const PAIR = z.tuple([COORD, COORD])
 const POINTS = z.array(PAIR).max(500)
 const OFFSET = z.number().min(-200).max(200).optional()

@@ -307,9 +307,8 @@ function DocumentEditor({ document, liveSessionId }: DocumentEditorProps) {
                 onExport={() => setExportOpen(true)}
                 onAskAgent={!isReadOnly && (agentSessionId || inBrowser) ? () => askAgent() : undefined}
               />
-              {/* The page's column (header, desk and page) is solid; over one edge of the window the panel runs
-                  its full height as a sidebar, over the window's material where it has one. The page centers
-                  beside it, and a page zoomed wider than that runs on under it. */}
+              {/* The sidebar runs the full height of the window. The page centers beside it,
+                  and a page zoomed wider than that runs on under it. */}
               <div className="relative flex flex-1 min-h-0 overflow-clip">
               <div aria-hidden className={cn('absolute inset-y-0 bg-desk', SIDEBAR_EASE)} style={{ left: sidebarSide === 'left' ? panelPx : 0, right: sidebarSide === 'right' ? panelPx : 0 }} />
               <div className="relative flex min-w-0 flex-1 flex-col">
@@ -318,12 +317,11 @@ function DocumentEditor({ document, liveSessionId }: DocumentEditorProps) {
                   inBrowser={inBrowser}
                   titleCenterPx={pagePlacement?.centerPx}
                   onRetrySave={inBrowser ? () => { void saveBrowserNow(); } : retryDesktopSave}
-                  className={cn(SIDEBAR_EASE, 'border-b border-line bg-desk')}
+                  className={SIDEBAR_EASE}
                   style={sidebarSide === 'right' ? { marginRight: panelPx } : { marginLeft: panelPx }}
                 />
-                <div className="flex flex-1 min-h-0 overflow-clip">
                 {/* The canvas scrolls under the title bar. */}
-                <div className="relative flex-1 min-w-0" style={{ marginTop: -HEADER_PX }}>
+                <div className="relative flex-1 min-h-0 min-w-0 overflow-clip" style={{ marginTop: -HEADER_PX }}>
                   {openedVersion && (
                     <Suspense fallback={null}>
                       <VersionView key={openedVersion.id} version={openedVersion} editor={editor} onClose={() => setOpenedVersion(null)}
@@ -338,6 +336,7 @@ function DocumentEditor({ document, liveSessionId }: DocumentEditorProps) {
                     setScrollContainerRef={setScrollContainerRef}
                     onEditorPaste={handleEditorPaste}
                     isMutationLocked={isMutationLocked}
+                    withTitleBar
                     outlinePx={outlineOpen ? OUTLINE_RAIL_RESERVE_PX : 0}
                     panelPx={panelPx}
                     panelSide={sidebarSide}
@@ -363,7 +362,6 @@ function DocumentEditor({ document, liveSessionId }: DocumentEditorProps) {
                   <EditorDock placement={pagePlacement} leftReservePx={wordCountReserve(pagePlacement?.deskWidthPx ?? 0)} className={SIDEBAR_EASE} style={sidebarSide === 'right' ? { right: panelPx } : { left: panelPx }} />
                   </div>
                 </div>
-                </div>
               </div>
                 {/* Built once while the editor is idle and kept: opening and closing slide its edge in and out. */}
                 {(pagePanelDocked || (pagePanelBuilt && pagePanelFits && !isReadOnly)) && (
@@ -382,9 +380,7 @@ function DocumentEditor({ document, liveSessionId }: DocumentEditorProps) {
                       'absolute inset-y-0 z-30 print:hidden',
                       sidebarSide === 'right' ? 'right-0' : 'left-0',
                       SIDEBAR_EASE,
-                      pagePanelDocked ? 'translate-x-0' : sidebarSide === 'right' ? 'translate-x-full' : '-translate-x-full',
-                      // Over the window's material, a light veil over a saturated blur (index.css).
-                      'sidebar-veil',
+                       pagePanelDocked ? 'translate-x-0' : sidebarSide === 'right' ? 'translate-x-full' : '-translate-x-full',
                     )}
                     style={{ width: panelWidth }}
                   />

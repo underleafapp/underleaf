@@ -14,7 +14,9 @@ use uuid::Uuid;
 #[serde(deny_unknown_fields)]
 struct Brief {
     title: String,
-    intent: Option<String>,
+    // Older JSON requests included a category. It no longer controls layout.
+    #[serde(rename = "intent")]
+    _intent: Option<String>,
     audience: Option<String>,
     pages: Option<u16>,
     decision: Option<String>,
@@ -127,14 +129,6 @@ impl Brief {
         if self.title.trim().is_empty() || self.title.chars().count() > 500 {
             return Err(invalid("Give a title of 1–500 characters."));
         }
-        if !matches!(
-            self.intent.as_deref(),
-            None | Some("decision-memo" | "report" | "proposal" | "technical" | "lesson")
-        ) {
-            return Err(invalid(
-                "Use intent decision-memo, report, proposal, technical or lesson.",
-            ));
-        }
         if self.pages.is_some_and(|n| !(1..=999).contains(&n)) {
             return Err(invalid("pages must be between 1 and 999."));
         }
@@ -179,7 +173,7 @@ impl Brief {
         Ok(())
     }
 
-    fn compose(&self, stacked: bool, tight: bool) -> Result<Value, AgentError> {
+    fn compose(&self, stacked: bool, tight: bool, defaults: &serde_json::Map<String, Value>) -> Result<Value, AgentError> {
         let mut content = Vec::new();
         if let Some(decision) = &self.decision {
             content.push(block(
@@ -264,24 +258,22 @@ impl Brief {
                 "Add a decision, summary, metrics, comparison, chart or sections.",
             ));
         }
-        let (label, accent, heading_font) = match self.intent.as_deref() {
-            Some("report") => ("Report", "#244f88", "source-serif-4"),
-            Some("technical") => ("Technical brief", "#285866", "ibm-plex-sans"),
-            Some("proposal") => ("Proposal", "#813f29", "source-serif-4"),
-            Some("lesson") => ("Lesson", "#594392", "inter"),
-            _ => ("Decision memo", "#006b60", "source-serif-4"),
-        };
-        let subtitle = self
-            .audience
-            .as_ref()
-            .map_or_else(|| label.to_owned(), |a| format!("{label}   /   {a}"));
-        let mut publishing = json!({
-            "theme":"memo", "frontMatter":{"title":self.title,"subtitle":subtitle},
-            "fontSize":if tight {11} else {12}, "lineSpacing":1, "margin":if tight {"compact"} else {"normal"}, "pageNumbers":self.pages != Some(1),
-            "style":{"accent":accent,"bodyFont":"source-sans-3","headingFont":heading_font,
-                "headingColor":"accent","tableStyle":"lined","corners":"square",
-                "spacing":if tight {"tight"} else {"normal"}}
-        });
+        let mut publishing = Value::Object(defaults.clone());
+        publishing["frontMatter"] = json!({"title":self.title});
+        if let Some(audience) = self.audience.as_deref().map(str::trim).filter(|a| !a.is_empty()) {
+            publishing["frontMatter"]["subtitle"] = json!(audience);
+        }
+        if tight {
+            if !defaults.contains_key("margin") {
+                publishing["margin"] = json!("compact");
+            }
+            if publishing["style"]["spacing"].is_null() {
+                publishing["style"]["spacing"] = json!("tight");
+            }
+        }
+        if self.pages == Some(1) && !defaults.contains_key("pageNumbers") {
+            publishing["pageNumbers"] = json!(false);
+        }
         if let Some(n) = self.pages {
             publishing["maxPages"] = json!(n);
         }
@@ -296,17 +288,17 @@ impl Brief {
 /// Only new, self-contained briefs are measured here. No user-supplied paths,
 /// external assets, or writes to the destination during layout trials.
 pub fn prepare(value: &Value) -> Result<(Value, Value), AgentError> {
-    prepare_with_id(value, None)
+    prepare_with_id(value, None, &underleaf_engine::new_document_publishing())
 }
 
-fn prepare_with_id(value: &Value, first_id: Option<&Value>) -> Result<(Value, Value), AgentError> {
+fn prepare_with_id(value: &Value, first_id: Option<&Value>, defaults: &serde_json::Map<String, Value>) -> Result<(Value, Value), AgentError> {
     if value.to_string().len() > 250_000 {
         return Err(invalid("Use Markdown for drafts over 250 KB."));
     }
     let brief: Brief = serde_json::from_value(value.clone()).map_err(|e| invalid(e.to_string()))?;
     brief.validate()?;
     let compose = |stacked, tight| -> Result<Value, AgentError> {
-        let mut doc = brief.compose(stacked, tight)?;
+        let mut doc = brief.compose(stacked, tight, defaults)?;
         if let Some(id) = first_id {
             doc["content"][0]["id"] = id.clone();
         }
@@ -409,7 +401,7 @@ pub fn apply(
             "compose_brief needs a blank document. Edit existing content with insert_markdown or operations.",
         ));
     }
-    let (doc, report) = prepare_with_id(&input["brief"], current.content[0].get("id"))?;
+    let (doc, report) = prepare_with_id(&input["brief"], current.content[0].get("id"), &current.publishing)?;
     let mut state = UnderleafDocument::parse(doc).map_err(invalid)?.state();
     state.variables = current.variables.clone();
     let operations = json!([{"name":"replaceDocumentState","args":{"state":state}}]);

@@ -1,10 +1,15 @@
 import { toSvg as drawesomeToSvg, nextId as drawesomeNextId } from "drawesome"
 import type { Board, Stroke } from "drawesome"
 
-// The fixed board drawings are made on. Strokes are stored in board units, so
-// the board is a rendering constant rather than per-block data — a stored
-// board could diverge from the actual stroke coordinates.
+// Keep the width and origin fixed so resizing only moves the bottom edge.
 export const DRAWING_BOARD: Board = { w: 800, h: 600 }
+export const MIN_BOARD_HEIGHT = 80
+export const MAX_BOARD_HEIGHT = 2400
+
+export function drawingBoard(height: unknown): Board {
+  if (!isFiniteNumber(height)) return DRAWING_BOARD
+  return { w: DRAWING_BOARD.w, h: Math.max(MIN_BOARD_HEIGHT, Math.min(MAX_BOARD_HEIGHT, Math.round(height))) }
+}
 
 export class DrawingRenderError extends Error {
   constructor(message: string) {
@@ -35,7 +40,7 @@ function isUsableStroke(value: unknown): value is Stroke {
 }
 
 /**
- * Points a drawing is drawn with at most. A drawing is 800 × 600 board units, so this is far more than the eye can
+ * Points a drawing is drawn with at most. A drawing is 800 board units wide, so this is far more than the eye can
  * tell apart; one with millions (48 MB in one test) took 36 s to open and kept the PDF from printing. Past it, each
  * stroke keeps an even share of its points (its ends always), as `underleaf check` warns.
  */

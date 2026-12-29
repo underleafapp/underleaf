@@ -12,7 +12,7 @@ mod agents;
 mod approvals;
 mod editor;
 mod library;
-pub use library::{editor_url, encode_component};
+pub use library::{editor_url, encode_component, new_document_publishing};
 pub mod locations;
 mod marketplace;
 mod mcp;

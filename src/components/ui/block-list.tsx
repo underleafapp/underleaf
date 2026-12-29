@@ -35,7 +35,7 @@ function List(props: PlateElementProps) {
   );
 }
 
-/** The box is a glyph ("☐"), as text, so print draws the same one; it hangs in the marker column. */
+/** Draw the marker in document ink at the text size, independent of glyph fallback. */
 function TodoLi(props: PlateElementProps) {
   const state = useTodoListElementState({ element: props.element });
   const { checkboxProps } = useTodoListElement(state);
@@ -60,7 +60,11 @@ function TodoLi(props: PlateElementProps) {
           checkboxProps.onCheckedChange?.(!checked);
         }}
       >
-        {checked ? '☑ ' : '☐ '}
+        <span aria-hidden className="inline-block size-[1em] rounded-[0.15em] border-[0.12em] border-current align-[-0.12em]"
+          style={{ color: 'var(--ul-ink)', background: checked ? 'currentColor' : undefined }}>
+          {checked && <span className="block h-[75%] w-[42%] translate-x-[70%] rotate-45 border-r-[0.14em] border-b-[0.14em]"
+            style={{ borderColor: 'var(--ul-bg, white)' }} />}
+        </span>
       </span>
       {props.children}
     </li>

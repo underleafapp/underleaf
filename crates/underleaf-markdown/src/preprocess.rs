@@ -157,6 +157,18 @@ fn id_line(id: &str) -> Vec<String> {
     vec![String::new(), format!("{ID_OPEN}{id}{ID_CLOSE}"), String::new()]
 }
 
+// GFM pads a trailing Pandoc caption with empty cells unless the table ends
+// first. Only split after a pipe table, leaving ordinary prose and code intact.
+fn follows_table(lines: &[&str]) -> bool {
+    lines.iter().rev().take_while(|row| row.contains('|')).any(|row| {
+        let cells = row.trim().trim_matches('|');
+        !cells.is_empty() && cells.split('|').all(|cell| {
+            let rule = cell.trim().trim_matches(':');
+            !rule.is_empty() && rule.bytes().all(|b| b == b'-')
+        })
+    })
+}
+
 fn scan_lines(source: &str, fences: &mut Vec<CapturedFence>, declared: &mut HashSet<String>) -> String {
     let lines: Vec<&str> = source.split('\n').collect();
     // Each div opener's closing line, found once (scanning on from every opener took seconds for thousands).
@@ -307,6 +319,9 @@ fn scan_lines(source: &str, fences: &mut Vec<CapturedFence>, declared: &mut Hash
             }
             index += 1;
             continue;
+        }
+        if (line.starts_with(": ") || line.starts_with("Table:")) && follows_table(&lines[..index]) {
+            out.push(String::new());
         }
         if let Some((rest, id)) = trailing_id(line) {
             declare!(id);

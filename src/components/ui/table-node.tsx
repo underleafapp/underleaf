@@ -68,11 +68,11 @@ import {
   TABLE_MULTI_SELECTION_TOOLBAR_DELAY_MS,
   calculateAdjacentColumnResize,
   calculateMarginResize,
-  isProseTable,
   columnBoundaryOffset,
   fitColumnsToWords,
   fitTableColumnSizes,
   isAutoTableLayout,
+  isProseTable,
   resolveTableColumnSizes,
   roundTableSizeToStep,
   shouldDeferTableColumnResize,
@@ -656,13 +656,9 @@ export const TableElement = withHOC(
 
       return tableColumnVariables(resolvedColSizes) as React.CSSProperties;
     }, [isAutoLayout, resolvedColSizes]);
-    const tableStyle = React.useMemo(
-      () =>
-        ({
-          width: isAutoLayout ? '100%' : `${tableWidth(resolvedColSizes, controlColumnWidth)}px`,
-        }) as React.CSSProperties,
-      [controlColumnWidth, isAutoLayout, resolvedColSizes]
-    );
+    const width = isAutoLayout
+      ? '100%'
+      : `${tableWidth(resolvedColSizes, controlColumnWidth)}px`;
 
     // A table with hand-set cell borders keeps them instead of the theme's rules, as print does.
     const styled = React.useMemo(() => JSON.stringify(props.element.children ?? []).includes('"borders"'), [props.element.children]);
@@ -707,7 +703,7 @@ export const TableElement = withHOC(
                 'data-[table-selecting=true]:[&_*::-moz-selection]:!text-inherit',
                 'data-[table-selecting=true]:[&_*]:!caret-transparent'
               )}
-              style={tableStyle}
+              style={{ width }}
               {...tableProps}
               data-prose-columns={prose || undefined}
               {...(styled ? { 'data-styled': '' } : {})}
@@ -716,7 +712,9 @@ export const TableElement = withHOC(
               {resolvedColSizes.length > 0 && (
                 <colgroup>
                   {hasControls && (
-                      <col style={{ width: TABLE_CONTROL_COLUMN_WIDTH, minWidth: TABLE_CONTROL_COLUMN_WIDTH, maxWidth: TABLE_CONTROL_COLUMN_WIDTH }} />
+                    <col
+                      style={{ width: controlColumnWidth, minWidth: controlColumnWidth, maxWidth: controlColumnWidth }}
+                    />
                   )}
                   {resolvedColSizes.map((colSize, index) => (
                     <col key={index} style={{ maxWidth: colSize, minWidth: colSize, width: colSize }} />
@@ -1017,6 +1015,9 @@ export function TableCellElement({
 
   const { borders, colIndex, colSpan, maxWidth, minWidth, rowIndex, rowSpan } =
     useTableCellPresentation(element);
+  const cellText = NodeApi.string(element);
+  const shortNumber = element.children.length === 1 && cellText.length <= 18 &&
+    /^[+−-]?[$€£¥]?\d+(?:[.,]\d+)*%?$/.test(cellText.trim());
 
   return (
     <PlateElement
@@ -1058,7 +1059,8 @@ export function TableCellElement({
         className="relative z-20 box-border h-full px-2.5 py-1 [&>*]:my-0"
         style={{
           minHeight: rowSpan === 1 ? 'var(--tableRowMinHeight, 0px)' : undefined,
-          minWidth: NodeApi.string(element) === '' ? '3rem' : undefined, // else too thin to click into
+          minWidth: cellText === '' ? '3rem' : shortNumber ? 'min-content' : undefined,
+          overflowWrap: shortNumber ? 'normal' : undefined,
         }}
       >
         {props.children}

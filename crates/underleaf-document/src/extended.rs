@@ -271,7 +271,7 @@ fn field_kind(node_type: &str, field: &str) -> Option<Field> {
         "column" => (field == "width").then_some(Field::Known(width)),
         "date" => (field == "date").then_some(Field::Known(|v| v.as_str().is_some_and(is_iso_date))),
         "footnoteDefinition" | "footnoteReference" | "footnoteInput" | "footnote" => (field == "identifier").then_some(Field::Known(short)),
-        "drawing" => ["strokes", "shapes", "caption", "width", "align"].contains(&field).then(|| match field {
+        "drawing" => ["strokes", "shapes", "boardHeight", "caption", "width", "align"].contains(&field).then(|| match field {
             "caption" | "width" | "align" => media_field(field, &["caption", "width", "align"]).unwrap(),
             _ => Field::Pending,
         }),
@@ -309,6 +309,7 @@ fn pending_schema(node_type: &str, field: &str) -> Option<crate::schema::S> {
         ("entry", key) => s::entry_field(key)?,
         ("drawing", "strokes") => crate::node_schemas::drawing_strokes(),
         ("drawing", "shapes") => crate::node_schemas::drawing_shapes(),
+        ("drawing", "boardHeight") => crate::node_schemas::drawing_height(),
         ("ref", "target") => crate::node_schemas::ref_target(),
         ("ref", "form") => s::S::Enum(&["full", "number", "page"]),
         ("cite", "keys") => crate::node_schemas::cite_keys(),

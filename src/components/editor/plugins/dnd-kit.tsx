@@ -133,6 +133,8 @@ export const DndKit = [
   DndPlugin.configure({
     options: {
       enableScroller: true,
+      // Plate requires the option to exist before the editor attaches its scroll container.
+      scrollerProps: {},
       onDropFiles: ({ dragItem, editor, target, monitor }) => {
         if (monitor?.didDrop()) return;
         const files = Array.from(dragItem.files ?? []);

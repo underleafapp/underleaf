@@ -98,7 +98,7 @@ export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownl
   return (
     <aside aria-label="Document panel" style={style} {...rest} className={cn('flex min-h-0 flex-col overflow-hidden bg-background', !inSheet && (side === 'right' ? 'border-l' : 'border-r'), !inSheet && 'border-line', className)}>
       {/* Docked, the panel runs up into the title bar: its top bar holds the window's actions (HeaderActions sits over it) and moves the window. */}
-      {!inSheet && <div data-app-drag aria-hidden className="h-13 shrink-0 border-b border-line bg-desk" />}
+      {!inSheet && <div data-app-drag aria-hidden className="h-13 shrink-0" />}
       <Tabs value={active} onValueChange={(value) => onTabChange(value as PanelTab)} className="min-h-0 flex-1 gap-0">
         <div className={cn('flex shrink-0 items-center gap-1 px-3 pb-2', inSheet ? 'pt-2.5 pr-11' : 'pt-3')}>
           {/* A segmented control: its selected pill slides to the chosen tab, as the system's does. */}

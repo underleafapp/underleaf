@@ -9,10 +9,10 @@ Use the connected server's advertised actions. A server scoped to a single open 
 
 ## Start or resume
 
-- For a new short memo, proposal, report, technical brief or lesson, use `underleaf_document` `create` with `brief` instead of writing layout markup. Give `outputPath` alongside `brief` if a PDF is requested. For a page limit set `brief.pages`; the printer measures alternatives and returns `layout.targetMet` and `layout.issues`. If `measured` is false, check the layout before claiming it fits. Use `open:false` for file-only jobs. The CLI takes the inner object as `underleaf build brief.json --pdf`. Use normal Markdown for long papers, math, citations and custom layouts.
+- Start with Markdown and the person's default formatting. Use a template or custom styling when requested. For any page limit, use `optimize_layout` with `targetPages` before exporting and check `targetMet`. For structured data, `create` also accepts `brief` with optional `pages`. Check `layout.measured`, `layout.targetMet` and `layout.issues` before claiming a fit.
 
 ```json
-{"action":"create","fileName":"workshop.underleaf","outputPath":"workshop.pdf","open":false,"brief":{"intent":"proposal","title":"Add a Saturday workshop","audience":"Library board","pages":1,"decision":"Fund a weekend class.","summary":"Both classes filled.","metrics":[{"value":"42","label":"Waitlisted readers"}],"comparison":{"title":"Enrollment","headers":["Class","Seats"],"rows":[["Art","24"],["Music","30"]]},"chart":{"title":"Waitlist by class","labels":["Art","Music"],"values":[26,16]},"highlight":"Art has the longer waitlist.","sections":[{"heading":"Next step","text":"Confirm room availability."}]}}
+{"action":"create","title":"Saturday workshop","markdown":"# Saturday workshop\n\nBoth classes filled. Another 42 readers joined the waitlist.","outputPath":"workshop.pdf","open":false}
 ```
 
 Use plain text and omit unused fields. Supported intents: `decision-memo`, `proposal`, `report`, `technical`, `lesson`. If `pdfError` is present, the document was saved; retry only `export_pdf`.

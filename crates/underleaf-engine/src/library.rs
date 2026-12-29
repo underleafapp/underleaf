@@ -54,7 +54,7 @@ pub fn templates() -> Result<Value, String> {
 
 pub fn create(title: String, template: Option<String>) -> Result<Value, String> {
     let library = library()?;
-    let path = library.create_with(&title.chars().take(200).collect::<String>(), template.as_deref(), &crate::marketplace::known_catalog(), new_documents::read(&config_dir()))?;
+    let path = library.create_with(&title.chars().take(200).collect::<String>(), template.as_deref(), &crate::marketplace::known_catalog(), new_document_publishing())?;
     Ok(json!({ "path": path, "url": editor_url(&library.file(&path)?) }))
 }
 
@@ -64,13 +64,23 @@ pub fn template(id: String) -> Result<Value, String> {
     Ok(json!({ "title": document.title, "document": document }))
 }
 
-/// The settings new blank documents start with: `{ publishing }`.
+/// Apply the preset only at creation. Older files without a theme keep Classic.
+pub fn new_document_publishing() -> serde_json::Map<String, Value> {
+    let saved = new_documents::read(&config_dir());
+    if saved.is_empty() {
+        return serde_json::from_str(include_str!("../../../packages/document-core/src/new-document.json"))
+            .expect("valid bundled publishing settings");
+    }
+    saved
+}
+
 pub fn defaults() -> Value {
-    json!({ "publishing": new_documents::read(&config_dir()) })
+    json!({ "publishing": new_document_publishing() })
 }
 
 pub fn set_defaults(publishing: serde_json::Map<String, Value>) -> Result<Value, String> {
-    Ok(json!({ "publishing": new_documents::write(&config_dir(), publishing)? }))
+    new_documents::write(&config_dir(), publishing)?;
+    Ok(defaults())
 }
 
 pub fn open(path: String) -> Result<Value, String> {

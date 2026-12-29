@@ -17,6 +17,7 @@ import { useEditorRef, useElement, usePluginOption, useReadOnly } from 'platejs/
 
 import { Button } from '@/components/ui/button';
 import { mediaCaptionText } from '@/lib/media-policy';
+import { PRINT_MODE } from '@/lib/print-mode';
 import { cn } from '@/lib/utils';
 import { useCaptionLabel } from './caption-label';
 
@@ -196,6 +197,16 @@ export function CaptionTextarea({
     onBlur?.(e);
   };
 
+  // Print one text run so the label and caption share a baseline and a real
+  // space, independent of textarea indentation and ResizeObserver timing.
+  if (PRINT_MODE) {
+    return (
+      <div className={cn('whitespace-pre-wrap break-words', align === 'left' ? 'text-left' : 'text-center')}>
+        {label && captionValue ? `${label}: ${captionValue}` : label || captionValue}
+      </div>
+    );
+  }
+
   const textarea = (
     <AutosizeTextarea
       ref={textareaRef}
@@ -222,7 +233,7 @@ export function CaptionTextarea({
   if (!label) return textarea;
   return (
     <div className="relative">
-      <CaptionLabel label={captionValue ? `${label}: ` : `${label} `} text={captionValue || placeholder} align={align} onWidth={setLabelWidth} />
+      <CaptionLabel label={captionValue ? `${label}:\u00a0` : `${label} `} text={captionValue || placeholder} align={align} onWidth={setLabelWidth} />
       {textarea}
     </div>
   );

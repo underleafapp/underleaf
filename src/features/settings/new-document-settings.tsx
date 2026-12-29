@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { applyStyleValues, styleValuesOf } from '@underleaf/document-core/style';
+import { DEFAULT_THEME_ID, newDocumentPublishing } from '@underleaf/document-core/theme';
+import equal from 'fast-deep-equal';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -51,7 +53,7 @@ export function NewDocumentSettings() {
           <PaperSelect value={publishing.paperSize as string | undefined} onChange={(paperSize) => save({ ...publishing, paperSize })} />
         </PanelRow>
         <p className="pt-1 text-xs text-muted-foreground">To start from a look you already have, open that document and choose Use as Default for New Documents at the end of its Format tab.</p>
-        {Object.keys(publishing).length > 0 ? (
+        {!equal(publishing, newDocumentPublishing()) ? (
           <div className="flex justify-end pb-1"><Button size="sm" variant="outline" onClick={() => save({})}>Reset</Button></div>
         ) : null}
       </PanelSection>
@@ -74,7 +76,7 @@ export function UseAsDefault({ publishing }: { publishing: Publishing }) {
         size="sm"
         variant="outline"
         className="w-full"
-        onClick={() => { setDefaults(publishing).then(() => toast.success('New documents will look like this one'), (error: unknown) => toast.error(errorText(error))); }}
+        onClick={() => { setDefaults({ theme: DEFAULT_THEME_ID, ...publishing }).then(() => toast.success('New documents will look like this one'), (error: unknown) => toast.error(errorText(error))); }}
       >
         Use as Default for New Documents
       </Button>

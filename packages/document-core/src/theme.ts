@@ -1,4 +1,5 @@
 import { z } from "zod"
+import newDocument from "./new-document.json"
 import { contrastRatio, expandHex, MIN_ACCENT_CONTRAST, mix } from "./color"
 
 export { contrastRatio, MIN_ACCENT_CONTRAST, mix }
@@ -131,7 +132,7 @@ export interface ThemePreset {
 
 export const THEME_PRESETS = [
   {
-    id: "classic", label: "Classic", description: "Latin Modern on white, the LaTeX look. The default.",
+    id: "classic", label: "Classic", description: "Latin Modern on white, the LaTeX look.",
     tokens: { surface: "white", accent: "#1d4ed8", bodyFont: "latin-modern", headingFont: "latin-modern", monoFont: "jetbrains-mono", typeScale: "standard", headingWeight: "bold", headingColor: "ink", headingStyle: "plain", spacing: "normal", corners: "soft", tableStyle: "minimal", paragraphStyle: "spaced", headingCase: "normal" },
     chart: ["#1d4ed8", "#0f766e", "#c2410c", "#7c3aed", "#be123c", "#4d7c0f"],
   },
@@ -165,6 +166,14 @@ export const THEME_PRESETS = [
 export type ThemeId = (typeof THEME_PRESETS)[number]["id"]
 export const THEME_IDS = THEME_PRESETS.map((preset) => preset.id) as [ThemeId, ...ThemeId[]]
 export const DEFAULT_THEME_ID: ThemeId = "classic"
+/** Creation only. The desktop engine reads the same file for blank and agent drafts. */
+export function newDocumentPublishing() {
+  return {
+    ...newDocument,
+    theme: THEME_ID_SCHEMA.parse(newDocument.theme),
+    style: STYLE_OVERRIDES_SCHEMA.parse(newDocument.style),
+  }
+}
 export const THEME_ID_SCHEMA = z.enum(THEME_IDS)
 
 export function themePreset(id: unknown): ThemePreset {

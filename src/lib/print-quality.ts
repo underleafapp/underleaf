@@ -188,6 +188,23 @@ function lineCenters(element: Element, origin: number) {
   return lines
 }
 
+/** Check the number itself: a value and its unit may legitimately occupy two lines. */
+function wrappedNumber(cell: Element) {
+  const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
+  const range = document.createRange()
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.parentElement?.closest("svg, .katex, [aria-hidden=true]")) continue
+    for (const match of (node.textContent ?? "").matchAll(/\d+(?:[.,]\d+)*/g)) {
+      if (match[0].length < 2) continue
+      range.setStart(node, match.index)
+      range.setEnd(node, match.index + match[0].length)
+      const boxes = Array.from(range.getClientRects()).filter(r => r.width && r.height)
+      if (boxes.some(r => Math.abs(r.top - boxes[0]!.top) > r.height * 0.55)) return true
+    }
+  }
+  return false
+}
+
 function inspectTable(table: HTMLTableElement, id: string, origin: number, report: ReturnType<typeof collectQuality>) {
   const widths: number[] = [], needs: number[] = []
   let cramped = -1, page = 0, maxLines = 0, simple = true
@@ -202,6 +219,9 @@ function inspectTable(table: HTMLTableElement, id: string, origin: number, repor
       const overflow = cell.scrollWidth - cell.clientWidth
       if (overflow > 3) report.add("cell-overflow", p, id, `Table column ${col + 1} overflows by ${overflow} px.`, "Widen the column or wrap long unbroken text.", true)
       const length = cell.textContent?.trim().length ?? 0
+      if (lines.length > 1 && wrappedNumber(cell)) {
+        report.add("wrapped-number", p, id, `A number in table column ${col + 1} breaks across lines.`, "Widen the column or shorten its neighboring headings.")
+      }
       needs[col] = Math.max(needs[col] ?? 0, Math.sqrt(Math.min(length, 180) + 5))
       if (lines.length > maxLines && lines.length >= 3 && length / lines.length < (lines.length === 3 ? 10 : 16)) {
         maxLines = lines.length
@@ -274,8 +294,8 @@ export function measureQuality(sheet: HTMLElement, size: QualityInput, content: 
         }
       }
     }
-    const table = inner.matches("table") ? inner : inner.querySelector("table")
-    if (table instanceof HTMLTableElement) inspectTable(table, blockId, origin.top, report)
+    const tables = inner instanceof HTMLTableElement ? [inner] : inner.querySelectorAll("table")
+    for (const table of tables) inspectTable(table, blockId, origin.top, report)
     if (kind === "column_group") {
       const heights = Array.from(inner.querySelectorAll(":scope > div > [data-slate-node=element]")).map(c => c.lastElementChild?.getBoundingClientRect().bottom ?? rect.top)
       if (heights.length > 1 && Math.max(...heights) - Math.min(...heights) > size.heightPx * 0.23) {

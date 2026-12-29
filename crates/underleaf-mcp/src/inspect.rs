@@ -189,11 +189,7 @@ pub fn drawing_preview(rt: &Runtime, input: Map<String, Value>) -> Result<Value,
         return Err(AgentError::new("INVALID_INPUT", format!("Block \"{node_id}\" is not a drawing block.")));
     }
     let svg = underleaf_document::drawing_shapes::render_drawing_svg(node);
-    let issues: Vec<Value> = node
-        .get("shapes")
-        .and_then(Value::as_array)
-        .map(|s| underleaf_document::drawing_shapes::check_drawing_shapes(s))
-        .unwrap_or_default()
+    let issues: Vec<Value> = underleaf_document::drawing_shapes::check_drawing_shapes(node)
         .into_iter()
         .map(|i| json!({ "code": i.code, "severity": i.severity, "message": i.message }))
         .collect();

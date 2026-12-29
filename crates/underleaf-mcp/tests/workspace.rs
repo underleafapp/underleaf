@@ -233,6 +233,25 @@ fn yaml_style_knobs_and_create_publishing_work_in_one_shot() {
 }
 
 #[test]
+fn drawing_height_controls_agent_preview_and_bounds() {
+    let dir = tempfile::tempdir().unwrap();
+    let rt = Runtime::new(dir.path().canonicalize().unwrap());
+    let markdown = "```drawing {#tall}\n{\"boardHeight\":2000,\"shapes\":[{\"kind\":\"line\",\"from\":[10,210],\"to\":[90,220]}]}\n```";
+    let doc = call(&rt, "underleaf_document", json!({"action":"create","markdown":markdown,"open":false}));
+    let preview = || call(&rt, "underleaf_read", json!({"action":"drawing_preview","target":doc["target"],"nodeId":"tall"}));
+    let tall = preview();
+    assert!(tall["svg"].as_str().unwrap().contains("viewBox=\"0 0 100 250\""));
+    assert_eq!(tall["diagnostics"], json!([]));
+    call(&rt, "underleaf_apply", json!({
+        "action":"operations","target":doc["target"],"expectedRevision":doc["expectedRevision"],
+        "operations":[{"name":"setElementProperties","args":{"nodeId":"tall","properties":{"boardHeight":320}}}]
+    }));
+    let short = preview();
+    assert!(short["svg"].as_str().unwrap().contains("viewBox=\"0 0 100 40\""));
+    assert_eq!(short["diagnostics"][0]["code"], "drawing-out-of-bounds");
+}
+
+#[test]
 fn quick_reference_drawing_preview_and_compact_insert_report() {
     let dir = tempfile::tempdir().unwrap();
     let rt = Runtime::new(dir.path().canonicalize().unwrap());

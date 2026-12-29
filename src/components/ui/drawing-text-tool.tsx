@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { compileDrawingShapes, DRAWING_GRID } from '@underleaf/document-core/drawing-shapes';
 import { cn } from '@/lib/utils';
+import { DRAWING_BOARD } from '@/lib/drawing';
 
 const SIZES = [
   { label: 'S', size: 2 },
@@ -13,10 +14,11 @@ const SIZES = [
  * The lettering is the one agents get from a `text` shape; the result is ordinary strokes with fresh ids,
  * so it can be erased, moved or undone like anything drawn by hand.
  */
-export function textToStrokes(text: string, at: readonly [number, number], size: number, color: string, existing: readonly unknown[]): Record<string, unknown>[] {
+export function textToStrokes(text: string, at: readonly [number, number], size: number, color: string, existing: readonly unknown[], boardHeight = DRAWING_BOARD.h): Record<string, unknown>[] {
   const content = text.trim();
   if (!content) return [];
-  const compiled = compileDrawingShapes([{ kind: 'text', text: content, at: [at[0] * DRAWING_GRID.width, at[1] * DRAWING_GRID.height], size, color }]);
+  const gridHeight = DRAWING_GRID.height * boardHeight / DRAWING_BOARD.h;
+  const compiled = compileDrawingShapes([{ kind: 'text', text: content, at: [at[0] * DRAWING_GRID.width, at[1] * gridHeight], size, color }]);
   const top = existing.reduce<number>((max, stroke) => {
     const id = (stroke as { id?: unknown } | null)?.id;
     return typeof id === 'number' && Number.isFinite(id) ? Math.max(max, Math.floor(id)) : max;

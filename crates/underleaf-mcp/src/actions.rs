@@ -430,13 +430,14 @@ fn create_document(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
     } else {
         match (starter, input.get("document")) {
             (Some(_), Some(_)) => return Err(AgentError::new("INVALID_INPUT", "Use a starter with Markdown or supply a complete document.")),
-            (Some(starter), None) => {
-                let doc = json!({"title":input["title"],"publishing":starter["publishing"],
+            (starter, None) => {
+                let publishing = starter.map(|s| s["publishing"].clone())
+                    .unwrap_or_else(|| Value::Object(underleaf_engine::new_document_publishing()));
+                let doc = json!({"title":input["title"],"publishing":publishing,
                     "content":[{"id":Uuid::new_v4().to_string(),"type":"p","children":[{"text":""}]}]});
                 request.insert("document".into(), complete_document(&doc))
             }
             (None, Some(document)) => request.insert("document".into(), complete_document(document)),
-            (None, None) => request.insert("title".into(), input["title"].clone()),
         };
     }
     let mut intent = json!({

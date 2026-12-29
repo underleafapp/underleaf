@@ -6,12 +6,21 @@ import {
   THEME_FONT_LABELS,
   THEME_PRESETS,
   contrastRatio,
+  newDocumentPublishing,
   resolveTheme,
   themeCssVariables,
 } from "./theme"
 import { PUBLISHING_SCHEMA } from "./schema"
 
 describe("themes", () => {
+  it("starts drafts with independent, valid publishing settings", () => {
+    const first = newDocumentPublishing()
+    expect(PUBLISHING_SCHEMA.parse(first)).toMatchObject(first)
+    expect(resolveTheme(first)).toMatchObject({ bodyFamily: "Lora", headingFamily: "Lora" })
+    first.style.headingStyle = "bar"
+    expect(newDocumentPublishing().style.headingStyle).toBe("plain")
+  })
+
   it("names only bundled fonts", () => {
     for (const [id, family] of Object.entries(THEME_FONT_LABELS)) {
       if (id === "latin-modern") expect(family).toBe(DEFAULT_FONT_FAMILY)

@@ -297,7 +297,7 @@
     --brand: var(--accent-dark);
     --brand-foreground: var(--accent-dark-foreground);
     --desk: oklch(0.195 0 0);
-    --workspace-canvas: var(--desk);
+    --workspace-canvas: oklch(0.17 0 0);
     --background: oklch(0.215 0 0);
     --foreground: oklch(0.95 0 0);
     --ink-faint: oklch(0.52 0 0);
@@ -333,16 +333,22 @@
  * tooltips with content) and a panel (dialogs, sheets, docked panels) are
  * each one utility, so every one of them has the same edge, fill and lift.
  */
-/* The side panel over the window's material (macOS vibrancy, Windows 11 Mica): a light veil of the panel color
-   over a saturated blur, so the material stays lively where nothing is under the panel and a page zoomed under
-   it shows through blurred, as content under a native sidebar does. */
-@utility sidebar-veil {
-  html.window-material & {
-    background-color: color-mix(in oklab, var(--background) 84%, transparent);
-    backdrop-filter: blur(40px) saturate(1.5);
+/* Scrolled text softens into the title bar; the tint uses the writing surface on an empty canvas. */
+@utility editor-title-fade {
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
   }
-  html.dark.window-material & {
-    background-color: color-mix(in oklab, var(--desk) 70%, transparent);
+  &::before {
+    backdrop-filter: blur(6px);
+    mask-image: linear-gradient(black 55%, transparent);
+  }
+  &::after {
+    backdrop-filter: blur(18px);
+    background: color-mix(in oklab, var(--title-fade-surface) 88%, transparent);
+    mask-image: linear-gradient(black 45%, transparent 90%);
   }
 }
 

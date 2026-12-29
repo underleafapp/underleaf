@@ -26,6 +26,19 @@ fn sorted(v: Value) -> Value {
 }
 
 #[test]
+fn adjacent_pandoc_caption_names_the_table_without_adding_a_row() {
+    for prefix in [": ", "Table: "] {
+        let source = format!("| Workload | QPS |\n| --- | ---: |\n| Catalog | 18,400 |\n{prefix}Latency by workload {{#tbl-workloads}}");
+        let parsed = parse_underleaf_markdown(&source, &ParseContext::default());
+        assert_eq!(parsed.content.len(), 1);
+        let table = &parsed.content[0];
+        assert_eq!(table["id"], "tbl-workloads");
+        assert_eq!(table["caption"], json!([{"text":"Latency by workload"}]));
+        assert_eq!(table["children"].as_array().unwrap().len(), 2);
+    }
+}
+
+#[test]
 fn parser_matches_the_typescript_codec() {
     let cases: Vec<Value> = serde_json::from_str(include_str!("parse.json")).unwrap();
     let mut failures = vec![];

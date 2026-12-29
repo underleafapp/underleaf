@@ -222,10 +222,8 @@ pub fn content_issues(nodes: &[(&Value, Option<&str>)], publishing: Option<&Map<
                 if points > 100_000 {
                     out.push(issue("drawing-too-detailed", "warning", format!("This drawing has {points} points; it is drawn and printed from 100,000 of them, evenly spread, and makes the file large. Draw it with fewer points or shapes, or use an image."), id));
                 }
-                if let Some(shapes) = node.get("shapes").and_then(Value::as_array) {
-                    for problem in underleaf_document::drawing_shapes::check_drawing_shapes(shapes) {
-                        out.push(issue(problem.code, problem.severity, problem.message, id));
-                    }
+                for problem in underleaf_document::drawing_shapes::check_drawing_shapes(node) {
+                    out.push(issue(problem.code, problem.severity, problem.message, id));
                 }
             }
             "img" => {

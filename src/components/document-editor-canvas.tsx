@@ -41,6 +41,8 @@ interface DocumentEditorCanvasProps {
   isMutationLocked?: boolean;
   /** View-only access: not dimmed like a lock, just not editable. */
   readOnly?: boolean;
+  /** Blend the title bar into the scrollable canvas beneath it. */
+  withTitleBar?: boolean;
   /** Desk on the outline's side covered by the outline; the page keeps clear of it. */
   outlinePx?: number;
   /**
@@ -134,6 +136,7 @@ export function DocumentEditorCanvas({
   onEditorPaste,
   isMutationLocked,
   readOnly,
+  withTitleBar = false,
   outlinePx = 0,
   panelPx = 0,
   panelSide = 'right',
@@ -416,6 +419,18 @@ export function DocumentEditorCanvas({
         </div>
       </main>
     </div>
+    {withTitleBar && !PRINT_MODE && (
+      <div
+        aria-hidden="true"
+        className={cn('editor-title-fade pointer-events-none absolute top-0 z-20', !instant && SIDEBAR_EASE)}
+        style={{
+          left: panelSide === 'left' ? panelPx : 0,
+          right: panelSide === 'right' ? panelPx : 0,
+          height: HEADER_PX + 16,
+          '--title-fade-surface': continuous && darkPaper === appDark ? pageColor : 'var(--desk)',
+        } as CSSProperties}
+      />
+    )}
     <KeepPlace canvasRef={scrollContainerRef} layout={continuous ? `${sheetWidthPx} ${marginPx} ${zoom}` : 'pages'} />
     {zoomButtons.layout && <ZoomControl shownZoom={zoom} layout={zoomButtons.layout} continuous={continuous} className={cn('absolute bottom-4 z-40', SIDEBAR_EASE)} style={{ right: (panelSide === 'right' ? panelPx : 0) + 16 }} />}
     </ViewPublishingContext.Provider>

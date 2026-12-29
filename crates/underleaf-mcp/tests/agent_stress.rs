@@ -52,15 +52,37 @@ fn brief_creation_is_native_retryable_and_rejects_bad_shapes_before_saving() {
 }
 
 #[test]
+fn structured_and_markdown_drafts_share_defaults_regardless_of_category() {
+    let dir = tempfile::tempdir().unwrap();
+    let rt = Runtime::new(dir.path());
+    create(&rt, dir.path(), "plain", Some("Hello"));
+    let defaults = rt.capture("plain.underleaf").unwrap().document.publishing;
+    assert_eq!(defaults, underleaf_engine::new_document_publishing());
+    for category in ["proposal", "lesson", "other"] {
+        let result = call(&rt, "underleaf_document", json!({
+            "action":"create","fileName":category,
+            "brief":{"title":"Hello","intent":category,"summary":"Hello"}
+        }));
+        let mut publishing = rt.capture(&format!("{category}.underleaf")).unwrap().document.publishing;
+        assert_eq!(publishing.remove("frontMatter"), Some(json!({"title":"Hello"})), "{result}");
+        assert_eq!(publishing, defaults);
+    }
+}
+
+#[test]
 fn desktop_brief_requires_a_blank_current_page_and_supports_undo() {
     let dir = tempfile::tempdir().unwrap();
     let rt = Runtime::new(dir.path());
-    let created = create(&rt,dir.path(),"blank",None);
+    let created = call(&rt, "underleaf_document", json!({"action":"create","fileName":"blank",
+        "publishing":{"theme":"humanities","fontSize":14}}));
     let rt = rt.scoped(Some(dir.path().join("blank.underleaf")));
     let mut req = json!({"action":"compose_brief","expectedRevision":created["expectedRevision"],
         "brief":{"title":"Plan","summary":"Keep this content."}});
     let first = call(&rt,"underleaf_apply",req.clone());
     assert_eq!(first["ok"],true,"{first}");
+    let settings = rt.capture("blank.underleaf").unwrap().document.publishing;
+    assert_eq!(settings["theme"], "humanities");
+    assert_eq!(settings["fontSize"], 14);
     let stale = call(&rt,"underleaf_apply",req.clone());
     assert_eq!(error_code(&stale),Some("STALE_REVISION"),"{stale}");
     req["expectedRevision"] = first["expectedRevision"].clone();

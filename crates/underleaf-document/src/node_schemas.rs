@@ -104,7 +104,7 @@ pub fn terminal_node() -> S {
 }
 
 fn coord() -> S {
-    S::Num { min: Some(-50.0), exclusive_min: None, max: Some(200.0) }
+    S::Num { min: Some(-50.0), exclusive_min: None, max: Some(300.0) }
 }
 fn coord_pair() -> S {
     S::Tuple(vec![coord(), coord()])
@@ -182,8 +182,12 @@ pub fn drawing_strokes() -> S {
     array(drawing_stroke())
 }
 
+pub fn drawing_height() -> S {
+    S::IntRange { min: Some(80.0), max: Some(2400.0) }
+}
+
 pub fn drawing_node() -> S {
-    object(vec![("strokes", drawing_strokes(), false), ("shapes", drawing_shapes(), true), ("caption", string(), true)])
+    object(vec![("strokes", drawing_strokes(), false), ("shapes", drawing_shapes(), true), ("boardHeight", drawing_height(), true), ("caption", string(), true)])
 }
 
 /// The first problem a node's own data has, by node type (`NODE_SPECIFIC_SCHEMAS`).

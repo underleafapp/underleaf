@@ -27,8 +27,8 @@ underleaf tool <name> [<json>|-]
 underleaf read <file> [--format markdown|json|compact] [--offset <n>] [--limit <n>]
 underleaf check <file>   (exits 2 when the document has errors)
 underleaf build <file.md|brief.json|-> [--format markdown|json] [--out <file.underleaf>] [--title <title>] [--pdf [<file.pdf>]]   (stdin detects JSON briefs or Markdown and requires --out; exits 2 on document errors)
-  For a designed one-page PDF use brief.json (plain text, omit unused fields): {"title":"Add a Saturday workshop","intent":"proposal","pages":1,"audience":"Library board","decision":"Fund a weekend class.","summary":"Both classes filled.","metrics":[{"value":"42","label":"Waitlisted readers"}],"comparison":{"title":"Enrollment","headers":["Class","Seats"],"rows":[["Art","24"],["Music","30"]]},"chart":{"title":"Waitlist by class","labels":["Art","Music"],"values":[26,16]},"highlight":"Art has the longer waitlist.","sections":[{"heading":"Next step","text":"Confirm room availability."}]}
-  Intents: decision-memo, proposal, report, technical, lesson. pages requests measured layout trials; check layout.targetMet and layout.issues.
+  Markdown and structured JSON use the same document defaults. Example JSON: {"title":"Saturday workshop","pages":1,"summary":"Both classes filled.","metrics":[{"value":"42","label":"Waitlisted readers"}]}
+  Optional pages requests measured layout trials; check layout.targetMet and layout.issues.
 underleaf layout <file> [--quality] [--offset <n>] [--limit <n>]   (follow nextOffset for more blocks)
 underleaf optimize <file> [--target-pages <n>] [--dry-run | --apply]   (dry run unless --apply)
 underleaf preview <file> [--page <n> | --contact-sheet | --pages 1,3,5 | --review] [--out <file.png>]   (--review tiles only flagged pages)

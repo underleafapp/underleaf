@@ -4,7 +4,7 @@ import { PlateElement, useEditorRef, useReadOnly, withHOC } from 'platejs/react'
 import { ResizableProvider } from '@platejs/resizable';
 import type { DrawHandle, Stroke } from 'drawesome';
 import deepEqual from 'fast-deep-equal';
-import { advanceStrokeIdCounter, DEFAULT_DRAWING_INK, DRAWING_BOARD, renderDrawingSvg, sanitizeStrokes } from '@/lib/drawing';
+import { advanceStrokeIdCounter, DEFAULT_DRAWING_INK, drawingBoard, MAX_BOARD_HEIGHT, MIN_BOARD_HEIGHT, renderDrawingSvg, sanitizeStrokes } from '@/lib/drawing';
 import { cn } from '@/lib/utils';
 import { AgentEditingVeil } from './agent-editing-veil';
 import { useAgentEditing } from '@/features/local-agent/use-agent-editing';
@@ -84,7 +84,17 @@ function DrawingElementBase({
   // Default ink follows the page's text color, so a drawing on dark paper stays visible, as in print.
   const viewPublishing = useViewPublishing();
   const ink = React.useMemo(() => resolveTheme(viewPublishing).ink, [viewPublishing]);
-  const previewSvg = React.useMemo(() => renderDrawingSvg(strokes, DRAWING_BOARD, { ink }).svg, [strokes, ink]);
+  const [dragHeight, setDragHeight] = React.useState<number>();
+  const height = dragHeight ?? element.boardHeight;
+  const board = React.useMemo(() => drawingBoard(height), [height]);
+  const previewSvg = React.useMemo(() => renderDrawingSvg(strokes, board, { ink }).svg, [strokes, board, ink]);
+
+  const commitHeight = (boardHeight: number) => {
+    setDragHeight(undefined);
+    if (readOnly || boardHeight === drawingBoard(element.boardHeight).h) return;
+    const at = editorRef.api.findPath(element);
+    if (at) editorRef.tf.setNodes({ boardHeight }, { at });
+  };
 
   const handleChange = (nextStrokes: Stroke[]) => {
     if (readOnly || deepEqual(nextStrokes, strokes)) return;
@@ -95,7 +105,7 @@ function DrawingElementBase({
   };
 
   const addText = (text: string, at: [number, number]) => {
-    const added = textToStrokes(text, at, textSize, DEFAULT_DRAWING_INK, strokes);
+    const added = textToStrokes(text, at, textSize, DEFAULT_DRAWING_INK, strokes, board.h);
     if (added.length > 0) handleChange([...strokes, ...added] as Stroke[]);
   };
 
@@ -132,9 +142,10 @@ function DrawingElementBase({
           <div className="w-full">
             <div
               className={cn(
-                'relative aspect-[4/3] w-full',
+                'relative w-full',
                 isEditing && 'z-40 rounded-sm outline outline-1 outline-ring/50 outline-offset-2'
               )}
+              style={{ aspectRatio: `${board.w} / ${board.h}` }}
             >
               <DrawingFillStyles shapes={element.shapes} />
               {isEditing && (
@@ -147,7 +158,7 @@ function DrawingElementBase({
                 <React.Suspense fallback={<DrawingPreview svg={previewSvg} />}>
                   <DrawCanvas
                     ref={drawingRef}
-                    board={DRAWING_BOARD}
+                    board={board}
                     background="transparent"
                     initialStrokes={strokes}
                     onChange={handleChange}
@@ -175,6 +186,7 @@ function DrawingElementBase({
                   )}
                 </button>
               )}
+              {!readOnly && <HeightHandle height={board.h} preview={setDragHeight} commit={commitHeight} />}
             </div>
 
             <FigureCaption name="Drawing caption" value={caption} onValueChange={updateCaption} readOnly={readOnly} placeholder="Add a figure caption…" />
@@ -187,6 +199,57 @@ function DrawingElementBase({
       </figure>
       {children}
     </PlateElement>
+  );
+}
+
+function HeightHandle({ height, preview, commit }: {
+  height: number;
+  preview: (height: number | undefined) => void;
+  commit: (height: number) => void;
+}) {
+  const drag = React.useRef<{ id: number; y: number; height: number; unitsPerPixel: number } | null>(null);
+  const resize = (event: React.PointerEvent, finished: boolean) => {
+    const start = drag.current;
+    if (!start || start.id !== event.pointerId) return;
+    const next = drawingBoard(start.height + (event.clientY - start.y) * start.unitsPerPixel).h;
+    if (!finished) return preview(next);
+    drag.current = null;
+    commit(next);
+  };
+  return (
+    <div
+      data-underleaf-ui=""
+      role="slider"
+      tabIndex={0}
+      aria-label="Drawing height"
+      aria-orientation="vertical"
+      aria-valuemin={MIN_BOARD_HEIGHT}
+      aria-valuemax={MAX_BOARD_HEIGHT}
+      aria-valuenow={height}
+      className="absolute -bottom-1.5 left-1/2 z-50 flex h-3 w-12 -translate-x-1/2 touch-none cursor-row-resize items-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 active:opacity-100 after:h-1 after:w-full after:rounded-full after:bg-foreground/25 hover:after:bg-foreground/45 print:hidden"
+      onPointerDown={(event) => {
+        const pixels = event.currentTarget.parentElement?.getBoundingClientRect().height;
+        if (!pixels || event.button !== 0 || drag.current) return;
+        event.preventDefault();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        drag.current = { id: event.pointerId, y: event.clientY, height, unitsPerPixel: height / pixels };
+      }}
+      onPointerMove={(event) => resize(event, false)}
+      onPointerUp={(event) => resize(event, true)}
+      onLostPointerCapture={(event) => {
+        if (drag.current?.id !== event.pointerId) return;
+        drag.current = null;
+        preview(undefined);
+      }}
+      onKeyDown={(event) => {
+        const step = event.shiftKey ? 1 : 10;
+        const next = { ArrowUp: height - step, ArrowDown: height + step, Home: MIN_BOARD_HEIGHT, End: MAX_BOARD_HEIGHT }[event.key];
+        if (next === undefined) return;
+        event.preventDefault();
+        event.stopPropagation();
+        commit(drawingBoard(next).h);
+      }}
+    />
   );
 }
 

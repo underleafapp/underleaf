@@ -1,0 +1,13 @@
+{
+  "theme": "report",
+  "fontSize": 11,
+  "lineSpacing": 0.8,
+  "style": {
+    "bodyFont": "lora",
+    "headingFont": "lora",
+    "headingStyle": "plain",
+    "typeScale": "expressive",
+    "accent": "#245b53",
+    "tableStyle": "minimal"
+  }
+}

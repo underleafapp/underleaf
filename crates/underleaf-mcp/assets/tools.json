@@ -206,7 +206,7 @@
         "brief": {
           "type": "object",
           "additionalProperties": true,
-          "description": "compose_brief designs a BLANK document including its title and styling. Plain text: title, intent (decision-memo, proposal, report, technical, lesson), audience?, pages? (measure to fit), decision?, summary?, metrics?:[{value:string,label}], comparison?:{title,headers:string[],rows:string[][]}, chart?:{title,labels:string[],values:number[]}, highlight?, sections?:[{heading,text}]."
+          "description": "compose_brief fills a blank document using its existing formatting. Plain text: title, audience?, pages? (measure to fit), decision?, summary?, metrics?:[{value:string,label}], comparison?:{title,headers:string[],rows:string[][]}, chart?:{title,labels:string[],values:number[]}, highlight?, sections?:[{heading,text}]."
         },
         "dryRun": {
           "type": "boolean",
@@ -331,7 +331,7 @@
   },
   {
     "name": "underleaf_document",
-    "description": "create(scope?,title?,fileName?,markdown?,publishing?,starter?,view?,open?,outputPath?) and open(target,view?) return a private editorUrl. For automatic design use create(brief,outputPath?) instead of markdown. Show editorUrl in the built-in browser side panel once per document. Use open=false for file-only creation. export_pdf(target,outputPath?) prints locally. share_status(target) checks local sign-in and returns the saved shareUrl without uploading. Only on request, share(target,enabled) publishes or updates a public read-only link when true and revokes it when false. rename(title), duplicate, trash, restore and template_apply(templateId) need target and expectedRevision. template_save(definition) creates a personal template, include templateId and expectedRevision to update.",
+    "description": "create(scope?,title?,fileName?,markdown?,publishing?,starter?,view?,open?,outputPath?) and open(target,view?) return a private editorUrl. New documents use the person's defaults. Show editorUrl in the built-in browser side panel once per document. Use open=false for file-only creation. export_pdf(target,outputPath?) prints locally. share_status(target) checks local sign-in and returns the saved shareUrl without uploading. Only on request, share(target,enabled) publishes or updates a public read-only link when true and revokes it when false. rename(title), duplicate, trash, restore and template_apply(templateId) need target and expectedRevision. template_save(definition) creates a personal template, include templateId and expectedRevision to update.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -373,7 +373,7 @@
         "brief": {
           "type": "object",
           "additionalProperties": true,
-          "description": "create: plain text content for automatic composition instead of markdown. Required title. Optional intent (decision-memo, report, proposal, technical, lesson), audience, pages (measure and fit to this maximum), decision, summary, highlight, metrics:[{value:string,label}], comparison:{title,headers:string[],rows:string[][]}, chart:{title,labels:string[],values:number[]}, sections:[{heading,text}]. Include units in the chart title. Add outputPath alongside brief to print a PDF in the same call."
+          "description": "create: structured plain text as an alternative to markdown. Required title. Optional audience, pages (measure and fit to this maximum), decision, summary, highlight, metrics:[{value:string,label}], comparison:{title,headers:string[],rows:string[][]}, chart:{title,labels:string[],values:number[]}, sections:[{heading,text}]. Include units in the chart title. Add outputPath alongside brief to print a PDF in the same call."
         },
         "document": {
           "type": "object",

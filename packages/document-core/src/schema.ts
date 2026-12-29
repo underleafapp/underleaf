@@ -83,7 +83,8 @@ export const DRAWING_STROKE_SCHEMA = z.object({
 
 export const DRAWING_NODE_DATA_SCHEMA = z.object({
   strokes: z.array(DRAWING_STROKE_SCHEMA),
-  /** Agent-authored shapes on a 100 × 75 grid; their strokes are compiled from them. */
+  boardHeight: z.number().int().min(80).max(2400).optional(),
+  /** Shape coordinates use eight board units per grid unit. */
   shapes: DRAWING_SHAPES_SCHEMA.optional(),
   caption: z.string().optional(),
 }).passthrough()

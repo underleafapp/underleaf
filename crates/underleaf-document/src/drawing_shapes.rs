@@ -1,12 +1,16 @@
-//! Agent-native drawing: shapes on a 100 × 75 grid compiled into the freehand strokes the editor
+//! Agent-native drawing: shapes on a 100-wide grid compiled into the freehand strokes the editor
 //! and the print path draw (port of `packages/document-core/src/drawing-shapes.ts`). The shapes
 //! stay on the node as the source of truth; recompiling replaces only the strokes they produced.
 
 use crate::drawing_glyphs::glyph;
 use serde_json::{json, Map, Value};
 
-/// Board units per grid unit; the drawing board is 800 × 600.
+/// Board units per grid unit; the drawing board defaults to 800 × 600.
 const SCALE: f64 = 8.0;
+
+fn board_height(node: &Value) -> f64 {
+    node["boardHeight"].as_f64().unwrap_or(600.0).round().clamp(80.0, 2400.0)
+}
 const DEFAULT_COLOR: &str = "#1f2937";
 const DEFAULT_WEIGHT: f64 = 3.0;
 /// Board units between samples.
@@ -517,7 +521,9 @@ pub struct ShapeIssue {
 }
 
 /// Checks a drawing's `shapes` array for dangling anchor refs, out-of-bounds shapes, clipped labels, and overlapping text.
-pub fn check_drawing_shapes(shapes: &[Value]) -> Vec<ShapeIssue> {
+pub fn check_drawing_shapes(node: &Value) -> Vec<ShapeIssue> {
+    let Some(shapes) = node["shapes"].as_array() else { return vec![] };
+    let height = board_height(node) / SCALE;
     let bboxes = collect_bboxes(shapes);
     let mut issues = Vec::new();
     let mut text_boxes: Vec<(String, BBox)> = Vec::new();
@@ -548,11 +554,11 @@ pub fn check_drawing_shapes(shapes: &[Value]) -> Vec<ShapeIssue> {
             }
         }
         if let Some((x0, y0, x1, y1)) = bbox_of_points(&pts) {
-            if x0 < -0.5 || y0 < -0.5 || x1 > 100.5 || y1 > 75.5 {
+            if x0 < -0.5 || y0 < -0.5 || x1 > 100.5 || y1 > height + 0.5 {
                 issues.push(ShapeIssue {
                     code: "drawing-out-of-bounds",
                     severity: "warning",
-                    message: format!("Drawing shape \"{key}\" ({kind}) extends outside the 100x75 canvas ([{x0:.1}, {y0:.1}] to [{x1:.1}, {y1:.1}]). Keep shapes inside [0, 100] x [0, 75]."),
+                    message: format!("Drawing shape \"{key}\" ({kind}) extends outside the 100x{height} canvas ([{x0:.1}, {y0:.1}] to [{x1:.1}, {y1:.1}]). Keep shapes inside [0, 100] x [0, {height}]."),
                 });
             }
         }
@@ -611,10 +617,12 @@ fn xml_escape(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
-/// Instant pure-Rust SVG rendering of a drawing node on its 100x75 coordinate grid (zero Chromium).
+/// Instant pure-Rust SVG rendering of a drawing node on its shape grid.
 pub fn render_drawing_svg(node: &Value) -> String {
-    let mut out = String::from(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 75" width="800" height="600" style="background:#ffffff;font-family:sans-serif">"#);
-    out.push_str(r##"<rect x="0" y="0" width="100" height="75" fill="#ffffff" stroke="#e5e7eb" stroke-width="0.3"/>"##);
+    let board = board_height(node);
+    let height = board / SCALE;
+    let mut out = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 {height}" width="800" height="{board}" style="background:#ffffff;font-family:sans-serif">"#);
+    out.push_str(&format!(r##"<rect x="0" y="0" width="100" height="{height}" fill="#ffffff" stroke="#e5e7eb" stroke-width="0.3"/>"##));
     let shapes = node.get("shapes").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]);
     let bboxes = collect_bboxes(shapes);
     for shape in shapes {
@@ -858,7 +866,7 @@ mod tests {
             {"kind":"rect","id":"b","at":[60,20],"size":[20,10],"label":"Server"},
             {"kind":"arrow","from":"a.right","to":"b.left","label":"HTTPS"}
         ]});
-        assert!(check_drawing_shapes(node["shapes"].as_array().unwrap()).is_empty());
+        assert!(check_drawing_shapes(&node).is_empty());
         with_compiled_shapes(&mut node);
         let strokes = node["strokes"].as_array().unwrap();
         assert!(strokes.iter().any(|s| s["shapeId"] == "shape-3"));
@@ -878,7 +886,7 @@ mod tests {
         let svg = render_drawing_svg(&node);
         assert!(svg.contains("30.00,15.00 55.00,15.00") && !svg.contains("hidden"));
         assert!(svg.contains(">One</text>") && svg.contains(">Two</text>"));
-        let issues = check_drawing_shapes(node["shapes"].as_array().unwrap());
+        let issues = check_drawing_shapes(&node);
         assert_eq!(issues.iter().filter(|i| i.code == "drawing-dangling-ref").count(), 1);
         assert!(issues.iter().any(|i| i.code == "drawing-label-overlap"));
     }
@@ -891,7 +899,7 @@ mod tests {
             {"kind":"text","at":[10,10],"text":"Hello"},
             {"kind":"text","at":[11,10],"text":"World"}
         ]);
-        let codes: Vec<&str> = check_drawing_shapes(shapes.as_array().unwrap()).iter().map(|i| i.code).collect();
+        let codes: Vec<&str> = check_drawing_shapes(&json!({"shapes":shapes})).iter().map(|i| i.code).collect();
         assert!(codes.contains(&"drawing-dangling-ref"), "{codes:?}");
         assert!(codes.contains(&"drawing-out-of-bounds"), "{codes:?}");
         assert!(codes.contains(&"drawing-label-overflow"), "{codes:?}");

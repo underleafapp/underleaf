@@ -406,6 +406,11 @@ pub fn parse_visual_fence(kind: &str, fence: &CapturedFence) -> VisualFence {
             if let Some(issue) = check(&underleaf_document::node_schemas::drawing_shapes(), &Value::Array(shapes.clone())) {
                 return reject(invalid_message("drawing", &issue), "json");
             }
+            if let Some(height) = fields.get("boardHeight") {
+                if let Some(issue) = check(&underleaf_document::node_schemas::drawing_height(), height) {
+                    return reject(invalid_message("drawing boardHeight", &issue), "json");
+                }
+            }
             let mut node = Json::new();
             node.insert("type".into(), "drawing".into());
             node.extend(defaults);

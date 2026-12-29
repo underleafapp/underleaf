@@ -4799,12 +4799,12 @@
            {
             "type": "number",
             "minimum": -50,
-            "maximum": 200
+            "maximum": 300
            },
            {
             "type": "number",
             "minimum": -50,
-            "maximum": 200
+            "maximum": 300
            }
           ]
          },
@@ -4814,12 +4814,12 @@
            {
             "type": "number",
             "minimum": -50,
-            "maximum": 200
+            "maximum": 300
            },
            {
             "type": "number",
             "minimum": -50,
-            "maximum": 200
+            "maximum": 300
            }
           ]
          },
@@ -4876,12 +4876,12 @@
            {
             "type": "number",
             "minimum": -50,
-            "maximum": 200
+            "maximum": 300
            },
            {
             "type": "number",
             "minimum": -50,
-            "maximum": 200
+            "maximum": 300
            }
           ]
          },
@@ -4891,12 +4891,12 @@
            {
             "type": "number",
             "minimum": -50,
-            "maximum": 200
+            "maximum": 300
            },
            {
             "type": "number",
             "minimum": -50,
-            "maximum": 200
+            "maximum": 300
            }
           ]
          },
@@ -4961,12 +4961,12 @@
            {
             "type": "number",
             "minimum": -50,
-            "maximum": 200
+            "maximum": 300
            },
            {
             "type": "number",
             "minimum": -50,
-            "maximum": 200
+            "maximum": 300
            }
           ]
          },
@@ -5043,12 +5043,12 @@
            {
             "type": "number",
             "minimum": -50,
-            "maximum": 200
+            "maximum": 300
            },
            {
             "type": "number",
             "minimum": -50,
-            "maximum": 200
+            "maximum": 300
            }
           ]
          },
@@ -5133,12 +5133,12 @@
             {
              "type": "number",
              "minimum": -50,
-             "maximum": 200
+             "maximum": 300
             },
             {
              "type": "number",
              "minimum": -50,
-             "maximum": 200
+             "maximum": 300
             }
            ]
           }
@@ -5199,12 +5199,12 @@
             {
              "type": "number",
              "minimum": -50,
-             "maximum": 200
+             "maximum": 300
             },
             {
              "type": "number",
              "minimum": -50,
-             "maximum": 200
+             "maximum": 300
             }
            ]
           }
@@ -5265,12 +5265,12 @@
             {
              "type": "number",
              "minimum": -50,
-             "maximum": 200
+             "maximum": 300
             },
             {
              "type": "number",
              "minimum": -50,
-             "maximum": 200
+             "maximum": 300
             }
            ]
           }
@@ -5330,12 +5330,12 @@
            {
             "type": "number",
             "minimum": -50,
-            "maximum": 200
+            "maximum": 300
            },
            {
             "type": "number",
             "minimum": -50,
-            "maximum": 200
+            "maximum": 300
            }
           ]
          },
@@ -5402,6 +5402,13 @@
     },
     "caption": {
      "type": "string"
+    },
+    "boardHeight": {
+     "type": "integer",
+     "minimum": 80,
+     "maximum": 2400,
+     "default": 600,
+     "description": "Canvas height in board units. Divide by 8 for the shape grid height."
     }
    },
    "required": [
@@ -5656,12 +5663,12 @@
           {
            "type": "number",
            "minimum": -50,
-           "maximum": 200
+           "maximum": 300
           },
           {
            "type": "number",
            "minimum": -50,
-           "maximum": 200
+           "maximum": 300
           }
          ]
         },
@@ -5671,12 +5678,12 @@
           {
            "type": "number",
            "minimum": -50,
-           "maximum": 200
+           "maximum": 300
           },
           {
            "type": "number",
            "minimum": -50,
-           "maximum": 200
+           "maximum": 300
           }
          ]
         },
@@ -5733,12 +5740,12 @@
           {
            "type": "number",
            "minimum": -50,
-           "maximum": 200
+           "maximum": 300
           },
           {
            "type": "number",
            "minimum": -50,
-           "maximum": 200
+           "maximum": 300
           }
          ]
         },
@@ -5748,12 +5755,12 @@
           {
            "type": "number",
            "minimum": -50,
-           "maximum": 200
+           "maximum": 300
           },
           {
            "type": "number",
            "minimum": -50,
-           "maximum": 200
+           "maximum": 300
           }
          ]
         },
@@ -5818,12 +5825,12 @@
           {
            "type": "number",
            "minimum": -50,
-           "maximum": 200
+           "maximum": 300
           },
           {
            "type": "number",
            "minimum": -50,
-           "maximum": 200
+           "maximum": 300
           }
          ]
         },
@@ -5900,12 +5907,12 @@
           {
            "type": "number",
            "minimum": -50,
-           "maximum": 200
+           "maximum": 300
           },
           {
            "type": "number",
            "minimum": -50,
-           "maximum": 200
+           "maximum": 300
           }
          ]
         },
@@ -5990,12 +5997,12 @@
            {
             "type": "number",
             "minimum": -50,
-            "maximum": 200
+            "maximum": 300
            },
            {
             "type": "number",
             "minimum": -50,
-            "maximum": 200
+            "maximum": 300
            }
           ]
          }
@@ -6056,12 +6063,12 @@
            {
             "type": "number",
             "minimum": -50,
-            "maximum": 200
+            "maximum": 300
            },
            {
             "type": "number",
             "minimum": -50,
-            "maximum": 200
+            "maximum": 300
            }
           ]
          }
@@ -6122,12 +6129,12 @@
            {
             "type": "number",
             "minimum": -50,
-            "maximum": 200
+            "maximum": 300
            },
            {
             "type": "number",
             "minimum": -50,
-            "maximum": 200
+            "maximum": 300
            }
           ]
          }
@@ -6187,12 +6194,12 @@
           {
            "type": "number",
            "minimum": -50,
-           "maximum": 200
+           "maximum": 300
           },
           {
            "type": "number",
            "minimum": -50,
-           "maximum": 200
+           "maximum": 300
           }
          ]
         },
@@ -6291,6 +6298,13 @@
      "start",
      "end"
     ]
+   },
+   "boardHeight": {
+    "type": "integer",
+    "minimum": 80,
+    "maximum": 2400,
+    "default": 600,
+    "description": "Canvas height in board units. Divide by 8 for the shape grid height."
    }
   },
   "metadata": {

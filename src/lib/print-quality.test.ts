@@ -1,10 +1,34 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { collectQuality, contrast, measureQuality, type QualityBlock } from "./print-quality"
 
 const size = { widthPx: 800, heightPx: 1000, marginPx: 100, pageCount: 2, hasCover: false, chapterBreaks: false }
 const block = (blockId: string, top: number, bottom: number, kind = "p"): QualityBlock => ({ blockId, top, bottom, kind })
 
 describe("print quality", () => {
+  it("flags a split QPS value but allows a unit on a second line", () => {
+    const sheet = document.createElement("div")
+    sheet.innerHTML = '<div data-slate-editor><table data-slate-node="element"><tbody><tr><td>18,400</td></tr></tbody></table></div>'
+    const table = sheet.querySelector("table")!
+    table.getBoundingClientRect = () => new DOMRect(100, 100, 600, 80)
+    const create = document.createRange.bind(document)
+    const mock = vi.spyOn(document, "createRange").mockImplementation(() => {
+      const range = create()
+      range.getClientRects = () => [
+        new DOMRect(100, 100, 36, 12),
+        ...(range.toString().length > 5 ? [new DOMRect(100, 115, 8, 12)] : []),
+      ] as unknown as DOMRectList
+      return range
+    })
+    try {
+      const codes = () => measureQuality(sheet, size, [{ id: "qps", type: "table" }]).issues.map(i => i.code)
+      expect(codes()).toContain("wrapped-number")
+      table.rows[0]!.cells[0]!.textContent = "18400 QPS"
+      expect(codes()).not.toContain("wrapped-number")
+    } finally {
+      mock.mockRestore()
+    }
+  })
+
   it("ignores hidden code toolbar icons but still catches genuine margin overflow", () => {
     const sheet = document.createElement("div")
     sheet.innerHTML = '<div data-slate-editor><div data-slate-node="element"><div data-underleaf-ui><svg></svg></div><pre>print(1)</pre></div></div>'

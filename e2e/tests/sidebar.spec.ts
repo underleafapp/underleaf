@@ -175,11 +175,7 @@ test("panel tabs slide their selection and keep what was opened", async ({ app, 
   await expect(panel.getByRole("tabpanel")).toHaveCount(1)
 })
 
-/**
- * A zoomed page runs on under the side panel, as in Preview, but the panel's veil blurs and dims it: in dark
- * mode the page under the panel must read as a dark sidebar with a hint of the page, never as a white sheet on top.
- */
-test("a page under the side panel is blurred and dimmed, not shown on top", async ({ app, page }) => {
+test("the sidebar stays opaque over a zoomed page", async ({ app, page }) => {
   await app.openPages([{ type: "h1", children: [{ text: "Title" }] }, p("Body ".repeat(80))])
   await page.evaluate(() => { document.documentElement.classList.add("dark", "window-material") })
   try {
@@ -191,18 +187,16 @@ test("a page under the side panel is blurred and dimmed, not shown on top", asyn
     const sheet = (await page.locator(".ul-sheet").first().boundingBox())!
     // The page does go under the panel.
     expect(sheet.x + sheet.width).toBeGreaterThan(panel.x + 60)
-    // A light veil, the desk's color at 70% over a saturated blur, so the window's material stays lively.
-    const [filter, fill, strip] = await page.getByRole("complementary", { name: "Document panel" }).evaluate((el) => {
+    const [filter, fill, background] = await page.getByRole("complementary", { name: "Document panel" }).evaluate((el) => {
       const probe = document.createElement("div")
-      probe.className = "bg-desk/70"
+      probe.className = "bg-background"
       document.body.append(probe)
       const want = getComputedStyle(probe).backgroundColor
       probe.remove()
       return [getComputedStyle(el).backdropFilter, getComputedStyle(el).backgroundColor, want]
     })
-    expect(filter).toContain("blur")
-    expect(filter).toContain("saturate")
-    expect(fill).toBe(strip)
+    expect(filter).toBe("none")
+    expect(fill).toBe(background)
     // The brightest spot of the panel over the page stays dark (its own text and controls hidden for the measure).
     await page.addStyleTag({ content: '[aria-label="Document panel"] > * { visibility: hidden !important }' })
     const shot = await page.screenshot({ clip: { x: panel.x + 8, y: panel.y + panel.height / 2, width: Math.min(sheet.x + sheet.width, panel.x + panel.width) - panel.x - 16, height: 80 } })

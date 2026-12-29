@@ -1,6 +1,6 @@
 import type { SlateElementProps } from 'platejs/static';
 import { SlateElement } from 'platejs/static';
-import { renderDrawingSvg } from '@/lib/drawing';
+import { drawingBoard, renderDrawingSvg } from '@/lib/drawing';
 import { cn } from '@/lib/utils';
 
 export function DrawingElementStatic({
@@ -14,7 +14,7 @@ export function DrawingElementStatic({
 
   let svgHtml: string | null = null;
   try {
-    const res = renderDrawingSvg(strokes);
+    const res = renderDrawingSvg(strokes, drawingBoard(element.boardHeight));
     svgHtml = res.svg;
   } catch {
     svgHtml = null;

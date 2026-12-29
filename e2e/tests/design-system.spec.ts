@@ -45,28 +45,32 @@ test("the inspector, Agent, and Find share usable controls", async ({ app, page 
 
 test("continuous view and the title bar follow the workspace together", async ({ app, page }, testInfo) => {
   await app.open([p("Field notes")], "theme.underleaf", "continuous")
-  const canvas = page.locator("[data-continuous-backdrop]")
   const header = page.locator("header").filter({ has: page.getByRole("button", { name: /Document name/ }) })
+  const fade = page.locator(".editor-title-fade")
+  await expect(header).toHaveCSS("border-bottom-width", "0px")
+  await expect(header).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+  const layers = await fade.evaluate(el => [getComputedStyle(el, "::before"), getComputedStyle(el, "::after")]
+    .map(style => ({ blur: Number.parseFloat(style.backdropFilter.slice(5)), mask: style.maskImage })))
+  expect(layers[0]!.blur).toBeGreaterThan(0)
+  expect(layers[1]!.blur).toBeGreaterThan(layers[0]!.blur)
+  for (const layer of layers) expect(layer.mask).toContain("linear-gradient")
   const initial = await page.evaluate(() => document.documentElement.classList.contains("dark"))
-  const colors = new Set<string>()
   try {
     for (const dark of [false, true]) {
       await page.evaluate(value => document.documentElement.classList.toggle("dark", value), dark)
-      await expect.poll(async () => canvas.evaluate(el => {
-        const ctx = new OffscreenCanvas(1, 1).getContext("2d")!
-        function brightness(node: Element) {
-          ctx.fillStyle = getComputedStyle(node).backgroundColor
-          ctx.fillRect(0, 0, 1, 1)
-          return ctx.getImageData(0, 0, 1, 1).data[0]!
-        }
-        const writing = brightness(el)
-        const title = brightness(document.querySelector("header[data-app-drag]")!)
-        return writing < 128 ? "dark" : writing > title ? "light" : "inverted"
-      })).toBe(dark ? "dark" : "light")
-      colors.add(await header.evaluate(el => getComputedStyle(el).backgroundColor))
-      await page.screenshot({ path: testInfo.outputPath(dark ? "dark.png" : "light.png"), animations: "disabled", scale: "css" })
+      const box = (await header.boundingBox())!
+      const shot = await page.screenshot({ path: testInfo.outputPath(dark ? "dark.png" : "light.png"), animations: "disabled", scale: "css" })
+      const [title, writing] = await page.evaluate(async ({ png, x, top, bottom }) => {
+        const image = new Image()
+        image.src = `data:image/png;base64,${png}`
+        await image.decode()
+        const ctx = new OffscreenCanvas(image.width, image.height).getContext("2d")!
+        ctx.drawImage(image, 0, 0)
+        return [top, bottom].map(y => ctx.getImageData(x, y, 1, 1).data[0]!)
+      }, { png: shot.toString("base64"), x: Math.round(box.x + box.width / 3), top: Math.round(box.y + 12), bottom: Math.round(box.y + box.height + 22) })
+      expect(writing < 128).toBe(dark)
+      expect(Math.abs(title - writing)).toBeLessThanOrEqual(1)
     }
-    expect(colors.size).toBe(2)
   } finally {
     await page.evaluate(value => document.documentElement.classList.toggle("dark", value), initial)
   }

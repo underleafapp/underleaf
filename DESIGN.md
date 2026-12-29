@@ -4,7 +4,7 @@ Start the site with `bun run dev` and open [/design](http://localhost:5173/desig
 
 ## What belongs where
 
-- The workspace uses the platform font and a neutral desk. The title bar uses the desk color. Continuous view follows the workspace theme with a slightly lighter writing surface in light mode. Pages view and print keep the document’s paper color. Use the chosen accent for focus, selection, the primary action, and Chipi.
+- The workspace uses the platform font and a neutral desk. The editor title bar fades into the canvas and blurs content as it scrolls underneath. The sidebar is opaque, including behind its title-bar controls. Continuous view follows the workspace theme with a slightly lighter writing surface in light mode and a darker one in dark mode. Pages view and print keep the document’s paper color. Use the chosen accent for focus, selection, the primary action, and Chipi.
 - Keep the formatting dock floating 16px from the bottom at every width. It follows the page center and leaves room for zoom. Keep its original translucent material, 10px corners and 28px controls, with the Windows treatment in `native-toolbar`. The selection bar owns marks. The bottom dock owns paragraph actions.
 - Document typography, paper colors and spacing come from publishing settings. Mark interactive chrome inside a page with `data-underleaf-ui`. Keep app styles off printable content. Check both light paper in dark mode and dark paper in light mode.
 - The website uses larger display type and printed examples. Match the demo's controls to the editor. Chipi can peek over a page or greet the writer in an empty conversation. Keep the face clear of text and controls.
