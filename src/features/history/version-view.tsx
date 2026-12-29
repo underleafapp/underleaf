@@ -110,15 +110,17 @@ export function VersionView({ version, editor: current, onClose, outlinePx, pane
         style={{ top: HEADER_PX, height: BAR_PX, left: panelSide === 'left' ? panelPx : 0, right: panelSide === 'right' ? panelPx : 0 }}
       >
         <p className="truncate text-ui font-medium">{when}</p>
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           disabled={spots.length === 0}
           title={spots.length > 0 ? 'Restore would bring back what is green and take out what is struck through. Press for the next change.' : undefined}
           onClick={next}
-          className="mr-auto cursor-default truncate rounded-md px-1.5 py-1 text-ui text-muted-foreground ui-focus enabled:hover:bg-fill-hover"
+          className="mr-auto min-w-0 shrink justify-start px-1.5 font-normal text-muted-foreground disabled:opacity-100"
         >
-          {summary}
-        </button>
+          <span className="truncate">{summary}</span>
+        </Button>
         <Button size="sm" variant="outline" onClick={onClose} disabled={restoring}>Done</Button>
         <Button size="sm" variant="brand" onClick={() => void restore()} loading={restoring}>Restore</Button>
       </div>

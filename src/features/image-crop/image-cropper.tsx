@@ -286,7 +286,8 @@ function ThirdsGrid({ visible }: { visible: boolean }) {
   )
 }
 
-/** A generous invisible hit area with a small white mark: an L at corners, a bar on edges. */
+/** A generous invisible hit area with a small white mark: an L at corners, a bar on edges.
+ * The drop-shadow filter is a contrast halo (not surface elevation) so white handles read over bright photos. */
 function Handle({ handle }: { handle: CropHandle }) {
   const corner = handle.length === 2
   const position: CSSProperties = {

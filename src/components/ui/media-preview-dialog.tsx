@@ -25,7 +25,7 @@ const buttonVariants = cva('rounded bg-[rgba(0,0,0,0.5)] px-1', {
   variants: {
     variant: {
       default: 'text-white',
-      disabled: 'cursor-not-allowed text-gray-400',
+      disabled: 'cursor-not-allowed text-white/60',
     },
   },
 });
@@ -129,7 +129,7 @@ export function MediaPreviewDialog() {
               <div className="mx-px">
                 {isEditingScale ? (
                   <>
-                    <ScaleInput className="w-10 rounded px-1 text-slate-500 outline" />{' '}
+                    <ScaleInput className="w-10 rounded px-1 text-muted-foreground outline" />{' '}
                     <span>%</span>
                   </>
                 ) : (

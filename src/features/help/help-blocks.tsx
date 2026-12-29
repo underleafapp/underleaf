@@ -22,7 +22,7 @@ export function HelpBlock({ block }: { block: ContentBlock }): ReactNode {
       )
     case "badges":
       return (
-        <ul className="my-5 grid grid-cols-1 gap-x-8 gap-y-1.5 text-[15px] text-foreground/80 sm:grid-cols-2">
+        <ul className="my-5 grid grid-cols-1 gap-x-8 gap-y-1.5 text-sm text-foreground/80 sm:grid-cols-2">
           {block.items.map((item, index) => (
             <li key={index} className="flex items-center gap-2.5">
               <span aria-hidden="true" className="h-px w-3 shrink-0 bg-foreground/25" />
@@ -35,7 +35,7 @@ export function HelpBlock({ block }: { block: ContentBlock }): ReactNode {
       return (
         <dl className="my-5 divide-y divide-border/50 border-y border-border/50">
           {block.items.map((item, index) => (
-            <div key={index} className="flex items-center gap-4 py-2.5 text-[15px]">
+            <div key={index} className="flex items-center gap-4 py-2.5 text-sm">
               <dt className="w-36 shrink-0"><Kbd>{modDisplay(item.key)}</Kbd></dt>
               <dd className="text-foreground/80">{item.desc}</dd>
             </div>
@@ -44,7 +44,7 @@ export function HelpBlock({ block }: { block: ContentBlock }): ReactNode {
       )
     case "callout":
       return (
-        <aside className="my-6 border-l-2 border-foreground/15 pl-4 text-[15px] leading-relaxed text-foreground/80">
+        <aside className="my-6 border-l-2 border-foreground/15 pl-4 text-sm leading-relaxed text-foreground/80">
           <span className="font-medium text-foreground">{CALLOUT_LABELS[block.variant ?? "info"]}.</span> {block.text}
         </aside>
       )

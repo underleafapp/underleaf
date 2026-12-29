@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { ArrowUpIcon, CaretDownIcon } from '@underleaf/document-export/product-icons';
 
+import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 import { MORE_QUICK_EDITS, QUICK_EDITS, type QuickEdit } from './quick-edit';
@@ -62,15 +63,16 @@ export function AskChipiBox({ label = 'Ask Chipi', placeholder, sendLabel = 'Sen
           }}
           className="field-sizing-content max-h-40 min-h-7 min-w-0 flex-1 resize-none bg-transparent py-1 text-sm leading-5 text-foreground outline-none placeholder:text-muted-foreground"
         />
-        <button
+        <Button
           type="submit"
+          variant="brand"
+          size="icon-sm"
           aria-label={sendLabel}
           title={sendLabel}
           disabled={!text.trim() || Boolean(working)}
-          className="flex size-7 shrink-0 cursor-default items-center justify-center rounded-md bg-brand text-brand-foreground transition-opacity ui-focus hover:bg-brand/90 disabled:opacity-40"
         >
           <ArrowUpIcon className="size-4" />
-        </button>
+        </Button>
       </div>
       {working ? (
         <div role="status" className="flex h-7 items-center gap-2 text-ui text-muted-foreground">

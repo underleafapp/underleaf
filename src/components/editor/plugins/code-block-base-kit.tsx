@@ -8,7 +8,7 @@ import {
   CodeLineElementStatic,
   CodeSyntaxLeafStatic,
 } from '@/components/ui/code-block-node-static';
-import { lowlight } from './lowlight';
+import { lowlight } from '@/lib/lowlight';
 
 export const BaseCodeBlockKit = [
   BaseCodeBlockPlugin.configure({

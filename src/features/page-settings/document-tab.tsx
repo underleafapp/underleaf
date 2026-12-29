@@ -170,7 +170,7 @@ function SurfaceLabel({ id }: { id: SurfaceId }) {
   const surface = SURFACES[id];
   return (
     <span className="flex items-center gap-2">
-      <span className="size-3 shrink-0 rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.12)]" style={{ backgroundColor: surface.bg }} />
+      <span className="ui-swatch size-3 shrink-0 rounded-full" style={{ backgroundColor: surface.bg }} />
       {surface.label}
     </span>
   );

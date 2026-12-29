@@ -261,7 +261,7 @@ export function FootnoteDefinitionElement(
       {...props}
       className={cn(
         'mt-1.5 flex items-start gap-1.5 data-[nav-target=true]:rounded-md data-[nav-target=true]:bg-(--color-highlight)',
-        isDuplicateDefinition && 'rounded-md border border-amber-500/30 bg-amber-500/5 px-2 py-2',
+        isDuplicateDefinition && 'rounded-md border border-destructive/30 bg-destructive/5 px-2 py-2',
         footnoteNumber === undefined && 'ul-footnote-unused' // uncalled: editable here, left out of the PDF
       )}
       attributes={getNavigationAttributes(
@@ -271,7 +271,7 @@ export function FootnoteDefinitionElement(
     >
       <div contentEditable={false}>
         {isDuplicateDefinition ? (
-          <div className="min-w-3 text-amber-700 text-xs tabular-nums">
+          <div className="min-w-3 text-destructive text-xs tabular-nums">
             {identifier}
           </div>
         ) : (
@@ -359,7 +359,7 @@ export function FootnoteDefinitionElement(
                 variant="outline"
                 size="sm"
                 data-ul-hint=""
-                className="h-6 rounded-xs border-amber-500/40 px-2 text-2xs text-amber-700 hover:bg-amber-500/10 hover:text-amber-800"
+                className="h-6 rounded-xs border-destructive/40 px-2 text-2xs text-destructive hover:bg-destructive/10 hover:text-destructive"
                 onClick={(event) => {
                   event.preventDefault();
                   event.stopPropagation();

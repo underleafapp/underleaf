@@ -50,7 +50,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         <div className="flex flex-col items-center justify-center min-h-[70vh] p-6">
           <div className="flex flex-col items-center gap-6 max-w-md text-center">
             <div className="flex flex-col items-center gap-1">
-              <span className="font-pixel text-[8rem] leading-none tracking-tighter text-foreground/10 select-none">
+              <span className="font-pixel text-9xl leading-none tracking-tighter text-foreground/10 select-none">
                 500
               </span>
               <span className="text-xs font-pixel text-muted-foreground">

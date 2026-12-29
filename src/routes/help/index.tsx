@@ -45,7 +45,7 @@ function HelpPage() {
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search the guides"
             aria-label="Search the guides"
-            className="h-11 w-full rounded-xl border border-border/70 bg-background pl-10 pr-10 text-[15px] outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-foreground/30 [&::-webkit-search-cancel-button]:hidden"
+            className="h-11 w-full rounded-xl border border-border/70 bg-background pl-10 pr-10 text-base outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-foreground/30 [&::-webkit-search-cancel-button]:hidden"
           />
           {hasQuery && (
             <button type="button" onClick={() => setQuery("")} aria-label="Clear search" className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:text-foreground">
@@ -105,7 +105,7 @@ function HelpPage() {
               <h2 className="text-xl font-medium">Shortcuts worth knowing</h2>
               <dl className="mt-4 grid gap-x-8 gap-y-2.5 sm:grid-cols-2">
                 {QUICK_SHORTCUTS.map((shortcut) => (
-                  <div key={shortcut.keys} className="flex items-center gap-3 text-[15px]">
+                  <div key={shortcut.keys} className="flex items-center gap-3 text-sm">
                     <dt className="w-28 shrink-0">
                       <kbd className="inline-flex items-center rounded-md border border-border/70 bg-muted/40 px-1.5 py-0.5 font-mono text-xs text-foreground/80">{modDisplay(shortcut.keys)}</kbd>
                     </dt>

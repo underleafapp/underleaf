@@ -22,7 +22,7 @@ export function useCodeHighlighting(editor: PlateEditor): void {
   useEffect(() => {
     if (editor.getOptions(CodeBlockPlugin).lowlight) return;
     let active = true;
-    void import('@/components/editor/plugins/lowlight').then(({ lowlight }) => {
+    void import('@/lib/lowlight').then(({ lowlight }) => {
       if (active && !editor.getOptions(CodeBlockPlugin).lowlight) colorCodeBlocks(editor, lowlight);
     }).catch(() => { /* Keep source editable if the optional grammar chunk fails. */ });
     return () => { active = false; };

@@ -19,7 +19,7 @@ export function ParagraphElement(props: PlateElementProps) {
   return (
     <PlateElement
       {...props}
-      className={cn('m-0 px-0 py-1 text-[15px] sm:text-base leading-relaxed text-foreground', listClass(props.element))}
+      className={cn('m-0 px-0 py-1 text-sm sm:text-base leading-relaxed text-foreground', listClass(props.element))}
     >
       {props.children}
     </PlateElement>

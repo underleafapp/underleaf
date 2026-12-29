@@ -2,7 +2,7 @@ import * as React from 'react';
 import 'drawesome/styles.css';
 import { PlateElement, useEditorRef, useReadOnly, withHOC } from 'platejs/react';
 import { ResizableProvider } from '@platejs/resizable';
-import type { DrawHandle, Stroke } from 'drawesome';
+import { Draw as DrawCanvas, type DrawHandle, type Stroke } from 'drawesome';
 import deepEqual from 'fast-deep-equal';
 import { advanceStrokeIdCounter, DEFAULT_DRAWING_INK, drawingBoard, MAX_BOARD_HEIGHT, MIN_BOARD_HEIGHT, renderDrawingSvg, sanitizeStrokes } from '@/lib/drawing';
 import { cn } from '@/lib/utils';
@@ -17,8 +17,6 @@ import {
   Resizable,
   ResizeHandle,
 } from './resize-handle';
-
-const DrawCanvas = React.lazy(() => import('drawesome').then((module) => ({ default: module.Draw })));
 
 function DrawingElementBase({
   attributes,
@@ -155,20 +153,18 @@ function DrawingElementBase({
                 </>
               )}
               {isEditing ? (
-                <React.Suspense fallback={<DrawingPreview svg={previewSvg} />}>
-                  <DrawCanvas
-                    ref={drawingRef}
-                    board={board}
-                    background="transparent"
-                    initialStrokes={strokes}
-                    onChange={handleChange}
-                    className="drawing-canvas size-full"
-                    placement="bottom"
-                    shortcuts={false}
-                    settings="tool"
-                    controls={{ minimize: false }}
-                  />
-                </React.Suspense>
+                <DrawCanvas
+                  ref={drawingRef}
+                  board={board}
+                  background="transparent"
+                  initialStrokes={strokes}
+                  onChange={handleChange}
+                  className="drawing-canvas size-full"
+                  placement="bottom"
+                  shortcuts={false}
+                  settings="tool"
+                  controls={{ minimize: false }}
+                />
               ) : readOnly ? (
                 <DrawingPreview svg={previewSvg} />
               ) : (

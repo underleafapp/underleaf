@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState } from 'react';
 import { CaretRightIcon } from '@underleaf/document-export/product-icons';
 
+import { Button } from '@/components/ui/button';
 import { Segmented } from '@/components/ui/segmented';
 import { useDocumentStore } from '@/editor/document/store';
 import { PanelField, PanelRow, PanelSection } from '@/components/ui/inspector';
@@ -58,21 +59,22 @@ export function HeaderFooterSection() {
       )}
       <TextSetting id="page-footer-text" label="Footer text" placeholder="Confidential" maxLength={120} value={publishing.footerText} onCommit={(footerText) => patch(setPublishing, { footerText, footer: undefined })} />
       <TextSetting id="page-watermark" label="Watermark" placeholder="DRAFT" maxLength={24} value={publishing.watermark} onCommit={(watermark) => patch(setPublishing, { watermark })} />
-      <button
+      <Button
         type="button"
+        variant="ghost"
         onClick={() => {
           // A document has a cover or a title block: adding the title block here takes the cover's place.
           if (!hasTitleBlock(publishing.frontMatter)) addTitleBlock(editor, documentTitle);
           setFrontMatterOpen(true);
         }}
-        className="ui-focus flex min-h-8 cursor-default items-center justify-between gap-3 rounded-md px-1 text-left transition-colors hover:bg-fill-hover"
+        className="h-auto min-h-8 w-full justify-between gap-3 px-1 py-0 text-left font-normal"
       >
         <span className="shrink-0 text-ui text-foreground/85">Title and authors</span>
         <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
           <span className="truncate">{frontMatter ? (frontMatter.title || 'Set') : 'Add'}</span>
           <CaretRightIcon className="size-3 shrink-0" />
         </span>
-      </button>
+      </Button>
       {frontMatterOpen && (
         <Suspense fallback={null}>
           <FrontMatterDialog open={frontMatterOpen} onOpenChange={setFrontMatterOpen} />
