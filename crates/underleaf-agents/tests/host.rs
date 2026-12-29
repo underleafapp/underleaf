@@ -17,7 +17,10 @@ fn script(dir: &Path, name: &str, body: &str) {
 }
 
 fn host(dir: &Path) -> Host {
-    let mut env = child_environment();
+    host_with_env(dir, child_environment())
+}
+
+fn host_with_env(dir: &Path, mut env: underleaf_agents::process::Environment) -> Host {
     env.insert("PATH".into(), format!("{}:/usr/bin:/bin", dir.display()));
     env.insert("HOME".into(), dir.display().to_string());
     Host::new(McpCommand { command: "/bin/underleaf-mcp".into(), args: vec!["--root".into(), "/lib".into()] }).with_environment(env, Env { home: Some(dir.into()), ..Default::default() })
@@ -218,8 +221,11 @@ fn opencode_lists_its_models_and_runs_with_the_pick() {
     }
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("opencode.py"), OPENCODE_PY).unwrap();
-    script(dir.path(), "opencode", r#"exec python3 "$0.py" "$@""#);
-    let host = host(dir.path());
+    script(dir.path(), "opencode", r#"echo "$OPENCODE_DB" >> "$0.dbs"
+exec python3 "$0.py" "$@""#);
+    let mut env = child_environment();
+    env.insert("OPENCODE_DB".into(), "user.db".into());
+    let host = host_with_env(dir.path(), env);
     let info = host.list().into_iter().find(|a| a.id == "opencode").unwrap();
     assert!(info.available);
     assert_eq!(info.signed_in, None);
@@ -236,6 +242,7 @@ fn opencode_lists_its_models_and_runs_with_the_pick() {
     assert_eq!(events.last(), Some(&AgentEvent::done_ok()), "{events:?}");
     let set = std::fs::read_to_string(dir.path().join("opencode.py.set")).unwrap();
     assert_eq!(set, "model=anthropic/claude-sonnet-5-5\neffort=high\n");
+    assert_eq!(std::fs::read_to_string(dir.path().join("opencode.dbs")).unwrap(), ":memory:\nuser.db\n");
 }
 
 #[test]

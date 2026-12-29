@@ -128,7 +128,12 @@ impl Host {
 
     fn ask(&self, agent: Agent) -> Probe {
         let Some(executable) = self.resolve(agent) else { return Probe::default() };
-        let env = with_install_folders(self.env.clone());
+        let mut env = with_install_folders(self.env.clone());
+        if agent == Agent::OpenCode {
+            // ACP model discovery opens a session even without a prompt. Keep only
+            // this probe in memory; real turns need the user's database for resume.
+            env.insert("OPENCODE_DB".into(), ":memory:".into());
+        }
         let Ok(scratch) = tempfile::tempdir() else { return Probe::default() };
         let cancel = Cancel::new();
         if agent.uses_acp() {
