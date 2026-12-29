@@ -9,10 +9,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Running one test
 
 - One file: `bunx vitest run path/to/file.test.ts`. Filter by name with `-t "name"`.
-- One tier only: `bunx vitest run --config vitest.tiers.config.ts --project <unit|unit-packages|contract|adversarial|integration|integration-node> path/to/file.test.ts`.
-- A test file's tier comes from its suffix (`.contract.test`, `.adversarial.test`, `-integration.test`; anything else under `src/` or `packages/` is unit).
+- Projects: `bunx vitest run --project <packages|frontend>`.
 - The paste tests run the Rust Markdown parser as WebAssembly: `bun run build:wasm` once (needs `rustup target add wasm32-unknown-unknown`).
-- Keep Vitest at two workers or fewer (the dev machine has 8 GB). The tier config reads `VITEST_MAX_WORKERS` (default 2); CI raises it and splits the tiers with `--shard`, packing files by the run times in `scripts/test-durations.json` (`scripts/vitest-shard-sequencer.mjs`). After adding slow tests, refresh it with `bun scripts/update-test-durations.mjs`; a file it doesn't list counts as a median one.
+- Keep Vitest at two workers or fewer (the dev machine has 8 GB). `vitest.config.ts` reads `VITEST_MAX_WORKERS` (default 2); CI raises it and splits tests with Vitest's built-in `--shard`.
 
 ## Workspace packages (`packages/*`)
 

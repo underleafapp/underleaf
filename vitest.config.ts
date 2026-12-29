@@ -2,7 +2,6 @@ import { defineConfig } from "vitest/config"
 import react from "@vitejs/plugin-react"
 import path from "path"
 
-// Shared with vitest.tiers.config.ts, so `test:run` and the CI tiers run tests the same way.
 export const alias = [
   { find: "@", replacement: path.resolve(import.meta.dirname, "./src") },
 ]
@@ -16,9 +15,12 @@ export const browser = {
   server: { deps: { inline: [...nodeDeps.inline, /@platejs\/math/] } },
 }
 
+// Two workers by default for the 8 GB dev machine; CI raises it with VITEST_MAX_WORKERS.
+const maxWorkers = Number(process.env.VITEST_MAX_WORKERS) || 2
+
 export default defineConfig({
   test: {
-    maxWorkers: 2,
+    maxWorkers,
     globals: true,
     coverage: {
       provider: "v8",
@@ -36,7 +38,12 @@ export default defineConfig({
     projects: [
       {
         resolve: { alias },
-        test: { name: "packages", include: ["packages/**/*.test.{ts,tsx}"], environment: "node", globals: true, testTimeout: 30_000,
+        test: {
+          name: "packages",
+          include: ["packages/**/*.test.{ts,tsx}"],
+          environment: "node",
+          globals: true,
+          testTimeout: 30_000,
           server: { deps: nodeDeps },
         },
       },
@@ -47,6 +54,7 @@ export default defineConfig({
           name: "frontend",
           include: ["src/**/*.test.{ts,tsx}"],
           globals: true,
+          testTimeout: 15_000,
           ...browser,
         },
       },
