@@ -188,7 +188,7 @@ for line in sys.stdin:
     assert!(format!("{events:?}").contains("stopped before finishing"), "{events:?}");
 }
 
-const OPENCODE_PY: &str = r#"import json, sys
+const ACP_PY: &str = r#"import json, sys
 def send(m): sys.stdout.write(json.dumps(m) + "\n"); sys.stdout.flush()
 opts = lambda model, effort: [
     {"id": "model", "name": "Model", "category": "model", "type": "select", "currentValue": model, "options": [
@@ -210,6 +210,7 @@ for line in sys.stdin:
         else: effort = p["value"]
         send({"jsonrpc": "2.0", "id": i, "result": {"configOptions": opts(model, effort)}})
     elif method == "session/prompt":
+        send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "oc-1", "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Hello"}}}})
         send({"jsonrpc": "2.0", "id": i, "result": {"stopReason": "end_turn"}})
         break
 "#;
@@ -220,7 +221,7 @@ fn opencode_lists_its_models_and_runs_with_the_pick() {
         return;
     }
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("opencode.py"), OPENCODE_PY).unwrap();
+    std::fs::write(dir.path().join("opencode.py"), ACP_PY).unwrap();
     script(dir.path(), "opencode", r#"echo "$OPENCODE_DB" >> "$0.dbs"
 exec python3 "$0.py" "$@""#);
     let mut env = child_environment();
@@ -233,6 +234,7 @@ exec python3 "$0.py" "$@""#);
     assert_eq!(ids, ["default", "anthropic/claude-sonnet-5-5", "openai/gpt-6.1-sol"]);
     assert_eq!(info.models[1].choice.group.as_deref(), Some("anthropic"));
     assert_eq!(info.models[1].efforts.as_ref().unwrap().iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["default", "low", "high"]);
+    assert_eq!(host.complete(Some(Agent::OpenCode), "Say hi", &Cancel::new()).unwrap(), "Hello");
 
     let mut events = Vec::new();
     let mut run = request(Agent::OpenCode, &dir.path().join("a.underleaf"));
@@ -242,7 +244,51 @@ exec python3 "$0.py" "$@""#);
     assert_eq!(events.last(), Some(&AgentEvent::done_ok()), "{events:?}");
     let set = std::fs::read_to_string(dir.path().join("opencode.py.set")).unwrap();
     assert_eq!(set, "model=anthropic/claude-sonnet-5-5\neffort=high\n");
-    assert_eq!(std::fs::read_to_string(dir.path().join("opencode.dbs")).unwrap(), ":memory:\nuser.db\n");
+    assert_eq!(std::fs::read_to_string(dir.path().join("opencode.dbs")).unwrap(), ":memory:\n:memory:\nuser.db\n");
+}
+
+#[test]
+fn antigravity_disposes_discovery_and_inline_data_but_keeps_chat() {
+    if std::process::Command::new("python3").arg("--version").output().is_err() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join(".gemini");
+    let history = root.join("antigravity-cli");
+    std::fs::create_dir_all(&history).unwrap();
+    std::fs::write(history.join("existing"), "saved").unwrap();
+    std::fs::write(dir.path().join("agy.py"), ACP_PY).unwrap();
+    script(dir.path(), "agy", r#"set -eu
+test "$1" = acp
+if test "$#" = 1; then
+    data=antigravity-cli
+else
+    test "$2" = --app-data-dir
+    data=$3
+fi
+echo "$data" >> "$0.dirs"
+mkdir "$HOME/.gemini/$data/conversations"
+if test -f "$0.fail"; then exit 1; fi
+exec python3 "$0.py" "$@""#);
+    let host = host(dir.path());
+    let info = host.list().into_iter().find(|a| a.id == "antigravity").unwrap();
+    assert_eq!(info.signed_in, Some(true));
+    assert_eq!(info.models.len(), 3);
+    assert_eq!(host.complete(Some(Agent::Antigravity), "Say hi", &Cancel::new()).unwrap(), "Hello");
+    let mut events = Vec::new();
+    host.run(request(Agent::Antigravity, &dir.path().join("a.underleaf")), &mut |e| events.push(e), &Cancel::new());
+    assert_eq!(events.last(), Some(&AgentEvent::done_ok()));
+    std::fs::write(dir.path().join("agy.fail"), "").unwrap();
+    assert!(host.complete(Some(Agent::Antigravity), "Fail", &Cancel::new()).is_err());
+    let log = std::fs::read_to_string(dir.path().join("agy.dirs")).unwrap();
+    let dirs: Vec<_> = log.lines().collect();
+    assert_eq!(dirs.len(), 4);
+    assert_eq!(dirs[2], "antigravity-cli");
+    for name in [dirs[0], dirs[1], dirs[3]] {
+        assert!(name.starts_with("underleaf-") && !root.join(name).exists());
+    }
+    assert!(history.join("conversations").is_dir());
+    assert_eq!(std::fs::read_to_string(history.join("existing")).unwrap(), "saved");
 }
 
 #[test]

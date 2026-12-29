@@ -97,9 +97,9 @@ fn model_arguments(agent: Agent, model: Option<&str>, effort: Option<&str>) -> V
 /// The command line for a one-shot answer (inline AI): no tools, no MCP servers, prompt on stdin.
 pub fn completion_arguments(agent: Agent) -> Vec<String> {
     match agent {
-        Agent::Claude => strings(&["-p", "--output-format", "json", "--tools", "", "--strict-mcp-config"]),
+        Agent::Claude => strings(&["-p", "--no-session-persistence", "--output-format", "json", "--tools", "", "--strict-mcp-config"]),
         _ => {
-            let mut args = strings(&["exec", "--json", "--skip-git-repo-check", "-c"]);
+            let mut args = strings(&["exec", "--ephemeral", "--json", "--skip-git-repo-check", "-c"]);
             args.push(format!("sandbox_mode={}", toml("read-only")));
             args.push("-".into());
             args

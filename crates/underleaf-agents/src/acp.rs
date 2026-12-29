@@ -34,6 +34,8 @@ const ERROR_TEXT_MAX: usize = 500;
 pub struct AcpOptions {
     /// The program (before `acp`).
     pub command: PathBuf,
+    /// Optional private data directory name for `agy acp`, relative to ~/.gemini.
+    pub app_data_dir: Option<String>,
     pub cwd: PathBuf,
     pub env: Environment,
     /// Shown in errors: "Antigravity".
@@ -341,7 +343,11 @@ pub fn run(options: AcpOptions, emit: impl FnMut(AgentEvent) + Send + 'static) -
 async fn run_async(options: AcpOptions, emit: Emit) -> AcpResult {
     let reporter = Arc::new(Reporter { shared: Mutex::new(Shared::default()), emit: Mutex::new(emit) });
     let name = options.name.clone();
-    let agent = AcpAgent::new(AcpAgentConfig::new(&options.command).arg("acp").envs(options.env.clone()));
+    let mut config = AcpAgentConfig::new(&options.command).arg("acp").envs(options.env.clone());
+    if let Some(dir) = &options.app_data_dir {
+        config = config.arg("--app-data-dir").arg(dir);
+    }
+    let agent = AcpAgent::new(config);
     let on_update = reporter.clone();
     let deny_all = options.deny_all;
     let connected = agent_client_protocol::Client

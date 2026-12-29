@@ -126,25 +126,56 @@ impl Host {
         }
     }
 
+    /// Discovery and inline answers both open ACP sessions that nobody can resume.
+    /// Keep their storage separate from the user's history, even on timeout or failure.
+    fn disposable_acp(&self, agent: Agent, command: PathBuf, cwd: &Path, prompt: Option<&str>, cancel: &Cancel) -> Result<acp::AcpResult, String> {
+        let mut env = with_install_folders(self.env.clone());
+        let data;
+        let app_data_dir = match agent {
+            Agent::OpenCode => {
+                if cfg!(windows) {
+                    env.retain(|key, _| !key.eq_ignore_ascii_case("OPENCODE_DB"));
+                }
+                env.insert("OPENCODE_DB".into(), ":memory:".into());
+                None
+            }
+            Agent::Antigravity => {
+                // agy requires a relative name under ~/.gemini. Keep the TempDir alive
+                // through the call. ACP reports model and effort separately, unlike `agy models`.
+                let home = env.get(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+                    .filter(|p| Path::new(p).is_absolute()).ok_or("Antigravity needs a home directory.")?;
+                let root = Path::new(home).join(".gemini");
+                std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+                let mut builder = tempfile::Builder::new();
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    builder.permissions(std::fs::Permissions::from_mode(0o700));
+                }
+                data = builder.prefix("underleaf-").tempdir_in(root).map_err(|e| e.to_string())?;
+                Some(data.path().file_name().unwrap().to_string_lossy().into_owned())
+            }
+            _ => return Err("Expected an ACP agent.".into()),
+        };
+        let timeout = if prompt.is_some() { COMPLETION_TIMEOUT } else { STATUS_TIMEOUT };
+        Ok(acp::run(AcpOptions {
+            command, app_data_dir, cwd: cwd.into(), env, name: agent.name().into(),
+            mcp: None, resume: None, prompt: prompt.map(String::from), deny_all: true,
+            model: None, effort: None, cancel: cancel.clone(), timeout: Some(timeout),
+        }, |_| {}))
+    }
+
     fn ask(&self, agent: Agent) -> Probe {
         let Some(executable) = self.resolve(agent) else { return Probe::default() };
-        let mut env = with_install_folders(self.env.clone());
-        if agent == Agent::OpenCode {
-            // ACP model discovery opens a session even without a prompt. Keep only
-            // this probe in memory; real turns need the user's database for resume.
-            env.insert("OPENCODE_DB".into(), ":memory:".into());
-        }
         let Ok(scratch) = tempfile::tempdir() else { return Probe::default() };
         let cancel = Cancel::new();
         if agent.uses_acp() {
-            let result = acp::run(
-                AcpOptions { command: executable, cwd: scratch.path().into(), env, name: agent.name().into(), mcp: None, resume: None, prompt: None, deny_all: true, model: None, effort: None, cancel: cancel.clone(), timeout: Some(STATUS_TIMEOUT) },
-                |_| {},
-            );
+            let Ok(result) = self.disposable_acp(agent, executable, scratch.path(), None, &cancel) else { return Probe::default() };
             // OpenCode answers without a sign-in (it ships free models), so it is never "signed out".
             let signed_in = if agent == Agent::OpenCode { None } else if result.signed_out { Some(false) } else if result.ok { Some(true) } else { None };
             return Probe { signed_in, selects: result.selects };
         }
+        let env = with_install_folders(self.env.clone());
         Probe { signed_in: self.ask_cli(agent, &executable, &env, scratch.path(), &cancel), selects: vec![] }
     }
 
@@ -193,7 +224,7 @@ impl Host {
             let effort = request.effort.filter(|e| e != DEFAULT_MODEL);
             // The ACP client reports through a `Send` closure; events are collected over a channel.
             let (tx, rx) = std::sync::mpsc::channel::<AgentEvent>();
-            let options = AcpOptions { command: executable, cwd: folder, env: self.env.clone(), name: name.into(), mcp: Some(self.mcp.clone()), resume: request.resume.clone(), prompt: Some(prompt), deny_all: false, model, effort, cancel: cancel.clone(), timeout: None };
+            let options = AcpOptions { command: executable, app_data_dir: None, cwd: folder, env: self.env.clone(), name: name.into(), mcp: Some(self.mcp.clone()), resume: request.resume.clone(), prompt: Some(prompt), deny_all: false, model, effort, cancel: cancel.clone(), timeout: None };
             let result = std::thread::scope(|scope| {
                 let worker = scope.spawn(move || acp::run(options, move |event| {
                     let _ = tx.send(event);
@@ -247,10 +278,7 @@ impl Host {
         // An empty folder, so the agent picks up no project instructions or files.
         let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
         if agent.uses_acp() {
-            let result = acp::run(
-                AcpOptions { command: executable, cwd: scratch.path().into(), env: self.env.clone(), name: agent.name().into(), mcp: None, resume: None, prompt: Some(prompt.into()), deny_all: true, model: None, effort: None, cancel: cancel.clone(), timeout: Some(COMPLETION_TIMEOUT) },
-                |_| {},
-            );
+            let result = self.disposable_acp(agent, executable, scratch.path(), Some(prompt), cancel)?;
             if !result.ok {
                 return Err(result.error.unwrap_or_else(|| "Cancelled.".into()));
             }

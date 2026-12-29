@@ -125,6 +125,7 @@
       "agent": "claude",
       "output": [
         "-p",
+        "--no-session-persistence",
         "--output-format",
         "json",
         "--tools",
@@ -136,6 +137,7 @@
       "agent": "codex",
       "output": [
         "exec",
+        "--ephemeral",
         "--json",
         "--skip-git-repo-check",
         "-c",
