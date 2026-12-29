@@ -129,6 +129,7 @@ fn write_private(path: &Path, bytes: &[u8]) -> Result<(), String> {
         }
         let mut file = options.open(&temporary).map_err(|e| e.to_string())?;
         file.write_all(bytes).map_err(|e| e.to_string())?;
+        file.sync_all().map_err(|e| e.to_string())?;
         Ok(())
     })();
     if let Err(error) = written {

@@ -342,20 +342,30 @@ fn title_taken_by(file: &Path, title: &str) -> Option<PathBuf> {
 fn move_document_files(file: &Path, target: &Path) -> Result<()> {
     let from = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     rename_no_clobber(file, target)?;
-    let _ = fs::remove_file(file.with_file_name(format!(".{from}.lock")));
     let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
     for (source, destination) in companions(file).into_iter().zip(companions(target)) {
-        if source.exists() && !destination.exists() {
-            if let Err(error) = rename_no_clobber(&source, &destination) {
-                for (old_src, old_dst) in moved.into_iter().rev() {
-                    let _ = fs::rename(&old_dst, &old_src);
-                }
-                let _ = fs::rename(target, file);
-                return Err(error);
-            }
-            moved.push((source, destination));
+        if !source.exists() {
+            continue;
         }
+        let result = if destination.exists() || fs::symlink_metadata(&destination).is_ok() {
+            Err(StoreError::Conflict(format!("{} already exists.", destination.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())))
+        } else {
+            rename_no_clobber(&source, &destination)
+        };
+        if let Err(error) = result {
+            for (old_src, old_dst) in moved.into_iter().rev() {
+                if let Err(rollback_err) = rename_no_clobber(&old_dst, &old_src) {
+                    eprintln!("underleaf: could not roll back {} to {}: {rollback_err}", old_dst.display(), old_src.display());
+                }
+            }
+            if let Err(rollback_err) = rename_no_clobber(target, file) {
+                eprintln!("underleaf: could not roll back {} to {}: {rollback_err}", target.display(), file.display());
+            }
+            return Err(error);
+        }
+        moved.push((source, destination));
     }
+    let _ = fs::remove_file(file.with_file_name(format!(".{from}.lock")));
     Ok(())
 }
 
@@ -670,5 +680,21 @@ mod title_tests {
         fs::write(&taken, "keep").unwrap();
         assert!(rename_no_clobber(&a, &taken).is_err());
         assert_eq!(fs::read_to_string(&taken).unwrap(), "keep");
+    }
+
+    #[test]
+    fn rename_rolls_back_when_companion_destination_exists() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("Old.underleaf");
+        fs::write(&file, r#"{"title":"Old"}"#).unwrap();
+        let target = dir.path().join("New.underleaf");
+        fs::create_dir(file.with_file_name("Old.assets")).unwrap();
+        fs::write(file.with_file_name("Old.assets/keep.png"), b"old").unwrap();
+        fs::create_dir(dir.path().join("New.assets")).unwrap();
+        fs::write(dir.path().join("New.assets/stale.png"), b"stale").unwrap();
+        assert!(matches!(move_document_files(&file, &target), Err(StoreError::Conflict(_))));
+        assert!(file.exists() && !target.exists());
+        assert!(file.with_file_name("Old.assets/keep.png").exists());
+        assert!(dir.path().join("New.assets/stale.png").exists());
     }
 }

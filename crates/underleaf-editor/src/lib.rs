@@ -18,17 +18,33 @@ use underleaf_document::validate::validate_state;
 use underleaf_service::contracts::AgentError;
 use underleaf_service::repository::{LocalRepository, Snapshot};
 use underleaf_store::history::{iso, record_version, Author, AuthorKind, RecordInput};
-use underleaf_store::io::{file_digest, publish_under_lock, read_bounded, FileLock, WriteOptions};
+use underleaf_store::io::{file_digest, publish_under_lock, read_bounded, read_bounded_with_stamp, FileLock, FileStamp, WriteOptions};
 
 fn differing_block_ids(current: &DocumentState, mine: &DocumentState) -> Vec<String> {
-    let before: std::collections::HashMap<Option<&str>, &Value> = current.content.iter().map(|b| (b.get("id").and_then(Value::as_str), b)).collect();
-    mine.content
+    let before: std::collections::HashMap<&str, &Value> = current
+        .content
         .iter()
-        .filter_map(|block| {
-            let id = block.get("id").and_then(Value::as_str)?;
-            (before.get(&Some(id)) != Some(&block)).then(|| id.to_string())
-        })
-        .collect()
+        .filter_map(|b| Some((b.get("id").and_then(Value::as_str)?, b)))
+        .collect();
+    let mut seen = std::collections::HashSet::new();
+    let mut diff = Vec::new();
+    for block in &mine.content {
+        if let Some(id) = block.get("id").and_then(Value::as_str) {
+            seen.insert(id);
+            if before.get(id) != Some(&block) {
+                diff.push(id.to_string());
+            }
+        }
+    }
+    for id in before.keys() {
+        if !seen.contains(id) {
+            diff.push((*id).to_string());
+        }
+    }
+    if current.title != mine.title || current.publishing != mine.publishing || current.variables != mine.variables {
+        diff.push("@settings".to_string());
+    }
+    diff
 }
 
 pub struct Opened {
@@ -102,19 +118,25 @@ impl Editor {
 
     /// The file when it is no longer what the editor last saw or opened (`known_digest`), else nothing.
     pub fn changed_since(&self, path: &str, known_digest: &str) -> Result<Option<Opened>, AgentError> {
+        Ok(self.changed_since_with_stamp(path, known_digest)?.map(|(opened, _)| opened))
+    }
+
+    /// Like `changed_since`, also returning the `FileStamp` captured from the open handle that was read.
+    pub fn changed_since_with_stamp(&self, path: &str, known_digest: &str) -> Result<Option<(Opened, Option<FileStamp>)>, AgentError> {
         let file = self.repository.resolve(path, false)?;
-        let Ok(bytes) = read_bounded(&file, 256 * 1024 * 1024) else { return Ok(None) };
-        if file_digest(&bytes) == known_digest {
+        let Ok((bytes, stamp)) = read_bounded_with_stamp(&file, 256 * 1024 * 1024) else { return Ok(None) };
+        let digest = file_digest(&bytes);
+        if digest == known_digest {
             return Ok(None);
         }
         // A file mid-write or not valid JSON is not sent to the editor.
-        match self.repository.read(path) {
-            Ok(Some(snapshot)) => {
-                remember(&file, &snapshot.file_digest, snapshot.document.state());
-                Ok(Some(Opened { document: document_value(&snapshot.document), file_digest: snapshot.file_digest }))
-            }
-            _ => Ok(None),
+        let Ok(document) = serde_json::from_slice::<UnderleafDocument>(&bytes) else { return Ok(None) };
+        let state = document.state();
+        if validate_state(&state).is_err() {
+            return Ok(None);
         }
+        remember(&file, &digest, state);
+        Ok(Some((Opened { document: document_value(&document), file_digest: digest }, stamp)))
     }
 
     /// Saves the editor's state. `base_digest` is the file digest the editor last synced; when the file
@@ -209,5 +231,34 @@ impl Editor {
 
     pub fn result_json(saved: &Saved) -> Value {
         json!({ "fileDigest": saved.file_digest, "merged": saved.merged, "keptEditorBlocks": saved.kept_editor_blocks, "written": saved.written })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn state(title: &str, content: Vec<Value>) -> DocumentState {
+        DocumentState {
+            title: title.into(),
+            content,
+            publishing: serde_json::Map::new(),
+            variables: vec![],
+        }
+    }
+
+    #[test]
+    fn differing_block_ids_reports_modified_added_deleted_and_settings() {
+        let on_disk = state("Old", vec![json!({"id":"a","type":"p"}), json!({"id":"b","type":"p"}), json!({"id":"deleted","type":"p"})]);
+        let mine = state("New", vec![json!({"id":"a","type":"p"}), json!({"id":"b","type":"h1"}), json!({"id":"added","type":"p"})]);
+        let mut diff = differing_block_ids(&on_disk, &mine);
+        diff.sort();
+        assert_eq!(diff, vec!["@settings", "added", "b", "deleted"]);
+    }
+
+    #[test]
+    fn differing_block_ids_is_empty_when_identical() {
+        let same = state("Same", vec![json!({"id":"a","type":"p"})]);
+        assert!(differing_block_ids(&same, &same).is_empty());
     }
 }

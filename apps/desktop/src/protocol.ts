@@ -81,9 +81,11 @@ export function servePrintFolder(file: string): () => void {
 }
 
 let cachedOpenPaths: { at: number; paths: string[] } | undefined
+let pendingOpenPaths: Promise<string[]> | undefined
 
 export function forgetOpenPaths(): void {
   cachedOpenPaths = undefined
+  pendingOpenPaths = undefined
 }
 
 /** The folders of the documents open right now (asked of the engine, which watches them) and those printing. */
@@ -94,8 +96,23 @@ async function openFolders(): Promise<string[]> {
     if (cachedOpenPaths && now - cachedOpenPaths.at < 250) {
       paths = cachedOpenPaths.paths
     } else {
-      paths = await engine.call<string[]>("editor_open_paths").catch(() => [] as string[])
-      cachedOpenPaths = { at: now, paths }
+      if (!pendingOpenPaths) {
+        const request = engine.call<string[]>("editor_open_paths").then(
+          (result) => {
+            if (pendingOpenPaths === request) {
+              cachedOpenPaths = { at: Date.now(), paths: result }
+              pendingOpenPaths = undefined
+            }
+            return result
+          },
+          () => {
+            if (pendingOpenPaths === request) pendingOpenPaths = undefined
+            return [] as string[]
+          },
+        )
+        pendingOpenPaths = request
+      }
+      paths = await pendingOpenPaths
     }
   }
   return [...new Set([...paths.map((p) => path.dirname(p)), ...printFolders.keys()])].sort()
@@ -133,15 +150,24 @@ export async function assetFile(folder: string, relative: string): Promise<strin
   }
 }
 
+function ifNoneMatchMatches(header: string | null, etag: string): boolean {
+  if (!header) return false
+  const target = etag.replace(/^W\//, "")
+  return header
+    .split(",")
+    .map((part) => part.trim())
+    .some((part) => part === "*" || part.replace(/^W\//, "") === target)
+}
+
 async function documentAsset(request: Request, relative: string): Promise<Response> {
   const ifNoneMatch = request.headers.get("if-none-match")
   for (const folder of await openFolders()) {
     const file = await assetFile(folder, relative)
     if (!file) continue
     try {
-      const info = await stat(file)
-      const etag = `"${Math.trunc(info.mtimeMs)}-${info.size}"`
-      if (ifNoneMatch === etag) {
+      const info = await stat(file, { bigint: true })
+      const etag = `"${info.ino}-${info.mtimeNs}-${info.size}"`
+      if (ifNoneMatchMatches(ifNoneMatch, etag)) {
         return new Response(null, { status: 304, headers: { etag, "cache-control": "no-cache" } })
       }
       return respond(200, typeOf(file), new Uint8Array(await readFile(file)), { etag })

@@ -14,8 +14,40 @@ pub fn file_digest(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
 }
 
-/// Reads a regular file (never a symlink) of at most `max` bytes.
-pub fn read_bounded(file: &Path, max: u64) -> Result<Vec<u8>> {
+/// A file's metadata captured from the open handle that was read, used to skip redundant re-hashing
+/// without racing against a concurrent replacement.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileStamp {
+    pub modified: std::time::SystemTime,
+    pub len: u64,
+    #[cfg(unix)]
+    pub dev: u64,
+    #[cfg(unix)]
+    pub ino: u64,
+}
+
+impl FileStamp {
+    pub fn from_metadata(meta: &fs::Metadata) -> Option<Self> {
+        let modified = meta.modified().ok()?;
+        let len = meta.len();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            Some(Self { modified, len, dev: meta.dev(), ino: meta.ino() })
+        }
+        #[cfg(not(unix))]
+        {
+            Some(Self { modified, len })
+        }
+    }
+
+    pub fn from_path(path: &Path) -> Option<Self> {
+        Self::from_metadata(&fs::metadata(path).ok()?)
+    }
+}
+
+/// Reads a regular file (never a symlink) of at most `max` bytes, returning the stamp of the handle read.
+pub fn read_bounded_with_stamp(file: &Path, max: u64) -> Result<(Vec<u8>, Option<FileStamp>)> {
     let meta = fs::symlink_metadata(file)?;
     if meta.is_dir() {
         return Err(StoreError::InvalidInput(format!("{} is a folder, not a document.", file.display())));
@@ -29,12 +61,23 @@ pub fn read_bounded(file: &Path, max: u64) -> Result<Vec<u8>> {
     if meta.len() > max {
         return Err(StoreError::InvalidInput(format!("The file is {} MiB, over the {} MiB limit.", meta.len().div_ceil(1024 * 1024), max / (1024 * 1024))));
     }
-    let mut bytes = Vec::with_capacity(meta.len() as usize);
-    File::open(file)?.take(max + 1).read_to_end(&mut bytes)?;
+    let handle = File::open(file)?;
+    let handle_meta = handle.metadata()?;
+    if !handle_meta.is_file() {
+        return Err(StoreError::InvalidInput(format!("{} is not a regular file.", file.display())));
+    }
+    let stamp = FileStamp::from_metadata(&handle_meta);
+    let mut bytes = Vec::with_capacity(handle_meta.len().min(max) as usize);
+    handle.take(max + 1).read_to_end(&mut bytes)?;
     if bytes.len() as u64 > max {
         return Err(StoreError::InvalidInput("The file grew beyond the read limit.".into()));
     }
-    Ok(bytes)
+    Ok((bytes, stamp))
+}
+
+/// Reads a regular file (never a symlink) of at most `max` bytes.
+pub fn read_bounded(file: &Path, max: u64) -> Result<Vec<u8>> {
+    read_bounded_with_stamp(file, max).map(|(bytes, _)| bytes)
 }
 
 /// How long `FileLock::acquire` waits for another writer.
