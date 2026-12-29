@@ -81,8 +81,9 @@ export function whenPrintReady(sheet: () => HTMLElement | null, pageSize: () => 
           remeasures += 1
           // The first starts over from scratch (features/page-view/use-page-layout.ts), as the editor does on a change of zoom.
           window.dispatchEvent(new CustomEvent("underleaf:relayout", { detail: { fresh: remeasures === 1 } }))
-          // The page lays itself out at once; what that changed is reported after this, so it counts as a change.
-          last = performance.now()
+          // The full measure is synchronous. A mutation restarts the quiet period via the
+          // observer before the next tick. An unchanged, fitting sheet is already quiet.
+          if (!fits) last = performance.now()
           changesAtRemeasure = changes
           setTimeout(settle, 100)
           return

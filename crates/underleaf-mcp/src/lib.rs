@@ -3,6 +3,7 @@
 pub mod actions;
 pub mod asset_ops;
 pub mod assets;
+mod brief;
 pub mod cli;
 pub mod edit_report;
 pub mod editor_lasting;

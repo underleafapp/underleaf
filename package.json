@@ -14,6 +14,7 @@
     "build:wasm": "bun scripts/build-wasm.ts",
     "build:budget": "bun run build && node scripts/check-bundle-budget.mjs",
     "perf:documents": "bun scripts/performance/benchmark-documents.ts",
+    "perf:authoring": "bun scripts/performance/benchmark-authoring.ts",
     "perf:app": "cd e2e && bunx playwright test --config perf.config.ts",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && tsc -p apps/desktop/tsconfig.json && node scripts/check-package-types.mjs",
@@ -120,6 +121,7 @@
   "devDependencies": {
     "@babel/core": "^8.1.4",
     "@electron/packager": "20.3.1",
+    "@modelcontextprotocol/sdk": "1.29.0",
     "@playwright/test": "1.64.0",
     "@rolldown/plugin-babel": "^0.3.2",
     "@tanstack/router-plugin": "^1.170.0",
@@ -137,6 +139,7 @@
     "electron": "45.7.0",
     "esbuild": "^0.28.1",
     "jsdom": "^25",
+    "pdfjs-dist": "5.4.296",
     "tailwindcss": "^4.1.6",
     "typescript": "^7.0.2",
     "vite": "^8.4.0",

@@ -83,10 +83,12 @@ export function buildPrintCssParts(publishing: PublishingSettings, options: Prin
   const theme = resolveTheme(publishing)
   const fontSize = positiveNumber(publishing.fontSize, 11, 72)
   // lineSpacing is the gap between lines (as Typst's `leading` was); CSS line-height is the whole line box.
-  const leading = 0.8 + positiveNumber(publishing.lineSpacing, 0.65, 4)
+  const shortMemo = theme.id === "memo" && publishing.maxPages === 1 && !publishing.frontMatter
+  const leading = 0.8 + positiveNumber(publishing.lineSpacing, shortMemo ? 0.8 : 0.65, 4)
   const twoColumns = publishing.columns === 2
   const coverBg = coverFullBleedColor(publishing, options.hasCover)
   const variables = `${themeCssDeclarations(theme)}
+  ${shortMemo && !publishing.style?.spacing && theme.tokens.paragraphStyle === "spaced" ? "--ul-space: 0.95em;" : ""}
   --ul-size: ${fontSize}pt;
   --ul-leading: ${leading.toFixed(3)};`
   const rootDeclarations = `font-family: var(--ul-font);
@@ -231,6 +233,15 @@ ${coverBg ? `.ul-cover .ul-cover-subject, .ul-cover .ul-cover-meta { color: inhe
 .ul-front-abstract { margin: 1.1em 0 0; font-size: 0.95em; }
 .ul-front-abstract-label { font-weight: 700; }
 .ul-front-keywords { font-size: 0.92em; margin-top: 0.5em; }
+${theme.id === "memo" ? `
+.ul-front { border-top: 2.5pt solid var(--ul-accent); padding-top: 1em; margin-bottom: 1.15em; }
+.ul-front-title { text-align: left; color: var(--ul-ink); font-size: 2.15em; letter-spacing: -0.025em; text-wrap: balance; border: 0; padding: 0; }
+.ul-front-subtitle, .ul-front-authors, .ul-front-date, .ul-front-affiliations, .ul-front-contact { text-align: left; }
+.ul-front-subtitle { font-size: 0.94em; font-weight: 600; color: var(--ul-accent); }
+[data-entry-kind="stats"]:not([data-entry-kind="stats"] [data-entry-kind="stats"]) { border-block: 0.6pt solid var(--ul-rule); padding-block: 0.95em; margin-block: 0.9em; }
+blockquote { border-left-color: var(--ul-accent); background: var(--ul-accent-soft); color: var(--ul-ink); padding: 0.7em 1em; }
+table { font-variant-numeric: tabular-nums; }
+` : ""}
 `
   return { variables, rootDeclarations, content }
 }

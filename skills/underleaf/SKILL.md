@@ -9,11 +9,19 @@ Use the connected server's advertised actions. A server scoped to a single open 
 
 ## Start or resume
 
+- For a new short memo, proposal, report, technical brief or lesson, use `underleaf_document` `create` with `brief` instead of writing layout markup. Give `outputPath` alongside `brief` if a PDF is requested. For a page limit set `brief.pages`; the printer measures alternatives and returns `layout.targetMet` and `layout.issues`. If `measured` is false, check the layout before claiming it fits. Use `open:false` for file-only jobs. The CLI takes the inner object as `underleaf build brief.json --pdf`. Use normal Markdown for long papers, math, citations and custom layouts.
+
+```json
+{"action":"create","fileName":"workshop.underleaf","outputPath":"workshop.pdf","open":false,"brief":{"intent":"proposal","title":"Add a Saturday workshop","audience":"Library board","pages":1,"decision":"Fund a weekend class.","summary":"Both classes filled.","metrics":[{"value":"42","label":"Waitlisted readers"}],"comparison":{"title":"Enrollment","headers":["Class","Seats"],"rows":[["Art","24"],["Music","30"]]},"chart":{"title":"Waitlist by class","labels":["Art","Music"],"values":[26,16]},"highlight":"Art has the longer waitlist.","sections":[{"heading":"Next step","text":"Confirm room availability."}]}}
+```
+
+Use plain text and omit unused fields. Supported intents: `decision-memo`, `proposal`, `report`, `technical`, `lesson`. If `pdfError` is present, the document was saved; retry only `export_pdf`.
+
 - To resume work, use `underleaf_read` with `editor_context` for active editors, `document_list sort=recent` for recently opened files or `document_list` with a title query. Ask which file only when the intended target remains ambiguous.
 - Use `underleaf_document` with action `open` for an existing target or `create` with title, fileName and opening Markdown. For longer documents, append sections while the person watches. If opening failed after creation, retry only `open`.
 - Immediately show the returned private `editorUrl` in the visible built-in browser side panel. Reuse the same tab for that document. Keep the conversation beside it. Avoid duplicate file previews, desktop windows and automatic PDF previews. Only when the host has no browser, give one private local link.
 - For an unattended or file-only job, create with `open: false` — you can pass the whole draft in one `create(title, fileName, publishing?, markdown, open: false)` call, set `theme`/`style`/`font-size`/`margin`/`columns` directly in YAML front matter, or compile a local `.md` file with `underleaf build file.md --pdf`. The optional `starter` applies the settings of an essay, report, paper, letter, resume or notes. Use `template_list` with source=bundled for examples and `template_list` for the person's saved templates.
-- For stdin use `underleaf build - --out paper.underleaf`. Build replaces its output. Read the returned diagnostics, target and expectedRevision. Exit 2 means the file was written with document errors.
+- For stdin use `underleaf build - --format json --out paper.underleaf --pdf` for a brief, or `--format markdown` for Markdown. Without a format, stdin recognizes a JSON object with a title and brief fields. Build replaces its output. Read the returned diagnostics, target and expectedRevision. Exit 2 means the file was written with document errors.
 - Use `underleaf_read` `reference {topic: "quick"}` for copyable examples, themes, style tokens, front-matter keys and drawing anchors.
 - Use conversation context and supplied materials. If a missing decision would substantially change a new draft, ask at most two short questions with sensible defaults before writing (or proceed if asked to skip); otherwise start immediately. After drafting, leave up to three concise `comment` notes anchored to exact unique quotes only when a claim needs verification or an assumption needs a decision — never invent sources or comment on routine edits.
 

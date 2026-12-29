@@ -1,0 +1,29 @@
+{
+  "intent": "decision-memo",
+  "title": "Expand the triage pilot to one more team",
+  "audience": "Chief Operating Officer   /   May review",
+  "pages": 1,
+  "decision": "Approve a four-week expansion. Hold the wider rollout until we can compare similar teams.",
+  "summary": "Support handled 25% more requests in May, yet escalated 20 fewer cases. Average handling time fell by three minutes per request.",
+  "metrics": [
+    {"value": "−7 pp", "label": "Change in escalation rate"},
+    {"value": "50 hours", "label": "Monthly capacity released"},
+    {"value": "$1,800", "label": "Monthly value at May volume"}
+  ],
+  "comparison": {
+    "title": "Support activity",
+    "headers": ["Measure", "April", "May"],
+    "rows": [
+      ["Requests", "800", "1,000"],
+      ["Escalations", "200", "180"],
+      ["Escalation rate", "25%", "18%"],
+      ["Time per request", "12 min", "9 min"]
+    ]
+  },
+  "chart": {"title": "Escalation rate (%)", "labels": ["April", "May · pilot"], "values": [25, 18]},
+  "highlight": "At 1,000 requests a month, (12 − 9) × 1,000 ÷ 60 = 50 hours. At $36 per hour, that is $1,800 in capacity. Cash savings depend on whether paid hours fall.",
+  "sections": [
+    {"heading": "What we still need to learn", "text": "A change in case mix could explain some of May’s improvement. Compare the new team with a team handling similar requests under the existing process."},
+    {"heading": "When to pause", "text": "Check results each Friday. Pause expansion if escalations exceed 20% for two weeks in a row or if fewer than 19 of 20 audited cases are routed correctly."}
+  ]
+}

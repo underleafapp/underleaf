@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use underleaf_service::contracts::AgentError;
-use underleaf_service::repository::LocalRepository;
+use crate::runtime::Runtime;
 
 const RELEASES: &str = "https://github.com/underleafapp/underleaf/releases";
 /// How long a print may take: three minutes, and four more for each MiB of document (a 240-page paragraph of a
@@ -75,9 +75,24 @@ pub fn print(document: &Path, output: &Path, log: &dyn Fn(&str)) -> Result<Print
         (Some(folder), Some(name)) => (folder.to_path_buf(), name.to_string()),
         _ => return Err(AgentError::new("INVALID_INPUT", "The document path has no file name.")),
     };
-    let snapshot = LocalRepository::new(&folder).read(&name)?.ok_or_else(|| AgentError::new("TARGET_NOT_FOUND", format!("There is no document at {}.", document.display())))?;
-    let value = serde_json::to_value(&snapshot.document).map_err(|e| failed(e.to_string()))?;
-    render(&snapshot.document.title, value, &document, &output, None, log)
+    let rt = Runtime::new(&folder);
+    let snapshot = rt.capture(&name)?;
+    // An editor can save again while Chromium is printing. Check exactly what we send.
+    let diagnostics = rt.document_diagnostics(&name, &snapshot.document);
+    let mut printed = print_snapshot(&snapshot.document, &document, &output, log)?;
+    printed.problems = Runtime::combine_problems(diagnostics, &printed.problems);
+    Ok(printed)
+}
+
+pub(crate) fn print_snapshot(
+    snapshot: &underleaf_document::UnderleafDocument,
+    document: &Path,
+    output: &Path,
+    log: &dyn Fn(&str),
+) -> Result<Printed, AgentError> {
+    let value = serde_json::to_value(snapshot).map_err(|e| failed(e.to_string()))?;
+    let options = RenderOptions { use_warm: true, ..Default::default() };
+    render_with_options(&snapshot.title, value, document, output, options, log)
 }
 
 /// Prints `value`, a document as the engine reads it, that is stored at `document` (its images resolve
@@ -107,7 +122,7 @@ impl Drop for WarmPrinter {
     }
 }
 
-/// Stops the warm headless layout/preview worker if one is running.
+/// Stops the shared layout, preview and PDF worker if one is running.
 pub fn stop_warm_printer() {
     if let Ok(mut guard) = WARM_PRINTER.lock() {
         if let Some(mut worker) = guard.take() {
@@ -229,6 +244,10 @@ pub(crate) fn render_with_options(title: &str, mut value: Value, document: &Path
         request["previewPage"] = json!(1);
     }
     if skip_pdf { request["skipPdf"] = json!(true); }
+    // Plain PDF exports have no consumer for a first-page PNG.
+    if !skip_pdf && options.preview_page.is_none() && options.preview_pages.is_none() && !options.contact_sheet {
+        request["skipPreview"] = json!(true);
+    }
     let bytes = serde_json::to_vec(&request).unwrap_or_default();
     std::fs::write(&request_file, &bytes).map_err(|e| failed(e.to_string()))?;
 

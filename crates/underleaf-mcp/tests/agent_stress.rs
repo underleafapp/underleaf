@@ -23,6 +23,75 @@ fn error_code(value: &Value) -> Option<&str> {
 }
 
 #[test]
+fn brief_creation_is_native_retryable_and_rejects_bad_shapes_before_saving() {
+    let dir = tempfile::tempdir().unwrap();
+    let rt = Runtime::new(dir.path());
+    let mut brief: Value = serde_json::from_str(include_str!("../../../scripts/performance/fixtures/triage.json")).unwrap();
+    brief.as_object_mut().unwrap().remove("pages");
+    let input = json!({"action":"create","fileName":"pilot","operationId":"new-pilot","brief":brief});
+    let first = call(&rt,"underleaf_document",input.clone());
+    assert_eq!(first["diagnostics"], json!([]), "{first}");
+    let snapshot = rt.capture("pilot.underleaf").unwrap();
+    let nodes = &snapshot.document.content;
+    assert_eq!(nodes[2]["kind"],"stats");
+    assert_eq!(nodes[3]["children"][0]["children"][1]["type"],"table");
+    assert_eq!(nodes[3]["children"][1]["children"][1]["type"],"barchart");
+    let retry = call(&rt,"underleaf_document",input);
+    assert_eq!(retry["target"],first["target"],"{retry}");
+    assert_eq!(rt.capture("pilot.underleaf").unwrap().file_digest,snapshot.file_digest);
+    for bad in [
+        json!({"title":"Test","chart":{"title":"Count","labels":["A","B"],"values":[1]}}),
+        json!({"title":"Test","comparison":{"title":"Count","headers":["A","B"],"rows":[["1"]]}}),
+        json!({"title":"Test","typo":"lost"}),
+        json!({"title":"Test","summary":"OK","pages":0}),
+    ] {
+        let out = call(&rt,"underleaf_document",json!({"action":"create","fileName":"bad","brief":bad}));
+        assert_eq!(error_code(&out),Some("INVALID_INPUT"),"{out}");
+        assert!(!dir.path().join("bad.underleaf").exists());
+    }
+}
+
+#[test]
+fn desktop_brief_requires_a_blank_current_page_and_supports_undo() {
+    let dir = tempfile::tempdir().unwrap();
+    let rt = Runtime::new(dir.path());
+    let created = create(&rt,dir.path(),"blank",None);
+    let rt = rt.scoped(Some(dir.path().join("blank.underleaf")));
+    let mut req = json!({"action":"compose_brief","expectedRevision":created["expectedRevision"],
+        "brief":{"title":"Plan","summary":"Keep this content."}});
+    let first = call(&rt,"underleaf_apply",req.clone());
+    assert_eq!(first["ok"],true,"{first}");
+    let stale = call(&rt,"underleaf_apply",req.clone());
+    assert_eq!(error_code(&stale),Some("STALE_REVISION"),"{stale}");
+    req["expectedRevision"] = first["expectedRevision"].clone();
+    let second = call(&rt,"underleaf_apply",req);
+    assert_eq!(error_code(&second),Some("INVALID_INPUT"),"{second}");
+    let undo = call(&rt,"underleaf_history",json!({"action":"undo","expectedRevision":first["expectedRevision"],"steps":1}));
+    assert_eq!(rt.capture("blank.underleaf").unwrap().document.content[0]["children"],json!([{"text":""}]),"{undo}");
+}
+
+#[test]
+fn stdin_detects_a_brief_but_can_also_print_json_as_prose() {
+    let dir = tempfile::tempdir().unwrap();
+    let build = |options: &[&str], text: &str| {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_underleaf"))
+            .current_dir(dir.path()).args(["build","-","--out","demo.underleaf"]).args(options)
+            .stdin(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
+        child.stdin.take().unwrap().write_all(text.as_bytes()).unwrap();
+        child.wait().unwrap().success()
+    };
+    let read = || serde_json::from_slice::<Value>(&std::fs::read(dir.path().join("demo.underleaf")).unwrap()).unwrap();
+    let brief = r#"{"title":"Art","summary":"Six classes."}"#;
+    assert!(build(&[], brief));
+    assert_eq!(read()["content"][0]["children"][0]["text"], "Six classes.");
+    assert!(build(&["--format","markdown"], brief));
+    assert!(read()["content"][0]["children"][0]["text"].as_str().unwrap().contains("summary"));
+    let before = read();
+    assert!(!build(&["--format","json"], "{broken"));
+    assert_eq!(read(), before);
+}
+
+#[test]
 fn build_reports_source_and_file_errors_and_leaves_only_the_document() {
     let dir = tempfile::tempdir().unwrap();
     let build = |md: &str| {
@@ -417,6 +486,31 @@ fn tool_and_read_take_a_relative_path_the_same_way() {
     let compact = run(&["read", "../docs/a.underleaf", "--compact"], "");
     assert_eq!(markdown, compact);
     assert!(markdown.contains("\n\nHi {#"), "{markdown}");
+}
+
+#[cfg(unix)]
+#[test]
+fn export_checks_the_printed_revision_even_if_an_editor_saves_during_print() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let rt = Runtime::new(dir.path());
+    create(&rt, dir.path(), "demo", Some("![Photo](missing.png)"));
+    create(&rt, dir.path(), "next", Some("Fixed."));
+    let printer = dir.path().join("printer");
+    std::fs::write(&printer, r#"#!/bin/sh
+set -e
+request=${1#--underleaf-export=}
+cp "$TEST_DOCS/next.underleaf" "$TEST_DOCS/demo.underleaf"
+echo '%PDF-1.4' > "${request%/*}/document.pdf"
+echo '{"pageCount":1,"byteLength":9}' > "${request%/*}/result.json"
+"#).unwrap();
+    std::fs::set_permissions(&printer, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_underleaf")).current_dir(dir.path())
+        .env("UNDERLEAF_APP", printer).env("TEST_DOCS", dir.path())
+        .args(["export", "demo.underleaf"]).output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("1 problem prints"), "{output:?}");
+    assert_eq!(rt.check("demo.underleaf").unwrap()["diagnostics"], json!([]));
 }
 
 #[cfg(unix)]

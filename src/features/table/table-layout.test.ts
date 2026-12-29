@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
   TABLE_DEFAULT_COLUMN_WIDTH,
+  isProseTable,
   calculateAdjacentColumnResize,
   calculateMarginResize,
   columnBoundaryOffset,
@@ -13,6 +14,15 @@ import {
   tableWidth,
   fitColumnsToWords,
 } from "./table-layout"
+
+it("uses compact insets only for comparable prose columns in simple tables", () => {
+  const row = (...sizes: number[]) => ({ children: sizes.map(n => ({ colSpan: 1, value: "word ".repeat(n) })) })
+  const header = row(1, 1, 1)
+  const text = (cell: { value: string }) => cell.value
+  expect(isProseTable([header, row(30, 16, 28), row(26, 14, 30)], text)).toBe(true)
+  expect(isProseTable([header, row(30, 1, 28), row(26, 1, 30)], text)).toBe(false)
+  expect(isProseTable([header, row(30, 16), row(26, 14, 30)], text)).toBe(false)
+})
 
 describe("table layout policy", () => {
   it("resolves persisted sizes and empty table defaults", () => {

@@ -1,10 +1,20 @@
 import { describe, expect, it } from "vitest"
-import { collectQuality, contrast, type QualityBlock } from "./print-quality"
+import { collectQuality, contrast, measureQuality, type QualityBlock } from "./print-quality"
 
 const size = { widthPx: 800, heightPx: 1000, marginPx: 100, pageCount: 2, hasCover: false, chapterBreaks: false }
 const block = (blockId: string, top: number, bottom: number, kind = "p"): QualityBlock => ({ blockId, top, bottom, kind })
 
 describe("print quality", () => {
+  it("ignores hidden code toolbar icons but still catches genuine margin overflow", () => {
+    const sheet = document.createElement("div")
+    sheet.innerHTML = '<div data-slate-editor><div data-slate-node="element"><div data-underleaf-ui><svg></svg></div><pre>print(1)</pre></div></div>'
+    const code = sheet.querySelector<HTMLElement>("[data-slate-node]")!
+    const measure = () => measureQuality(sheet, size, [{ id: "code", type: "code_block" }]).issues.map(i => i.code)
+    code.getBoundingClientRect = () => new DOMRect(100, 100, 600, 80)
+    expect(measure()).not.toContain("horizontal-overflow")
+    code.getBoundingClientRect = () => new DOMRect(100, 100, 620, 80)
+    expect(measure()).toContain("horizontal-overflow")
+  })
   it("ranks errors first and anchors the whitespace suggestion to the next block", () => {
     const report = collectQuality(size)
     report.add("text-clipped", 2, "fig", "Clipped", "Resize", true)

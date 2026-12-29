@@ -8,7 +8,10 @@ import { cn } from '@/lib/utils';
  * the browser restyle the whole document whenever a block was added or removed (each Enter and Backspace).
  */
 export function listClass(element: object): string | undefined {
-  const type = (element as { listStyleType?: unknown }).listStyleType;
+  const { listStyleType: type, children } = element as { listStyleType?: unknown; children?: { text?: string }[] };
+  if (type === 'disc' && /^\s*[☐☑☒]\s/u.test(children?.[0]?.text ?? '')) {
+    return 'ul-list-item slate-listStyleType-disc ul-literal-check';
+  }
   return typeof type === 'string' && type ? `ul-list-item slate-listStyleType-${type}` : undefined;
 }
 

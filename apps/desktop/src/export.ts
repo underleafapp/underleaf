@@ -30,6 +30,7 @@ interface ExportRequest {
   contactSheet?: boolean
   layoutOnly?: boolean
   skipPdf?: boolean
+  skipPreview?: boolean
   title?: string
   document: Record<string, unknown>
   documentPath: string
@@ -125,18 +126,22 @@ async function handleExportRequest(requestFile: string): Promise<void> {
       contactSheet: request.contactSheet,
       layoutOnly: request.layoutOnly,
       skipPdf,
+      skipPreview: request.skipPreview,
       title,
       document: request.document,
       documentPath: request.documentPath,
     })
     let byteLength = 0
-    if (!skipPdf && request.output) {
-      const bytes = pdf.bytes(rendered.token)
-      if (!bytes) throw new Error("The PDF was not made.")
-      writeFileSync(request.output, bytes)
-      byteLength = bytes.byteLength
+    try {
+      if (!skipPdf && request.output) {
+        const bytes = pdf.bytes(rendered.token)
+        if (!bytes) throw new Error("The PDF was not made.")
+        writeFileSync(request.output, bytes)
+        byteLength = bytes.byteLength
+      }
+    } finally {
+      pdf.forget(rendered.token)
     }
-    pdf.forget(rendered.token)
     writeFileSync(resultFile, JSON.stringify({
       pageCount: rendered.pageCount,
       byteLength,

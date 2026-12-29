@@ -114,6 +114,9 @@ function AddRow({ kit, field, label }: { kit: EntryEditKit; field: string; label
 function Stats({ entry, kit }: { entry: Entry; kit: EntryEditKit }) {
   const figures = pairRows(entry, "figures", kit)
   const cards = entryVariantOf(entry) === "cards"
+  // Let long captions wrap before pushing the fourth figure onto a row of
+  // its own. The intrinsic minimum still protects each unbreakable value.
+  const quartet = !cards && figures.length === 4
   if (!figures.length) return <Placeholder label="Key figures — click to add numbers" />
   return (
     <div style={keep}>
@@ -125,15 +128,15 @@ function Stats({ entry, kit }: { entry: Entry; kit: EntryEditKit }) {
             key={index}
             style={{
               position: "relative",
-              flex: "1 1 auto",
-              minWidth: "8em",
+              flex: quartet ? "1 1 8em" : "1 1 auto",
+              minWidth: quartet ? "auto" : "8em",
               display: "flex",
               flexDirection: "column",
               justifyContent: "flex-start",
               gap: "0.35em",
               ...(cards
                 ? { padding: "0.9em 1.1em", borderRadius: "var(--ul-radius, 6px)", background: "var(--ul-accent-soft, color-mix(in srgb, currentColor 6%, transparent))", boxShadow: `inset 0 0 0 0.5pt ${rule}` }
-                : { padding: "0.15em 1.2em", borderLeft: index > 0 ? `0.75pt solid ${rule}` : undefined, paddingLeft: index > 0 ? "1.2em" : 0 }),
+                : { padding: quartet ? "0.15em 0.65em" : "0.15em 1.2em", borderLeft: index > 0 ? `0.75pt solid ${rule}` : undefined, paddingLeft: index === 0 ? 0 : quartet ? "0.65em" : "1.2em" }),
             }}
           >
             {kit.editing && figures.length > 1 ? kit.remove(["figures", index], "figure") : null}

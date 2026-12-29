@@ -55,9 +55,10 @@ const INSTRUCTIONS: &str = include_str!("../assets/instructions.txt");
 /// Sent to every client on initialize, so an agent that has not loaded the skill knows how to present a draft.
 pub fn server_instructions(project_root: &str, document: Option<&std::path::Path>) -> String {
     let start = match document {
-        Some(path) => format!("Edit only the open document {}. The target is automatic. Use the supplied verified selection and revision when available. Otherwise read the relevant content first. The person controls sharing in the app.", serde_json::Value::String(path.to_string_lossy().into_owned())),
+        Some(path) => format!("Edit only the open document {}. The target is automatic. Use the supplied verified selection and revision when available. Otherwise read the relevant content first. On a blank page use underleaf_apply compose_brief(expectedRevision,brief) for a designed memo, proposal, report, technical brief or lesson. Set brief.pages for automatic layout trials. The person controls sharing in the app.", serde_json::Value::String(path.to_string_lossy().into_owned())),
         None => format!(r#"The default library is {}. Resume with underleaf_read editor_context or document_list (sort: recent). For a highlight, use editor_context. When passage.verified is true, use its block IDs and expectedRevision directly. Clarify ambiguous selections.
 Use underleaf_document create for a new document or open with target to resume. Show editorUrl immediately in the visible built-in browser side panel. Reuse one tab per document. If there is no built-in browser, give one private local link. Do not also open a file preview, desktop window or PDF. For longer live drafts start with the opening section and append as you work. For file-only work send the whole draft with create(markdown,publishing?,open=false). On editorWarning retry open, never create again.
+For a short memo, proposal, report, technical brief or lesson use create(brief,outputPath?) for automatic design and optional PDF. Set brief.pages for a page limit. Check layout.targetMet and issues; on pdfError retry only export_pdf.
 Group writes with one fresh reviewId per request. Use underleaf_document share_status to look up a saved link without publishing. Only on request, underleaf_document share with enabled=true publishes or updates a read-only link after sign-in. Use enabled=false to revoke it."#, serde_json::Value::String(project_root.into())),
     };
     let rollback = if document.is_some() { "undo" } else { "undo/restore" };
@@ -76,6 +77,14 @@ pub fn quick_reference(scoped: bool) -> Value {
     }
     serde_json::json!({
         "themes": theme::theme_ids(),
+        "brief": if scoped { Value::Null } else { serde_json::json!({
+            "action":"create","open":false,"fileName":"workshop.underleaf","outputPath":"workshop.pdf",
+            "brief":{"title":"Add a Saturday workshop","audience":"Library board","pages":1,"intent":"proposal",
+                "decision":"Fund a weekend class.","metrics":[{"value":"42","label":"Waitlisted readers"}],
+                "comparison":{"title":"Enrollment","headers":["Class","Seats"],"rows":[["Art","24"],["Music","30"]]},
+                "chart":{"title":"Waitlist by class","labels":["Art","Music"],"values":[26,16]},
+                "sections":[{"heading":"Next step","text":"Confirm room availability."}]}
+        }) },
         "styleTokens": tokens,
         "paperSizes": underleaf_document::design_policy::PAPER_SIZES,
         "example": "---\ntitle: Field notes\ntheme: report\nstyle:\n  accent: \"#0f766e\"\n  body-font: lora\nmargin: compact\n---\n\n# Findings {#findings}\n\nWe counted thirteen samples.",

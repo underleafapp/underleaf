@@ -68,6 +68,7 @@ import {
   TABLE_MULTI_SELECTION_TOOLBAR_DELAY_MS,
   calculateAdjacentColumnResize,
   calculateMarginResize,
+  isProseTable,
   columnBoundaryOffset,
   fitColumnsToWords,
   fitTableColumnSizes,
@@ -619,6 +620,10 @@ export const TableElement = withHOC(
     // The table fills the text width, as it does in print: stored sizes
     // set the proportions, and with none stored the content sets them.
     const isAutoLayout = isAutoTableLayout(colSizes);
+    const prose = React.useMemo(
+      () => isAutoLayout && isProseTable(props.element.children as TTableRowElement[], NodeApi.string),
+      [isAutoLayout, props.element.children]
+    );
     const availableWidth = useAvailableTableWidth(
       wrapperRef,
       controlColumnWidth + marginLeft
@@ -654,9 +659,7 @@ export const TableElement = withHOC(
     const tableStyle = React.useMemo(
       () =>
         ({
-          width: isAutoLayout
-            ? '100%'
-            : `${tableWidth(resolvedColSizes, controlColumnWidth)}px`,
+          width: isAutoLayout ? '100%' : `${tableWidth(resolvedColSizes, controlColumnWidth)}px`,
         }) as React.CSSProperties,
       [controlColumnWidth, isAutoLayout, resolvedColSizes]
     );
@@ -706,19 +709,14 @@ export const TableElement = withHOC(
               )}
               style={tableStyle}
               {...tableProps}
+              data-prose-columns={prose || undefined}
               {...(styled ? { 'data-styled': '' } : {})}
             >
               <TableCaption readOnly={readOnly} />
               {resolvedColSizes.length > 0 && (
                 <colgroup>
                   {hasControls && (
-                    <col
-                      style={{
-                        maxWidth: TABLE_CONTROL_COLUMN_WIDTH,
-                        minWidth: TABLE_CONTROL_COLUMN_WIDTH,
-                        width: TABLE_CONTROL_COLUMN_WIDTH,
-                      }}
-                    />
+                      <col style={{ width: TABLE_CONTROL_COLUMN_WIDTH, minWidth: TABLE_CONTROL_COLUMN_WIDTH, maxWidth: TABLE_CONTROL_COLUMN_WIDTH }} />
                   )}
                   {resolvedColSizes.map((colSize, index) => (
                     <col key={index} style={{ maxWidth: colSize, minWidth: colSize, width: colSize }} />

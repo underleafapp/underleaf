@@ -282,8 +282,11 @@ export function measureQuality(sheet: HTMLElement, size: QualityInput, content: 
         report.add("unbalanced-columns", page, blockId, "Side-by-side columns end more than 23% of a page apart.", "Review the column shares or redistribute text.")
       }
     }
-    const media = inner.querySelector("img,svg:not(.katex svg),canvas")
-    const visual = media?.getBoundingClientRect()
+    // Hidden toolbar icons have an empty rect at the viewport origin. Counting
+    // one as a figure reports the full page margin as overflow on code blocks.
+    const visual = Array.from(inner.querySelectorAll("img,svg:not(.katex svg),canvas"))
+      .filter(el => !el.closest("[data-underleaf-ui]"))
+      .map(el => el.getBoundingClientRect()).find(box => box.width > 0 && box.height > 0)
     const caption = inner.querySelector("figcaption")?.getBoundingClientRect()
     if (visual && visual.width > 0 && rect.width > 0) block.figureWidth = Math.min(100, 100 * visual.width / rect.width)
     const suggestedWidth = figureFit(block, (size.heightPx - 2 * size.marginPx) * 0.85)

@@ -287,14 +287,7 @@ impl Runtime {
         found.iter().take(500).map(|d| d.to_json()).collect()
     }
 
-    /// What document_check reports as errors: the parts a PDF of this document prints wrongly.
-    /// With what the printing page itself could not draw (a diagram that would not render, an image that would not
-    /// load), which the check can't know without drawing.
-    pub fn print_problems(&self, path: &str, printed: &[Value]) -> Vec<Value> {
-        let diagnostics = self.capture(path).map(|s| self.document_diagnostics(path, &s.document)).unwrap_or_default();
-        Self::combine_problems(diagnostics, printed)
-    }
-
+    /// Merge document errors with failures only visible to the renderer.
     pub(crate) fn combine_problems(diagnostics: Vec<Value>, printed: &[Value]) -> Vec<Value> {
         let mut problems: Vec<Value> = diagnostics.into_iter().filter(|d| d["severity"] == "error").collect();
         for seen in printed {

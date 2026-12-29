@@ -86,9 +86,10 @@
           "type": "string",
           "enum": [
             "markdown",
+            "compact",
             "json"
           ],
-          "description": "Default markdown. Use json for raw Plate nodes."
+          "description": "markdown (default) and compact return text: one JSON metadata line with expectedRevision, a blank line, then Markdown with block IDs. Use json for raw Plate nodes."
         },
         "templateId": {
           "type": "string"
@@ -192,6 +193,7 @@
           "type": "string",
           "enum": [
             "operations",
+            "compose_brief",
             "insert_markdown",
             "replace_markdown",
             "optimize_layout",
@@ -199,7 +201,12 @@
             "suggest_change",
             "comment_resolve"
           ],
-          "description": "Required fields by action (pass as sibling properties): operations(target, expectedRevision, operations), insert_markdown(target, expectedRevision, markdown), replace_markdown(target, expectedRevision, markdown, nodeIds), optimize_layout(target, expectedRevision), comment(target, text, blockId or threadId), suggest_change(target, blockId, quote, replacement, text), comment_resolve(target, threadId)."
+          "description": "Required fields by action (pass as sibling properties): operations(target, expectedRevision, operations), compose_brief(target, expectedRevision, brief), insert_markdown(target, expectedRevision, markdown), replace_markdown(target, expectedRevision, markdown, nodeIds), optimize_layout(target, expectedRevision), comment(target, text, blockId or threadId), suggest_change(target, blockId, quote, replacement, text), comment_resolve(target, threadId)."
+        },
+        "brief": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "compose_brief designs a BLANK document including its title and styling. Plain text: title, intent (decision-memo, proposal, report, technical, lesson), audience?, pages? (measure to fit), decision?, summary?, metrics?:[{value:string,label}], comparison?:{title,headers:string[],rows:string[][]}, chart?:{title,labels:string[],values:number[]}, highlight?, sections?:[{heading,text}]."
         },
         "dryRun": {
           "type": "boolean",
@@ -324,7 +331,7 @@
   },
   {
     "name": "underleaf_document",
-    "description": "create(scope?,title?,fileName?,markdown?,publishing?,starter?,view?,open?) and open(target,view?) return a private editorUrl. Show it in the built-in browser side panel once per document. Use open=false for file-only creation. export_pdf(target,outputPath?) prints locally. share_status(target) checks local sign-in and returns the saved shareUrl without uploading. Only on request, share(target,enabled) publishes or updates a public read-only link when true and revokes it when false. rename(title), duplicate, trash, restore and template_apply(templateId) need target and expectedRevision. template_save(definition) creates a personal template, include templateId and expectedRevision to update.",
+    "description": "create(scope?,title?,fileName?,markdown?,publishing?,starter?,view?,open?,outputPath?) and open(target,view?) return a private editorUrl. For automatic design use create(brief,outputPath?) instead of markdown. Show editorUrl in the built-in browser side panel once per document. Use open=false for file-only creation. export_pdf(target,outputPath?) prints locally. share_status(target) checks local sign-in and returns the saved shareUrl without uploading. Only on request, share(target,enabled) publishes or updates a public read-only link when true and revokes it when false. rename(title), duplicate, trash, restore and template_apply(templateId) need target and expectedRevision. template_save(definition) creates a personal template, include templateId and expectedRevision to update.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -362,6 +369,11 @@
         },
         "operationId": {
           "type": "string"
+        },
+        "brief": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "create: plain text content for automatic composition instead of markdown. Required title. Optional intent (decision-memo, report, proposal, technical, lesson), audience, pages (measure and fit to this maximum), decision, summary, highlight, metrics:[{value:string,label}], comparison:{title,headers:string[],rows:string[][]}, chart:{title,labels:string[],values:number[]}, sections:[{heading,text}]. Include units in the chart title. Add outputPath alongside brief to print a PDF in the same call."
         },
         "document": {
           "type": "object",
@@ -416,6 +428,7 @@
           "type": "string",
           "enum": [
             "essay",
+            "decision-memo",
             "report",
             "paper",
             "letter",

@@ -17,6 +17,7 @@ export interface PrintRequest {
   contactSheet?: boolean
   layoutOnly?: boolean
   skipPdf?: boolean
+  skipPreview?: boolean
   /** Keep the laid-out pages open for `page`, until `forget` or `save`: the Export dialog shows them one at a time. */
   keepPages?: boolean
   title: string
@@ -254,7 +255,7 @@ export async function render(request: PrintRequest): Promise<Rendered> {
           for (const p of selected) {
             previews.push({ page: p, dataUrl: await picturePage(window, layout, p, 900) })
           }
-        } else {
+        } else if (!request.skipPreview) {
           // Sheets are switched only after printing.
           preview = await picturePage(window, layout, request.previewPage ?? 1, request.keepPages ? PICTURE_WIDTH : request.previewPage ? 900 : 240)
         }

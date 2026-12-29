@@ -10,6 +10,25 @@ export const TABLE_DEFAULT_COLUMN_WIDTH = 120
 export const TABLE_DEFERRED_COLUMN_RESIZE_CELL_COUNT = 1200
 export const TABLE_MULTI_SELECTION_TOOLBAR_DELAY_MS = 150
 
+/** Give prose a little more room inside cells without forcing equal widths. */
+export function isProseTable<T extends object>(
+  rows: readonly { children: readonly T[] }[], text: (cell: T) => string,
+): boolean {
+  const count = rows[0]?.children?.length ?? 0
+  if (count < 2 || count > 4 || rows.length < 3 || rows.length > 60) return false
+  const lengths = Array<number>(count).fill(0)
+  for (const row of rows) {
+    if (row.children?.length !== count) return false
+    for (const [index, cell] of row.children.entries()) {
+      if (("colSpan" in cell && cell.colSpan !== 1) || ("rowSpan" in cell && cell.rowSpan !== 1)) return false
+      const value = text(cell).trim()
+      if (/\S{21}/u.test(value)) return false
+      lengths[index] = Math.max(lengths[index]!, value.length)
+    }
+  }
+  return Math.min(...lengths) >= 60 && Math.max(...lengths) <= Math.min(...lengths) * 2.5
+}
+
 export interface TableColumnResizeResult {
   currentWidth: number
   nextWidth?: number

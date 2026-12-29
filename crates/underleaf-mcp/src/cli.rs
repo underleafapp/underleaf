@@ -26,7 +26,9 @@ const USAGE: &str = r#"underleaf mcp serve [--root <folder>]
 underleaf tool <name> [<json>|-]
 underleaf read <file> [--format markdown|json|compact] [--offset <n>] [--limit <n>]
 underleaf check <file>   (exits 2 when the document has errors)
-underleaf build <file.md|-> [--out <file.underleaf>] [--title <title>] [--pdf [<file.pdf>]]   (compile Markdown; stdin requires --out; exits 2 on document errors)
+underleaf build <file.md|brief.json|-> [--format markdown|json] [--out <file.underleaf>] [--title <title>] [--pdf [<file.pdf>]]   (stdin detects JSON briefs or Markdown and requires --out; exits 2 on document errors)
+  For a designed one-page PDF use brief.json (plain text, omit unused fields): {"title":"Add a Saturday workshop","intent":"proposal","pages":1,"audience":"Library board","decision":"Fund a weekend class.","summary":"Both classes filled.","metrics":[{"value":"42","label":"Waitlisted readers"}],"comparison":{"title":"Enrollment","headers":["Class","Seats"],"rows":[["Art","24"],["Music","30"]]},"chart":{"title":"Waitlist by class","labels":["Art","Music"],"values":[26,16]},"highlight":"Art has the longer waitlist.","sections":[{"heading":"Next step","text":"Confirm room availability."}]}
+  Intents: decision-memo, proposal, report, technical, lesson. pages requests measured layout trials; check layout.targetMet and layout.issues.
 underleaf layout <file> [--quality] [--offset <n>] [--limit <n>]   (follow nextOffset for more blocks)
 underleaf optimize <file> [--target-pages <n>] [--dry-run | --apply]   (dry run unless --apply)
 underleaf preview <file> [--page <n> | --contact-sheet | --pages 1,3,5 | --review] [--out <file.png>]   (--review tiles only flagged pages)
@@ -206,7 +208,7 @@ fn command_line() -> ExitCode {
     }
     let words: Vec<&str> = args.words.iter().map(String::as_str).collect();
     let allowed: &[&str] = match words.first().copied() {
-        Some("build") => &["--out", "--pdf", "--title"],
+        Some("build") => &["--out", "--pdf", "--title", "--format"],
         Some("layout") => &["--offset", "--limit", "--quality"],
         Some("optimize") => &["--target-pages", "--apply", "--dry-run"],
         Some("preview") => &["--page", "--pages", "--contact-sheet", "--out", "--review"],
@@ -280,7 +282,7 @@ fn command_line() -> ExitCode {
             };
             let Some(out_path) = checked_path(&args, out_path, true) else { return ExitCode::FAILURE };
             if has_extension(&source, "underleaf") || !has_extension(&out_path, "underleaf") {
-                eprintln!("Build takes Markdown input and writes a .underleaf output. Use export to print an existing document.");
+                eprintln!("Build takes Markdown or a JSON brief and writes a .underleaf output. Use export to print an existing document.");
                 return ExitCode::FAILURE;
             }
             let pdf_output = if let Some(pdf) = args.flag("--pdf") {
@@ -318,13 +320,34 @@ fn command_line() -> ExitCode {
             };
             let temp_name = "build.underleaf";
             let rt = Runtime::new(work.path());
-            let created = rt.call("underleaf_document", &json!({
+            let mut request = json!({
                 "action": "create",
                 "title": title,
                 "fileName": temp_name,
-                "markdown": markdown,
                 "open": false,
-            }));
+            });
+            let is_brief = match args.flag("--format").and_then(Option::as_deref) {
+                Some("json") => true,
+                Some("markdown") => false,
+                Some(_) => { eprintln!("Use --format markdown or --format json for build."); return ExitCode::FAILURE; }
+                None if *file == "-" => markdown.trim_start().starts_with('{') &&
+                    serde_json::from_str::<Value>(&markdown).is_ok_and(|v| v.get("title").is_some() &&
+                        ["intent","audience","pages","decision","summary","metrics","comparison","chart","highlight","sections"]
+                            .iter().any(|k| v.get(*k).is_some())),
+                None => has_extension(&source, "json"),
+            };
+            if is_brief {
+                let mut brief = match serde_json::from_str::<Value>(&markdown) {
+                    Ok(Value::Object(brief)) => brief,
+                    Ok(_) => { eprintln!("A brief must be a JSON object."); return ExitCode::FAILURE; }
+                    Err(e) => { eprintln!("Invalid brief JSON: {e}"); return ExitCode::FAILURE; }
+                };
+                if args.flag("--title").is_some() { brief.insert("title".into(), json!(title)); }
+                request["brief"] = Value::Object(brief);
+            } else {
+                request["markdown"] = markdown.into();
+            }
+            let created = rt.call("underleaf_document", &request);
             if created.is_error {
                 return print_output(created);
             }
@@ -336,25 +359,28 @@ fn command_line() -> ExitCode {
                 return ExitCode::FAILURE;
             }
             let rt = Runtime::new(&out_dir);
-            let check = match rt.check(&out_path.to_string_lossy()) {
-                Ok(check) => check,
+            let path = out_path.to_string_lossy();
+            let snapshot = match rt.capture(&path) {
+                Ok(snapshot) => snapshot,
                 Err(error) => return print_output(crate::result::failure(&error)),
             };
             // Source-only diagnostics (e.g. refused YAML) cannot be reconstructed from the saved file.
             let mut diagnostics = built["diagnostics"].as_array().cloned().unwrap_or_default();
-            for diagnostic in check["diagnostics"].as_array().into_iter().flatten() {
+            let checked = rt.document_diagnostics(&path, &snapshot.document);
+            for diagnostic in &checked {
                 if !diagnostics.contains(diagnostic) { diagnostics.push(diagnostic.clone()); }
             }
             let mut summary = json!({
                 "path": out_path.to_string_lossy(),
-                "target": check["target"],
-                "expectedRevision": check["expectedRevision"],
+                "target": target(&path),
+                "expectedRevision": { "fileDigest": snapshot.file_digest },
             });
+            if let Some(layout) = built.get("layout") { summary["layout"] = layout.clone(); }
             if let Some(pdf_out) = pdf_output {
                 crate::export_pdf::stop_on_ctrl_c();
-                match crate::export_pdf::print(&out_path, &pdf_out, &|line| eprintln!("{line}")) {
+                match crate::export_pdf::print_snapshot(&snapshot.document, &out_path, &pdf_out, &|line| eprintln!("{line}")) {
                     Ok(printed) => {
-                        for problem in rt.print_problems(&out_path.to_string_lossy(), &printed.problems) {
+                        for problem in Runtime::combine_problems(checked, &printed.problems) {
                             if !diagnostics.contains(&problem) { diagnostics.push(problem); }
                         }
                         summary["pdf"] = json!({
@@ -534,7 +560,7 @@ fn command_line() -> ExitCode {
                     let made = new_folder.map(|folder| format!("; made the folder {}", folder.display())).unwrap_or_default();
                     println!("Wrote {} ({pages}{made})", printed.output.display());
                     // The same errors document_check reports: what prints wrongly in this PDF.
-                    let problems = Runtime::new(args.root_for(file)).print_problems(&abs(&args, file), &printed.problems);
+                    let problems = &printed.problems;
                     if !problems.is_empty() {
                         eprintln!("{} wrongly (underleaf check {file} lists them):", if problems.len() == 1 { "1 problem prints".to_string() } else { format!("{} problems print", problems.len()) });
                         for problem in problems.iter().take(10) {

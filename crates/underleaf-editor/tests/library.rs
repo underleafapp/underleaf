@@ -34,8 +34,21 @@ fn offers_every_starter_template_with_a_preview() {
     let dir = tempfile::tempdir().unwrap();
     let templates = Library::new(dir.path()).templates();
     let list = templates["templates"].as_array().unwrap();
-    assert_eq!(list.iter().filter(|t| t["source"] == "bundled").count(), 6);
+    assert_eq!(list.iter().filter(|t| t["source"] == "bundled").count(), 7);
     assert!(list.iter().all(|t| !t["blocks"].as_array().unwrap().is_empty()));
+}
+
+#[test]
+fn decision_memo_starter_has_editable_numbers_and_a_comparison() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = Library::new(dir.path()).create("Pilot", Some("decision-memo")).unwrap();
+    let doc = read(dir.path(), &path);
+    assert_eq!(doc["publishing"]["frontMatter"]["title"], "Pilot");
+    assert_eq!(doc["content"][1]["kind"], "stats");
+    let columns = &doc["content"][2]["children"];
+    assert_eq!(columns[0]["children"][1]["type"], "table");
+    assert_eq!(columns[1]["children"][1]["chartType"], "horizontalBar");
+    assert_eq!(columns[1]["children"][1]["showValues"], true);
 }
 
 #[test]

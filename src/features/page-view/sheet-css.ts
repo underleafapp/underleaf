@@ -116,6 +116,8 @@ h1, h2, h3, h4, h5, h6 { letter-spacing: normal; padding: 0; }
 
 /* Lists: print wraps each item in its own list element; the editor marks the paragraph itself. */
 .ul-list-item { margin-bottom: 0.2em; }
+.ul-literal-check::marker { content: ""; }
+.ul-literal-check { text-indent: -1.25em; }
 ${AFTER_LIST} { margin-top: calc(var(--ul-space) * 0.8); }
 /* Rule: only the line and its margins. */
 .slate-hr > [contenteditable="false"] { padding: 0; }
@@ -188,6 +190,8 @@ li::marker, .ul-list-item::marker { color: var(--ul-muted); }
 .slate-table .slate-p { margin: 0; }
 /* Print's cell inset is 0.4em above and below; the editing padding is taller, which made every row taller than the PDF's. */
 .slate-table :is(th, td) > div { padding-block: 0.11rem; }
+.slate-table [data-prose-columns] :is(th, td) > div { padding-inline: 0.4em; }
+.slate-table [data-prose-columns] .slate-p { text-wrap: pretty; }
 /* The bibliography's title field is set as print sets its <h2>. */
 .slate-bibliography input[aria-label="Bibliography title"] { height: auto; color: var(--ul-heading); font-family: var(--ul-heading-font); font-weight: var(--ul-heading-weight); font-size: var(--ul-h2); line-height: 1.22; }
 /* Its title row stands where print's <h2> does, with the heading's margins. */
@@ -307,7 +311,7 @@ export function marginBoxesFor(pageIndex: number, publishing: Partial<Publishing
   }
   const footerText = settings.footerText?.trim()
   if (footerText && settings.footer !== false) boxes.footer = footerText
-  if (settings.pageNumbers !== false && settings.footer !== false) {
+  if ((settings.pageNumbers ?? settings.maxPages !== 1) && settings.footer !== false) {
     const label = pageNumberLabel(pageIndex + 1, settings, options.hasCover)
     if (label) boxes.number = label
   }

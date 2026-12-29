@@ -79,6 +79,11 @@ export function normalizeChartData(element: Record<string, unknown>): ChartModel
     }
   }
   const pie = chartType === "pie" || chartType === "donut"
+  // Two widely separated trends can look flat on a shared axis. Label short,
+  // well separated series directly, while keeping their common scale.
+  const separated = chartType === "line" && datasets.length === 2 && labels.length >= 2 && labels.length <= 6 &&
+    datasets.every(d => d.data.every(n => Number.isInteger(n) && n >= 0 && n < 1000)) &&
+    datasets.some((d, i) => Math.min(...d.data) > 0 && Math.max(...d.data) * 2 < Math.min(...datasets[1 - i]!.data))
   const rawRadius = element.barRadius ?? element.barRoundness
   const radius = typeof rawRadius === "number" && Number.isFinite(rawRadius) ? Math.max(0, Math.min(rawRadius, 20)) : 2
   const flag = (value: unknown, fallback: boolean) => typeof value === "boolean" ? value : fallback
@@ -90,7 +95,7 @@ export function normalizeChartData(element: Record<string, unknown>): ChartModel
     invalidColorIndexes,
     xAxisLabel: typeof element.xAxisLabel === "string" ? element.xAxisLabel : "",
     yAxisLabel: typeof element.yAxisLabel === "string" ? element.yAxisLabel : "",
-    showValues: flag(element.showValues ?? element.showValueLabels, pie),
+    showValues: flag(element.showValues ?? element.showValueLabels, pie || separated),
     showLegend: flag(element.showLegend, datasets.length > 1),
     showGrid: flag(element.showGrid, true),
     beginAtZero: flag(element.beginAtZero, false),

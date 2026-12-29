@@ -9,6 +9,19 @@
     "markdown": "---\ntitle: Essay Title\nauthor: Your Name\ndate: Today\n---\n\n# Introduction\n\nOpen with the question your essay answers, then say in a sentence or two how you will answer it. A good introduction earns the reader's attention before it asks for their patience.\n\n# The Argument\n\nMake one point per paragraph. Begin with the claim, give the evidence, then say why it matters. Quote sparingly:\n\n> A short quotation sits in its own block, with its source after it.\n\n# Counterpoint\n\nTake the strongest objection seriously and answer it.\n\n# Conclusion\n\nReturn to the question and say what the reader now knows that they did not.\n"
   },
   {
+    "id": "decision-memo",
+    "name": "Decision memo",
+    "description": "A recommendation, key figures, comparison chart and next steps on one page.",
+    "publishing": {
+      "theme": "memo",
+      "fontSize": 12,
+      "lineSpacing": 1,
+      "pageNumbers": false,
+      "style": { "accent": "#006b60", "bodyFont": "source-sans-3", "headingFont": "source-serif-4", "headingColor": "accent", "tableStyle": "lined", "corners": "square" }
+    },
+    "markdown": "---\ntitle: Expand the triage pilot\nsubtitle: Decision memo · Example data\n---\n\n**Recommendation.** Add one support team for four weeks. Compare it with a team handling similar requests before expanding further.\n\n```entry\n{\"kind\":\"stats\",\"figures\":[{\"value\":\"−7 pp\",\"label\":\"Escalation rate change\"},{\"value\":\"50 hours\",\"label\":\"Monthly capacity released\"},{\"value\":\"$1,800\",\"label\":\"Monthly capacity value\"}]}\n```\n\n::: {.columns}\n::: {.column width=\"54%\"}\n### Support activity\n\n| Measure | April | May |\n|:--|--:|--:|\n| Requests | 800 | 1,000 |\n| Escalations | 200 | 180 |\n| Time per request | 12 min | 9 min |\n:::\n::: {.column width=\"46%\"}\n### Escalation rate (%)\n\n```chart\n{\"chartType\":\"horizontalBar\",\"labels\":[\"April\",\"May\"],\"datasets\":[{\"label\":\"Escalation rate (%)\",\"data\":[25,18]}],\"showValues\":true,\"showGrid\":false}\n```\n:::\n:::\n\n> At May volume, three minutes saved on 1,000 requests frees 50 hours. At $36 per hour, that capacity is worth $1,800 a month.\n\n::: {.columns}\n::: {.column width=\"50%\"}\n### What to check\n\nThe mix of support requests may have changed. Compare similar cases and review 20 decisions each week.\n:::\n::: {.column width=\"50%\"}\n### When to pause\n\nPause the trial if the escalation rate exceeds 20% for two consecutive weeks. Review the findings with the support lead.\n:::\n:::\n"
+  },
+  {
     "id": "report",
     "name": "Report",
     "description": "Summary, findings and next steps, with numbered sections.",

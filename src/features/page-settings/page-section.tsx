@@ -48,7 +48,7 @@ export function HeaderFooterSection() {
   return (
     <PanelSection title="Header and footer">
       {continuous && <p className="px-1 pb-1 text-xs text-muted-foreground">These show on pages and in the PDF, not in the continuous view.</p>}
-      <SwitchRow id="page-numbers" label="Page numbers" checked={publishing.pageNumbers !== false} onChange={(pageNumbers) => patch(setPublishing, { pageNumbers })} />
+      <SwitchRow id="page-numbers" label="Page numbers" checked={publishing.pageNumbers ?? publishing.maxPages !== 1} onChange={(pageNumbers) => patch(setPublishing, { pageNumbers })} />
       <SwitchRow id="page-header" label="Running header" checked={publishing.header === true} onChange={(header) => patch(setPublishing, { header })} />
       {publishing.header === true && (
         <>

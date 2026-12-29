@@ -26,6 +26,7 @@ pub(crate) fn available_in_app(action: &ActionDef) -> bool {
             | "history_read"
             | "history_diff"
             | "operations"
+            | "compose_brief"
             | "optimize_layout"
             | "insert_markdown"
             | "replace_markdown"
@@ -177,6 +178,18 @@ mod tests {
             project(&mut expected, &actions, false);
             assert_eq!(expected, *tool, "{name}");
             for field in actions.iter().flat_map(|a| &a.fields) {
+                let property = &tool["inputSchema"]["properties"][field.name];
+                if let (crate::input::Ty::Enum(values), Some(advertised)) =
+                    (field.ty, property["enum"].as_array())
+                {
+                    for value in values {
+                        assert!(
+                            advertised.iter().any(|item| item == *value),
+                            "{name}.{} omits {value}",
+                            field.name
+                        );
+                    }
+                }
                 assert!(
                     tool["inputSchema"]["properties"].get(field.name).is_some(),
                     "{name}: {}",
@@ -184,7 +197,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(recorded.len(), 39);
+        assert_eq!(recorded.len(), 40);
         assert_eq!(
             recorded,
             rt.actions
@@ -209,7 +222,7 @@ mod tests {
                     .unwrap()
                     .len())
                 .sum::<usize>(),
-            24
+            25
         );
         for tool in tools.as_array().unwrap() {
             let actions = &tool["inputSchema"]["properties"]["action"]["enum"];

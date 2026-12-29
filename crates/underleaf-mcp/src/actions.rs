@@ -166,7 +166,24 @@ pub fn all() -> Vec<ActionDef> {
         // --- documents: lifecycle ---
         def(DOCUMENT, "create", create_fields(), |rt, mut input| {
             input.entry("scope").or_insert_with(|| json!({"kind":"local","rootPath":rt.root}));
-            if input["open"] == true { draft(rt,input) } else { create_document(rt,input) }
+            let output = input.remove("outputPath");
+            if let Some(path) = output.as_ref().and_then(Value::as_str) {
+                let path = rt.repository.resolve(path, true)?;
+                if !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("pdf")) {
+                    return Err(AgentError::new("INVALID_INPUT", "Choose a .pdf outputPath."));
+                }
+            }
+            let mut result = if input["open"] == true { draft(rt,input) } else { create_document(rt,input) }?;
+            if let Some(output) = output && result["ok"] != false && result["target"].is_object() {
+                let mut export = Input::new();
+                export.insert("target".into(), result["target"].clone());
+                export.insert("outputPath".into(), output);
+                match export_pdf(rt, export) {
+                    Ok(pdf) => result["pdf"] = pdf,
+                    Err(error) => result["pdfError"] = json!(format!("Document saved. Retry only export_pdf. {}", error.message)),
+                }
+            }
+            Ok(result)
         }),
         def(DOCUMENT, "open", vec![req("target", TARGET), with_default("view", Ty::Enum(&["pages", "continuous"]), json!("continuous"))], open_editor),
         def(DOCUMENT, "close_session", vec![req("sessionId", Ty::Uuid)], |_, input| {
@@ -219,6 +236,8 @@ pub fn all() -> Vec<ActionDef> {
         write(DOCUMENT, "restore", lifecycle_fields(), |rt, input| Ok(rt.lifecycle().restore(&Value::Object(lifecycle_request(&input)), &rt.actor())?)),
         write(DOCUMENT, "delete", { let mut f = lifecycle_fields(); f.push(req("confirmPermanent", Ty::True)); f }, |rt, input| Ok(rt.lifecycle().delete(&Value::Object(lifecycle_request(&input)), &rt.actor())?)),
         // --- applying operations ---
+        write(APPLY, "compose_brief", vec![req("target", TARGET), req("expectedRevision", Ty::Revision),
+            req("brief", Ty::Obj), opt("reviewId", OPERATION_ID), opt("reason", Ty::Str { min: 1, max: 200 })], crate::brief::apply),
         write(APPLY, "optimize_layout", vec![req("target", TARGET), req("expectedRevision", Ty::Revision),
             with_default("dryRun", Ty::Bool, json!(true)), opt("targetPages", Ty::Int { min: 1, max: 100000 }),
             opt("reviewId", OPERATION_ID), opt("reason", Ty::Str { min: 1, max: 200 })], crate::optimize::run),
@@ -272,9 +291,8 @@ fn export_pdf(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
         return Err(AgentError::new("INVALID_INPUT", problem.replacen("fileName", "outputPath's file name", 1)));
     }
     let printed = crate::export_pdf::print(&document, &output, &|_| {})?;
-    let problems = rt.print_problems(&path_of(&input), &printed.problems);
     Ok(json!({
-        "problems": problems,
+        "problems": printed.problems,
         "target": input["target"],
         "outputPath": rt.relative(&printed.output),
         "path": printed.output.to_string_lossy(),
@@ -370,7 +388,7 @@ pub(crate) fn apply_with_measurement(rt: &Runtime, input: &Input, operations: Va
 
 /// A document given to create, with what only a file needs filled in when left out: the version, schema
 /// revision, a fresh id, the dates, and empty variables and publishing.
-fn complete_document(document: &Value) -> Value {
+pub(crate) fn complete_document(document: &Value) -> Value {
     let Some(map) = document.as_object() else { return document.clone() };
     let mut map = map.clone();
     let now = time::OffsetDateTime::now_utc().format(&time::format_description::well_known::Rfc3339).unwrap_or_default();
@@ -401,20 +419,31 @@ fn create_document(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
         request.insert("fileName".into(), name.clone());
     }
     let starter = text(&input,"starter").map(crate::continuity::starter).transpose()?;
-    match (starter, input.get("document")) {
-        (Some(_), Some(_)) => return Err(AgentError::new("INVALID_INPUT", "Use a starter with Markdown or supply a complete document.")),
-        (Some(starter), None) => {
-            let doc = json!({"title":input["title"],"publishing":starter["publishing"],
-                "content":[{"id":Uuid::new_v4().to_string(),"type":"p","children":[{"text":""}]}]});
-            request.insert("document".into(), complete_document(&doc))
+    let mut layout = Value::Null;
+    if let Some(brief) = input.get("brief") {
+        if ["starter","document","publishing","markdown"].iter().any(|key| input.contains_key(*key)) {
+            return Err(AgentError::new("INVALID_INPUT", "Supply brief on its own, without starter, document, publishing or markdown."));
         }
-        (None, Some(document)) => request.insert("document".into(), complete_document(document)),
-        (None, None) => request.insert("title".into(), input["title"].clone()),
-    };
-    let intent = json!({
+        let (doc, measured) = crate::brief::prepare(brief)?;
+        layout = measured;
+        request.insert("document".into(), doc);
+    } else {
+        match (starter, input.get("document")) {
+            (Some(_), Some(_)) => return Err(AgentError::new("INVALID_INPUT", "Use a starter with Markdown or supply a complete document.")),
+            (Some(starter), None) => {
+                let doc = json!({"title":input["title"],"publishing":starter["publishing"],
+                    "content":[{"id":Uuid::new_v4().to_string(),"type":"p","children":[{"text":""}]}]});
+                request.insert("document".into(), complete_document(&doc))
+            }
+            (None, Some(document)) => request.insert("document".into(), complete_document(document)),
+            (None, None) => request.insert("title".into(), input["title"].clone()),
+        };
+    }
+    let mut intent = json!({
         "title": input.get("title"), "fileName": input.get("fileName"), "document": input.get("document"),
         "starter": input.get("starter"), "publishing": input.get("publishing"), "markdown": input.get("markdown"),
     });
+    if let Some(brief) = input.get("brief") { intent["brief"] = brief.clone(); }
     let creation = rt.lifecycle().create_for_authoring(&Value::Object(request), &intent)?;
     let created = &creation.result;
     let path = created["target"]["path"].as_str().unwrap_or_default().to_string();
@@ -424,7 +453,12 @@ fn create_document(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
     if markdown.is_none() && publishing.is_none() {
         let mut result = created.as_object().cloned().unwrap_or_default();
         result.insert("fileDigest".into(), snapshot.file_digest.into());
-        return Ok(crate::shape::shape_write_result(Value::Object(result)));
+        let mut shaped = crate::shape::shape_write_result(Value::Object(result));
+        if input.contains_key("brief") {
+            shaped["diagnostics"] = json!(rt.document_diagnostics(&path, &snapshot.document));
+        }
+        if creation.fresh && !layout.is_null() { shaped["layout"] = layout; }
+        return Ok(shaped);
     }
     let content_id = format!("content:{}", underleaf_document::canonical::digest(&json!(id)));
     // A successful fill replaced the blank paragraph. Rebuilding the operations
@@ -492,6 +526,8 @@ fn create_fields() -> Vec<Field> {
         opt("starter", Ty::Str { min: 1, max: 80 }),
         opt("publishing", Ty::Obj),
         opt("document", Ty::Obj),
+        opt("brief", Ty::Obj),
+        opt("outputPath", Ty::Str { min: 1, max: 1024 }),
         opt("fileName", Ty::Str { min: 1, max: 200 }),
         opt("markdown", Ty::Str { min: 0, max: 2_000_000 }),
         opt("expectedRevision", Ty::Obj),

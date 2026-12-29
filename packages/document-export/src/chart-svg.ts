@@ -1,4 +1,5 @@
 import type { ResolvedTheme } from "@underleaf/document-core/theme"
+import { comparisonBars } from "./comparison-bars"
 import { DEFAULT_CHART_PALETTE, chartColor, normalizeChartData, type ChartModel, type ChartType } from "./chart-model"
 
 /**
@@ -11,6 +12,7 @@ export const CHART_VIEWBOX = { width: 640, height: 380 } as const
 
 /** The colors a chart draws with. A themed document passes its own; the editor maps the defaults onto its theme variables. */
 export interface ChartTheme {
+  compactBars?: boolean
   ink: string
   muted: string
   grid: string
@@ -29,7 +31,7 @@ export const DEFAULT_CHART_THEME: ChartTheme = {
 
 /** Chart colors for a resolved document theme: its palette and neutrals, on its page color. */
 export function chartThemeOf(theme: ResolvedTheme): ChartTheme {
-  return { ink: theme.ink, muted: theme.muted, grid: theme.rule, axis: theme.faint, surface: theme.bg, palette: theme.chart, radius: theme.radius }
+  return { ink: theme.ink, muted: theme.muted, grid: theme.rule, axis: theme.faint, surface: theme.bg, palette: theme.chart, radius: theme.radius, compactBars: theme.id === "memo" }
 }
 
 export interface ChartSvgOptions {
@@ -129,7 +131,7 @@ function hashId(value: string): string {
   return (h >>> 0).toString(36)
 }
 
-class Svg {
+export class Svg {
   readonly parts: string[] = []
   readonly defs: string[] = []
   constructor(readonly font: string) {}
@@ -196,7 +198,7 @@ function drawLegend(svg: Svg, entries: Array<{ label: string; color: string }>, 
   let rowWidth = 0
   for (const entry of entries) {
     const label = truncate(entry.label, 28)
-    const width = 14 + label.length * 5.8 + 16
+    const width = 14 + label.length * 7.6 + 16
     if (rowWidth + width > CHART_VIEWBOX.width - PAD * 2 && rows[rows.length - 1]!.length) { rows.push([]); rowWidth = 0 }
     rows[rows.length - 1]!.push({ label, color: entry.color, width })
     rowWidth += width
@@ -206,7 +208,7 @@ function drawLegend(svg: Svg, entries: Array<{ label: string; color: string }>, 
     const y = top + index * 20
     for (const item of row) {
       svg.circle(x + 3.5, y - 3.5, 3.5, item.color)
-      svg.text(x + 11, y, item.label, { size: 10.5 })
+      svg.text(x + 11, y, item.label, { size: 13 })
       x += item.width
     }
   })
@@ -214,8 +216,8 @@ function drawLegend(svg: Svg, entries: Array<{ label: string; color: string }>, 
 }
 
 function axisTitles(svg: Svg, model: ChartModel, frame: Frame, height: number): void {
-  if (model.xAxisLabel) svg.text((frame.left + frame.right) / 2, height - PAD, truncate(model.xAxisLabel, 80), { size: 10.5, anchor: "middle" })
-  if (model.yAxisLabel) svg.text(PAD + 8, (frame.top + frame.bottom) / 2, truncate(model.yAxisLabel, 50), { size: 10.5, anchor: "middle", rotate: -90 })
+  if (model.xAxisLabel) svg.text((frame.left + frame.right) / 2, height - PAD, truncate(model.xAxisLabel, 72), { size: 13, anchor: "middle" })
+  if (model.yAxisLabel) svg.text(PAD + 8, (frame.top + frame.bottom) / 2, truncate(model.yAxisLabel, 40), { size: 13, anchor: "middle", rotate: -90 })
 }
 
 function valueAxis(svg: Svg, scale: ReturnType<typeof niceScale>, frame: Frame, horizontal: boolean, showGrid: boolean): (value: number) => number {
@@ -231,7 +233,8 @@ function valueAxis(svg: Svg, scale: ReturnType<typeof niceScale>, frame: Frame, 
   const y = (value: number) => frame.bottom - ((value - scale.min) / span) * (frame.bottom - frame.top)
   for (const tick of scale.ticks) {
     if (showGrid) svg.line(frame.left, y(tick), frame.right, y(tick), GRID(), 0.75)
-    svg.text(frame.left - 8, y(tick) + 3.5, formatChartNumber(tick), { size: 10, anchor: "end" })
+    const label = formatChartNumber(tick)
+    svg.text(frame.left - 8, y(tick) + 4, label, { size: label.length <= 4 ? 13 : 10, anchor: "end" })
   }
   return y
 }
@@ -336,13 +339,18 @@ function lineChart(svg: Svg, model: ChartModel, frame: Frame, colors: string[], 
     const last = points[points.length - 1]
     if (model.showValues) for (const [px, py] of points) svg.circle(px, py, 2.5, colors[series]!)
     else if (last) svg.circle(last[0], last[1], 3, colors[series]!, T.surface, 1.5)
-    if (model.showValues) dataset.data.forEach((value, index) => svg.text(x(index), y(value) - 9, formatChartNumber(value), { size: 10, anchor: "middle", fill: INK(), weight: "500" }))
+    if (model.showValues) dataset.data.forEach((value, index) => {
+      const label = formatChartNumber(value)
+      const py = y(value)
+      svg.text(x(index), py < frame.top + 20 ? py + 19 : py - 9, label,
+        { size: count <= 12 && label.length <= 5 ? 13 : 10, anchor: "middle", fill: INK(), weight: "500" })
+    })
   })
   svg.line(frame.left, frame.bottom, frame.right, frame.bottom, AXIS())
   const band = (frame.right - frame.left - 16) / Math.max(1, count - 1)
-  const max = Math.max(3, Math.floor(band / 6))
+  const max = Math.max(3, Math.floor(band / (count <= 16 ? 8 : 6)))
   const step = Math.max(1, Math.ceil(count / 24))
-  labels.forEach((label, index) => { if (!(index % step)) svg.text(x(index), frame.bottom + 17, truncate(label, max), { size: 10.5, anchor: "middle" }) })
+  labels.forEach((label, index) => { if (!(index % step)) svg.text(x(index), frame.bottom + 17, truncate(label, max), { size: count <= 16 ? 13 : 10.5, anchor: index === count - 1 && count > 1 && label.length > 5 ? "end" : "middle" }) })
 }
 
 function scatterChart(svg: Svg, model: ChartModel, frame: Frame, colors: string[]): void {
@@ -443,14 +451,18 @@ export function renderChartSvg(element: Record<string, unknown>, options: ChartS
   if (!T.palette.length) T = { ...T, palette: DEFAULT_CHART_PALETTE }
   const font = options.fontFamily ?? "sans-serif"
   const svg = new Svg(font)
-  const { width } = CHART_VIEWBOX
+  let width: number = CHART_VIEWBOX.width
   let height: number = CHART_VIEWBOX.height
   const type: ChartType = model.chartType
   const pie = type === "pie" || type === "donut"
   const colors = model.datasets.map((dataset, index) => chartColor(dataset, index, T.palette))
 
+  const compact = comparisonBars(svg, model, element, T, colors[0])
   if (model.title) svg.text(PAD, PAD + 18, truncate(model.title, 80), { size: 14, fill: INK(), weight: "600" })
-  if (!chartHasData(model)) {
+  if (compact) {
+    width = compact.width
+    height = compact.height
+  } else if (!chartHasData(model)) {
     svg.text(width / 2, height / 2, "Add categories and a series to display this chart.", { size: 12, anchor: "middle" })
   } else {
     const legend = pie

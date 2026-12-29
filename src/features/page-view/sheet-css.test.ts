@@ -70,6 +70,8 @@ describe("marginBoxesFor", () => {
   it("numbers pages as print does", () => {
     const options = { title: "Doc", hasCover: false }
     expect(marginBoxesFor(0, {}, options).number).toBe("1")
+    expect(marginBoxesFor(0, { maxPages: 1 }, options).number).toBeUndefined()
+    expect(marginBoxesFor(0, { maxPages: 1, pageNumbers: true }, options).number).toBe("1")
     expect(marginBoxesFor(2, { pageNumbers: false } as never, options).number).toBeUndefined()
     expect(marginBoxesFor(0, { pageNumberStart: 2 } as never, options).number).toBeUndefined()
     expect(marginBoxesFor(1, { pageNumberStart: 2 } as never, options).number).toBe("1")
