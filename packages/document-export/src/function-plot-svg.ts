@@ -1,4 +1,3 @@
-import { compileExpression, stripFunctionPrefix } from "@underleaf/document-core/function-expression"
 import { DEFAULT_CHART_PALETTE, chartColor } from "./chart-model"
 import { CHART_VIEWBOX, DEFAULT_CHART_THEME, escapeXml, formatChartNumber, niceScale, truncate, type ChartSvgOptions, type ChartSvgResult, type ChartTheme } from "./chart-svg"
 
@@ -9,7 +8,6 @@ import { CHART_VIEWBOX, DEFAULT_CHART_THEME, escapeXml, formatChartNumber, niceS
  */
 
 export const DEFAULT_PLOT_RANGE = { xMin: -10, xMax: 10 } as const
-const SAMPLES = 480
 /** Space around the drawing; like a chart, a graph has no card or border. */
 const PAD = 10
 const MAX_FUNCTIONS = 8
@@ -32,6 +30,8 @@ export interface PlotModel {
   showGrid: boolean
   showLegend: boolean
 }
+
+export type PlotSamples = readonly ({ samples: (number | null)[] } | { error: string } | null)[]
 
 const finite = (value: unknown): number | undefined => typeof value === "number" && Number.isFinite(value) ? value : undefined
 const str = (value: unknown): string => typeof value === "string" ? value : ""
@@ -73,6 +73,8 @@ export function normalizePlotData(element: Record<string, unknown>): PlotModel {
 
 const SUPERSCRIPT: Readonly<Record<string, string>> = { "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹", "-": "⁻" }
 
+const stripFunctionPrefix = (source: string) => source.replace(/^\s*(?:y|[a-z]\s*\(\s*x\s*\))\s*=/i, "").trim()
+
 /** Typeset an expression for reading: x^2 → x², 2*x → 2·x, pi → π, a spaced minus as −. */
 export function prettyExpression(expression: string): string {
   return stripFunctionPrefix(expression)
@@ -88,15 +90,6 @@ export function plotFunctionLabel(fn: PlotFunction): string {
   return fn.label?.trim() || `y = ${prettyExpression(fn.expression)}`
 }
 
-/** One parse error per function, or undefined where it compiles (or is blank). */
-export function plotFunctionErrors(model: PlotModel): Array<string | undefined> {
-  return model.functions.map((fn) => {
-    if (!fn.expression.trim()) return undefined
-    const compiled = compileExpression(fn.expression)
-    return compiled.ok ? undefined : compiled.error
-  })
-}
-
 export function plotDescription(model: PlotModel): string {
   const curves = model.functions.filter((fn) => fn.expression.trim()).map(plotFunctionLabel)
   const range = `for x from ${formatChartNumber(model.xMin)} to ${formatChartNumber(model.xMax)}`
@@ -110,18 +103,6 @@ const n = (value: number): string => {
 }
 
 interface Curve { color: string; samples: Array<[number, number]> }
-
-function sample(expression: string, xMin: number, xMax: number): Array<[number, number]> | undefined {
-  const compiled = compileExpression(expression)
-  if (!compiled.ok) return undefined
-  const points: Array<[number, number]> = []
-  for (let i = 0; i <= SAMPLES; i++) {
-    const x = xMin + ((xMax - xMin) * i) / SAMPLES
-    const y = compiled.evaluate(x)
-    points.push([x, y])
-  }
-  return points
-}
 
 /** The y range that shows the curves, ignoring the tails of asymptotes (2nd–98th percentile). */
 function fitY(curves: Curve[]): [number, number] {
@@ -158,8 +139,7 @@ function curvePath(samples: Array<[number, number]>, px: (x: number) => number, 
   return d
 }
 
-export function renderPlotSvg(element: Record<string, unknown>, options: ChartSvgOptions = {}): ChartSvgResult {
-  const model = normalizePlotData(element)
+export function renderPlotSvg(model: PlotModel, evaluation: PlotSamples, options: ChartSvgOptions = {}): ChartSvgResult {
   let theme: ChartTheme = { ...DEFAULT_CHART_THEME, ...options.theme }
   if (!theme.palette.length) theme = { ...theme, palette: DEFAULT_CHART_PALETTE }
   const font = escapeXml(options.fontFamily ?? "sans-serif")
@@ -174,16 +154,21 @@ export function renderPlotSvg(element: Record<string, unknown>, options: ChartSv
 
   if (model.title) text(PAD, PAD + 18, truncate(model.title, 80), { size: 14, fill: theme.ink, weight: "600" })
 
-  const drawn = model.functions
-    .map((fn, index) => ({ fn, color: chartColor({ data: [], ...(fn.color ? { color: fn.color } : {}) }, index, theme.palette) }))
-    .filter(({ fn }) => fn.expression.trim())
   const curves: Array<Curve & { label: string }> = []
   const errors: string[] = []
-  for (const { fn, color } of drawn) {
-    const samples = sample(fn.expression, model.xMin, model.xMax)
-    if (samples) curves.push({ color, samples, label: plotFunctionLabel(fn) })
-    else errors.push(stripFunctionPrefix(fn.expression))
-  }
+  model.functions.forEach((fn, index) => {
+    const result = evaluation[index]
+    if (!result) return
+    if ("error" in result) {
+      errors.push(stripFunctionPrefix(fn.expression))
+      return
+    }
+    const color = chartColor({ data: [], ...(fn.color ? { color: fn.color } : {}) }, index, theme.palette)
+    const samples: Curve["samples"] = result.samples.map((y, i) => [
+      model.xMin + (model.xMax - model.xMin) * (i / (result.samples.length - 1)), y ?? NaN,
+    ])
+    curves.push({ color, samples, label: plotFunctionLabel(fn) })
+  })
 
   // Legend: one row, wrapping like the chart's.
   const legend = model.showLegend ? curves : []
@@ -244,7 +229,7 @@ export function renderPlotSvg(element: Record<string, unknown>, options: ChartSv
 
   const midX = (frame.left + frame.right) / 2
   const midY = (frame.top + frame.bottom) / 2
-  if (!drawn.length) text(midX, midY, "Add a function of x, such as sin(x).", { size: 12, anchor: "middle" })
+  if (!curves.length && !errors.length) text(midX, midY, "Add a function of x, such as sin(x).", { size: 12, anchor: "middle" })
   else if (errors.length) text(midX, frame.bottom - 12, truncate(`Can’t read ${errors.map((e) => `“${e}”`).join(", ")}`, 90), { size: 10.5, anchor: "middle" })
 
   const description = plotDescription(model)

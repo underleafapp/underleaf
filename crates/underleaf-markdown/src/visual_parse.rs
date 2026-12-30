@@ -79,7 +79,6 @@ fn mermaid_issue(node: &Json) -> Option<String> {
 }
 
 const STRUCTURAL: [&str; 3] = ["id", "type", "children"];
-const CHART_TYPES: [&str; 8] = ["bar", "horizontalBar", "stackedBar", "line", "area", "scatter", "pie", "donut"];
 const CHART_RENAMES: [(&str, &str); 4] = [("xLabel", "xAxisLabel"), ("yLabel", "yAxisLabel"), ("categories", "labels"), ("series", "datasets")];
 const CHART_FIELDS: [&str; 15] = ["chartType", "title", "labels", "datasets", "caption", "xAxisLabel", "yAxisLabel", "showValues", "showLegend", "showGrid", "beginAtZero", "barRadius", "width", "align", "colors"];
 const PLOT_FIELDS: [&str; 13] = ["functions", "xMin", "xMax", "yMin", "yMax", "title", "caption", "xAxisLabel", "yAxisLabel", "showGrid", "showLegend", "width", "align"];
@@ -161,7 +160,7 @@ fn lenient_chart(body: &Json) -> (Json, Option<String>) {
         fields.shift_remove("type");
     }
     for key in ["type", "kind"] {
-        if fields.get(key).and_then(Value::as_str).is_some_and(|s| CHART_TYPES.contains(&s)) && !fields.contains_key("chartType") {
+        if fields.get(key).and_then(Value::as_str).is_some_and(|s| underleaf_document::constants::chart_types().contains(&s)) && !fields.contains_key("chartType") {
             let v = fields.shift_remove(key).unwrap();
             fields.insert("chartType".into(), v);
         }

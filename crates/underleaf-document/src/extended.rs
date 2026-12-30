@@ -301,9 +301,7 @@ fn field_kind(node_type: &str, field: &str) -> Option<Field> {
 fn pending_schema(node_type: &str, field: &str) -> Option<crate::schema::S> {
     use crate::schema as s;
     Some(match (node_type, field) {
-        ("barchart", "chartType") => s::chart_type(),
-        ("barchart", "labels") => s::chart_labels(),
-        ("barchart", "datasets") => s::chart_datasets(),
+        ("barchart", "chartType" | "labels" | "datasets") => crate::chart_schema::chart_field(field)?,
         ("barchart", "barRadius") => s::S::Num { min: Some(0.0), exclusive_min: None, max: Some(20.0) },
         ("plot", "functions") => s::plot_functions(),
         ("entry", key) => s::entry_field(key)?,

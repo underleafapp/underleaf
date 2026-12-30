@@ -27,6 +27,15 @@ type Insert = (at: PlateEditor['selection']) => void | Promise<void>
 export type PasteAction = (draftId?: string) => Insert | Promise<Insert>
 type Codec = typeof import('./markdown-paste')
 
+export function insertClipboardData(editor: PlateEditor, values: ReadonlyMap<string, string>, at: PlateEditor['selection']) {
+  const data = new DataTransfer()
+  values.forEach((value, type) => data.setData(type, value))
+  editor.tf.withoutNormalizing(() => {
+    if (at) editor.tf.select(at)
+    editor.tf.insertData(data)
+  })
+}
+
 function snapshot(event: ClipboardEvent<HTMLDivElement>, editor: PlateEditor) {
   const clipboard = event.clipboardData
   const target = event.target as Element | null
@@ -71,12 +80,7 @@ export async function captureMarkdownPaste(
     catch { /* Plate can still insert the original clipboard. */ }
     if (!action || !codec) {
       if (eager) return false
-      const data = new DataTransfer()
-      values.forEach((value, type) => data.setData(type, value))
-      editor.tf.withoutNormalizing(() => {
-        if (request.selection) editor.tf.select(request.selection)
-        editor.tf.insertData(data)
-      })
+      insertClipboardData(editor, values, request.selection)
       return true
     }
     if (eager) claim()

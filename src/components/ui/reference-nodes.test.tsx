@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useDocumentStore } from '@/editor/document/store'
 import { CiteElement, RefElement } from './reference-nodes'
@@ -83,16 +83,16 @@ describe('CiteElement', () => {
     [cite(['lee2019'], { locator: 'p. 4' }), '[2, p. 4]'],
     [cite(['smith2020', 'lee2019']), '[1], [2]'],
     [cite(['missing']), '[?]'],
-  ])('shows the PDF label for %j as %s', (node, label) => {
+  ])('shows the PDF label for %j as %s', async (node, label) => {
     mocks.children = document([cite(['smith2020']), cite(['lee2019']), node])
     const { container } = render(<CiteElement {...props(node)} />)
-    expect(container.querySelector('[data-reference-chip="cite"]')).toHaveTextContent(label)
+    await waitFor(() => expect(container.querySelector('[data-reference-chip="cite"]')).toHaveTextContent(label))
   })
 
-  it('shows author-date forms for author-date styles', () => {
+  it('shows author-date forms for author-date styles', async () => {
     const node = cite(['smith2020'], { locator: 'p. 4' })
     mocks.children = [p('para', node), { ...bibliography('apa') }]
     const { container } = render(<CiteElement {...props(node)} />)
-    expect(container.querySelector('[data-reference-chip="cite"]')).toHaveTextContent('(Smith & Doe, 2020, p. 4)')
+    await waitFor(() => expect(container.querySelector('[data-reference-chip="cite"]')).toHaveTextContent('(Smith & Doe, 2020, p. 4)'))
   })
 })

@@ -16,14 +16,13 @@
     "./code-language": "./src/code-language.ts",
     "./theme": "./src/theme.ts",
     "./style": "./src/style.ts",
-    "./function-expression": "./src/function-expression.ts",
     "./equation-tag": "./src/equation-tag.ts",
     "./numbering": "./src/numbering.ts",
-    "./citation-format": "./src/citation-format.ts",
-    "./bibliography-format": "./src/bibliography-format.ts"
+    "./citation-format": "./src/citation-format.ts"
   },
   "dependencies": {
     "@underleaf/contracts": "workspace:*",
+    "citeproc": "2.5.0",
     "zod": "^4.4.3"
   }
 }

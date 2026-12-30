@@ -1,4 +1,4 @@
-//! Shared vocabulary of the dialect (`underleaf-md-shared.ts`). Private-use
+//! Shared vocabulary of the dialect. Private-use
 //! sentinels carry block IDs, citation groups and captured fences through the
 //! parser; they are stripped from every input so a document can never spoof one.
 

@@ -395,18 +395,14 @@ export function FootnoteInputElement(props: PlateElementProps) {
   const query = search.trim();
   const numericQuery = NUMERIC_FOOTNOTE_QUERY.test(query) ? query : '';
   const proposedIdentifier = numericQuery || nextIdentifier;
-  const showCreateOption = !identifiers.includes(proposedIdentifier);
-
-  const filteredIdentifiers = identifiers.filter((identifier: string) => {
-    if (!query) return true;
-
-    const preview = footnoteApi.definitionText({ identifier }) ?? '';
-
-    return (
-      identifier.includes(query) ||
-      preview.toLowerCase().includes(query.toLowerCase())
-    );
+  const items = identifiers.flatMap((identifier: string) => {
+    const preview = footnoteApi.definitionText({ identifier });
+    if (query && !identifier.includes(query) && !(preview ?? '').toLowerCase().includes(query.toLowerCase())) return [];
+    return [{ value: `footnote-${identifier}`, identifier, label: getFootnotePreviewLabel(preview) }];
   });
+  if ((!query || numericQuery) && !identifiers.includes(proposedIdentifier)) {
+    items.unshift({ value: `new-${proposedIdentifier}`, identifier: proposedIdentifier, label: 'New footnote...' });
+  }
 
   const insertSelectedFootnote = React.useCallback(
     (identifier: string) => {
@@ -433,47 +429,29 @@ export function FootnoteInputElement(props: PlateElementProps) {
       <InlineCombobox
         value={search}
         element={element}
-        filter={false}
+        items={items}
+        showEmpty
         setValue={setSearch}
         trigger="^"
       >
         <InlineComboboxInput className="min-w-[1ch]" />
 
         <InlineComboboxContent native className="my-1.5 w-72">
-          {showCreateOption || filteredIdentifiers.length > 0 ? null : (
-            <InlineComboboxEmpty>No footnotes</InlineComboboxEmpty>
-          )}
+          <InlineComboboxEmpty>No footnotes</InlineComboboxEmpty>
 
           <InlineComboboxGroup>
-            {showCreateOption && (!query || numericQuery) ? (
+            {items.map((item) => (
               <InlineComboboxItem native
-                value={`new-${proposedIdentifier}`}
-                onClick={() => insertSelectedFootnote(proposedIdentifier)}
+                key={item.value}
+                value={item}
+                onClick={() => insertSelectedFootnote(item.identifier)}
               >
                 <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
                   <span className="font-mono text-muted-foreground">
-                    [^{proposedIdentifier}]
-                  </span>
-                  <span className="truncate">: New footnote...</span>
-                </span>
-              </InlineComboboxItem>
-            ) : null}
-
-            {filteredIdentifiers.map((identifier: string) => (
-              <InlineComboboxItem native
-                key={identifier}
-                value={`footnote-${identifier}`}
-                onClick={() => insertSelectedFootnote(identifier)}
-              >
-                <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
-                  <span className="font-mono text-muted-foreground">
-                    [^{identifier}]
+                    [^{item.identifier}]
                   </span>
                   <span className="truncate">
-                    :{' '}
-                    {getFootnotePreviewLabel(
-                      footnoteApi.definitionText({ identifier })
-                    )}
+                    : {item.label}
                   </span>
                 </span>
               </InlineComboboxItem>

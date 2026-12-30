@@ -4,7 +4,7 @@ import { PlateElement } from 'platejs/react';
 import { useStore } from 'zustand';
 import { blockPageLabel, blockPagesStore } from '@/features/page-view/block-pages-store';
 import { useDocumentStore } from '@/editor/document/store';
-import { numberingFor } from '@/editor/features/references/numbering';
+import { numberingFor, useCitationStyle } from '@/editor/features/references/numbering';
 import { cn } from '@/lib/utils';
 
 type NodeRecord = Record<string, unknown>;
@@ -61,7 +61,12 @@ export function RefElement(props: PlateElementProps) {
 export function CiteElement(props: PlateElementProps) {
   const element = props.element as NodeRecord;
   const publishing = useDocumentStore((state) => state.publishing);
-  const label = useStructureSelector((children) => numberingFor(children, publishing).citeLabel(element), [element, publishing]);
+  const style = useStructureSelector((children) => {
+    const numbering = numberingFor(children, publishing)
+    if (numbering.entries.size > 0) return numbering.citationStyle
+  }, [publishing])
+  const { format, pending, failed } = useCitationStyle(style)
+  const label = useStructureSelector((children) => numberingFor(children, publishing, format).citeLabel(element), [element, publishing, format]);
   const keys = Array.isArray(element.keys) ? element.keys.filter((key): key is string => typeof key === 'string') : [];
   const broken = label === '[?]';
   return (
@@ -69,10 +74,12 @@ export function CiteElement(props: PlateElementProps) {
       <span
         contentEditable={false}
         data-reference-chip="cite"
+        data-csl-pending={pending ? '' : undefined}
+        data-print-problem={failed ? 'The citation style could not load.' : undefined}
         title={broken ? `Not in the bibliography: ${keys.join(', ') || '(no keys)'}` : `Citation: ${keys.join(', ')}`}
         className={cn(chipClass, broken && 'text-destructive')}
       >
-        {label}
+        {style === 'nature' && element.form !== 'prose' && format && !broken ? <sup>{label}</sup> : label}
       </span>
       {props.children}
     </PlateElement>

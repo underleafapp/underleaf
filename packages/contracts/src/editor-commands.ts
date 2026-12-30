@@ -45,10 +45,23 @@ export interface BibtexParseResult {
 }
 
 export interface MarkdownPasteRequest {
+  inspect?: boolean
   markdown: string
   existingIds?: string[]
   citationKeys?: string[]
   hasBibliography?: boolean
+}
+
+export interface ParsedMarkdown {
+  nodes: unknown[];
+  bibtexImports: string[];
+  frontMatter?: Record<string, unknown>;
+}
+
+export interface MarkdownPasteInspection {
+  source: string;
+  hasExtensions: boolean;
+  parsed: ParsedMarkdown | null;
 }
 
 /** Wire format shared by Electron and the loopback editor. Each host still
@@ -70,7 +83,7 @@ export function editorCommands(invoke: Invoke, encode: (bytes: ArrayBuffer) => U
         invoke<{ url: string; contentType: string; key: string }>("editor_upload", { path, key, contentType, bytes: encode(bytes) }),
     },
     markdown: {
-      parsePaste: (request: MarkdownPasteRequest) => invoke<{ nodes: unknown[]; bibtexImports: string[] } | null>("markdown_parse_paste", { request }),
+      parsePaste: (request: MarkdownPasteRequest) => invoke<ParsedMarkdown | MarkdownPasteInspection | null>("markdown_parse_paste", { request }),
       serialize: (request: { content: unknown[]; publishing: unknown }) => invoke<string | null>("markdown_export", { request }),
     },
     document: {

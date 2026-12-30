@@ -1,7 +1,8 @@
 import * as React from 'react';
 import { PlateElement, withHOC } from 'platejs/react';
 import { ResizableProvider } from '@platejs/resizable';
-import { normalizePlotData, plotFunctionErrors, type PlotFunction } from '@underleaf/document-export/function-plot-svg';
+import { normalizePlotData, type PlotFunction } from '@underleaf/document-export/function-plot-svg';
+import { usePlotSamples } from '@/lib/plot-samples';
 import { DEFAULT_CHART_PALETTE, chartColor } from '@/lib/chart-model';
 import { FunctionGraph, PlusIcon, Trash2 } from '@/components/ui/icons';
 import { Button } from '@/components/ui/button';
@@ -76,7 +77,8 @@ function PlotElementBase({
 
   const model = normalizePlotData(element);
   const functions: PlotFunction[] = model.functions;
-  const errors = plotFunctionErrors(model);
+  const { samples } = usePlotSamples(model);
+  const errors = samples?.map((result) => result && 'error' in result ? result.error : undefined) ?? [];
 
   const setFunctions = (next: PlotFunction[]) => setFields({ functions: next });
   const setExpression = (index: number, expression: string) =>

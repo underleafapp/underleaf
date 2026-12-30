@@ -1,0 +1,13 @@
+Citation Style Language data
+
+The styles retain their upstream authorship and license notices in their XML headers.
+They and the English locale are distributed under Creative Commons Attribution–ShareAlike
+3.0 Unported: https://creativecommons.org/licenses/by-sa/3.0/
+
+- Styles: <https://github.com/citation-style-language/styles/tree/aacbd108c10dcefc7a0bf8c3280fd26fcb472eff>.
+- `vancouver.csl`: <https://github.com/citation-style-language/styles/blob/5e762f49be0ff19290160a08bfe0202c7d5d729d/vancouver.csl>.
+- `locales-en-US.xml`: <https://github.com/citation-style-language/locales/blob/770274395f4f320ddd2e901a0e015b7892f0ebda/locales-en-US.xml>.
+
+Underleaf uses citeproc-js, copyright Frank Bennett, under its GNU AGPL
+version 3 or later option (see agpl-3.0.txt). Its source is available at
+https://github.com/juris-m/citeproc-js/tree/2.5.0.

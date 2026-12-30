@@ -80,6 +80,40 @@ pub unsafe extern "C" fn compile_drawing_shapes(ptr: *const u8, len: usize) {
     answer(ptr, len, underleaf_document::drawing_shapes::compile_drawing_shapes_request);
 }
 
+/// Sample each curve once per plot, using the same parser as Markdown imports.
+///
+/// # Safety
+/// `ptr` and `len` name a JSON request written into memory from `alloc`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sample_plot(ptr: *const u8, len: usize) {
+    use serde_json::{Value, json};
+    use underleaf_document::function_expression::compile_expression;
+
+    answer(ptr, len, |request| {
+        let Some(expressions) = request["expressions"].as_array() else { return Value::Null };
+        let (Some(min), Some(max)) = (request["xMin"].as_f64(), request["xMax"].as_f64()) else { return Value::Null };
+        const STEPS: usize = 480;
+        let results: Vec<Value> = expressions.iter().take(8).map(|value| {
+            let source = value.as_str().unwrap_or_default();
+            if source.trim().is_empty() {
+                return Value::Null;
+            }
+            match compile_expression(source) {
+                Ok(curve) => {
+                    let samples: Vec<f64> = (0..=STEPS).map(|i| {
+                        let x = min + (max - min) * (i as f64 / STEPS as f64);
+                        curve.eval(x)
+                    }).collect();
+                    // JSON encodes non-finite values as null, which lifts the pen at gaps.
+                    json!({ "samples": samples })
+                }
+                Err(error) => json!({ "error": error }),
+            }
+        }).collect();
+        json!(results)
+    });
+}
+
 #[cfg(target_arch = "wasm32")]
 mod random {
     #[link(wasm_import_module = "env")]

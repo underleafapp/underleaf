@@ -752,6 +752,12 @@ fn assign_ids(node: Value, used: &mut HashSet<String>, claimed: &mut HashSet<Str
 
 /// Underleaf Markdown to V2 content.
 pub fn parse_underleaf_markdown(markdown: &str, context: &ParseContext) -> ParseResult {
+    parse_with_inspection(markdown, context, |_| {})
+}
+
+pub(crate) fn parse_with_inspection(
+    markdown: &str, context: &ParseContext, inspect: impl FnOnce(&Preprocessed),
+) -> ParseResult {
     let split = split_front_matter(markdown);
     let mut result = ParseResult::default();
     let mut diagnostics: Vec<Diagnostic> = vec![];
@@ -795,6 +801,7 @@ pub fn parse_underleaf_markdown(markdown: &str, context: &ParseContext) -> Parse
         diagnostics.push(Diagnostic::new("markdown-ordered-task-list", "warning", "A checklist has checkboxes rather than numbers, so a numbered task list became a checklist."));
     }
     let pre = preprocess_markdown(&body);
+    inspect(&pre);
     let mut imports: Vec<String> = vec![];
     if js_trim(&pre.source).is_empty() {
         result.diagnostics = diagnostics;

@@ -1,3 +1,5 @@
+/// <reference types="node" />
+
 /**
  * Underleaf Markdown into Plate nodes, by the one Rust parser (`underleaf_markdown::paste`): the app
  * and the editor `underleaf open` serves ask the engine; the browser editor runs the same code as
@@ -5,9 +7,7 @@
  * first use. There is no second parser in TypeScript to drift from it.
  */
 import { desktopApp, type BibtexParseRequest, type BibtexParseResult, type MarkdownPasteRequest } from "@/lib/desktop-app"
-
-/** `frontMatter`: the paste's YAML front matter (title, authors, abstract…), for the document's title block. */
-export type ParsedMarkdown = { nodes: unknown[]; bibtexImports: string[]; frontMatter?: Record<string, unknown> }
+import type { MarkdownPasteInspection, ParsedMarkdown } from "@underleaf/contracts/editor-commands"
 
 type Exports = {
   memory: WebAssembly.Memory
@@ -19,9 +19,11 @@ type Exports = {
   export_markdown(ptr: number, len: number): void
   parse_bibtex(ptr: number, len: number): void
   compile_drawing_shapes(ptr: number, len: number): void
+  sample_plot(ptr: number, len: number): void
 }
 
 let loading: Promise<Exports> | null = null
+let engine: Exports | undefined
 
 async function wasmBytes(): Promise<ArrayBuffer> {
   if (import.meta.env.MODE === "test") {
@@ -44,15 +46,16 @@ function load(): Promise<Exports> {
     })
     const exports = instance.exports as unknown as Exports
     memory = exports.memory
+    engine = exports
     return exports
   })()
   loading.catch(() => { loading = null })
   return loading
 }
 
-/** Calls one function of the WebAssembly engine with a JSON request and returns its JSON answer. */
-async function call<T>(name: "parse_paste" | "export_markdown" | "parse_bibtex" | "compile_drawing_shapes", request: unknown): Promise<T> {
-  const engine = await load()
+type Command = "parse_paste" | "export_markdown" | "parse_bibtex" | "compile_drawing_shapes" | "sample_plot"
+
+function callLoaded<T>(engine: Exports, name: Command, request: unknown): T {
   const input = new TextEncoder().encode(JSON.stringify(request))
   const ptr = engine.alloc(input.length)
   try {
@@ -64,11 +67,38 @@ async function call<T>(name: "parse_paste" | "export_markdown" | "parse_bibtex" 
   return JSON.parse(new TextDecoder().decode(new Uint8Array(engine.memory.buffer, engine.result_ptr(), engine.result_len()))) as T
 }
 
+async function call<T>(name: Command, request: unknown): Promise<T> {
+  return callLoaded(await load(), name, request)
+}
+
+export async function loadDocumentWasm(): Promise<void> {
+  await load()
+}
+
+export function documentWasmLoaded(): boolean {
+  return engine !== undefined
+}
+
+export function samplePlotExpressions(request: { expressions: string[]; xMin: number; xMax: number }) {
+  return engine && callLoaded<import("@underleaf/document-export/function-plot-svg").PlotSamples>(engine, "sample_plot", request)
+}
+
 /** Clipboard or agent Markdown as nodes with IDs that are new to `existingIds`, or null when it is not Markdown worth parsing. */
 export async function parseMarkdown(request: MarkdownPasteRequest): Promise<ParsedMarkdown | null> {
+  const result = await requestMarkdown(request)
+  return result && "nodes" in result ? result : null
+}
+
+export async function inspectMarkdownPaste(request: MarkdownPasteRequest): Promise<MarkdownPasteInspection> {
+  const result = await requestMarkdown({ ...request, inspect: true })
+  if (!result || !("source" in result)) throw new Error("The Markdown codec could not inspect the paste.")
+  return result
+}
+
+function requestMarkdown(request: MarkdownPasteRequest) {
   const app = desktopApp()?.markdown?.parsePaste
   if (app) return app(request)
-  return call<ParsedMarkdown | null>("parse_paste", request)
+  return call<ParsedMarkdown | MarkdownPasteInspection | null>("parse_paste", request)
 }
 
 export async function serializeMarkdown(content: unknown[], publishing: unknown): Promise<string> {

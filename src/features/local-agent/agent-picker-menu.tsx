@@ -1,18 +1,17 @@
-import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { Fragment, useId, useState, type KeyboardEvent } from 'react';
 import { CheckIcon } from '@underleaf/document-export/product-icons';
 import { motion, useReducedMotion } from 'motion/react';
 import {
   LOCAL_AGENT_DEFAULT_MODEL,
   LOCAL_AGENT_NAMES,
-  type LocalAgentChoice,
   type LocalAgentId,
   type LocalAgentInfo,
   type LocalAgentModel,
 } from '@underleaf/contracts/agent/local-agent';
 
 import { AgentProviderMark } from '@/components/detent/components/prompt-tray/ProviderMarks';
-import { clamp, dragProps, stepKey, useDetent } from '@/components/detent/lib/detent';
 import { spring } from '@/components/detent/lib/motion';
+import { AgentEffortPicker } from '@/components/ui/agent-effort-picker';
 import { cn } from '@/lib/utils';
 
 import { pickedModel, settingName } from './agent-picker-label';
@@ -30,173 +29,6 @@ function modelGroups(models: readonly LocalAgentModel[]): { header?: string; mod
     else groups.push({ ...(header ? { header } : {}), models: [model] });
   }
   return groups;
-}
-
-const SHORT_EFFORT: Readonly<Record<string, string>> = {
-  Default: 'Auto',
-  Minimal: 'Min',
-  Medium: 'Med',
-  'Extra high': 'XHigh',
-};
-
-function shortEffortLabel(label: string): string {
-  return SHORT_EFFORT[label] ?? label;
-}
-
-/**
- * Tactile Detent effort selector: drag, flick, tap or step with arrow keys
- * across the active model's reasoning effort stops.
- */
-function EffortDetent({
-  efforts,
-  value,
-  onChange,
-}: {
-  efforts: readonly LocalAgentChoice[];
-  value: string;
-  onChange: (effortId: string) => void;
-}) {
-  const activeIndex = Math.max(0, efforts.findIndex((candidate) => candidate.id === value));
-  const active = efforts[activeIndex];
-  const n = efforts.length;
-  const stops = useMemo(() => Array.from({ length: n }, (_, i) => i), [n]);
-  const plate = useRef<HTMLSpanElement>(null);
-  const track = useRef<HTMLDivElement>(null);
-  const names = useRef<(HTMLSpanElement | null)[]>([]);
-  const latest = useRef({ efforts, onChange });
-  useLayoutEffect(() => {
-    latest.current = { efforts, onChange };
-  });
-  const told = useRef(activeIndex);
-  const byHand = useRef(false);
-
-  const tell = (index: number) => {
-    const next = latest.current.efforts[index];
-    if (!next || index === told.current) return;
-    told.current = index;
-    latest.current.onChange(next.id);
-  };
-
-  const paint = (x: number, v = 0) => {
-    const count = latest.current.efforts.length;
-    if (count <= 0) return;
-    const e = clamp(x, 0, count - 1);
-    if (plate.current) {
-      const over = x - e;
-      const stretch = Math.min(0.12, Math.abs(v) * 0.022, 2 * Math.min(e, count - 1 - e));
-      plate.current.style.transformOrigin = over > 0 ? '100% 50%' : over < 0 ? '0% 50%' : '50% 50%';
-      plate.current.style.transform = `translate3d(${e * 100}%,0,0) scaleX(${1 + stretch - Math.min(0.16, Math.abs(over) * 0.6)})`;
-    }
-    names.current.forEach((el, i) => {
-      if (el) el.style.opacity = String(0.56 + 0.44 * clamp(1 - Math.abs(x - i), 0, 1));
-    });
-  };
-
-  const dial = useDetent({
-    value: activeIndex,
-    stops,
-    magnet: 0.42,
-    reach: 0.08,
-    throw: 0.14,
-    spring: { w: 19, z: 0.86 },
-    onFrame: (x, v) => paint(x, v),
-    onStop: (i) => byHand.current && tell(i),
-    onRest: (_, i) => {
-      if (byHand.current) tell(i);
-      byHand.current = false;
-    },
-  });
-
-  useEffect(() => {
-    if (activeIndex === told.current || dial.mode() === 'held') return;
-    told.current = activeIndex;
-    dial.to(activeIndex);
-  }, [activeIndex, dial]);
-
-  useLayoutEffect(() => {
-    paint(dial.get());
-  }, [n, dial]);
-
-  const [drag] = useState(() =>
-    dragProps(dial, () => ({
-      box: () => track.current,
-      units: () => latest.current.efforts.length,
-      onGrab: () => {
-        byHand.current = true;
-      },
-      onTap: (fraction) => {
-        const count = latest.current.efforts.length;
-        const i = clamp(Math.floor(fraction * count), 0, count - 1);
-        byHand.current = false;
-        dial.to(i);
-        tell(i);
-      },
-    })),
-  );
-
-  const onTrackKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (stepKey(dial, event)) {
-      const targetIndex = clamp(Math.round(dial.target()), 0, n - 1);
-      tell(targetIndex);
-    }
-  };
-
-  return (
-    <div className="flex flex-col gap-1.5 px-2 pt-2 pb-2">
-      <div className="flex items-center justify-between gap-2 px-0.5">
-        <span className="text-2xs font-medium text-ink-faint">Thinking</span>
-        <span className="min-w-0 truncate text-2xs text-muted-foreground" title={active?.description || active?.label}>
-          {active?.description || active?.label}
-        </span>
-      </div>
-      <div
-        ref={track}
-        {...drag}
-        role="radiogroup"
-        aria-label="Thinking effort"
-        onKeyDown={onTrackKeyDown}
-        className="relative grid min-w-0 cursor-grab touch-pan-y select-none rounded-md bg-secondary p-0.5 active:cursor-grabbing"
-        style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}
-      >
-        <span
-          ref={plate}
-          aria-hidden
-          className="pointer-events-none absolute inset-y-0.5 left-0.5 rounded-key bg-card shadow-xs ring-1 ring-line will-change-transform dark:bg-fill-pressed"
-          style={{ width: `calc((100% - 4px) / ${n})`, transform: `translate3d(${activeIndex * 100}%,0,0)` }}
-        />
-        {efforts.map((choice, i) => {
-          const selected = i === activeIndex;
-          return (
-            <button
-              key={choice.id}
-              type="button"
-              role="radio"
-              aria-checked={selected}
-              aria-label={choice.label}
-              title={choice.description ? `${choice.label} — ${choice.description}` : choice.label}
-              onClick={() => {
-                if (dial.mode() === 'rest' && dial.target() !== i) {
-                  dial.to(i);
-                  tell(i);
-                }
-              }}
-              className="relative flex h-7 min-w-0 cursor-[inherit] items-center justify-center rounded-key px-1 text-xs font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-            >
-              <span
-                ref={(el) => {
-                  names.current[i] = el;
-                }}
-                className="relative truncate"
-                style={{ opacity: selected ? 1 : 0.58 }}
-              >
-                {shortEffortLabel(choice.label)}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
 }
 
 /**
@@ -349,7 +181,7 @@ export function AgentPickerMenu({
           </div>
           {own && efforts.length > 0 ? (
             <div className="border-t border-line">
-              <EffortDetent efforts={efforts} value={selectedEffortId} onChange={onEffortChange} />
+              <AgentEffortPicker efforts={efforts} value={selectedEffortId} onChange={onEffortChange} />
             </div>
           ) : own && picked ? (
             <div className="flex items-center justify-between border-t border-line px-3 py-2 text-2xs text-ink-faint">

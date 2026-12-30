@@ -1,5 +1,6 @@
 import { z } from "zod"
 import modelConstants from "./model-constants.json"
+import chartSchema from "./chart.schema.json"
 import { DOCUMENT_POLICY } from "@underleaf/contracts/config/policy"
 import { documentIntegrityIssues } from "@underleaf/contracts/document-integrity"
 import { FRONT_MATTER_SCHEMA } from "./front-matter"
@@ -144,28 +145,9 @@ export const TERMINAL_NODE_DATA_SCHEMA = z.object({
 
 /** Every chart kind. The node type stays `barchart` so stored documents keep loading. */
 export type ChartType = "bar" | "horizontalBar" | "stackedBar" | "stackedHorizontalBar" | "line" | "area" | "scatter" | "pie" | "donut"
-export const CHART_TYPES = modelConstants.chartTypes as unknown as readonly [ChartType, ...ChartType[]]
+export const CHART_TYPES = chartSchema.properties.chartType.enum as unknown as readonly [ChartType, ...ChartType[]]
 export const CHART_TYPE_SCHEMA = z.enum(CHART_TYPES)
-const CHART_POINT_SCHEMA = z.union([
-  z.tuple([z.number().finite(), z.number().finite()]),
-  z.object({ x: z.number().finite(), y: z.number().finite() }),
-])
-
-export const BARCHART_NODE_DATA_SCHEMA = z.object({
-  chartType: CHART_TYPE_SCHEMA.optional(),
-  title: z.string().optional(),
-  labels: z.array(z.string()),
-  datasets: z.array(z.object({
-    label: z.string().optional(),
-    data: z.array(z.number().finite()),
-    color: z.string().optional(),
-    /** Scatter only: [x, y] pairs. */
-    points: z.array(CHART_POINT_SCHEMA).optional(),
-    /** Pie/donut only: one color per slice. */
-    colors: z.array(z.string()).optional(),
-  }).passthrough()),
-  caption: z.string().optional(),
-}).passthrough()
+export const BARCHART_NODE_DATA_SCHEMA = z.fromJSONSchema(chartSchema as Parameters<typeof z.fromJSONSchema>[0])
 
 /** One curve on a graph: y as a function of x, written like `x^2 - 2x` or `sin(x)`. */
 export const PLOT_FUNCTION_SCHEMA = z.object({

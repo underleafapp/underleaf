@@ -3,7 +3,6 @@ import * as React from 'react';
 import type { PointRef, TElement } from 'platejs';
 
 import { Combobox } from '@base-ui/react/combobox';
-import { filterWords } from '@platejs/combobox';
 import {
   type UseComboboxInputResult,
   useComboboxInput,
@@ -16,130 +15,47 @@ import { cancelAtStart, restoreEditorFocus } from './inline-combobox-focus';
 import { useNativeMenu } from '@/components/ui/use-native-menu';
 import { cn } from '@/lib/utils';
 
-type FilterFn = (
-  item: { value: string; group?: string; keywords?: string[]; label?: string },
-  search: string
-) => boolean;
-
 type InlineComboboxContextValue = {
   anchorRef: React.RefObject<HTMLSpanElement | null>;
   cancelInput: UseComboboxInputResult['cancelInput'];
-  filter: FilterFn | false;
   inputProps: UseComboboxInputResult['props'];
   inputRef: React.RefObject<HTMLInputElement | null>;
   removeInput: UseComboboxInputResult['removeInput'];
   search: string;
   trigger: string;
-  visibleItemCount: number;
 };
 
 const InlineComboboxContext = React.createContext<InlineComboboxContextValue>(
   null as unknown as InlineComboboxContextValue
 );
 
-const defaultFilter: FilterFn = (
-  { group, keywords = [], label, value },
-  search
-) => {
-  const uniqueTerms = new Set(
-    [value, ...keywords, group, label].filter(Boolean)
-  );
+type InlineComboboxOption = { value: string; label: string };
 
-  return Array.from(uniqueTerms).some((keyword) =>
-    filterWords(keyword!, search)
-  );
-};
-
-type InlineComboboxProps = {
+type InlineComboboxProps<Option extends InlineComboboxOption> = {
   children: React.ReactNode;
   element: TElement;
   trigger: string;
-  filter?: FilterFn | false;
-  value?: string;
-  setValue?: (value: string) => void;
-};
-
-type InlineComboboxItemMetadata = {
-  group?: string;
-  keywords?: string[];
-  label?: string;
+  items: readonly Option[];
+  filteredItems?: readonly Option[];
+  showEmpty?: boolean;
   value: string;
+  setValue: (value: string) => void;
 };
 
-type InlineComboboxItemProps =
-  React.ComponentProps<typeof Combobox.Item> &
-  InlineComboboxItemMetadata & {
-    focusEditor?: boolean;
-  };
-
-type InlineComboboxChildCollection = {
-  hasEmpty: boolean;
-  items: InlineComboboxItemMetadata[];
-};
-
-/**
- * Base UI can filter a static `items` collection before it mounts the popup.
- * Inline combobox callers provide their options as JSX, so collect the option
- * metadata from that JSX and use the same predicate for the rendered items.
- * This keeps the popup's lifecycle deterministic while retaining the rich
- * labels/keywords used by Plate's slash menu.
- */
-function collectInlineComboboxChildren(
-  children: React.ReactNode,
-  collection: InlineComboboxChildCollection = { hasEmpty: false, items: [] }
-): InlineComboboxChildCollection {
-  React.Children.forEach(children, (child) => {
-    if (!React.isValidElement(child)) return;
-
-    if (child.type === InlineComboboxItem) {
-      const props = child.props as InlineComboboxItemProps;
-      collection.items.push({
-        group: props.group,
-        keywords: props.keywords,
-        label: props.label,
-        value: props.value,
-      });
-    } else if (child.type === InlineComboboxEmpty) {
-      collection.hasEmpty = true;
-    }
-
-    const nestedChildren = (child.props as { children?: React.ReactNode })
-      .children;
-    if (nestedChildren) {
-      collectInlineComboboxChildren(nestedChildren, collection);
-    }
-  });
-
-  return collection;
-}
-
-const InlineCombobox = ({
+function InlineCombobox<Option extends InlineComboboxOption>({
   children,
   element,
-  filter = defaultFilter,
-  setValue: setValueProp,
+  items,
+  filteredItems = items,
+  showEmpty = false,
+  setValue,
   trigger,
-  value: valueProp,
-}: InlineComboboxProps) => {
+  value,
+}: InlineComboboxProps<Option>) {
   const editor = useEditorRef();
   const inputRef = React.useRef<HTMLInputElement>(null);
   const anchorRef = React.useRef<HTMLSpanElement>(null);
   const cursorState = useHTMLInputCursorState(inputRef);
-
-  const [valueState, setValueState] = React.useState('');
-  const hasValueProp = valueProp !== undefined;
-  const value = hasValueProp ? valueProp : valueState;
-
-  const setValue = React.useCallback(
-    (newValue: string) => {
-      setValueProp?.(newValue);
-
-      if (!hasValueProp) {
-        setValueState(newValue);
-      }
-    },
-    [setValueProp, hasValueProp]
-  );
 
   /**
    * Track the point just before the input element so we know where to
@@ -198,33 +114,9 @@ const InlineCombobox = ({
     },
   });
 
-  const { hasEmpty, items } = React.useMemo(
-    () => collectInlineComboboxChildren(children),
-    [children]
-  );
-  const itemMetadata = React.useMemo(
-    () => new Map(items.map((item) => [item.value, item])),
-    [items]
-  );
-  const rootFilter = React.useCallback(
-    (item: string, search: string) => {
-      if (filter === false) return true;
-
-      return filter(
-        itemMetadata.get(item) ?? { value: item },
-        search
-      );
-    },
-    [filter, itemMetadata]
-  );
-  const visibleItemCount = React.useMemo(
-    () => items.filter((item) => rootFilter(item.value, value)).length,
-    [items, rootFilter, value]
-  );
-
   // Nothing matches and the query now holds a space: this is prose that
   // happens to start with the trigger, so hand it back to the document.
-  const isProse = visibleItemCount === 0 && /\s/.test(value);
+  const isProse = filteredItems.length === 0 && /\s/.test(value);
   React.useEffect(() => {
     if (isProse) cancelInput('manual', true);
   }, [isProse, cancelInput]);
@@ -233,38 +125,31 @@ const InlineCombobox = ({
     () => ({
       anchorRef,
       cancelInput,
-      filter,
       inputProps,
       inputRef,
       removeInput,
       search: value,
       trigger,
-      visibleItemCount,
     }),
     [
       anchorRef,
       cancelInput,
       trigger,
-      filter,
       inputRef,
       inputProps,
       removeInput,
       value,
-      visibleItemCount,
     ]
   );
-
-  const open = items.length > 0 || hasEmpty;
 
   return (
     <span contentEditable={false}>
       <Combobox.Root
-        items={items.map((item) => item.value)}
+        items={items}
+        filteredItems={filteredItems}
         inputValue={value}
         onInputValueChange={setValue}
-        open={open}
-        filter={rootFilter}
-        itemToStringLabel={(item) => itemMetadata.get(item)?.label ?? item}
+        open={filteredItems.length > 0 || showEmpty}
         // "always" also highlights the first row before anything is typed, so
         // Enter works straight after the trigger. The runtime accepts it; the
         // public prop type lists only the boolean.
@@ -277,7 +162,7 @@ const InlineCombobox = ({
       </Combobox.Root>
     </span>
   );
-};
+}
 
 const InlineComboboxInput = ({
   className,
@@ -407,24 +292,12 @@ const comboboxItemVariants = cva(
 function InlineComboboxItem({
   className,
   focusEditor = true,
-  group,
-  keywords,
-  label,
   native = false,
   onClick,
   ...props
-}: InlineComboboxItemProps & Required<Pick<InlineComboboxItemProps, 'value'>> & { native?: boolean }) {
-  const { filter, removeInput, search } = React.useContext(InlineComboboxContext);
+}: React.ComponentProps<typeof Combobox.Item> & { value: InlineComboboxOption; focusEditor?: boolean; native?: boolean }) {
+  const { removeInput } = React.useContext(InlineComboboxContext);
   const editor = useEditorRef();
-  const value = props.value;
-
-  const visible = React.useMemo(
-    () =>
-      !filter || filter({ group, keywords, label, value }, search),
-    [filter, group, keywords, label, value, search]
-  );
-
-  if (!visible) return null;
 
   return (
     <Combobox.Item
@@ -443,16 +316,12 @@ const InlineComboboxEmpty = ({
   children,
   className,
 }: React.HTMLAttributes<HTMLDivElement>) => {
-  const { visibleItemCount } = React.useContext(InlineComboboxContext);
-
-  if (visibleItemCount > 0) return null;
-
   return (
-    <div
+    <Combobox.Empty
       className={cn(comboboxItemVariants({ interactive: false }), className)}
     >
       {children}
-    </div>
+    </Combobox.Empty>
   );
 };
 

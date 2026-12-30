@@ -1,4 +1,4 @@
-//! The graph block's expression language (`function-expression.ts`): `sin(x)`,
+//! The graph block's expression language: `sin(x)`,
 //! `x^2 - 3x + 2`, `2e^(-x/4)cos(3x)`, `|x|`, `y = ln(x)`. It parses to a small
 //! tree; nothing is evaluated by an interpreter of arbitrary code.
 
@@ -37,7 +37,7 @@ impl Func {
             Func::Abs => x.abs(),
             Func::Floor => x.floor(),
             Func::Ceil => x.ceil(),
-            Func::Round => (x + 0.5).floor(),
+            Func::Round => js_round(x),
             Func::Sign => if x.is_nan() || x == 0.0 { x } else { x.signum() },
             Func::Min => a.iter().copied().fold(f64::INFINITY, |m, v| if v.is_nan() || m.is_nan() { f64::NAN } else { m.min(v) }),
             Func::Max => a.iter().copied().fold(f64::NEG_INFINITY, |m, v| if v.is_nan() || m.is_nan() { f64::NAN } else { m.max(v) }),
@@ -49,6 +49,14 @@ impl Func {
 
 fn js_pow(base: f64, exponent: f64) -> f64 {
     if exponent.is_nan() || (base.abs() == 1.0 && exponent.is_infinite()) { f64::NAN } else { base.powf(exponent) }
+}
+
+fn js_round(x: f64) -> f64 {
+    if (-0.5..0.0).contains(&x) {
+        return -0.0;
+    }
+    let floor = x.floor();
+    if x - floor >= 0.5 { floor + 1.0 } else { floor }
 }
 
 /// Name, function, min and max argument counts; longest names are matched first.

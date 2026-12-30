@@ -1,7 +1,7 @@
 import { createRef } from 'react';
 import { Plate, createPlateEditor } from 'platejs/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MotionConfig } from 'motion/react';
 import type { LocalAgentInfo } from '@underleaf/contracts/agent/local-agent';
 
@@ -73,8 +73,8 @@ describe('Chipi', () => {
   });
 });
 
-describe('AgentPicker with Detent Effort dial', () => {
-  it('opens the Detent effort track and allows clicking or stepping efforts and picking models', async () => {
+describe('AgentPicker thinking effort', () => {
+  it('allows clicking or stepping efforts and picking models', async () => {
     const onPick = vi.fn();
     const onEffortChange = vi.fn();
     render(
@@ -96,11 +96,13 @@ describe('AgentPicker with Detent Effort dial', () => {
     fireEvent.click(trigger);
 
     const effortGroup = await screen.findByRole('radiogroup', { name: 'Thinking effort' });
-    fireEvent.click(within(effortGroup).getByRole('radio', { name: 'Low' }));
+    const low = within(effortGroup).getByRole('radio', { name: 'Low' });
+    fireEvent.click(low);
     expect(onEffortChange).toHaveBeenCalledWith('low');
 
-    fireEvent.keyDown(effortGroup, { key: 'ArrowRight' });
-    expect(onEffortChange).toHaveBeenCalled();
+    act(() => low.focus());
+    fireEvent.keyDown(low, { key: 'ArrowRight' });
+    await waitFor(() => expect(onEffortChange).toHaveBeenLastCalledWith('high'));
 
     // Every assistant is listed beside the models; pointing at one shows its models.
     expect(screen.getByRole('option', { name: /Default \(Sonnet 5\.5\)/ })).toHaveAttribute('aria-selected', 'true');

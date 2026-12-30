@@ -1,4 +1,4 @@
-//! Pandoc fenced divs (`underleaf-md-div.ts`):
+//! Pandoc fenced divs:
 //!
 //! ```text
 //! ::: {.theorem #thm-main title="Main result"}

@@ -101,7 +101,6 @@
       "lineSpacing": 0.8
     }
   ],
-  "chartTypes": ["bar", "horizontalBar", "stackedBar", "stackedHorizontalBar", "line", "area", "scatter", "pie", "donut"],
   "entryKinds": ["problem", "stats", "timeline", "memo", "signature", "resume", "invoice", "cover"],
   "citationStyles": [
     "ieee", "apa", "chicago-author-date", "mla", "nature", "vancouver",

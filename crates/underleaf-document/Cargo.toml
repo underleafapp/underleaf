@@ -8,6 +8,8 @@ license.workspace = true
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+# Cargo.lock keeps ahash on the pre-wasm-bindgen RNG used by our raw WebAssembly module.
+jsonschema = { version = "0.33", default-features = false }
 sha2 = "0.10"
 hex = "0.4"
 ryu-js = "1"

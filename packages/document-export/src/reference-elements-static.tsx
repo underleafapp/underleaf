@@ -1,14 +1,20 @@
 import { SlateElement, type SlateElementProps } from "platejs/static"
-import { BIBLIOGRAPHY_NODE_DATA_SCHEMA, type BibliographyEntry } from "@underleaf/document-core/references"
+import { BIBLIOGRAPHY_NODE_DATA_SCHEMA, findBibliography } from "@underleaf/document-core/references"
+import { getCitationStyle, isNumericCitationStyle } from "@underleaf/document-core/citation-format"
+import type { ReferenceNumbering } from "@underleaf/document-core/numbering"
+import { bibliographyContent } from "./csl-bibliography"
+import { referenceNumbering } from "./reference-numbering"
 
-/** Short human form of one entry: "Smith, Doe (2020). Title. Venue." */
-export function formatBibliographyEntry(entry: BibliographyEntry): string {
-  const authors = entry.authors?.map((name) => name.split(",")[0].trim()).join(", ")
-  return [
-    [authors, entry.year === undefined ? undefined : `(${entry.year})`].filter(Boolean).join(" "),
-    entry.title,
-    entry.venue,
-  ].filter(Boolean).join(". ") + "."
+const documentReferences = new WeakMap<object, ReferenceNumbering>()
+
+function numbering(children: SlateElementProps["editor"]["children"]) {
+  const cached = documentReferences.get(children)
+  if (cached) return cached
+  const bibliography = BIBLIOGRAPHY_NODE_DATA_SCHEMA.safeParse(findBibliography(children))
+  const format = bibliography.success ? getCitationStyle(bibliography.data.style ?? "ieee") : undefined
+  const result = referenceNumbering(children, undefined, format)
+  documentReferences.set(children, result)
+  return result
 }
 
 export function RefElementStatic(props: SlateElementProps) {
@@ -22,10 +28,11 @@ export function RefElementStatic(props: SlateElementProps) {
 }
 
 export function CiteElementStatic(props: SlateElementProps) {
-  const keys = (props.element as Record<string, unknown>).keys
+  const document = numbering(props.editor.children)
+  const label = document.citeLabel(props.element)
   return (
     <SlateElement {...props} as="span">
-      [{Array.isArray(keys) ? keys.filter((key) => typeof key === "string").join(", ") : "?"}]
+      {document.citationStyle === "nature" && props.element.form !== "prose" && label !== "[?]" ? <sup>{label}</sup> : label}
       {props.children}
     </SlateElement>
   )
@@ -33,14 +40,22 @@ export function CiteElementStatic(props: SlateElementProps) {
 
 export function BibliographyElementStatic(props: SlateElementProps) {
   const parsed = BIBLIOGRAPHY_NODE_DATA_SCHEMA.safeParse(props.element)
-  const title = parsed.success ? parsed.data.title ?? "References" : "References"
+  const document = numbering(props.editor.children)
+  const entries = document.index.bibliographyId === props.element.id ? document.bibliography : []
+  const title = parsed.success ? parsed.data.title ?? (document.index.bibliographyHeaded ? "" : "References") : "References"
   return (
     <SlateElement {...props}>
       <section>
-        {title ? <h2>{title}</h2> : null}
-        {parsed.success
-          ? <ol>{parsed.data.entries.map((entry) => <li key={entry.key} id={`ref-${entry.key}`}>{formatBibliographyEntry(entry)}</li>)}</ol>
-          : <p role="alert">Invalid bibliography</p>}
+        {entries.length && title ? <h2>{title}</h2> : null}
+        {entries.length > 0 && (
+          <ol style={{ listStyle: "none", paddingLeft: isNumericCitationStyle(document.citationStyle) ? 0 : undefined }}>
+            {entries.map(({ key, html }) => {
+              const { label, body } = bibliographyContent(html)
+              return <li key={key} id={`ref-${key}`}>{label && `${label} `}{body}</li>
+            })}
+          </ol>
+        )}
+        {!parsed.success && <p role="alert">Invalid bibliography</p>}
       </section>
       {props.children}
     </SlateElement>

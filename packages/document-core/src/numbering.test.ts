@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest"
-import { formatAuthorDateCitation, formatNumericCitation } from "./citation-format"
+import { beforeAll, describe, expect, it } from "vitest"
+import { getCitationStyle, loadCitationStyle } from "./citation-format"
 import { computeReferenceNumbering, formatHeadingNumber } from "./numbering"
 
 const text = (value: string) => ({ text: value })
@@ -24,6 +24,9 @@ describe("formatHeadingNumber", () => {
 })
 
 describe("computeReferenceNumbering", () => {
+  beforeAll(async () => {
+    await Promise.all([loadCitationStyle("ieee"), loadCitationStyle("association-for-computing-machinery")])
+  })
   it("numbers referenced bare figures and tables but not unreferenced ones", () => {
     const doc = [
       { id: "f1", type: "img", url: "https://x/y.png", children: [text("")] },
@@ -89,7 +92,7 @@ describe("computeReferenceNumbering", () => {
 
   it("numbers citations by first citation and sorts group members", () => {
     const doc = [p("p", cite(["b"]), cite(["a", "b"], { locator: "p. 4" })), bib("ieee", entry("a", ["Ann, A"], 2000), entry("b", ["Bob, B"], 2001))]
-    const numbering = computeReferenceNumbering(doc)
+    const numbering = computeReferenceNumbering(doc, { formatCitations: getCitationStyle("ieee") })
     expect(numbering.citationOrder).toEqual(["b", "a"])
     expect(numbering.citeLabel(cite(["a", "b"], { locator: "p. 4" }))).toBe("[1, p. 4], [2]")
     expect(numbering.citeLabel(cite(["zzz"]))).toBe("[?]")
@@ -97,14 +100,14 @@ describe("computeReferenceNumbering", () => {
 
   it("keeps the known keys of a group that also cites an unknown one", () => {
     const doc = [p("p", cite(["a", "nokey"])), bib("ieee", entry("a", ["Ann, A"], 2000))]
-    const numbering = computeReferenceNumbering(doc)
+    const numbering = computeReferenceNumbering(doc, { formatCitations: getCitationStyle("ieee") })
     expect(numbering.citationOrder).toEqual(["a"])
     expect(numbering.citeLabel(cite(["a", "nokey"]))).toBe("[1] [?]")
   })
 
   it("numbers ACM citations alphabetically", () => {
     const doc = [p("p", cite(["z"]), cite(["a"])), bib("association-for-computing-machinery", entry("z", ["Zed, Z"], 2000), entry("a", ["Ann, A"], 2001))]
-    expect(computeReferenceNumbering(doc).citeLabel(cite(["z"]))).toBe("[2]")
+    expect(computeReferenceNumbering(doc, { formatCitations: getCitationStyle("association-for-computing-machinery") }).citeLabel(cite(["z"]))).toBe("[2]")
   })
 
   it("handles hostile nesting without recursing", () => {
@@ -135,18 +138,6 @@ describe("theorem numbering", () => {
   it("numbers theorem-like blocks without IDs (they cannot be referenced) and keeps counting", () => {
     const numbering = computeReferenceNumbering([{ type: "theorem", kind: "theorem", children: [p("x", text("x"))] }, thm("b", "theorem")])
     expect(numbering.byId.get("b")?.label).toBe("Theorem 2")
-  })
-})
-
-describe("citation formats", () => {
-  it("collapses runs of three or more", () => {
-    expect(formatNumericCitation("vancouver", [1, 2, 3, 5].map((number) => ({ number })))).toBe("(1–3, 5)")
-    expect(formatNumericCitation("nature", [1, 2].map((number) => ({ number })))).toBe("1,2")
-  })
-  it("abbreviates author lists", () => {
-    const authors = ["Ng, A", "Bo, B", "Cy, C"]
-    expect(formatAuthorDateCitation("apa", [{ entry: { key: "k", type: "book", title: "t", authors, year: 2018 } }])).toBe("(Ng et al., 2018)")
-    expect(formatAuthorDateCitation("chicago-author-date", [{ entry: { key: "k", type: "book", title: "t", authors: ["A, X", "B, Y"], year: 2018 }, locator: "p. 2" }])).toBe("(A and B 2018, p. 2)")
   })
 })
 

@@ -1,4 +1,5 @@
 import { computeReferenceNumbering, type ReferenceNumbering } from "@underleaf/document-core/numbering"
+import type { CitationFormatter } from "@underleaf/document-core/citation-format"
 import type { PublishingSettings } from "@underleaf/document-core/schema"
 import { equationConversionProblem } from "./math-check"
 
@@ -21,10 +22,11 @@ function isEquationConvertible(tex: string, display: boolean): boolean {
  * Reference and citation labels for a document, by the renderer's rules and
  * its equation fallback check, so the editor and the PDF agree.
  */
-export function referenceNumbering(content: unknown, publishing?: Pick<PublishingSettings, "headingNumbering" | "equationNumbering">): ReferenceNumbering {
+export function referenceNumbering(content: unknown, publishing?: Pick<PublishingSettings, "headingNumbering" | "equationNumbering">, formatCitations?: CitationFormatter): ReferenceNumbering {
   return computeReferenceNumbering(content, {
     headingNumbering: publishing?.headingNumbering,
     equationNumbering: publishing?.equationNumbering,
     isEquationConvertible,
+    formatCitations,
   })
 }

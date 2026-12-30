@@ -10,7 +10,7 @@ import {
 } from "./references"
 import { splitEquationTag } from "./equation-tag"
 import { THEOREM_COUNTERS, THEOREM_NAMES, theoremKindOf, type TheoremCounter } from "./theorem"
-import { formatAuthorDateCitation, formatNumericCitation, formatProseCitation, isNumericCitationStyle } from "./citation-format"
+import type { CitationFormatter, CitationGroup, CitationOutput } from "./citation-format"
 
 /**
  * Display labels for every referenceable node and citation, computed by the
@@ -33,8 +33,7 @@ import { formatAuthorDateCitation, formatNumericCitation, formatProseCitation, i
  * - Theorem-like blocks follow amsthm: theorem, lemma, proposition and
  *   corollary share one counter; definition, remark and example have their
  *   own; proofs are unnumbered and cannot be referenced.
- * - Numeric citation styles number sources by order of first citation (ACM
- *   numbers its alphabetical reference list instead).
+ * - CSL determines citation and bibliography formatting from document order.
  */
 
 export interface NumberingOptions {
@@ -46,6 +45,7 @@ export interface NumberingOptions {
    * equation converts.
    */
   isEquationConvertible?: (tex: string, display: boolean) => boolean
+  formatCitations?: CitationFormatter
 }
 
 export interface ReferenceTarget {
@@ -71,8 +71,9 @@ export interface ReferenceNumbering {
   citationStyle: CitationStyle
   /** Bibliography entries by key (empty without a valid bibliography). */
   entries: ReadonlyMap<string, BibliographyEntry>
-  /** Cited keys in citation-number order. */
+  /** Cited keys in order of first use. */
   citationOrder: readonly string[]
+  bibliography: CitationOutput["bibliography"]
   /** Number each heading node shows in the PDF, keyed by the node object; empty without heading numbering. */
   headingNumbers: ReadonlyMap<object, string>
   /** Text of a `ref` node as the PDF shows it (`??` when broken). */
@@ -82,6 +83,11 @@ export interface ReferenceNumbering {
 }
 
 type Rec = Record<string, unknown>
+
+function citationIdentity(node: Rec): string {
+  if (typeof node.id === "string") return node.id
+  return JSON.stringify([node.keys, node.locator, node.form])
+}
 
 function isRecord(value: unknown): value is Rec {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -167,8 +173,8 @@ export function computeReferenceNumbering(content: unknown, options: NumberingOp
   const counters: Counters = { image: 0, table: 0, equation: 0, theorem: { theorem: 0, definition: 0, remark: 0, example: 0 } }
   const headingCounter: number[] = []
   const headingNumbers = new Map<object, string>()
-  const citationOrder: string[] = []
-  const citationNumber = new Map<string, number>()
+  const citationKeys = new Set<string>()
+  const citations: Array<{ identity: string; group: CitationGroup; missing: boolean }> = []
   let bibliography: Rec | undefined
 
   const add = (target: ReferenceTarget) => {
@@ -277,11 +283,14 @@ export function computeReferenceNumbering(content: unknown, options: NumberingOp
       const parsed = CITE_NODE_DATA_SCHEMA.safeParse(node)
       // A group with an unknown key still numbers (and lists) the keys it does know.
       if (parsed.success) {
-        for (const key of parsed.data.keys) {
-          if (index.citationKeys.has(key) && !citationNumber.has(key)) {
-            citationOrder.push(key)
-            citationNumber.set(key, citationOrder.length)
-          }
+        const keys = parsed.data.keys.filter((key) => index.citationKeys.has(key))
+        for (const key of keys) citationKeys.add(key)
+        if (keys.length) {
+          citations.push({
+            identity: citationIdentity(node),
+            group: { keys, locator: parsed.data.locator, prose: parsed.data.form === "prose" },
+            missing: keys.length < parsed.data.keys.length,
+          })
         }
       }
     }
@@ -291,19 +300,13 @@ export function computeReferenceNumbering(content: unknown, options: NumberingOp
   const parsedBibliography = bibliography ? BIBLIOGRAPHY_NODE_DATA_SCHEMA.safeParse(bibliography) : undefined
   const entries = new Map<string, BibliographyEntry>(parsedBibliography?.success ? parsedBibliography.data.entries.map((entry) => [entry.key, entry]) : [])
   const citationStyle: CitationStyle = parsedBibliography?.success ? parsedBibliography.data.style ?? "ieee" : "ieee"
-  const numeric = isNumericCitationStyle(citationStyle)
-  if (citationStyle === "association-for-computing-machinery") {
-    // ACM numbers its alphabetically sorted reference list, not citation order.
-    const sortKey = (key: string) => {
-      const entry = entries.get(key)!
-      return `${(entry.authors ?? entry.editors ?? [entry.title]).map((name) => name.toLowerCase()).join(";")}\u0000${entry.year ?? ""}\u0000${entry.title.toLowerCase()}`
-    }
-    citationOrder.sort((a, b) => sortKey(a) < sortKey(b) ? -1 : sortKey(a) > sortKey(b) ? 1 : 0)
-    citationOrder.forEach((key, position) => citationNumber.set(key, position + 1))
-  }
+  const output = options.formatCitations?.(entries, citations.map(({ group }) => group))
+  const labels = new Map(citations.map(({ identity, group, missing }, index) => [
+    identity, (output?.labels[index] || `[${group.keys.join(", ")}]`) + (missing ? " [?]" : ""),
+  ]))
 
   return {
-    targets, byId, index, citationStyle, entries, citationOrder, headingNumbers,
+    targets, byId, index, citationStyle, entries, citationOrder: [...citationKeys], bibliography: output?.bibliography ?? [], headingNumbers,
     refLabel(node) {
       // Hot path in the editor (one call per chip per change): no schema parsing.
       const target = typeof node.target === "string" ? node.target : ""
@@ -315,19 +318,7 @@ export function computeReferenceNumbering(content: unknown, options: NumberingOp
       return (node.form === "number" ? resolved?.numberLabel : resolved?.label) ?? "??"
     },
     citeLabel(node) {
-      const keys = Array.isArray(node.keys) && node.keys.length > 0 && node.keys.length <= 20 ? node.keys : undefined
-      const locator = typeof node.locator === "string" && node.locator.trim() ? node.locator.trim().slice(0, 80) : undefined
-      if (!keys || index.bibliographyId === undefined) return "[?]"
-      // Each key the bibliography knows prints; a group with an unknown key marks it with [?] instead of losing the rest.
-      const known = keys.filter((key): key is string => typeof key === "string" && entries.has(key))
-      if (known.length === 0) return "[?]"
-      const missing = known.length < keys.length ? " [?]" : ""
-      const lastKey = known[known.length - 1]
-      const parts = known.map((key) => ({ entry: entries.get(key)!, number: citationNumber.get(key), ...(locator && key === lastKey ? { locator } : {}) }))
-      if (node.form === "prose") return formatProseCitation(citationStyle, numeric ? parts : parts.map((part) => ({ entry: part.entry, ...(part.locator ? { locator: part.locator } : {}) }))) + missing
-      return (numeric
-        ? formatNumericCitation(citationStyle, parts.map((part) => ({ number: part.number ?? 0, ...(part.locator ? { locator: part.locator } : {}) })))
-        : formatAuthorDateCitation(citationStyle, parts.map((part) => ({ entry: part.entry, ...(part.locator ? { locator: part.locator } : {}) })))) + missing
+      return labels.get(citationIdentity(node)) ?? "[?]"
     },
   }
 }

@@ -9,6 +9,7 @@ use regex::Regex;
 use serde_json::{Map, Value};
 
 pub enum S {
+    Shared(&'static Value, &'static LazyLock<jsonschema::Validator>),
     Str { min: Option<usize>, max: Option<usize>, pattern: Option<(&'static LazyLock<Regex>, &'static str)> },
     /// A string trimmed first, then length and pattern checked (`z.string().trim()...`).
     Trimmed { min: Option<usize>, max: Option<usize>, pattern: Option<(&'static LazyLock<Regex>, &'static str)> },
@@ -99,6 +100,7 @@ pub fn received(v: Option<&Value>) -> &'static str {
 
 fn expected(s: &S) -> &'static str {
     match s {
+        S::Shared(..) => "unknown",
         S::Str { .. } | S::Trimmed { .. } | S::HttpUrl { .. } | S::Enum(_) | S::Literal(_) => "string",
         S::Num { .. } | S::IntRange { .. } | S::LitNum(_) => "number",
         S::Record => "record",
@@ -126,6 +128,7 @@ fn soft(path: &[String], message: impl Into<String>) -> Option<Issue> {
 pub fn first_issue(schema: &S, value: Option<&Value>, path: &mut Vec<String>) -> Option<Issue> {
     let type_error = |path: &[String]| fail(path, format!("Invalid input: expected {}, received {}", expected(schema), received(value)));
     match schema {
+        S::Shared(source, validator) => crate::chart_schema::first_issue(source, validator, value, path),
         S::Union(options) => {
             let mut carried: Vec<Issue> = Vec::new();
             for option in options {
@@ -317,6 +320,7 @@ impl S {
     pub fn to_json_schema(&self) -> Value {
         let mut out = Map::new();
         match self {
+            S::Shared(source, _) => return (*source).clone(),
             S::Str { min, max, pattern } | S::Trimmed { min, max, pattern } => {
                 out.insert("type".into(), "string".into());
                 if let Some(min) = min { out.insert("minLength".into(), (*min).into()); }
@@ -401,30 +405,7 @@ impl S {
 const SIGNATURE_IMAGE_MAX: usize = 4_000_000;
 static SIGNATURE_IMAGE_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^data:image/(?:png|jpeg|webp|gif|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$").unwrap());
 
-fn chart_point() -> S {
-    S::Union(vec![S::Tuple(vec![number(), number()]), object(vec![("x", number(), false), ("y", number(), false)])])
-}
-
-pub fn chart_type() -> S {
-    S::Enum(crate::constants::chart_types())
-}
-pub fn chart_labels() -> S {
-    array(string())
-}
-pub fn chart_datasets() -> S {
-    array(object(vec![
-        ("label", string(), true),
-        ("data", array(number()), false),
-        ("color", string(), true),
-        ("points", array(chart_point()), true),
-        ("colors", array(string()), true),
-    ]))
-}
-
-/// `BARCHART_NODE_DATA_SCHEMA`.
-pub fn barchart_node() -> S {
-    object(vec![("chartType", chart_type(), true), ("title", string(), true), ("labels", chart_labels(), false), ("datasets", chart_datasets(), false), ("caption", string(), true)])
-}
+pub use crate::chart_schema::barchart_node;
 
 pub fn plot_functions() -> S {
     array(object(vec![("expression", string_max(500), false), ("label", string(), true), ("color", string(), true)]))

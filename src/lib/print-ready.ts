@@ -69,7 +69,8 @@ async function settle(root: HTMLElement, pageSize: () => PrintSize) {
       const now = performance.now()
       const size = pageSize()
       const fits = contentBottom(root) <= size.pageCount * size.heightPx + 2
-      if (now - last >= QUIET_MS) {
+      const pending = root.querySelector("[data-plot-pending], [data-csl-pending]")
+      if (now - last >= QUIET_MS && !pending) {
         if (passes < MAX_REMEASURES && (changed || !fits)) {
           changed = false
           window.dispatchEvent(new CustomEvent(RELAYOUT_EVENT, { detail: { fresh: passes === 0 } }))
@@ -81,6 +82,7 @@ async function settle(root: HTMLElement, pageSize: () => PrintSize) {
         if (fits) return size
       }
       if (now - started > LONGEST_MS) {
+        if (pending) throw new Error("A graph or citation style did not finish loading. Retry the export.")
         if (size.content) throw new Error("Pagination did not settle. Retry the quality check.")
         return size
       }

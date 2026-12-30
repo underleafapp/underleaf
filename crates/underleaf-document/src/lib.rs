@@ -48,3 +48,4 @@ pub fn node_text(value: &serde_json::Value) -> String {
 pub fn percent_decode(text: &str) -> String {
     percent_encoding::percent_decode_str(text).decode_utf8_lossy().into_owned()
 }
+mod chart_schema;

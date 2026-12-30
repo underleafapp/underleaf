@@ -5,9 +5,8 @@ import type { TElement, Value } from "platejs"
 import { collectNodeIds, nodeType, uniqueNodeId } from "./document/node-utils"
 import { createMarkdownPasteInspector, tameRawHtml, normalizeBreakTags, normalizePastedMathArtifacts } from "@underleaf/document-export/markdown-paste-heuristics"
 
-import type { PasteRequest, PasteAction } from "./markdown-paste-capture"
-import { preprocessMarkdown } from "@underleaf/document-export/underleaf-md-preprocess"
-import { parseMarkdown } from "@/lib/markdown-parse"
+import { insertClipboardData, type PasteRequest, type PasteAction } from "./markdown-paste-capture"
+import { inspectMarkdownPaste } from "@/lib/markdown-parse"
 import { citationKeysOf, hasBibliography, mergeBibtexIntoEditor } from "./markdown-paste-bibtex"
 import { useDocumentStore } from "./document/store"
 import { moveTitleBlockIntoCover } from "@/components/editor/opener-transforms"
@@ -299,32 +298,31 @@ export function planPaste({ editor, values, selection, claimPlainText }: PasteRe
     }
   }
   if (!explicitMarkdown && hasPreservableRichHtml(html, text)) return null
-  let markdown = normalizeBreakTags(explicitMarkdown) || text
+  const markdown = normalizeBreakTags(explicitMarkdown) || text
   const claim = claimPlainText && !html && !/[\r\n]/.test(markdown)
   const syntax = createMarkdownPasteInspector()
   if (claim && !/[*_~`\[\]$]/.test(markdown) && !syntax.structured(markdown)) return literal
-  // Underleaf-only syntax ({#id}, @{key}, ```bibtex) is rewritten into plain
-  // Markdown first, so the safety heuristics judge what the parser will see.
-  const prepared = preprocessMarkdown(markdown)
-  const structured = !!explicitMarkdown || claim || prepared.fences > 0 || syntax.structured(prepared.source)
-  if (!structured) {
-    // Native MDX recovery can truncate source paths such as <sys/wait.h>.
-    if (/[\r\n]/.test(text) || syntax.unsafe(prepared.source) || syntax.recoveryHazard(markdown)) return literal
-    return null
-  }
-  if (syntax.unsafe(prepared.source)) {
-    // A stray tag in otherwise clear Markdown: keep the structure, show the tag as text.
-    const tamed = tameRawHtml(markdown)
-    if (tamed === markdown || syntax.unsafe(preprocessMarkdown(tamed).source)) return literal
-    markdown = tamed
-  }
   return async draftId => {
-    const pasted = await parseMarkdown({
-      markdown,
+    const context = {
       existingIds: Array.from(collectNodeIds(editor.children)),
       citationKeys: citationKeysOf(editor.children),
       hasBibliography: hasBibliography(editor.children),
-    })
+    }
+    let inspection = await inspectMarkdownPaste({ ...context, markdown })
+    const structured = !!explicitMarkdown || claim || inspection.hasExtensions ||
+      !!inspection.parsed?.frontMatter || syntax.structured(inspection.source)
+    if (!structured) {
+      // Native MDX recovery can truncate source paths such as <sys/wait.h>.
+      if (/[\r\n]/.test(text) || syntax.unsafe(inspection.source) || syntax.recoveryHazard(markdown)) return literal()
+      return at => insertClipboardData(editor, values, at)
+    }
+    if (syntax.unsafe(inspection.source)) {
+      const tamed = tameRawHtml(markdown)
+      if (tamed === markdown) return literal()
+      inspection = await inspectMarkdownPaste({ ...context, markdown: tamed })
+      if (syntax.unsafe(inspection.source)) return literal()
+    }
+    const pasted = inspection.parsed
     if (!pasted || (!pasted.nodes.length && !pasted.bibtexImports?.length && !pasted.frontMatter)) return literal()
     return prepareFragment(editor, pasted.nodes as Value, draftId, pasted.bibtexImports, pasted.frontMatter)
   }

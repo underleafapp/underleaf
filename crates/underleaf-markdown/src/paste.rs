@@ -3,7 +3,7 @@
 
 use serde_json::{json, Value};
 
-use crate::parse::{parse_underleaf_markdown, ParseContext};
+use crate::parse::{parse_with_inspection, ParseContext};
 
 fn strings(value: &Value) -> Vec<String> {
     value.as_array().map(|items| items.iter().filter_map(Value::as_str).map(String::from).collect()).unwrap_or_default()
@@ -28,7 +28,8 @@ fn cap_quote_depth(markdown: &str) -> std::borrow::Cow<'_, str> {
 /// the text is not Markdown the editor should take (the caller then inserts it as plain text).
 pub fn parse_paste(request: &Value) -> Value {
     let markdown = cap_quote_depth(request["markdown"].as_str().unwrap_or_default());
-    let result = parse_underleaf_markdown(
+    let mut inspection = None;
+    let result = parse_with_inspection(
         &markdown,
         &ParseContext {
             existing_ids: strings(&request["existingIds"]),
@@ -39,18 +40,27 @@ pub fn parse_paste(request: &Value) -> Value {
             regenerate_conflicts: true,
             known_ids: vec![],
         },
+        |pre| {
+            if request["inspect"] == true {
+                inspection = Some(json!({
+                    "source": pre.source,
+                    "hasExtensions": !pre.fences.is_empty(),
+                }));
+            }
+        },
     );
-    if result.diagnostics.iter().any(|d| d.severity == "error" && d.code == "markdown-invalid-content") {
-        return Value::Null;
-    }
     let front_matter = result.front_matter.filter(|fields| !fields.is_empty());
-    if result.content.is_empty() && result.bibtex_imports.is_empty() && front_matter.is_none() {
-        return Value::Null;
+    let invalid = result.diagnostics.iter().any(|d| d.severity == "error" && d.code == "markdown-invalid-content");
+    let mut answer = Value::Null;
+    if !invalid && !(result.content.is_empty() && result.bibtex_imports.is_empty() && front_matter.is_none()) {
+        answer = json!({ "nodes": result.content, "bibtexImports": result.bibtex_imports });
+        if let Some(fields) = front_matter {
+            answer["frontMatter"] = Value::Object(fields);
+        }
     }
-    let mut answer = json!({ "nodes": result.content, "bibtexImports": result.bibtex_imports });
-    // Front matter is the document's title block, as for an agent's insertMarkdown: the page merges it in.
-    if let Some(fields) = front_matter {
-        answer["frontMatter"] = Value::Object(fields);
+    if let Some(mut inspection) = inspection {
+        inspection["parsed"] = answer;
+        return inspection;
     }
     answer
 }
@@ -91,5 +101,17 @@ mod tests {
         let answer = parse_paste(&json!({ "markdown": "Hello @someone{.page} there." }));
         assert!(answer.to_string().contains("@someone{.page}"));
         assert_eq!(parse_paste(&json!({ "markdown": "" })), Value::Null);
+    }
+
+    #[test]
+    fn inspection_uses_the_codec_source_and_keeps_the_parsed_result() {
+        let answer = parse_paste(&json!({
+            "markdown": "# Methods {#sec-methods}\n\n```mermaid\nA --> B\n```",
+            "inspect": true
+        }));
+        assert_eq!(answer["hasExtensions"], true);
+        assert!(!answer["source"].as_str().unwrap().contains("{#sec-methods}"));
+        assert_eq!(answer["parsed"]["nodes"][0]["id"], "sec-methods");
+        assert_eq!(answer["parsed"]["nodes"][1]["type"], "mermaid");
     }
 }

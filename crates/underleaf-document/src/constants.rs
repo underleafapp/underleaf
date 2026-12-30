@@ -123,7 +123,7 @@ fn load() -> ModelConstants {
         style_token_names,
         token_enums,
         presets: Box::leak(presets.into_boxed_slice()),
-        chart_types: leak_strings(&raw["chartTypes"]),
+        chart_types: leak_strings(&crate::chart_schema::CHART_SCHEMA["properties"]["chartType"]["enum"]),
         entry_kinds: leak_strings(&raw["entryKinds"]),
         citation_styles: leak_strings(&raw["citationStyles"]),
         bibliography_entry_types: leak_strings(&raw["bibliographyEntryTypes"]),

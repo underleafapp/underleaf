@@ -1,10 +1,18 @@
-import { describe, expect, it } from "vitest"
-import { compileExpression } from "./function-expression"
+import { beforeAll, describe, expect, it } from "vitest"
+import { loadDocumentWasm, samplePlotExpressions } from "./markdown-parse"
+
+beforeAll(loadDocumentWasm)
+
+function compileExpression(source: string, x = 0) {
+  const [result] = samplePlotExpressions({ expressions: [source], xMin: x, xMax: x })!
+  if (!result) return { ok: false as const, error: "Enter a function of x" }
+  return "error" in result ? { ok: false as const, error: result.error } : { ok: true as const, y: result.samples[0] }
+}
 
 function at(source: string, x: number): number {
-  const compiled = compileExpression(source)
+  const compiled = compileExpression(source, x)
   if (!compiled.ok) throw new Error(compiled.error)
-  return compiled.evaluate(x)
+  return compiled.y
 }
 
 describe("compileExpression", () => {
@@ -37,6 +45,7 @@ describe("compileExpression", () => {
     expect(at("max(x, 0, 1)", -5)).toBe(1)
     expect(at("mod(x, 3)", -1)).toBe(2)
     expect(at("log(100)", 0)).toBe(2)
+    expect(at("atan(1/round(x))", -0.2)).toBeCloseTo(-Math.PI / 2)
   })
 
   it("explains what it cannot read", () => {

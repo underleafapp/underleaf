@@ -2,7 +2,8 @@ import type { TElement } from 'platejs';
 import { KEYS } from 'platejs';
 import { PlusIcon, TrashIcon } from '@underleaf/document-export/product-icons';
 import { CHART_TYPES, chartTypeOf, normalizeChartData, type ChartType } from '@underleaf/document-export/chart-model';
-import { normalizePlotData, plotFunctionErrors, type PlotFunction } from '@underleaf/document-export/function-plot-svg';
+import { normalizePlotData, type PlotFunction } from '@underleaf/document-export/function-plot-svg';
+import { usePlotSamples } from '@/lib/plot-samples';
 import { mediaCaptionText } from '@underleaf/document-export/media-caption';
 
 import { ChartNumberInput } from '@/components/ui/chart-number-input';
@@ -161,7 +162,8 @@ function PlotOptions({ block }: { block: TElement }) {
   const node = block as TElement & Fields;
   const model = normalizePlotData(node);
   const functions: PlotFunction[] = model.functions;
-  const errors = plotFunctionErrors(model);
+  const { samples } = usePlotSamples(model);
+  const errors = samples?.map((result) => result && 'error' in result ? result.error : undefined) ?? [];
   const setFunctions = (next: PlotFunction[]) => set({ functions: next });
   return (
     <PanelSection title="Curves and axes">

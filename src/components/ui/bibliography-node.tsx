@@ -1,8 +1,8 @@
 import * as React from 'react';
 import type { PlateElementProps } from 'platejs/react';
 import { PlateElement, useEditorRef, useReadOnly } from 'platejs/react';
-import { BIBLIOGRAPHY_NODE_DATA_SCHEMA, CITATION_STYLES, type BibliographyEntry, type CitationStyle } from '@underleaf/document-core/references';
-import { formatBibliography, formatBibliographyRuns, type BibliographyRun } from '@underleaf/document-core/bibliography-format';
+import { BIBLIOGRAPHY_NODE_DATA_SCHEMA, CITATION_STYLES, type BibliographyEntry } from '@underleaf/document-core/references';
+import { bibliographyContent } from '@underleaf/document-export/csl-bibliography';
 import { isNumericCitationStyle } from '@underleaf/document-core/citation-format';
 import { BibliographyEntryForm } from '@/components/ui/bibliography-entry-form';
 import { cn } from '@/lib/utils';
@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/button';
 import { useDocumentStore } from '@/editor/document/store';
 import { entryToDraft } from '@/editor/features/references/bibliography-fields';
 import { findCitesOf, renameCiteKey } from '@/components/editor/reference-transforms';
-import { numberingFor } from '@/editor/features/references/numbering';
+import { numberingFor, useCitationStyle } from '@/editor/features/references/numbering';
 import { useStructureSelector } from '@/editor/document/structure';
 
 type NodeRecord = Record<string, unknown>;
@@ -64,7 +64,11 @@ export function BibliographyElement(props: PlateElementProps) {
   const { primary, order, uncited, headed } = JSON.parse(usage) as { primary: boolean; order: string[]; uncited: number; headed: boolean };
   // What print shows: the list of cited entries in the style's order, under the title unless a "References" heading stands before it.
   const [showUncited, setShowUncited] = React.useState(false);
-  const printed = React.useMemo(() => (primary && entries ? formatBibliography(new Map(entries.map((entry) => [entry.key, entry])), style as CitationStyle, order) : []), [primary, entries, style, order]);
+  const { format, pending, failed } = useCitationStyle(primary && (order.length || showUncited) ? style : undefined);
+  const printed = useStructureSelector(
+    (children) => numberingFor(children, publishing, format).bibliography,
+    [publishing, format],
+  );
   const printedTitle = parsed.success ? (parsed.data.title === undefined ? (headed ? '' : 'References') : parsed.data.title) : '';
   const showsTitle = printed.length > 0 && printedTitle !== '';
   const numeric = isNumericCitationStyle(style);
@@ -127,13 +131,19 @@ export function BibliographyElement(props: PlateElementProps) {
   const toggle = (next: 'import' | 'json') => (panel === next ? setPanel(null) : next === 'json' ? openJson() : setPanel('import'));
   const uiProps = { 'data-underleaf-ui': true, 'data-plate-prevent-deselect': true, 'data-plate-prevent-unselect': true } as const;
 
-  const printedNumeric = printed.some((item) => item.label !== undefined);
-  const uncitedEntries = showUncited && entries ? entries.filter((entry) => !order.includes(entry.key)) : [];
-  const entryRow = (key: string, label: string | undefined, runs: readonly BibliographyRun[], dim = false) => {
+  const uncitedEntries = React.useMemo(() => {
+    if (!showUncited || !entries || !format) return []
+    const cited = new Set(order)
+    const unused = new Map(entries.filter((entry) => !cited.has(entry.key)).map((entry) => [entry.key, entry]))
+    return format(unused, [...unused.keys()].map((key) => ({ keys: [key] }))).bibliography
+  }, [showUncited, entries, order, format]);
+  const entryRow = ({ key, html }: { key: string; html: string }, dim = false) => {
+    const { label, body } = bibliographyContent(html);
+    const marker = dim && numeric ? '–' : label;
     return (
       <li key={key} className={cn('ul-bib-item group relative', dim && 'opacity-45')} title={dim ? 'Never cited: not in the PDF' : undefined}>
-        {label !== undefined ? <span className="ul-bib-label">{label}</span> : null}
-        <span className="ul-bib-body"><BibliographyRuns runs={runs} /></span>
+        {marker !== undefined ? <span className="ul-bib-label">{marker}</span> : null}
+        <span className="ul-bib-body">{body}</span>
         {/* The key and Edit float over the entry's end, so they take no room on the page. */}
         {!readOnly && (
           <span {...uiProps} className="absolute top-0 right-0 hidden items-center gap-1 rounded-md bg-(--ul-bg) pl-1 shadow-sm group-hover:flex">
@@ -229,7 +239,11 @@ export function BibliographyElement(props: PlateElementProps) {
             )}
           </BlockEditorPopover>
         )}
-        {!parsed.success ? (
+        {pending ? (
+          <p role="status" data-csl-pending>Formatting references…</p>
+        ) : failed ? (
+          <p role="status" data-print-problem="The bibliography style could not load.">References unavailable</p>
+        ) : !parsed.success ? (
           <p role="alert" data-underleaf-ui="" className="text-destructive">Invalid bibliography data. Fix it in the data editor.</p>
         ) : (
           <>
@@ -238,9 +252,9 @@ export function BibliographyElement(props: PlateElementProps) {
               <p data-underleaf-ui="" data-ul-hint="" className="text-muted-foreground">{entries!.length === 0 ? 'No references yet. Only cited entries appear in the PDF.' : 'No entry is cited yet, so the PDF shows no reference list.'}</p>
             )}
             {(printed.length > 0 || uncitedEntries.length > 0) && (
-              <ol className={printedNumeric || (printed.length === 0 && numeric) ? 'ul-bib ul-bib-numeric' : 'ul-bib ul-bib-hanging'}>
-                {printed.map((item) => entryRow(item.key, item.label, item.runs))}
-                {uncitedEntries.map((entry) => entryRow(entry.key, numeric ? '–' : undefined, formatBibliographyRuns(entry, style as CitationStyle), true))}
+              <ol className={numeric ? 'ul-bib ul-bib-numeric' : 'ul-bib ul-bib-hanging'}>
+                {primary && printed.map((item) => entryRow(item))}
+                {uncitedEntries.map((entry) => entryRow(entry, true))}
               </ol>
             )}
           </>
@@ -249,12 +263,4 @@ export function BibliographyElement(props: PlateElementProps) {
       {props.children}
     </PlateElement>
   );
-}
-
-/** An entry as print sets it: italics and links kept. */
-function BibliographyRuns({ runs }: { runs: readonly BibliographyRun[] }) {
-  return <>{runs.map((run, index) => {
-    const text = run.italic ? <i>{run.text}</i> : run.text;
-    return run.href ? <a key={index} href={run.href} target="_blank" rel="noreferrer">{text}</a> : <span key={index}>{text}</span>;
-  })}</>;
 }

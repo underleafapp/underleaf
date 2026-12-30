@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "chartType": {
+      "type": "string",
+      "enum": ["bar", "horizontalBar", "stackedBar", "stackedHorizontalBar", "line", "area", "scatter", "pie", "donut"]
+    },
+    "title": { "type": "string" },
+    "labels": { "type": "array", "items": { "type": "string" } },
+    "datasets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "label": { "type": "string" },
+          "data": { "type": "array", "items": { "type": "number" } },
+          "color": { "type": "string" },
+          "points": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                { "type": "array", "prefixItems": [{ "type": "number" }, { "type": "number" }], "minItems": 2, "maxItems": 2 },
+                {
+                  "type": "object",
+                  "properties": { "x": { "type": "number" }, "y": { "type": "number" } },
+                  "required": ["x", "y"]
+                }
+              ]
+            }
+          },
+          "colors": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["data"]
+      }
+    },
+    "caption": { "type": "string" }
+  },
+  "required": ["labels", "datasets"]
+}

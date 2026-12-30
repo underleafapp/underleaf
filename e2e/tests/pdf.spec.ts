@@ -124,8 +124,7 @@ test("A paragraph many pages long prints on every page", async ({ app, page }) =
   texts.slice(0, -1).forEach((text, index) => expect((text.match(/T[Jj]\b/g) ?? []).length, `page ${index + 1}`).toBeGreaterThan(20))
 })
 
-/** Prints the open document through the app and returns its text, page by page (poppler's pdftotext). */
-async function printedText(app: { saved(): Promise<Record<string, unknown>>; path: string; pdfDir: string }, page: import("@playwright/test").Page): Promise<string[]> {
+async function printFile(app: { saved(): Promise<Record<string, unknown>>; path: string; pdfDir: string }, page: import("@playwright/test").Page): Promise<string> {
   for (const file of readdirSync(app.pdfDir)) rmSync(path.join(app.pdfDir, file))
   await page.evaluate(async (doc) => {
     const bridge = (window as unknown as { __UNDERLEAF_APP__: { pdf: { render(r: unknown): Promise<{ token: string }>; save(t: string): Promise<boolean> } } }).__UNDERLEAF_APP__
@@ -133,8 +132,34 @@ async function printedText(app: { saved(): Promise<Record<string, unknown>>; pat
     await bridge.pdf.save(result.token)
   }, { ...(await app.saved()), path: app.path })
   const [file] = readdirSync(app.pdfDir)
-  return execFileSync("pdftotext", ["-layout", path.join(app.pdfDir, file), "-"], { encoding: "utf8" }).split("\f").filter((text) => text.trim() !== "")
+  return path.join(app.pdfDir, file)
 }
+
+/** Prints the open document through the app and returns its text, page by page (poppler's pdftotext). */
+async function printedText(app: Parameters<typeof printFile>[0], page: import("@playwright/test").Page): Promise<string[]> {
+  return execFileSync("pdftotext", ["-layout", await printFile(app, page), "-"], { encoding: "utf8" }).split("\f").filter((text) => text.trim() !== "")
+}
+
+test("Print waits for graph samples and CSL citation formatting", async ({ app, page }) => {
+  const empty = [{ text: "" }]
+  const entry = { type: "book", authors: ["Smith, Jane"], year: 2020 }
+  await app.openPages([
+    { type: "p", children: [{ text: "See " }, { type: "cite", keys: ["first"], children: empty }, { text: " and " }, { type: "cite", keys: ["second"], children: empty }] },
+    { type: "plot", title: "Pendulum trace", functions: [{ expression: "sin(x)" }], xAxisLabel: "Time in seconds", children: empty },
+    { type: "bibliography", style: "apa", entries: [{ ...entry, key: "first", title: "Applied motion" }, { ...entry, key: "second", title: "Periodic motion" }], children: empty },
+  ])
+  const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs")
+  const pdf = await getDocument({ data: new Uint8Array(readFileSync(await printFile(app, page))) }).promise
+  try {
+    const { items } = await (await pdf.getPage(1)).getTextContent()
+    const text = items.flatMap((item) => "str" in item ? [item.str] : []).join(" ").replace(/\s+/g, " ")
+    expect(text).toMatch(/\(Smith, 2020a\).*\(Smith, 2020b\)/)
+    expect(text).toContain("Applied motion")
+    expect(text).toContain("Time in seconds")
+  } finally {
+    await pdf.destroy()
+  }
+})
 
 // GitHub issue 137: what fell at a page's foot was pushed out of the page's box by print and never printed.
 test("Every line at every page break prints, once", async ({ app, page }) => {

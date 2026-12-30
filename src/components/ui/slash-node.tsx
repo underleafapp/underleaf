@@ -298,7 +298,6 @@ const MARKDOWN_HINTS: Record<string, string> = {
 const allItems: SlashItem[] = itemSets.flatMap(({ group, items }) =>
   items.map((item) => ({ ...item, group }))
 );
-const itemByValue = new Map(allItems.map((item) => [item.value, item]));
 
 /**
  * How well an item answers the query: the name first, then the words inside
@@ -320,11 +319,6 @@ export function scoreSlashItem(
   if (keywords.some((keyword) => keyword.includes(query))) return 20;
   return 0;
 }
-
-const slashFilter = (
-  item: { value: string; label?: string; keywords?: string[] },
-  search: string
-) => scoreSlashItem(itemByValue.get(item.value) ?? item, search) > 0;
 
 /** Blocks that only live at the top level of the page, not inside a table cell. */
 export function isTopLevelOnlyBlock(value: string): boolean {
@@ -352,26 +346,24 @@ export function SlashInputElement(
   const searching = search.trim().length > 0;
   const inCell = !!editor.api.above({ at: editor.api.findPath(element) ?? undefined, match: { type: [KEYS.td, KEYS.th] } });
   const available = inCell ? allItems.filter((item) => !isTopLevelOnlyBlock(item.value)) : allItems;
+  const filtered = searching ? rankSlashItems(search, available) : available;
 
-  const renderItem = ({ focusEditor, group, icon, keywords, label, value, onSelect }: SlashItem) => (
+  const renderItem = (item: SlashItem) => (
     <InlineComboboxItem
-      key={value}
-      value={value}
-      onClick={() => onSelect(editor, value)}
-      label={label}
-      group={group}
-      focusEditor={focusEditor}
-      keywords={keywords}
+      key={item.value}
+      value={item}
+      onClick={() => item.onSelect(editor, item.value)}
+      focusEditor={item.focusEditor}
       native
       className="[&_svg]:size-4"
     >
       {/* A menu row as the system draws one: the icon in the text's color, the name, and the shortcut in gray at the end. */}
-      <span className="flex shrink-0 items-center opacity-80">{icon}</span>
-      <span className="truncate">{label}</span>
+      <span className="flex shrink-0 items-center opacity-80">{item.icon}</span>
+      <span className="truncate">{item.label}</span>
       {searching ? (
-        <span data-menu-hint className="ml-auto pl-4 text-muted-foreground">{group}</span>
-      ) : MARKDOWN_HINTS[value] ? (
-        <span data-menu-hint className="ml-auto pl-4 text-muted-foreground">{MARKDOWN_HINTS[value]}</span>
+        <span data-menu-hint className="ml-auto pl-4 text-muted-foreground">{item.group}</span>
+      ) : MARKDOWN_HINTS[item.value] ? (
+        <span data-menu-hint className="ml-auto pl-4 text-muted-foreground">{MARKDOWN_HINTS[item.value]}</span>
       ) : null}
     </InlineComboboxItem>
   );
@@ -383,7 +375,9 @@ export function SlashInputElement(
         trigger="/"
         value={search}
         setValue={setSearch}
-        filter={slashFilter}
+        items={available}
+        filteredItems={filtered}
+        showEmpty
       >
         <InlineComboboxInput aria-label="Search blocks to insert" />
 
@@ -392,7 +386,7 @@ export function SlashInputElement(
 
           {/* A search lists the best match first; browsing keeps the groups. */}
           {searching
-            ? rankSlashItems(search, available).map(renderItem)
+            ? filtered.map(renderItem)
             : itemSets.filter(({ group }) => available.some((item) => item.group === group)).map(({ group }, index) => (
                 <InlineComboboxGroup key={group} className="pb-0">
                   {index > 0 && <div role="separator" className="native-menu-separator" />}

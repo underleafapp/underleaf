@@ -1,6 +1,5 @@
 //! Turns Underleaf-only syntax (`{#id}`, citations, captured fences) into
-//! sentinels so the standard Markdown parser sees ordinary Markdown
-//! (`underleaf-md-preprocess.ts`).
+//! sentinels so the standard Markdown parser sees ordinary Markdown.
 
 use std::collections::HashSet;
 use std::sync::LazyLock;

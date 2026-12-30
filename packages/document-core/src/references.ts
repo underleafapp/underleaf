@@ -142,9 +142,8 @@ export function referenceTypeOf(node: Record<string, unknown>): string | undefin
   return node.type === "theorem" && node.kind === "proof" ? "proof" : node.type
 }
 
-function walk(content: unknown): Visit[] {
-  const visits: Visit[] = []
-  if (!Array.isArray(content)) return visits
+function* walk(content: unknown): Generator<Visit> {
+  if (!Array.isArray(content)) return
   const pending: Visit[] = []
   for (let index = content.length - 1; index >= 0; index -= 1) {
     const node = content[index]
@@ -152,7 +151,7 @@ function walk(content: unknown): Visit[] {
   }
   while (pending.length > 0) {
     const current = pending.pop()!
-    visits.push(current)
+    yield current
     const children = current.node.children
     if (!Array.isArray(children)) continue
     for (let index = children.length - 1; index >= 0; index -= 1) {
@@ -160,12 +159,15 @@ function walk(content: unknown): Visit[] {
       if (isRecord(child) && typeof child.type === "string") pending.push({ node: child, topId: current.topId })
     }
   }
-  return visits
+}
+
+export function findBibliography(content: unknown) {
+  for (const { node } of walk(content)) if (node.type === "bibliography") return node
 }
 
 /** Resolve every ref and citation once, for renderers. */
 export function buildReferenceIndex(content: unknown): ReferenceIndex {
-  const visits = walk(content)
+  const visits = [...walk(content)]
   const types = new Map<string, string>()
   for (const { node } of visits) {
     if (typeof node.id === "string" && typeof node.type === "string") types.set(node.id, referenceTypeOf(node) ?? node.type)

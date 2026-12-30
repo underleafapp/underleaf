@@ -437,3 +437,18 @@ it('B83: selected HTML text keeps tabs, repeated spaces and soft breaks on reimp
   const text = 'Spaced   words\tand tabs\nsoft break'
   expect(htmlToPlateValue(await plateToHtml([{ id: 'spaces', type: 'p', children: [{ text }] }]))[0].children).toEqual([{ text }])
 })
+
+it('resolves CSL citations and samples plot curves before static export', async () => {
+  const stub = [{ text: '' }]
+  const html = await plateToHtml([
+    { id: 'p', type: 'p', children: [{ text: 'See ' }, { id: 'cite', type: 'cite', keys: ['k'], children: stub }] },
+    { id: 'callout', type: 'callout', children: [
+      { id: 'bib', type: 'bibliography', style: 'apa', entries: [{ key: 'k', type: 'book', title: 'On graphs', authors: ['Lee, Kim'], year: 2021 }], children: stub },
+    ] },
+    { id: 'plot', type: 'plot', functions: [{ expression: '2x^2' }], children: stub },
+  ])
+  const document = new DOMParser().parseFromString(html, 'text/html')
+  expect(document.querySelector('[data-block-id="p"]')?.textContent).toContain('See (Lee, 2021)')
+  expect(document.querySelector('li i')?.textContent).toBe('On graphs')
+  expect(document.querySelector('svg path')?.getAttribute('d')).toMatch(/^M/)
+})
