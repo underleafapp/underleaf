@@ -13,8 +13,7 @@
 //!   editor-linger --port <n>`), which serves on until no page has asked anything for a few minutes.
 
 use std::collections::BTreeMap;
-use std::io::{Read, Write};
-use std::net::TcpStream;
+use std::io::Write;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -101,20 +100,20 @@ impl Kept {
 /// Asks the server on `port` to hand it over. `Some(documents it served)` once it agreed (it then frees the
 /// port within a moment); `None` when nothing answers there as an Underleaf editor with this key.
 pub fn ask_handoff(port: u16, key: &str) -> Option<Vec<String>> {
-    let address = std::net::SocketAddr::from(([127, 0, 0, 1], port));
-    let mut stream = TcpStream::connect_timeout(&address, Duration::from_secs(2)).ok()?;
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-    let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
-    let request = format!("POST /api/handoff HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-Underleaf-Key: {key}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-    stream.write_all(request.as_bytes()).ok()?;
-    let mut answer = Vec::new();
-    // Bounded: whatever else listens there may send anything.
-    stream.take(1024 * 1024).read_to_end(&mut answer).ok()?;
-    let answer = String::from_utf8_lossy(&answer);
-    if !answer.starts_with("HTTP/1.1 200") {
+    let agent = ureq::Agent::config_builder()
+        .proxy(None)
+        .max_redirects(0)
+        .timeout_connect(Some(Duration::from_secs(2)))
+        .timeout_global(Some(Duration::from_secs(5)))
+        .build().new_agent();
+    let mut answer = agent.post(format!("http://127.0.0.1:{port}/api/handoff"))
+        .header("X-Underleaf-Key", key)
+        .header("Connection", "close")
+        .send_empty().ok()?;
+    if answer.status() != 200 {
         return None;
     }
-    let body: Value = serde_json::from_str(answer.split_once("\r\n\r\n")?.1).ok()?;
+    let body: Value = answer.body_mut().with_config().limit(1024 * 1024).read_json().ok()?;
     if body["handedOff"] != json!(true) {
         return None;
     }
@@ -173,6 +172,7 @@ pub fn spawn_linger(port: u16) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Read;
 
     #[test]
     fn kept_state_reads_what_it_can() {

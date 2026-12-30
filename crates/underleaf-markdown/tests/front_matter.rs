@@ -51,3 +51,20 @@ fn front_matter_matches_the_typescript_codec() {
     }
     assert!(failures.is_empty(), "{} of {} differ\n{}", failures.len(), cases.len(), failures.join("\n"));
 }
+
+#[test]
+fn reads_multiline_yaml_without_coercing_text_fields() {
+    let split = to_json(split_front_matter("---\ntitle: 001\nabstract: |-\n  # Literal heading\n  Second line.\nkeywords: [\n  alpha,\n  \"beta, gamma\",\n]\nnumber-sections: yes\n---\nBody"));
+    assert_eq!(split["frontMatter"]["title"], "001");
+    assert_eq!(split["frontMatter"]["abstract"], "# Literal heading\nSecond line.");
+    assert_eq!(split["frontMatter"]["keywords"], json!(["alpha", "beta, gamma"]));
+    assert_eq!(split["numberSections"], true);
+    assert_eq!(split["rest"], "Body");
+}
+
+#[test]
+fn refuses_yaml_aliases_without_losing_the_document_body() {
+    let split = to_json(split_front_matter("---\ntitle: &name Name\nsubtitle: *name\n---\nBody"));
+    assert_eq!(split["kind"], "invalid");
+    assert_eq!(split["rest"], "Body");
+}

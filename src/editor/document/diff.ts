@@ -1,3 +1,5 @@
+import { diffArrays } from "diff"
+
 export interface DiffTextToken {
   type: "equal" | "added" | "removed"
   text: string
@@ -36,40 +38,9 @@ export function diffInlineText(oldText: string, newText: string): InlineTextDiff
     }
   }
 
-  const rows = oldTokens.length + 1
-  const columns = newTokens.length + 1
-  const lcs = Array.from({ length: rows }, () => new Uint32Array(columns))
-  for (let oldIndex = oldTokens.length - 1; oldIndex >= 0; oldIndex -= 1) {
-    for (let newIndex = newTokens.length - 1; newIndex >= 0; newIndex -= 1) {
-      lcs[oldIndex][newIndex] = oldTokens[oldIndex] === newTokens[newIndex]
-        ? lcs[oldIndex + 1][newIndex + 1] + 1
-        : Math.max(lcs[oldIndex + 1][newIndex], lcs[oldIndex][newIndex + 1])
-    }
-  }
-
-  const tokens: DiffTextToken[] = []
-  const push = (type: DiffTextToken["type"], text: string) => {
-    if (!text) return
-    const previous = tokens[tokens.length - 1]
-    if (previous?.type === type) previous.text += text
-    else tokens.push({ type, text })
-  }
-
-  let oldIndex = 0
-  let newIndex = 0
-  while (oldIndex < oldTokens.length || newIndex < newTokens.length) {
-    if (oldIndex < oldTokens.length && newIndex < newTokens.length && oldTokens[oldIndex] === newTokens[newIndex]) {
-      push("equal", oldTokens[oldIndex])
-      oldIndex += 1
-      newIndex += 1
-    } else if (newIndex < newTokens.length && (oldIndex >= oldTokens.length || lcs[oldIndex][newIndex + 1] >= lcs[oldIndex + 1][newIndex])) {
-      push("added", newTokens[newIndex])
-      newIndex += 1
-    } else {
-      push("removed", oldTokens[oldIndex])
-      oldIndex += 1
-    }
-  }
-
+  const tokens: DiffTextToken[] = diffArrays(oldTokens, newTokens).map(({ added, removed, value }) => ({
+    type: added ? "added" : removed ? "removed" : "equal",
+    text: value.join(""),
+  }))
   return { oldText, newText, tokens }
 }

@@ -7,6 +7,7 @@ use crate::js::utf16_len;
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
+use biblatex::{Pair, ParseErrorKind, RawBibliography, RawChunk, Token};
 use regex::Regex;
 use serde_json::{Map, Value, json};
 
@@ -59,82 +60,42 @@ pub fn head(text: &str, units: usize) -> String {
     out
 }
 
-struct Scanner<'a> {
-    source: &'a str,
-    position: usize,
-}
+static RECORD_START: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"%[^\r\n]*|@([A-Za-z]+)\s*([({])").unwrap());
+static RECOVERY_START: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^[ \t]*@[A-Za-z]+[ \t]*[({]").unwrap());
 
-impl<'a> Scanner<'a> {
-    fn done(&self) -> bool {
-        self.position >= self.source.len()
-    }
-    fn peek(&self) -> Option<char> {
-        self.source[self.position..].chars().next()
-    }
-    fn skip_space(&mut self) {
-        while let Some(c) = self.peek() {
-            if !is_js_space(c) {
-                break;
+/// Frame one record at a time so a syntax error does not discard the rest of
+/// the bibliography. Both outer delimiters are accepted; biblatex reads braces.
+fn record_end(body: &str, close: u8, comment: bool) -> Result<(usize, Vec<(usize, usize)>), &'static str> {
+    let mut braces = 0usize;
+    let mut quoted = None;
+    let mut quote_pairs = Vec::new();
+    let mut bytes = body.bytes().enumerate().peekable();
+    while let Some((index, byte)) = bytes.next() {
+        match byte {
+            b'\\' => { bytes.next(); }
+            b'%' if !comment && braces == 0 && quoted.is_none() => {
+                while bytes.peek().is_some_and(|(_, byte)| *byte != b'\n') { bytes.next(); }
             }
-            self.position += c.len_utf8();
-        }
-    }
-    /// A balanced `{...}` group starting at `{`; the inside with inner braces intact.
-    fn braced(&mut self) -> Result<&'a str, String> {
-        let start = self.position + 1;
-        let mut depth = 0;
-        for (offset, byte) in self.source.as_bytes()[self.position..].iter().enumerate() {
-            match byte {
-                b'{' => depth += 1,
-                b'}' => {
-                    depth -= 1;
-                    if depth == 0 {
-                        let index = self.position + offset;
-                        self.position = index + 1;
-                        return Ok(&self.source[start..index]);
+            b'"' if !comment => {
+                if braces == 0 {
+                    match quoted.take() {
+                        Some((start, true)) => quote_pairs.push((start, index)),
+                        Some((_, false)) => {}
+                        None => quoted = Some((index, false)),
                     }
+                } else if let Some((_, nested_quote)) = &mut quoted {
+                    *nested_quote = true;
                 }
-                _ => {}
             }
+            b'{' => braces += 1,
+            b'}' if braces > 0 => braces -= 1,
+            byte if byte == close && braces == 0 && quoted.is_none() => return Ok((index, quote_pairs)),
+            _ => {}
         }
-        Err("Unbalanced braces: a value is never closed".into())
     }
-    fn quoted(&mut self) -> Result<&'a str, String> {
-        let start = self.position + 1;
-        let mut depth = 0usize;
-        for (offset, byte) in self.source.as_bytes()[start..].iter().enumerate() {
-            match byte {
-                b'{' => depth += 1,
-                b'}' => depth = depth.saturating_sub(1),
-                b'"' if depth == 0 => {
-                    let index = start + offset;
-                    self.position = index + 1;
-                    return Ok(&self.source[start..index]);
-                }
-                _ => {}
-            }
-        }
-        Err("Unterminated quoted value".into())
-    }
-    /// Read until one of `stops` at brace depth zero (the stop character is not consumed).
-    fn until(&mut self, stops: &str) -> &'a str {
-        let start = self.position;
-        let mut depth = 0usize;
-        while let Some(c) = self.peek() {
-            if c == '{' {
-                depth += 1;
-            } else if c == '}' {
-                if depth == 0 && stops.contains('}') {
-                    break;
-                }
-                depth = depth.saturating_sub(1);
-            } else if depth == 0 && stops.contains(c) {
-                break;
-            }
-            self.position += c.len_utf8();
-        }
-        &self.source[start..self.position]
-    }
+    Err(if quoted.is_some() { "Unterminated quoted value" }
+        else if braces > 0 { "Unbalanced braces: a value is never closed" }
+        else { "Entry is never closed" })
 }
 
 struct Context<'a> {
@@ -149,52 +110,36 @@ impl Context<'_> {
     }
 }
 
-fn read_value(scanner: &mut Scanner, context: &mut Context) -> Result<String, String> {
+fn resolve_value(field: &biblatex::Field<'_>, context: &mut Context) -> String {
     let mut value = String::new();
-    loop {
-        if utf16_len(&value) > MAX_VALUE_LENGTH {
-            value = head(&value, MAX_VALUE_LENGTH);
+    let mut remaining = MAX_VALUE_LENGTH;
+    for chunk in field {
+        let text = match chunk.v {
+            RawChunk::Normal(text) => std::borrow::Cow::Borrowed(text),
+            RawChunk::Abbreviation(name) => {
+                let lowered = name.to_lowercase();
+                if let Some(text) = context.macros.get(&lowered) {
+                    std::borrow::Cow::Borrowed(text.as_str())
+                } else if let Some(text) = month_macro(&lowered) {
+                    std::borrow::Cow::Owned(text)
+                } else {
+                    context.warn("bibtex-syntax", format!("Undefined @string macro \"{name}\" was used as literal text."));
+                    std::borrow::Cow::Borrowed(name)
+                }
+            }
+        };
+        let units = utf16_len(&text);
+        if units > remaining {
+            value.push_str(&head(&text, remaining));
             if !context.diagnostics.iter().any(|d| d.code == "bibtex-syntax" && d.message.starts_with("A value longer")) {
                 context.warn("bibtex-syntax", format!("A value longer than {MAX_VALUE_LENGTH} characters was cut short."));
             }
+            break;
         }
-        scanner.skip_space();
-        match scanner.peek() {
-            Some('{') => value.push_str(scanner.braced()?),
-            Some('"') => value.push_str(scanner.quoted()?),
-            _ => {
-                let mut word = String::new();
-                for c in scanner.source[scanner.position..].chars() {
-                    if is_js_space(c) || ",#{}()\"=".contains(c) || utf16_len(&word) + c.len_utf16() > 256 {
-                        break;
-                    }
-                    word.push(c);
-                }
-                if word.is_empty() {
-                    return Err("A field has no value".into());
-                }
-                scanner.position += word.len();
-                if word.bytes().all(|b| b.is_ascii_digit()) {
-                    value.push_str(&word);
-                } else {
-                    let lowered = word.to_lowercase();
-                    match context.macros.get(&lowered).cloned().or_else(|| month_macro(&lowered)) {
-                        Some(text) => value.push_str(&text),
-                        None => {
-                            context.warn("bibtex-syntax", format!("Undefined @string macro \"{word}\" was used as literal text."));
-                            value.push_str(&word);
-                        }
-                    }
-                }
-            }
-        }
-        scanner.skip_space();
-        if scanner.peek() == Some('#') {
-            scanner.position += 1;
-        } else {
-            return Ok(value);
-        }
+        value.push_str(&text);
+        remaining -= units;
     }
+    value
 }
 
 type Fields = Vec<(String, String)>;
@@ -203,40 +148,52 @@ fn field_value<'a>(fields: &'a Fields, name: &str) -> Option<&'a String> {
     fields.iter().find(|(n, _)| n == name).map(|(_, v)| v)
 }
 
-/// Parse `name = value, …` up to the closing delimiter; duplicate names keep the first.
-fn read_fields(scanner: &mut Scanner, context: &mut Context, close: char) -> Result<Fields, String> {
+fn resolve_fields(pairs: Vec<Pair<'_>>, context: &mut Context) -> Fields {
     let mut fields: Fields = Vec::new();
-    loop {
-        scanner.skip_space();
-        if scanner.done() {
-            return Err("Entry is never closed".into());
-        }
-        let c = scanner.peek().unwrap();
-        if c == close {
-            scanner.position += 1;
-            return Ok(fields);
-        }
-        if c == ',' {
-            scanner.position += 1;
-            continue;
-        }
-        let name = scanner.until("=,})").trim_matches(is_js_space).to_lowercase();
-        if scanner.peek() != Some('=') {
-            context.warn("bibtex-syntax", format!("Skipped malformed field \"{}\" with no \"=\".", head(&name, 40)));
-            // Step over a stray `}` or `)` that does not close this entry, so the loop always moves on.
-            if let Some(stray) = scanner.peek().filter(|&c| c != close && c != ',') {
-                scanner.position += stray.len_utf8();
-            }
-            continue;
-        }
-        scanner.position += 1;
-        let value = read_value(scanner, context)?;
+    for pair in pairs {
+        let name = pair.key.v.to_lowercase();
+        let value = resolve_value(&pair.value.v, context);
         if field_value(&fields, &name).is_some() {
             context.warn("bibtex-syntax", format!("Field \"{name}\" appears twice; the first value is used."));
         } else {
             fields.push((name, value));
         }
     }
+    fields
+}
+
+/// Recover a bare field name between commas, a common error in pasted lists.
+fn skip_bare_field(input: &mut String, at: usize, context: &mut Context) -> bool {
+    if !input[at..].starts_with([',', '}']) {
+        return false;
+    }
+    let Some((before, bare)) = input[..at].rsplit_once(',') else { return false };
+    let name = bare.trim_matches(is_js_space);
+    if name.is_empty() || name.chars().any(|ch| !(ch.is_alphanumeric() || "_-".contains(ch))) {
+        return false;
+    }
+    context.warn("bibtex-syntax", format!("Skipped malformed field \"{}\" with no \"=\".", head(&name.to_lowercase(), 40)));
+    input.replace_range(before.len()..at, "");
+    true
+}
+
+fn read_record(mut input: String, abbreviations: bool, context: &mut Context) -> Result<Fields, String> {
+    for _ in 0..32 {
+        match RawBibliography::parse(&input) {
+            Ok(mut raw) => {
+                let pairs = if abbreviations { raw.abbreviations } else { raw.entries.pop().map_or_else(Vec::new, |entry| entry.v.fields) };
+                return Ok(resolve_fields(pairs, context));
+            }
+            Err(error) => {
+                if error.kind != ParseErrorKind::Expected(Token::Equals)
+                    || !skip_bare_field(&mut input, error.span.start, context)
+                {
+                    return Err(error.to_string());
+                }
+            }
+        }
+    }
+    Err("Too many malformed fields in one entry".into())
 }
 
 static URL_IN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?i)https?://[^\s{}<>"]+"#).unwrap());
@@ -302,7 +259,7 @@ impl Converter<'_> {
     }
 }
 
-fn convert_entry(kind: &str, key: &str, fields: &Fields, diagnostics: &mut Vec<BibtexDiagnostic>) -> Option<Value> {
+fn invalid_key(key: &str, diagnostics: &mut Vec<BibtexDiagnostic>) -> bool {
     if check(&citation_key(), &json!(key)).is_some() {
         diagnostics.push(BibtexDiagnostic {
             code: "bibtex-invalid-entry",
@@ -310,8 +267,12 @@ fn convert_entry(kind: &str, key: &str, fields: &Fields, diagnostics: &mut Vec<B
             severity: "error",
             message: format!("Citation key \"{}\" is invalid: {}. The entry was skipped.", head(key, 80), citation_key_rule()),
         });
-        return None;
+        return true;
     }
+    false
+}
+
+fn convert_entry(kind: &str, key: &str, fields: &Fields, diagnostics: &mut Vec<BibtexDiagnostic>) -> Option<Value> {
     let mapped = mapped_type(kind);
     if mapped.is_none() {
         diagnostics.push(BibtexDiagnostic { code: "bibtex-unmapped-field", key: Some(key.to_string()), severity: "warning", message: format!("Entry type @{kind} has no direct equivalent and was imported as misc.") });
@@ -428,67 +389,76 @@ fn in_schema_order(candidate: &Map<String, Value>) -> Map<String, Value> {
 pub fn parse_bibtex(source: &str) -> BibtexParseResult {
     let mut entries = Vec::new();
     let mut diagnostics = Vec::new();
-    let mut scanner = Scanner { source: source.strip_prefix('\u{feff}').unwrap_or(source), position: 0 };
     let mut macros: HashMap<String, String> = HashMap::new();
     let mut seen: HashSet<String> = HashSet::new();
-    while let Some(at) = scanner.source[scanner.position..].find('@') {
-        scanner.position += at + 1;
-        let kind: String = scanner.source[scanner.position..].chars().take(40).take_while(char::is_ascii_alphabetic).collect();
-        if kind.is_empty() {
+    let mut rest = source;
+    let mut recovering = false;
+    while let Some(start) = RECORD_START.captures(rest) {
+        rest = &rest[start.get(0).unwrap().end()..];
+        let Some(kind) = start.get(1).map(|m| m.as_str().to_ascii_lowercase()) else { continue };
+        let close = if &start[2] == "(" { b')' } else { b'}' };
+        let comment = kind == "comment";
+        let skip = comment || kind == "preamble";
+        let abbreviation = kind == "string";
+        // After an unclosed record, use the next entry on its own line as a
+        // boundary. Repeated malformed records then take one pass, not one
+        // scan to the end of the file for each record.
+        let boundary = if recovering { RECOVERY_START.find(rest) } else { None };
+        let candidate = boundary.map_or(rest, |next| &rest[..next.start()]);
+        let key = (!skip && !abbreviation).then(|| {
+            candidate.split([',', close as char]).next().unwrap_or("").trim_matches(is_js_space).to_owned()
+        });
+        let (body, quote_pairs) = match record_end(candidate, close, comment) {
+            Ok((end, quote_pairs)) => {
+                let body = &rest[..end];
+                rest = &rest[end + 1..];
+                (body, quote_pairs)
+            }
+            Err(message) => {
+                let next = boundary.or_else(|| RECOVERY_START.find(rest));
+                let suffix = if next.is_some() { "the entry was skipped." } else { "parsing stopped at this entry." };
+                diagnostics.push(BibtexDiagnostic { code: "bibtex-syntax", key, severity: "error", message: format!("{message}; {suffix}") });
+                let Some(next) = next else { break };
+                recovering = true;
+                rest = &rest[next.start()..];
+                continue;
+            }
+        };
+        if skip { continue; }
+        if key.as_deref().is_some_and(|key| invalid_key(key, &mut diagnostics)) {
             continue;
         }
-        scanner.position += kind.len();
-        scanner.skip_space();
-        let open = scanner.peek();
-        if open != Some('{') && open != Some('(') {
-            continue;
+        let separator = if !abbreviation && !body.contains(',') { "," } else { "" };
+        let mut input = format!("@{kind}{{{body}{separator}}}");
+        // biblatex closes quoted fields at the first unescaped quote. A
+        // braced field is equivalent here and preserves quotes in groups.
+        let body_start = kind.len() + 2;
+        for (open, close) in quote_pairs {
+            input.replace_range(body_start + open..=body_start + open, "{");
+            input.replace_range(body_start + close..=body_start + close, "}");
         }
-        let close = if open == Some('{') { '}' } else { ')' };
-        let lower = kind.to_lowercase();
-        let mut context = Context { macros: &mut macros, diagnostics: &mut diagnostics, key: None };
-        let outcome: Result<(), String> = (|| {
-            if lower == "comment" || lower == "preamble" {
-                if open == Some('{') {
-                    scanner.braced()?;
-                } else {
-                    let found = scanner.source[scanner.position..].find(')').map(|i| scanner.position + i + 1).unwrap_or(0);
-                    scanner.position = scanner.position.max(found);
-                }
-                return Ok(());
+        let mut context = Context { macros: &mut macros, diagnostics: &mut diagnostics, key };
+        let fields = match read_record(input, abbreviation, &mut context) {
+            Ok(fields) => fields,
+            Err(message) => {
+                context.diagnostics.push(BibtexDiagnostic { code: "bibtex-syntax", key: context.key, severity: "error", message: format!("{message}; the entry was skipped.") });
+                continue;
             }
-            scanner.position += 1;
-            if lower == "string" {
-                for (name, value) in read_fields(&mut scanner, &mut context, close)? {
-                    context.macros.insert(name, value);
-                }
-                return Ok(());
-            }
-            scanner.skip_space();
-            let key = scanner.until(&format!(",{close}")).trim_matches(is_js_space).to_string();
-            context.key = Some(key.clone());
-            if scanner.peek() == Some(',') {
-                scanner.position += 1;
-            }
-            let fields = read_fields(&mut scanner, &mut context, close)?;
-            if seen.contains(&key) {
-                context.diagnostics.push(BibtexDiagnostic {
-                    code: "bibtex-duplicate-key",
-                    key: Some(key.clone()),
-                    severity: "warning",
-                    message: format!("Duplicate citation key \"{key}\" in the BibTeX source; the later entry was skipped."),
-                });
-                return Ok(());
-            }
-            if let Some(entry) = convert_entry(&lower, &key, &fields, context.diagnostics) {
-                seen.insert(key);
-                entries.push(entry);
-            }
-            Ok(())
-        })();
-        if let Err(message) = outcome {
-            let key = context.key.clone();
-            diagnostics.push(BibtexDiagnostic { code: "bibtex-syntax", key, severity: "error", message: format!("{message}; parsing stopped at this entry.") });
-            break;
+        };
+        let Some(key) = context.key else {
+            macros.extend(fields);
+            continue;
+        };
+        if seen.contains(&key) {
+            diagnostics.push(BibtexDiagnostic {
+                code: "bibtex-duplicate-key",
+                key: Some(key.clone()),
+                severity: "warning",
+                message: format!("Duplicate citation key \"{key}\" in the BibTeX source; the later entry was skipped."),
+            });
+        } else if let Some(entry) = convert_entry(&kind, &key, &fields, &mut diagnostics) {
+            seen.insert(key);
+            entries.push(entry);
         }
     }
     BibtexParseResult { entries, diagnostics }

@@ -5,6 +5,9 @@
  * One drawing serves the editor and the PDF. Every coordinate is a whole number.
  */
 
+import Anser from "anser"
+import stringWidth from "string-width"
+
 export type TerminalTheme = "dark" | "light"
 export type TerminalChrome = "mac" | "plain" | "none"
 
@@ -77,8 +80,6 @@ interface Cell {
   role: Role
 }
 
-const PLAIN: Style = { bold: false, dim: false, italic: false, underline: false, inverse: false }
-
 // Escapes written out as text (an agent's JSON or a pasted script) become the real thing.
 const WRITTEN_ESCAPE = /(?:\\x1[bB]|\\033|\\e|\\u001[bB]|␛)(?=\[)/g
 const PROMPT = /^((?:[A-Za-z0-9_.-]+@[A-Za-z0-9_.-]+(?::[^\s$#%❯]*)?[ ]?)?)([$%❯#]|>>>)(?:[ ](.*))?$/
@@ -116,106 +117,55 @@ function color256(n: number, palette: Palette): string | undefined {
   return `#${hex2(gray)}${hex2(gray)}${hex2(gray)}`
 }
 
-function applySgr(style: Style, params: string, palette: Palette): Style {
-  const codes = params === "" ? [0] : params.split(/[;:]/).map((p) => (p === "" ? 0 : /^[0-9]+$/.test(p) ? Math.min(Number(p), 1e9) : -1))
-  let next = { ...style }
-  for (let i = 0; i < codes.length; i++) {
-    const code = codes[i]
-    if (code === 0) next = { ...PLAIN }
-    else if (code === 1) next.bold = true
-    else if (code === 2) next.dim = true
-    else if (code === 3) next.italic = true
-    else if (code === 4) next.underline = true
-    else if (code === 7) next.inverse = true
-    else if (code === 22) { next.bold = false; next.dim = false }
-    else if (code === 23) next.italic = false
-    else if (code === 24) next.underline = false
-    else if (code === 27) next.inverse = false
-    else if (code >= 30 && code <= 37) next.fg = palette.ansi[code - 30]
-    else if (code >= 90 && code <= 97) next.fg = palette.ansi[code - 90 + 8]
-    else if (code >= 40 && code <= 47) next.bg = palette.ansi[code - 40]
-    else if (code >= 100 && code <= 107) next.bg = palette.ansi[code - 100 + 8]
-    else if (code === 39) delete next.fg
-    else if (code === 49) delete next.bg
-    else if (code === 38 || code === 48) {
-      let value: string | undefined
-      if (codes[i + 1] === 5) {
-        value = color256(codes[i + 2] ?? -1, palette)
-        i += 2
-      } else if (codes[i + 1] === 2) {
-        const [r, g, b] = [codes[i + 2], codes[i + 3], codes[i + 4]]
-        if ([r, g, b].every((v) => Number.isInteger(v) && v >= 0 && v <= 255)) value = `#${hex2(r)}${hex2(g)}${hex2(b)}`
-        i += 4
-      }
-      if (value !== undefined) {
-        if (code === 38) next.fg = value
-        else next.bg = value
-      }
-    }
-  }
-  return next
+const BASIC_COLORS = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"]
+const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" })
+// Keep SGR for Anser. Strip other controls (including OSC titles and links) from
+// the screenshot, and normalize colon-separated SGR used by some terminals.
+const ESCAPE = /\x1b(?:\][^\x07\x1b]*(?:\x07|\x1b\\|$)|\[([0-9;:]*)m|\[[0-?]*[ -/]*(?:[@-~]|$)|[ -/]*[0-~]?)/g
+
+function ansiColor(color: string | null, rgb: string | null, palette: Palette): string | undefined {
+  if (!color) return undefined
+  if (color === "ansi-truecolor" && rgb) return `#${rgb.split(",").map((value) => hex2(Number(value))).join("")}`
+  if (color.startsWith("ansi-palette-")) return color256(Number(color.slice(13)), palette)
+  const bright = color.startsWith("ansi-bright-")
+  const index = BASIC_COLORS.indexOf(color.slice(bright ? 12 : 5))
+  return index < 0 ? undefined : palette.ansi[index + (bright ? 8 : 0)]
 }
 
-/** Wide (two column) characters: CJK, full-width forms and emoji. */
-function charWidth(cp: number): number {
-  if (
-    (cp >= 0x1100 && cp <= 0x115f) || (cp >= 0x2e80 && cp <= 0xa4cf) || (cp >= 0xac00 && cp <= 0xd7a3) ||
-    (cp >= 0xf900 && cp <= 0xfaff) || (cp >= 0xfe30 && cp <= 0xfe6f) || (cp >= 0xff00 && cp <= 0xff60) ||
-    (cp >= 0xffe0 && cp <= 0xffe6) || (cp >= 0x1f300 && cp <= 0x1faff) || (cp >= 0x20000 && cp <= 0x3fffd)
-  ) return 2
-  return 1
-}
-
-/** Reads one line into cells. `style` carries from line to line, as in a real terminal. */
-function parseLine(line: string, style: Style, palette: Palette): { cells: Cell[]; style: Style } {
-  // A carriage return rewinds the line (progress bars): the last piece that has anything in it wins.
-  const pieces = line.split("\r")
-  let chosenIndex = -1
-  pieces.forEach((piece, index) => {
-    if (piece !== "") chosenIndex = index
-  })
-  const chosen = chosenIndex < 0 ? "" : pieces[chosenIndex]
-  let current = style
-  // Escapes in a piece that is dropped still change the colors that follow.
-  for (let index = 0; index < chosenIndex; index++) {
-    for (const m of pieces[index].matchAll(/\x1b\[([0-9;:]*)m/g)) current = applySgr(current, m[1], palette)
-  }
-  const cells: Cell[] = []
+/** Keep the last progress update while carrying styles across carriage returns and lines. */
+function parseLine(line: string, parser: Anser, palette: Palette): Cell[] {
+  let cells: Cell[] = []
   let col = 0
-  const chars = Array.from(chosen)
-  for (let i = 0; i < chars.length; i++) {
-    const ch = chars[i]
-    if (ch === "\x1b") {
-      const next = chars[i + 1]
-      if (next === "[") {
-        let j = i + 2
-        let params = ""
-        while (j < chars.length && /[0-9;:?<=>]/.test(chars[j])) params += chars[j++]
-        while (j < chars.length && /[ -/]/.test(chars[j])) j++
-        const final = chars[j]
-        if (final === "m") current = applySgr(current, params, palette)
-        i = final === undefined ? chars.length : j
-      } else if (next === "]") {
-        let j = i + 2
-        while (j < chars.length && chars[j] !== "\x07" && !(chars[j] === "\x1b" && chars[j + 1] === "\\")) j++
-        i = chars[j] === "\x1b" ? j + 1 : j
-      } else {
-        i += next === undefined ? 0 : 1
+  for (const piece of line.split("\r")) {
+    if (!piece) continue
+    cells = []
+    col = 0
+    const input = piece.replace(ESCAPE, (_, sgr?: string) => sgr === undefined ? "" : `\x1b[${sgr.replace(/([34]8):2::/g, "$1:2:").replaceAll(":", ";")}m`)
+    // Read each run before Anser mutates its active decorations for the next one.
+    for (const chunk of `999m${input}`.split("\x1b[")) {
+      const { content, fg, bg, fg_truecolor, bg_truecolor, decorations } = parser.processChunkJson(chunk, { use_classes: true }, true)
+      const style: Style = {
+        fg: ansiColor(fg, fg_truecolor, palette), bg: ansiColor(bg, bg_truecolor, palette),
+        bold: decorations.includes("bold"), dim: decorations.includes("dim"),
+        italic: decorations.includes("italic"), underline: decorations.includes("underline"),
+        inverse: decorations.includes("reverse"),
       }
-      continue
+      for (const { segment: ch } of GRAPHEMES.segment(content)) {
+        if (ch === "\t") {
+          const stop = (Math.floor(col / 8) + 1) * 8
+          while (col < stop) {
+            cells.push({ ch: " ", width: 1, style, role: "output" })
+            col++
+          }
+        } else if (ch.codePointAt(0)! >= 0x20 && ch !== "\x7f") {
+          const width = stringWidth(ch)
+          cells.push({ ch, width, style, role: "output" })
+          col += width
+        }
+      }
     }
-    if (ch === "\t") {
-      const stop = (Math.floor(col / 8) + 1) * 8
-      while (col < stop) cells.push({ ch: " ", width: 1, style: current, role: "output" }), col++
-      continue
-    }
-    const cp = ch.codePointAt(0) ?? 0
-    if (cp < 0x20 || cp === 0x7f) continue
-    const width = charWidth(cp)
-    cells.push({ ch, width, style: current, role: "output" })
-    col += width
   }
-  return { cells, style: current }
+  return cells
 }
 
 const isPlain = (s: Style) => s.fg === undefined && s.bg === undefined && !s.bold && !s.dim && !s.inverse
@@ -228,7 +178,7 @@ function markPrompt(cells: Cell[]): boolean {
   const prefix = m[1]
   const marker = m[2]
   if (marker === "#" && prefix === "") return false
-  const promptLen = Array.from(prefix + marker).length
+  const promptLen = Array.from(GRAPHEMES.segment(prefix + marker)).length
   const commandStart = promptLen + (m[3] === undefined ? 0 : 1)
   cells.forEach((cell, index) => {
     if (!isPlain(cell.style)) return
@@ -278,15 +228,14 @@ export function renderTerminalSvg(node: Record<string, unknown>): TerminalSvg {
   const normalized = fields.source.replace(/\r\n/g, "\n").replace(WRITTEN_ESCAPE, "\x1b").replace(/\n+$/, "")
   const lines = normalized.split("\n").slice(0, MAX_LINES)
 
-  let style: Style = { ...PLAIN }
+  const parser = new Anser()
   const rows: Cell[][] = []
   let cursorRow = -1
   lines.forEach((line, index) => {
-    const parsed = parseLine(line, style, palette)
-    style = parsed.style
-    const bare = markPrompt(parsed.cells)
+    const cells = parseLine(line, parser, palette)
+    const bare = markPrompt(cells)
     if (bare && index === lines.length - 1) cursorRow = index
-    rows.push(parsed.cells)
+    rows.push(cells)
   })
 
   const widthOf = (cells: Cell[]) => cells.reduce((sum, c) => sum + c.width, 0)

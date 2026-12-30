@@ -44,4 +44,19 @@ describe("renderTerminalSvg", () => {
   it("takes the light theme", () => {
     expect(renderTerminalSvg({ source: "a", theme: "light" }).svg).toContain("#fafafa")
   })
+
+  it("keeps styles across progress updates and resets them in sequence", () => {
+    const { svg } = renderTerminalSvg({ source: `${E}[31;1mprogress\rready\nstill ${E}[32;0mplain ${E}[38:2::90:120:150mcolor` })
+    expect(svg).not.toContain("progress")
+    expect(svg).toMatch(/fill="#e5534b"[^>]*font-weight="700"[^>]*>ready</)
+    expect(svg).toMatch(/fill="#e5534b"[^>]*>still</)
+    expect(svg).toMatch(/fill="#d1d7e0"[^>]*>plain</)
+    expect(svg).toContain('fill="#5a7896"')
+  })
+
+  it("measures graphemes instead of counting combining marks and emoji parts", () => {
+    const { width, svg } = renderTerminalSvg({ source: "x".repeat(78) + "e\u0301👩‍🔬Z" })
+    expect(width).toBe(82 * 8 + 32)
+    expect(svg).toContain("e\u0301👩‍🔬Z")
+  })
 })

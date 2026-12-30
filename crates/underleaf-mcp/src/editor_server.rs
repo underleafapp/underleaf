@@ -21,6 +21,7 @@ use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
+use tokio_util::sync::CancellationToken;
 use underleaf_service::contracts::AgentError;
 
 use crate::editor_selection::OpenDocument;
@@ -205,7 +206,7 @@ struct Editor {
     /// This server's own id: a page that sees another one knows it reached a new server and reads the file again.
     instance: String,
     /// Set once the server handed its port to another (editor_lasting.rs): it then answers nothing more.
-    stop: Arc<AtomicBool>,
+    stop: CancellationToken,
     /// When a page last asked anything with the key.
     last_page: Mutex<Instant>,
     pages: Pages,
@@ -334,7 +335,7 @@ fn start_with(port: u16, exact: bool, restored: Option<Restored>) -> Result<Arc<
         (listener, documents)
     };
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
-    let stop = Arc::new(AtomicBool::new(false));
+    let stop = CancellationToken::new();
     let editor = Arc::new(Editor {
         port,
         key,
@@ -356,8 +357,8 @@ fn start_with(port: u16, exact: bool, restored: Option<Restored>) -> Result<Arc<
             }
         });
     }
-    let serving = editor.clone();
-    std::thread::spawn(move || crate::http::serve_until(listener, stop, move |request| serving.answer(request)));
+    crate::http::start(listener, stop, routes::router(editor.clone()))
+        .map_err(|e| format!("Could not start the editor's server: {e}"))?;
     *running = Some(editor.clone());
     Ok(editor)
 }
@@ -374,7 +375,7 @@ pub fn linger(port: u16) -> std::process::ExitCode {
     loop {
         std::thread::sleep(Duration::from_secs(2));
         let idle = editor.last_page.lock().map(|at| at.elapsed()).unwrap_or(LINGER_IDLE);
-        if editor.stop.load(Ordering::SeqCst) || idle >= LINGER_IDLE || started.elapsed() >= LINGER_AT_MOST {
+        if editor.stop.is_cancelled() || idle >= LINGER_IDLE || started.elapsed() >= LINGER_AT_MOST {
             return std::process::ExitCode::SUCCESS;
         }
     }
@@ -452,7 +453,8 @@ mod tests {
 
         let page = get(port, &format!("GET {target} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"));
         assert!(page.starts_with("HTTP/1.1 200"), "{page}");
-        assert!(page.contains(&format!("Set-Cookie: underleaf-{port}={key}; Path=/; HttpOnly; SameSite=Strict")));
+        assert!(page.lines().any(|line| line.split_once(": ").is_some_and(|(name, value)|
+            name.eq_ignore_ascii_case("set-cookie") && value == format!("underleaf-{port}={key}; Path=/; HttpOnly; SameSite=Strict"))));
         assert!(page.contains("\"served\":{") && page.contains("editor"));
         let bare = target.split('?').next().unwrap();
         assert!(get(port, &format!("GET {bare} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n")).starts_with("HTTP/1.1 403"));

@@ -1,6 +1,60 @@
 //! HTTP routes for the local editor. Server lifetime is owned by the parent module.
 use super::*;
-use crate::http::{Request, Response};
+use crate::http::{EditorRequest as Request, read_body};
+use axum::{Extension, Router};
+use axum::extract::State;
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+
+#[derive(Clone, Copy)]
+enum Api {
+    Handoff,
+    Hello,
+    Call,
+    Events,
+    Pdf,
+}
+
+pub(super) fn router(editor: Arc<Editor>) -> Router {
+    Router::new()
+        .route("/api/handoff", post(dispatch).layer(Extension(Api::Handoff)))
+        .route("/api/hello", get(dispatch).layer(Extension(Api::Hello)))
+        .route("/api/call/{command}", post(dispatch).layer(Extension(Api::Call)))
+        .route("/api/events", get(dispatch).layer(Extension(Api::Events)))
+        .route("/api/pdf/{token}", get(dispatch).layer(Extension(Api::Pdf)))
+        .fallback(dispatch)
+        .with_state(editor)
+}
+
+async fn dispatch(
+    State(editor): State<Arc<Editor>>,
+    api: Option<Extension<Api>>,
+    request: axum::extract::Request,
+) -> Response {
+    let api = api.map(|Extension(api)| api);
+    let headers = request.headers();
+    if !editor.host_is_ours(headers) {
+        return text(403, "Not this server.");
+    }
+    let has_key = editor.has_key(headers);
+    match api {
+        Some(Api::Handoff) if headers.contains_key(header::ORIGIN)
+            || request_header(headers, EDITOR_KEY) != Some(editor.key.as_str()) => return refused(),
+        Some(Api::Call) if !editor.same_origin(headers) => {
+            return text(403, "Only the editor page this server serves may call it; requests from other sites are refused.");
+        }
+        Some(_) if !has_key => return refused(),
+        _ => {}
+    }
+    let request = match read_body(request).await {
+        Ok(request) => request,
+        Err(status) => return status.into_response(),
+    };
+    // Engine calls, asset reads and the events long poll are blocking.
+    tokio::task::spawn_blocking(move || editor.answer(&request, api, has_key))
+        .await.unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}
 
 /// The engine commands a served page may send, and only for the documents opened here.
 const COMMANDS: &[&str] = &[
@@ -20,20 +74,35 @@ const COMMANDS: &[&str] = &[
 ];
 
 fn typed(bytes: Vec<u8>, status: u16, kind: &str) -> Response {
-    Response::new(status, bytes).header("Content-Type", kind).header("X-Content-Type-Options", "nosniff").header("Referrer-Policy", "no-referrer")
+    let status = StatusCode::from_u16(status).expect("editor response status");
+    (status, [
+        (header::CONTENT_TYPE, kind),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        (header::REFERRER_POLICY, "no-referrer"),
+    ], bytes).into_response()
 }
 
 fn text(status: u16, message: &str) -> Response {
     typed(message.as_bytes().to_vec(), status, "text/plain; charset=utf-8")
 }
 
+fn refused() -> Response {
+    text(403, "Open the address `underleaf open` printed.")
+}
+
 fn json_error(status: u16, message: &str) -> Response {
-    typed(json!({ "err": message }).to_string().into_bytes(), status, "application/json").header("Cache-Control", "no-store")
+    ([(header::CACHE_CONTROL, "no-store")], typed(json!({ "err": message }).to_string().into_bytes(), status, "application/json")).into_response()
 }
 
 fn json_answer(value: &Value) -> Response {
-    typed(value.to_string().into_bytes(), 200, "application/json").header("Cache-Control", "no-store")
+    ([(header::CACHE_CONTROL, "no-store")], typed(value.to_string().into_bytes(), 200, "application/json")).into_response()
 }
+
+fn request_header(headers: &HeaderMap, name: header::HeaderName) -> Option<&str> {
+    headers.get(name)?.to_str().ok()
+}
+
+const EDITOR_KEY: header::HeaderName = header::HeaderName::from_static("x-underleaf-key");
 
 fn type_of(name: &str) -> &'static str {
     let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
@@ -70,56 +139,43 @@ impl Editor {
         format!("underleaf-{}", self.port)
     }
 
-    fn host_is_ours(&self, request: &Request) -> bool {
-        let Some(host) = request.header("Host").map(str::to_ascii_lowercase) else { return false };
+    fn host_is_ours(&self, headers: &HeaderMap) -> bool {
+        let Some(host) = request_header(headers, header::HOST).map(str::to_ascii_lowercase) else { return false };
         ["127.0.0.1", "localhost", "[::1]"].iter().any(|name| host == format!("{name}:{}", self.port))
     }
 
-    fn has_key(&self, request: &Request) -> bool {
+    fn has_key(&self, headers: &HeaderMap) -> bool {
         let wanted = format!("{}={}", self.cookie_name(), self.key);
-        request.header("X-Underleaf-Key") == Some(self.key.as_str())
-            || request.headers_named("Cookie").any(|cookie| cookie.split(';').any(|c| c.trim() == wanted))
+        request_header(headers, EDITOR_KEY) == Some(self.key.as_str())
+            || headers.get_all(header::COOKIE).iter().filter_map(|value| value.to_str().ok())
+                .any(|cookie| cookie.split(';').any(|c| c.trim() == wanted))
     }
 
     /// A command from another site's page (its Origin is not this server) is refused.
-    fn same_origin(&self, request: &Request) -> bool {
-        match request.header("Origin").map(str::to_ascii_lowercase) {
+    fn same_origin(&self, headers: &HeaderMap) -> bool {
+        match request_header(headers, header::ORIGIN).map(str::to_ascii_lowercase) {
             None => true,
             Some(origin) => ["127.0.0.1", "localhost", "[::1]"].iter().any(|name| origin == format!("http://{name}:{}", self.port)),
         }
     }
 
-    pub(super) fn answer(&self, request: &Request) -> Response {
-        if !self.host_is_ours(request) {
-            return text(403, "Not this server.");
-        }
-        if self.stop.load(Ordering::SeqCst) {
+    fn answer(&self, request: &Request, api: Option<Api>, has_key: bool) -> Response {
+        if self.stop.is_cancelled() {
             // Handed over: the page asks again, on a new connection, and reaches the server that has the port now.
             return text(503, "This editor moved to another Underleaf process. Ask again.");
         }
-        let url = request.target.as_str();
-        if self.has_key(request) {
+        let url = request.uri().path_and_query().map_or("/", |target| target.as_str());
+        if has_key {
             if let Ok(mut at) = self.last_page.lock() {
                 *at = Instant::now();
             }
         }
-        let path = url.split('?').next().unwrap_or("/");
+        let path = request.uri().path();
         let segments: Vec<String> = path.trim_start_matches('/').split('/').map(underleaf_document::percent_decode).collect();
-        let refused = || text(403, "Open the address `underleaf open` printed.");
-        match (request.method.as_str(), segments.first().map(String::as_str)) {
-            // Another Underleaf server of this user's wants the port (editor_lasting.rs): only with the key in the
-            // header (a page from another site cannot send one without asking first, which is refused) and no Origin.
-            ("POST", Some("api")) if segments.len() == 2 && segments[1] == "handoff" => {
-                if request.header("Origin").is_some() || request.header("X-Underleaf-Key") != Some(self.key.as_str()) {
-                    return refused();
-                }
-                self.hand_over()
-            }
+        match api {
+            Some(Api::Handoff) => self.hand_over(),
             // A page that lost its server asks this until one answers that serves its documents.
-            ("GET", Some("api")) if segments.len() == 2 && segments[1] == "hello" => {
-                if !self.has_key(request) {
-                    return refused();
-                }
+            Some(Api::Hello) => {
                 let documents: Vec<String> = self.documents.lock().map(|d| d.keys().cloned().collect()).unwrap_or_default();
                 // `events`: the count to ask for events after, taken before the page reads its files again, so no change between is lost.
                 let events = self.events.after(None, Duration::ZERO).0;
@@ -127,17 +183,11 @@ impl Editor {
                 let sessions: BTreeMap<String, String> = self.documents.lock().map(|d| d.iter().map(|(path, document)| (path.clone(), document.session_id.clone())).collect()).unwrap_or_default();
                 json_answer(&json!({ "instance": self.instance, "version": VERSION, "documents": documents, "sessions": sessions, "events": events }))
             }
-            ("POST", Some("api")) if segments.len() == 3 && segments[1] == "call" => {
-                if !self.same_origin(request) {
-                    return text(403, "Only the editor page this server serves may call it; requests from other sites are refused.");
-                }
-                if !self.has_key(request) {
-                    return refused();
-                }
-                let args: Value = if request.body.iter().all(u8::is_ascii_whitespace) {
+            Some(Api::Call) => {
+                let args: Value = if request.body().iter().all(u8::is_ascii_whitespace) {
                     json!({})
                 } else {
-                    match serde_json::from_slice::<Value>(&request.body) {
+                    match serde_json::from_slice::<Value>(request.body()) {
                         Ok(args) if args.is_object() => args,
                         Ok(_) => return json_error(400, "The request body must be a JSON object of the command's arguments."),
                         Err(error) => return json_error(400, &format!("The request body is not valid JSON: {error}.")),
@@ -148,10 +198,7 @@ impl Editor {
                     Err(error) => json!({ "err": error }),
                 })
             }
-            ("GET", Some("api")) if segments.get(1).map(String::as_str) == Some("events") => {
-                if !self.has_key(request) {
-                    return refused();
-                }
+            Some(Api::Events) => {
                 // Only `after` (and the key) are understood: a page asking with another name would otherwise spin.
                 if let Some(unknown) = query_names(url).into_iter().find(|name| name != "after" && name != "key") {
                     return json_error(400, &format!("Unknown parameter `{unknown}`: ask for events with ?after=<the last `next`>."));
@@ -166,40 +213,41 @@ impl Editor {
                 let (next, events) = self.events.after(after, EVENT_WAIT);
                 json_answer(&json!({ "next": next, "events": events, "instance": self.instance }))
             }
-            ("GET", Some("api")) if segments.len() == 3 && segments[1] == "pdf" => {
-                if self.has_key(request) { self.pdf(&segments[2]) } else { refused() }
-            }
+            Some(Api::Pdf) => self.pdf(&segments[2]),
             // A file beside the document (`/live/pic.png`) or in a folder there (`/live/<name>.assets/x.png`); the
             // editor's own address is `/live/file:<path>`.
-            ("GET" | "HEAD", Some("live")) if segments.len() > 2 || (segments.len() == 2 && !segments[1].starts_with("file:")) => {
-                if self.has_key(request) { self.document_asset(&segments[1..].join("/")) } else { refused() }
-            }
-            ("GET" | "HEAD", _) => self.page(request, url, &segments),
-            _ => text(405, "Not allowed."),
+            None => match (request.method().as_str(), segments.first().map(String::as_str)) {
+                ("GET" | "HEAD", Some("live")) if segments.len() > 2 || (segments.len() == 2 && !segments[1].starts_with("file:")) => {
+                    if has_key { self.document_asset(&segments[1..].join("/")) } else { refused() }
+                }
+                ("GET" | "HEAD", _) => self.page(has_key, url, &segments),
+                _ => text(405, "Not allowed."),
+            },
         }
     }
 
-    fn page(&self, request: &Request, url: &str, segments: &[String]) -> Response {
+    fn page(&self, has_key: bool, url: &str, segments: &[String]) -> Response {
         let wanted = segments.join("/");
         let is_document = segments.first().map(String::as_str) == Some("live");
         if !wanted.is_empty() && !is_document {
             if let Some(bytes) = self.pages.read(&wanted) {
                 let response = typed(bytes, 200, type_of(&wanted));
                 // Built files carry a hash of their content in the name, so they may be kept.
-                return if wanted.starts_with("assets/") { response.header("Cache-Control", "public, max-age=31536000, immutable") } else { response.header("Cache-Control", "no-cache") };
+                let cache = if wanted.starts_with("assets/") { "public, max-age=31536000, immutable" } else { "no-cache" };
+                return ([(header::CACHE_CONTROL, cache)], response).into_response();
             }
             if segments.last().is_some_and(|s| s.contains('.')) {
                 return text(404, "Not found.");
             }
         }
         let key_in_url = query(url, "key") == Some(self.key.as_str());
-        if !key_in_url && !self.has_key(request) {
+        if !key_in_url && !has_key {
             return text(403, "This page is for the address `underleaf open` printed, with its key.");
         }
         // Any other address is a page of the editor; the bare address goes to the first document.
         if !is_document {
             if let Some(first) = self.documents.lock().ok().and_then(|d| d.keys().next().cloned()) {
-                return text(302, "").header("Location", &editor_url(Path::new(&first)));
+                return ([(header::LOCATION, editor_url(Path::new(&first)))], text(302, "")).into_response();
             }
         }
         let Some(shell) = self.pages.read("app.html") else { return text(404, "The editor is not part of this build.") };
@@ -219,27 +267,21 @@ impl Editor {
         // JSON in a script element: "<" must never close it.
         let script = format!("<script>window.__UNDERLEAF_LOCAL__={}</script>", marker.to_string().replace('<', "\\u003c"));
         html = if html.contains("<head>") { html.replacen("<head>", &format!("<head>{script}"), 1) } else { format!("{script}{html}") };
-        typed(html.into_bytes(), 200, "text/html; charset=utf-8")
-            .header("Cache-Control", "no-store")
-            .header("Set-Cookie", &format!("{}={}; Path=/; HttpOnly; SameSite=Strict", self.cookie_name(), self.key))
+        let cookie = format!("{}={}; Path=/; HttpOnly; SameSite=Strict", self.cookie_name(), self.key);
+        ([(header::CACHE_CONTROL, "no-store"), (header::SET_COOKIE, &cookie)], typed(html.into_bytes(), 200, "text/html; charset=utf-8")).into_response()
     }
 
     /// Gives the port up to the server that asked: says which documents it served, then stops listening,
     /// answers waiting pages and closes every connection, so their next request reaches the new server.
     fn hand_over(&self) -> Response {
         let documents: Vec<String> = self.documents.lock().map(|d| d.keys().cloned().collect()).unwrap_or_default();
-        self.stop.store(true, Ordering::SeqCst);
+        self.stop.cancel();
         self.events.stop();
         if let Ok(mut running) = EDITOR.lock() {
             if running.as_ref().is_some_and(|e| e.instance == self.instance) {
                 *running = None;
             }
         }
-        // The listener closes once its loop wakes: a connection wakes it.
-        let port = self.port;
-        std::thread::spawn(move || {
-            let _ = std::net::TcpStream::connect_timeout(&std::net::SocketAddr::from(([127, 0, 0, 1], port)), Duration::from_secs(1));
-        });
         json_answer(&json!({ "handedOff": true, "documents": documents, "version": VERSION }))
     }
 
@@ -250,7 +292,7 @@ impl Editor {
         for folder in folders {
             if let Some(file) = picture_beside(&folder, relative) {
                 if let Ok(bytes) = std::fs::read(&file) {
-                    return typed(bytes, 200, type_of(relative)).header("Cache-Control", "no-cache");
+                    return ([(header::CACHE_CONTROL, "no-cache")], typed(bytes, 200, type_of(relative))).into_response();
                 }
             }
         }
@@ -310,8 +352,13 @@ impl Editor {
         let Ok(pdfs) = self.pdfs.lock() else { return text(500, "") };
         let Some((folder, name)) = pdfs.get(token) else { return text(404, "This PDF is gone. Download it again.") };
         let Ok(bytes) = std::fs::read(folder.path().join("document.pdf")) else { return text(404, "This PDF is gone. Download it again.") };
-        let ascii: String = name.chars().map(|c| if c.is_ascii() && c != '"' { c } else { '_' }).collect();
+        let ascii: String = name.chars().map(|c| match c {
+            '"' | '\\' => '_',
+            ' '..='~' => c,
+            _ => '_',
+        }).collect();
         let encoded = encode_component(&name);
-        typed(bytes, 200, "application/pdf").header("Content-Disposition", &format!("attachment; filename=\"{ascii}\"; filename*=UTF-8''{encoded}"))
+        let disposition = format!("attachment; filename=\"{ascii}\"; filename*=UTF-8''{encoded}");
+        ([(header::CONTENT_DISPOSITION, disposition)], typed(bytes, 200, "application/pdf")).into_response()
     }
 }

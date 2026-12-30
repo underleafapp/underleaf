@@ -6,6 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+biblatex = "0.12"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 # Cargo.lock keeps ahash on the pre-wasm-bindgen RNG used by our raw WebAssembly module.

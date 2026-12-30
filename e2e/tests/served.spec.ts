@@ -5,7 +5,7 @@
  */
 import { spawn, execFileSync, type ChildProcess } from "node:child_process"
 import { request as httpRequest } from "node:http"
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import path from "node:path"
@@ -16,6 +16,7 @@ import { h, p, withIds, type Node } from "../support/app"
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const cli = path.join(root, "target/debug/underleaf")
 const pages = process.env.E2E_PAGES ?? path.join(root, "dist")
+const lineEnd = process.platform === "darwin" ? "Meta+ArrowRight" : "End"
 
 interface Served {
   dir: string
@@ -68,7 +69,8 @@ const test = base.extend<{ served: Served }, { browser: Browser }>({
     await browser.close()
   }, { scope: "worker" }],
   served: async ({ browser }, use, testInfo) => {
-    const dir = mkdtempSync(path.join(tmpdir(), "underleaf-served-"))
+    // `underleaf open` identifies the document by its canonical path.
+    const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "underleaf-served-")))
     const file = path.join(dir, "paper.underleaf")
     writeDocument(file, "Served paper", [h(1, "A served document"), p("The first paragraph.")])
     const electron = createRequire(import.meta.url)("electron") as unknown as string
@@ -109,7 +111,7 @@ test("The editor opens in a plain browser, saves to the file and shows an agent'
   await expect(page.getByText("Hi, I’m Chipi!")).toHaveCount(0)
 
   await page.getByText("The first paragraph.").click()
-  await page.keyboard.press("End")
+  await page.keyboard.press(lineEnd)
   await page.keyboard.type(" Typed in the browser.")
   await expect.poll(() => served.read().content.map(textOf).join("\n"), { timeout: 10_000 }).toContain("The first paragraph. Typed in the browser.")
 
@@ -120,7 +122,7 @@ test("The editor opens in a plain browser, saves to the file and shows an agent'
 
   // Typing after the agent's write merges with it rather than losing it.
   await page.getByText("An agent wrote this paragraph.").click()
-  await page.keyboard.press("End")
+  await page.keyboard.press(lineEnd)
   await page.keyboard.type(" And the person added this.")
   await expect.poll(() => served.read().content.map(textOf).join("\n"), { timeout: 10_000 }).toContain("An agent wrote this paragraph. And the person added this.")
   served.agentWrites("A second write from the agent.")

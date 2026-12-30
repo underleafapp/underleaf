@@ -306,7 +306,7 @@ pub fn sign_in(open: &dyn Fn(&str)) -> Result<Value, String> {
 fn answer_callback(stream: TcpStream, state: &str) -> Option<Result<String, String>> {
     stream.set_nonblocking(false).ok()?;
     let mut reader = BufReader::new(stream);
-    let head = crate::loopback::read_head(&mut reader, 16 * 1024, Duration::from_secs(5), false).ok()?;
+    let head = crate::loopback::read_head(&mut reader, 16 * 1024, Duration::from_secs(5))?;
     let mut headers = [httparse::EMPTY_HEADER; 100];
     let mut request = httparse::Request::new(&mut headers);
     if request.parse(&head).ok()?.is_partial() || request.method != Some("GET") {

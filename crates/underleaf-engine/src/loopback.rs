@@ -1,34 +1,23 @@
-//! Framing for the local editor and the browser sign-in callback.
+//! Bounded request framing for the browser sign-in callback.
 use std::io::{BufRead, BufReader};
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
 
-pub fn read_error(error: std::io::Error) -> u16 {
-    match error.kind() {
-        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut => 408,
-        _ => 400,
-    }
-}
-
-/// Leave body bytes and pipelined requests buffered for the next read. Only a request
-/// can have leading empty lines. Each refill gets the remainder of one time budget.
-pub fn read_head(reader: &mut BufReader<TcpStream>, limit: usize, timeout: Duration, trailers: bool) -> Result<Vec<u8>, u16> {
+/// Each refill gets the remainder of one time budget.
+pub fn read_head(reader: &mut BufReader<TcpStream>, limit: usize, timeout: Duration) -> Option<Vec<u8>> {
     let deadline = Instant::now() + timeout;
     let mut head = Vec::new();
     let mut start = 0;
-    let mut leading = !trailers;
+    let mut leading = true;
     while head.len() < limit {
         let remaining = deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
-            return Err(408);
+            return None;
         }
-        reader.get_ref().set_read_timeout(Some(remaining)).map_err(read_error)?;
-        let bytes = reader.fill_buf().map_err(read_error)?;
-        if Instant::now() >= deadline {
-            return Err(408);
-        }
-        if bytes.is_empty() {
-            return Err(400);
+        reader.get_ref().set_read_timeout(Some(remaining)).ok()?;
+        let bytes = reader.fill_buf().ok()?;
+        if bytes.is_empty() || Instant::now() >= deadline {
+            return None;
         }
         let count = bytes.len().min(limit - head.len());
         for (i, &byte) in bytes[..count].iter().enumerate() {
@@ -39,12 +28,12 @@ pub fn read_head(reader: &mut BufReader<TcpStream>, limit: usize, timeout: Durat
             let blank = matches!(&head[start..], b"\r\n" | b"\n");
             if blank && !leading {
                 reader.consume(i + 1);
-                return Ok(head);
+                return Some(head);
             }
             leading &= blank;
             start = head.len();
         }
         reader.consume(count);
     }
-    Err(431)
+    None
 }

@@ -1,14 +1,14 @@
 //! Pandoc-style YAML front matter at the very top of a Markdown write sets the
-//! title block. Only a small YAML subset is read
-//! (scalars, quoted strings, `|` and `>` blocks, lists, lists of maps), and the
-//! result is validated like any other write.
+//! title block. YAML supplies the syntax; Underleaf validates the publishing fields.
 
+use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use regex::Regex;
 use underleaf_document::publishing::front_matter_schema;
 use underleaf_document::schema::{Issue, check};
 use serde_json::{Map, Value, json};
+use yaml_rust2::parser::{Event, Parser};
 
 use crate::shared::{Json, js_trim};
 
@@ -19,13 +19,7 @@ enum Yaml {
     Map(Vec<(String, Yaml)>),
 }
 
-struct Line {
-    indent: usize,
-    text: String,
-}
-
 static OPEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^---[ \t]*\r?\n").unwrap());
-static KEY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^([A-Za-z][\w-]*)\s*:(?:\s+(.*))?$").unwrap());
 static CLOSE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^(?:---|\.\.\.)[ \t]*\r?$").unwrap());
 static FIRST_KEY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*([A-Za-z][\w-]*)\s*:").unwrap());
 // A hash inside a quoted title or color is part of the value.
@@ -93,114 +87,65 @@ fn split_inline(text: &str) -> Vec<String> {
     items.into_iter().map(|i| js_trim(&i).to_string()).filter(|i| !i.is_empty()).collect()
 }
 
-fn scalar(raw: &str) -> Yaml {
-    let text = without_comment(js_trim(raw));
-    if text.starts_with('[') && text.ends_with(']') && text.len() >= 2 {
-        return Yaml::List(split_inline(&text[1..text.len() - 1]).iter().map(|s| scalar(s)).collect());
+/// Keep scalar spelling for fields such as titles, dates and page offsets; the
+/// field validators decide which values are numbers or booleans.
+fn yaml_value(
+    next: &mut impl FnMut() -> Result<Event, String>,
+    event: Event,
+    depth: usize,
+) -> Result<Yaml, String> {
+    if depth > 32 {
+        return Err("front matter is nested too deeply".into());
     }
-    let chars: Vec<char> = text.chars().collect();
-    if chars.len() >= 2 && ((chars[0] == '"' && text.ends_with('"')) || (chars[0] == '\'' && text.ends_with('\''))) {
-        if chars[0] == '"' {
-            return Yaml::Str(serde_json::from_str::<String>(text).unwrap_or_else(|_| text[1..text.len() - 1].to_string()));
+    match event {
+        Event::Scalar(value, _, 0, None) => Ok(Yaml::Str(value)),
+        Event::SequenceStart(0, None) => {
+            let mut items = Vec::new();
+            loop {
+                let event = next()?;
+                if event == Event::SequenceEnd { break; }
+                items.push(yaml_value(next, event, depth + 1)?);
+            }
+            Ok(Yaml::List(items))
         }
-        return Yaml::Str(text[1..text.len() - 1].replace("''", "'"));
+        Event::MappingStart(0, None) => {
+            let mut fields = HashMap::new();
+            let mut values = Vec::new();
+            loop {
+                let event = next()?;
+                if event == Event::MappingEnd { break; }
+                let Event::Scalar(key, _, 0, None) = event else { return Err("field names must be scalar values".into()) };
+                if key.is_empty() {
+                    return Err("field names may not be empty".into());
+                }
+                let value = next()?;
+                let value = yaml_value(next, value, depth + 1)?;
+                let key = key.to_lowercase();
+                if let Some(&index) = fields.get(&key) {
+                    values[index] = (key, value);
+                } else {
+                    fields.insert(key.clone(), values.len());
+                    values.push((key, value));
+                }
+            }
+            Ok(Yaml::Map(values))
+        }
+        _ => Err("expected a value, list or map without YAML anchors, aliases or tags".into()),
     }
-    Yaml::Str(text.to_string())
 }
 
-fn is_dash(text: &str) -> bool {
-    text.starts_with("- ") || text == "-"
-}
-
-/// Parses the block of lines at `indent` starting at `start`; returns the value and the next line.
-fn block(lines: &[Line], start: usize, indent: usize) -> Result<(Yaml, usize), String> {
-    let Some(first) = lines.get(start) else { return Ok((Yaml::Str(String::new()), start)) };
-    if is_dash(&first.text) {
-        let mut items = vec![];
-        let mut index = start;
-        while index < lines.len() {
-            if lines[index].text.is_empty() { index += 1; continue; }
-            if lines[index].indent != indent || !is_dash(&lines[index].text) { break; }
-            let rest = lines[index].text[1..].trim_start().to_string();
-            let item_indent = indent + (lines[index].text.chars().count() - rest.chars().count());
-            if KEY.is_match(&rest) {
-                // "- name: X" starts a map whose other keys are indented to the same column as "name".
-                let mut nested = vec![Line { indent: item_indent, text: rest }];
-                let mut next = index + 1;
-                while next < lines.len() && lines[next].indent >= item_indent {
-                    nested.push(Line { indent: lines[next].indent, text: lines[next].text.clone() });
-                    next += 1;
-                }
-                items.push(block(&nested, 0, item_indent)?.0);
-                index = next;
-            } else {
-                items.push(scalar(&rest));
-                index += 1;
-            }
-        }
-        return Ok((Yaml::List(items), index));
+fn read_yaml(source: &str) -> Result<Yaml, String> {
+    let mut parser = Parser::new_from_str(source);
+    let mut next = || parser.next_token().map(|(event, _)| event).map_err(|error| error.to_string());
+    if next()? != Event::StreamStart || next()? != Event::DocumentStart {
+        return Err("expected a YAML document".into());
     }
-    let mut map: Vec<(String, Yaml)> = vec![];
-    let mut index = start;
-    while index < lines.len() {
-        if lines[index].text.is_empty() { index += 1; continue; }
-        if lines[index].indent != indent { break; }
-        let Some(caps) = KEY.captures(&lines[index].text) else {
-            return Err(format!("cannot read \"{}\"", lines[index].text.chars().take(60).collect::<String>()));
-        };
-        let key = caps[1].to_lowercase();
-        let value = caps.get(2).map_or("", |m| without_comment(js_trim(m.as_str()))).to_string();
-        index += 1;
-        let entry = if matches!(value.as_str(), "|" | ">" | "|-" | ">-") {
-            let mut body: Vec<&Line> = vec![];
-            while index < lines.len() && (lines[index].indent > indent || lines[index].text.is_empty()) {
-                body.push(&lines[index]);
-                index += 1;
-            }
-            let base = body.iter().filter(|l| !l.text.is_empty()).map(|l| l.indent).min().unwrap_or(0);
-            let rows: Vec<String> = body.iter().map(|l| if l.text.is_empty() { String::new() } else { format!("{}{}", " ".repeat(l.indent - base), l.text) }).collect();
-            let joined = js_trim(&rows.join("\n")).to_string();
-            Yaml::Str(if value.starts_with('|') {
-                joined
-            } else {
-                // Folded: single newlines become spaces, blank lines stay.
-                let chars: Vec<char> = joined.chars().collect();
-                let mut folded = String::new();
-                for (i, c) in chars.iter().enumerate() {
-                    let single = *c == '\n' && i > 0 && chars[i - 1] != '\n' && chars.get(i + 1).is_some_and(|n| *n != '\n');
-                    folded.push(if single { ' ' } else { *c });
-                }
-                folded
-            })
-        } else if value.is_empty() {
-            while index < lines.len() && lines[index].text.is_empty() { index += 1; }
-            if index < lines.len() && lines[index].indent > indent {
-                let (nested, next) = block(lines, index, lines[index].indent)?;
-                index = next;
-                nested
-            } else if index < lines.len() && lines[index].indent == indent && lines[index].text.starts_with('-') {
-                let (nested, next) = block(lines, index, indent)?;
-                index = next;
-                nested
-            } else {
-                Yaml::Str(String::new())
-            }
-        } else if key == "style" && value.starts_with('{') && value.ends_with('}') {
-            let mut entries = Vec::new();
-            for item in split_inline(&value[1..value.len() - 1]) {
-                let Some((token, raw)) = item.split_once(':') else { return Err(format!("expected style token: value in {item}")) };
-                entries.push((token.trim().trim_matches(['"', '\'']).to_lowercase(), scalar(raw)));
-            }
-            Yaml::Map(entries)
-        } else {
-            scalar(&value)
-        };
-        match map.iter_mut().find(|(k, _)| *k == key) {
-            Some(slot) => slot.1 = entry,
-            None => map.push((key, entry)),
-        }
+    let event = next()?;
+    let value = yaml_value(&mut next, event, 0)?;
+    if next()? != Event::DocumentEnd || next()? != Event::StreamEnd {
+        return Err("expected a single YAML document".into());
     }
-    Ok((Yaml::Map(map), index))
+    Ok(value)
 }
 
 fn get<'a>(map: &'a [(String, Yaml)], key: &str) -> Option<&'a Yaml> {
@@ -615,28 +560,17 @@ pub fn split_front_matter(markdown: &str) -> Split {
     }
     let after = &body[end.end()..];
     let rest = after.strip_prefix("\r\n").or_else(|| after.strip_prefix('\n')).unwrap_or(after).to_string();
-    let mut lines: Vec<Line> = yaml_text
-        .split('\n')
-        .map(|l| l.strip_suffix('\r').unwrap_or(l))
-        .filter(|l| !l.trim_start().starts_with('#'))
-        .map(|l| Line { indent: l.chars().count() - l.trim_start().chars().count(), text: js_trim(l).to_string() })
-        .collect();
-    while lines.last().is_some_and(|l| l.text.is_empty()) {
-        lines.pop();
-    }
-    while lines.first().is_some_and(|l| l.text.is_empty()) {
-        lines.remove(0);
-    }
     let invalid = |message: String| Split::Invalid { message, rest: rest.clone() };
-    if let Some(unclosed) = unclosed_value(yaml_text) {
-        return invalid(format!("The front matter could not be read ({unclosed}); it was not applied."));
-    }
-    let indent = lines.first().map_or(0, |l| l.indent);
-    let yaml = match block(&lines, 0, indent) {
-        Ok((Yaml::Map(m), end)) if end == lines.len() => m,
-        Ok((Yaml::Map(_), index)) => return invalid(format!("Check the indentation near \"{}\"; front matter was not applied.", lines[index].text.chars().take(60).collect::<String>())),
+    let yaml = match read_yaml(yaml_text) {
+        Ok(Yaml::Map(fields)) => fields,
         Ok(_) => return invalid("The front matter must be key: value lines.".into()),
-        Err(e) => return invalid(format!("The front matter could not be read ({e}); it was not applied.")),
+        Err(error) => {
+            let detail = unclosed_value(yaml_text).or_else(|| {
+                let first = yaml_text.lines().find(|line| !line.trim().is_empty() && !line.trim_start().starts_with('#'))?;
+                first.starts_with(':').then(|| format!("cannot read \"{}\"", first.chars().take(60).collect::<String>()))
+            }).unwrap_or(error);
+            return invalid(format!("The front matter could not be read ({detail}); it was not applied."));
+        }
     };
     let front = to_front_matter(&yaml);
     if let Some(Issue { path, message, .. }) = check(&front_matter_schema(), &Value::Object(front.clone())) {
@@ -687,9 +621,9 @@ fn quoted_json(value: &str) -> String {
     serde_json::to_string(value).unwrap_or_default()
 }
 
-/// Plain when that reads back as the same string, JSON-quoted otherwise; `in_list` also quotes commas.
+/// Plain when that reads back as the same string; a flow list also reserves collection punctuation.
 pub fn plain_or_quoted(value: &str, in_list: bool) -> String {
-    let plain = PLAIN_SCALAR.is_match(value) && !PLAIN_REJECT.is_match(value) && !YAML_WORDS.is_match(value) && !(in_list && value.contains(','));
+    let plain = PLAIN_SCALAR.is_match(value) && !PLAIN_REJECT.is_match(value) && !YAML_WORDS.is_match(value) && !(in_list && value.contains([',', '[', ']', '{', '}']));
     if plain { value.to_string() } else { quoted_json(value) }
 }
 

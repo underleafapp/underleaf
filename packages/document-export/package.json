@@ -2,6 +2,10 @@
   "name": "@underleaf/document-export",
   "private": true,
   "type": "module",
+  "dependencies": {
+    "anser": "^2.4.0",
+    "string-width": "^8"
+  },
   "exports": {
     "./fonts": "./src/fonts.ts",
     "./node-utils": "./src/node-utils.ts",

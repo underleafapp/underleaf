@@ -128,3 +128,23 @@ fn stray_brackets_always_finish() {
         assert!(result.diagnostics.len() < 200, "{source}");
     }
 }
+
+#[test]
+fn malformed_records_do_not_discard_later_entries() {
+    let source = "@string{journalname = \"Example Journal\"}\n\
+                  @article{first, title={First}}\n\
+                  @article{broken, title={Never closed\n\
+                  @article{bad, title=}\n\
+                  @article(last, title={Last}, journal=journalname)";
+    let parsed = parse_bibtex(source);
+    assert_eq!(parsed.entries.iter().map(|entry| entry["key"].as_str().unwrap()).collect::<Vec<_>>(), ["first", "last"]);
+    assert_eq!(parsed.entries[1]["venue"], "Example Journal");
+    assert_eq!(parsed.diagnostics.iter().map(|diagnostic| diagnostic.key.as_deref()).collect::<Vec<_>>(), [Some("broken"), Some("bad")]);
+}
+
+#[test]
+fn preserves_quotes_protected_by_braces_in_a_quoted_field() {
+    let parsed = parse_bibtex(r#"@article{k, title="The {"Quoted"} text"}"#);
+    assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+    assert_eq!(parsed.entries[0]["title"], r#"The "Quoted" text"#);
+}
