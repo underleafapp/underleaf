@@ -52,6 +52,65 @@ describe('saved chats', () => {
     expect(parseChatFile({ chats: 3 })).toEqual([]);
     expect(parseChatFile({ chats: [{ ...chat, resume: 'bad id!' }] })[0]!.resume).toBeUndefined();
   });
+
+  it('keeps unsealed chats foreign across saves, including unread chats, and discards seal metadata', () => {
+    const future = { ...chat, agent: 'future', foreign: false };
+    const raw = { trusted: false, seal: 'unverified', sources: ['/private'], chats: [chat, future, null], extra: 7 };
+    const saved = toChatFile(parseChatFile(raw), parseSources(raw), parseChatExtras(raw));
+    expect(saved).not.toHaveProperty('trusted');
+    expect(saved).not.toHaveProperty('seal');
+    expect(saved).not.toHaveProperty('sources');
+    expect(saved).toHaveProperty('extra', 7);
+    expect(saved.chats[0]).not.toHaveProperty('resume');
+    expect(saved.chats.slice(1)).toEqual([{ ...future, foreign: true }, null]);
+    const reopened = parseChatFile({ ...saved, trusted: true, chats: saved.chats.slice(0, 2).map((c) => ({ ...c, agent: 'claude', resume: 'sess_1' })) });
+    expect(reopened.map((c) => [c.foreign, c.resume])).toEqual([[true, undefined], [true, undefined]]);
+  });
+
+  it('applies the turn window before recovery and preserves a wholly unreadable window', () => {
+    const bad = Array(200).fill({ ...chat.turns[0], items: null });
+    const hidden = { ...chat, turns: [...chat.turns, ...bad] };
+    const visible = { ...chat, turns: [...bad, ...chat.turns] };
+    const raw = { chats: [hidden, visible] };
+    expect(parseChatFile(raw).map((c) => c.turns)).toEqual([chat.turns]);
+    expect(parseChatExtras(raw).chats).toEqual([hidden]);
+  });
+
+  it('recovers individual items and review fields without losing a valid turn', () => {
+    const added = { kind: 'added', id: 'b', index: 0, after: { id: 'b', future: true } };
+    const mixed = {
+      ...chat.turns[0], items: [null, { kind: 'text', text: false }, { kind: 'text', text: '' }],
+      changes: [added, { ...added, kind: 'changed' }, { ...added, after: [] }],
+      decided: { b: 'kept', c: 'later' }, review: 'unknown', order: { before: [], after: [3, 'b'] },
+      settings: { before: {}, after: [] }, startedAt: 0, endedAt: Infinity, selection: 1, error: '',
+    };
+    const parsed = parseChatFile({ chats: [{ ...chat, updatedAt: NaN, createdAt: null, turns: [mixed] }] })[0]!;
+    expect([parsed.createdAt, parsed.updatedAt]).toEqual([0, 0]);
+    expect(parsed.turns).toStrictEqual([{
+      ...chat.turns[0], startedAt: 0, items: [{ kind: 'text', text: '' }], changes: [added],
+      decided: { b: 'kept' }, review: 'pending', order: { before: [], after: ['b'] },
+    }]);
+  });
+
+  it('does not offer an empty review when all saved changes are malformed', () => {
+    const broken = { ...chat.turns[0], order: {}, settings: { before: {}, after: [] }, changes: [null], review: 'pending' };
+    expect(parseChatFile({ chats: [{ ...chat, turns: [broken] }] })[0]!.turns).toStrictEqual(chat.turns);
+  });
+
+  it('retains settings-only reviews and clips saved text and block order', () => {
+    const settings = { before: { title: 'A' }, after: { title: 'B' } };
+    const long = 'x'.repeat(100_001);
+    const turns = [
+      { ...chat.turns[0], settings, review: 'accepted' },
+      { ...turn(long, long, long), selection: long, error: long, reviewNote: long, order: { before: [], after: [null, ...Array(20_001).fill('x')] } },
+    ];
+    const [first, second] = parseChatFile({ chats: [{ ...chat, turns }] })[0]!.turns;
+    expect(first).toMatchObject({ settings, changes: [], review: 'accepted' });
+    expect(second!.order!.after).toHaveLength(20_000);
+    expect(second!.items).toEqual([{ kind: 'text', text: long.slice(0, 100_000) }]);
+    expect([second!.id, second!.prompt, second!.selection, second!.error, second!.reviewNote].map((v) => v?.length))
+      .toEqual([200, 100_000, 200, 2000, 500]);
+  });
 });
 
 describe('replayContext', () => {
@@ -100,6 +159,18 @@ describe('the conversation list in the store', () => {
 });
 
 describe('attachments and sources in the file', () => {
+  it('caps raw attachments before filtering and unique valid source paths after filtering', () => {
+    const paths = Array.from({ length: 21 }, (_, i) => `/folder/${i}`);
+    expect(parseSources({ sources: ['x'.repeat(4097), paths[0], ...paths] })).toEqual(paths.slice(0, 20));
+    const attachments = [
+      ...['/root', '\\root', 'C:\\file', 'file:foo', '../file'].map((url) => ({ name: 'x', url })),
+      ...Array(45).fill(null), { name: 'too late' },
+    ];
+    const turns = [{ ...turn('t', '', ''), attachments }];
+    const parsed = parseChatFile({ chats: [{ id: 'a', agent: 'claude', turns }] });
+    expect(parsed[0]!.turns[0]!.attachments).toStrictEqual(Array(5).fill({ name: 'x', kind: 'file' }));
+  });
+
   it('keeps the files a turn carried and the document folders, and drops unsafe ones', () => {
     const withFiles: AgentTurn = { ...turn('t1', 'Place these', 'Done.'), attachments: [{ name: 'scan.png', kind: 'image', url: 'Heart.assets/attachments/a1-scan.png' }, { name: 'notes.md', kind: 'file' }] };
     const file = toChatFile([{ id: 'a', title: 'Place', agent: 'claude', createdAt: 1, updatedAt: 2, turns: [withFiles] }], ['/research/heart']);

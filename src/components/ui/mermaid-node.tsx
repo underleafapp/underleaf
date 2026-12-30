@@ -1,14 +1,14 @@
 import { useBufferedSource } from './use-buffered-source';
 import { diagramMaxWidth, isNarrowDiagram } from '@/components/ui/mermaid-size';
 import * as React from 'react';
-import { PlateElement, useEditorRef, useReadOnly, withHOC } from 'platejs/react';
+import { PlateElement, withHOC } from 'platejs/react';
 import { Code2, RefreshCw, AlertTriangle } from "@/components/ui/icons";
 import { ResizableProvider } from '@platejs/resizable';
 import { renderMermaid, type MermaidTheme } from '@/lib/mermaid';
 import { resolveTheme } from '@underleaf/document-core/theme';
 import { useViewPublishing } from '@/features/page-view/view-publishing';
 import { cn } from '@/lib/utils';
-import { useAgentEditing } from '@/features/local-agent/use-agent-editing';
+import { useFigureEditor } from './use-figure-editor';
 import { FigureCaption } from './figure-caption';
 import { BLOCK_EDIT_GROUP, BlockEditorPopover } from './block-editor-popover';
 import { FigureFrame } from './figure-frame';
@@ -21,9 +21,7 @@ function MermaidElementBase({
   element,
   ...props
 }: React.ComponentProps<typeof PlateElement>) {
-  const editorRef = useEditorRef();
-  const readOnly = useReadOnly();
-  const agentEditing = useAgentEditing(JSON.stringify(element));
+  const { readOnly, agentEditing, figureRef, caption, updateCaption } = useFigureEditor(element);
 
   const source = typeof element.source === 'string' ? element.source : 'graph TD\n  A[Start] --> B{Process}\n  B -->|Yes| C[Result]\n  B -->|No| D[Retry]';
   const theme = (element.theme as MermaidTheme) || 'default';
@@ -32,10 +30,8 @@ function MermaidElementBase({
   const narrow = isNarrowDiagram(element.width);
   // What the drawing depends on besides its source and theme.
   const lookKey = React.useMemo(() => JSON.stringify([resolveTheme(publishing), narrow]), [publishing, narrow]);
-  const caption = typeof element.caption === 'string' ? element.caption : '';
 
   const [codeOpen, setCodeOpen] = React.useState(!element.source);
-  const figureRef = React.useRef<HTMLElement>(null);
   const { value: localSource, update: updateSource, flush } = useBufferedSource(element, source, 500);
   const [preview, setPreview] = React.useState(source);
   React.useEffect(() => {
@@ -77,14 +73,6 @@ function MermaidElementBase({
     void draw();
     return () => { cancelled = true; };
   }, [renderSource, theme, lookKey]);
-
-  const updateCaption = (newCaption: string) => {
-    if (readOnly) return;
-    const currentPath = editorRef.api.findPath(element);
-    if (currentPath) {
-      editorRef.tf.setNodes({ caption: newCaption }, { at: currentPath });
-    }
-  };
 
 
   const sized = element.width !== undefined && element.width !== null && element.width !== '';

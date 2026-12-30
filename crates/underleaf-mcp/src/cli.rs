@@ -21,6 +21,8 @@ use std::process::ExitCode;
 
 use serde_json::{json, Value};
 use crate::runtime::Runtime;
+mod arguments;
+use arguments::{Command, Range};
 
 const USAGE: &str = r#"underleaf mcp serve [--root <folder>]
 underleaf tool <name> [<json>|-]
@@ -44,39 +46,16 @@ struct Args {
     root: std::path::PathBuf,
     /// Whether `--root` was given; without it, a file named on the command line is its own root.
     root_given: bool,
-    words: Vec<String>,
-    flags: Vec<(String, Option<String>)>,
 }
 
 impl Args {
-    fn parse() -> Args {
-        let mut root = std::env::current_dir().unwrap_or_else(|_| ".".into());
-        let (mut words, mut flags) = (vec![], vec![]);
-        let mut root_given = false;
-        let mut it = std::env::args().skip(1).peekable();
-        while let Some(arg) = it.next() {
-            match arg.as_str() {
-                "--root" => match it.next_if(|v| !v.starts_with("--")) {
-                    Some(v) => {
-                        root = std::path::absolute(&v).unwrap_or_else(|_| v.into());
-                        root_given = true;
-                    }
-                    None => flags.push(("--root".into(), None)),
-                },
-                "--out" | "--format" | "--port" | "--page" | "--pages" | "--offset" | "--limit" | "--agent" | "--title" | "--target-pages" =>
-                    flags.push((arg.clone(), it.next_if(|v| !v.starts_with("--")))),
-                "--pdf" => {
-                    let val = it.peek().filter(|next| !next.starts_with("--")).cloned();
-                    if val.is_some() {
-                        it.next();
-                    }
-                    flags.push((arg.clone(), val));
-                }
-                a if a.starts_with("--") => flags.push((arg.clone(), None)),
-                _ => words.push(arg),
-            }
-        }
-        Args { root, root_given, words, flags }
+    fn new(root: Option<std::path::PathBuf>) -> Args {
+        let root_given = root.is_some();
+        let root = match root {
+            Some(path) => std::path::absolute(&path).unwrap_or(path),
+            None => std::env::current_dir().unwrap_or_else(|_| ".".into()),
+        };
+        Args { root, root_given }
     }
 
     /// The root for a command on one file: `--root` when given, else the file's own folder, so
@@ -89,9 +68,6 @@ impl Args {
         path.parent().map(std::path::Path::to_path_buf).filter(|p| p.is_dir()).unwrap_or_else(|| self.root.clone())
     }
 
-    fn flag(&self, name: &str) -> Option<&Option<String>> {
-        self.flags.iter().find(|(n, _)| n == name).map(|(_, v)| v)
-    }
 }
 
 fn print_output(output: crate::result::ToolOutput) -> ExitCode {
@@ -99,27 +75,6 @@ fn print_output(output: crate::result::ToolOutput) -> ExitCode {
     // A closed pipe (`underleaf read a.underleaf | head`) is not an error worth a panic.
     let _ = writeln!(std::io::stdout().lock(), "{text}");
     if output.is_error { ExitCode::FAILURE } else { ExitCode::SUCCESS }
-}
-
-/// What a person meant by a command that does not exist: the closest one, two typos away at most.
-fn closest_command(word: &str) -> Option<&'static str> {
-    let word = word.to_lowercase();
-    COMMANDS
-        .iter()
-        .map(|command| (strsim::osa_distance(&word, command), *command))
-        .filter(|(distance, command)| *distance <= 2 && *distance < command.len() - 1)
-        .min()
-        .map(|(_, command)| command)
-}
-
-/// The usage line of one command, for a command typed without what it needs or with too much.
-fn usage_of(command: &str) -> Option<&'static str> {
-    match command {
-        "version" => Some("underleaf version"),
-        "help" => Some("underleaf help"),
-        "logout" | "whoami" => USAGE.lines().find(|line| line.contains(command)),
-        _ => USAGE.lines().find(|line| line.split(' ').nth(1) == Some(command)),
-    }
 }
 
 /// The system's default browser, for a person at a terminal (`--browser`).
@@ -185,62 +140,45 @@ fn checked_path(args: &Args, path: std::path::PathBuf, output: bool) -> Option<s
     }
 }
 
-/// The options the commands read; anything else is a typo the person should hear about.
-const KNOWN_FLAGS: &[&str] = &["--out", "--format", "--port", "--compact", "--browser", "--version", "--help", "--root", "--off", "--continuous", "--pdf", "--page", "--contact-sheet", "--agent", "--title", "--pages", "--offset", "--limit", "--quality", "--target-pages", "--apply", "--dry-run", "--review"];
-
 fn has_extension(path: &std::path::Path, extension: &str) -> bool {
     path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case(extension))
 }
 
+fn read(args: &Args, range: &Range, format: Option<&str>, quality: bool) -> ExitCode {
+    let action = if format.is_some() { "document_read" } else { "document_layout" };
+    let mut req = json!({"action":action,"target":{"kind":"local","path":abs(args, &range.file)}});
+    if let Some(format) = format { req["format"] = json!(format); }
+    if quality { req["quality"] = json!(true); }
+    if let Some(offset) = range.offset { req["offset"] = json!(offset); }
+    if let Some(limit) = range.limit { req["limit"] = json!(limit); }
+    print_output(Runtime::new(args.root_for(&range.file)).call("underleaf_read", &req))
+}
+
 fn command_line() -> ExitCode {
-    let args = Args::parse();
-    if args.flag("--help").is_some() || args.words.iter().any(|w| w == "-h") {
-        println!("{USAGE}");
-        return ExitCode::SUCCESS;
-    }
-    if let Some((unknown, _)) = args.flags.iter().find(|(name, _)| !KNOWN_FLAGS.contains(&name.as_str())) {
-        eprintln!("Unknown option {unknown}.\n\n{USAGE}");
-        return ExitCode::FAILURE;
-    }
-    if let Some((name, None)) = args.flags.iter().find(|(name, value)| matches!(name.as_str(), "--root" | "--out" | "--port" | "--format" | "--page" | "--pages" | "--offset" | "--limit" | "--agent" | "--title" | "--target-pages") && value.is_none()) {
-        eprintln!("{name} needs a value.\n\n{USAGE}");
-        return ExitCode::FAILURE;
-    }
-    let words: Vec<&str> = args.words.iter().map(String::as_str).collect();
-    let allowed: &[&str] = match words.first().copied() {
-        Some("build") => &["--out", "--pdf", "--title", "--format"],
-        Some("layout") => &["--offset", "--limit", "--quality"],
-        Some("optimize") => &["--target-pages", "--apply", "--dry-run"],
-        Some("preview") => &["--page", "--pages", "--contact-sheet", "--out", "--review"],
-        Some("read") => &["--format", "--compact", "--offset", "--limit"],
-        Some("check") => &[],
-        Some("export") => &["--out"],
-        _ => KNOWN_FLAGS,
+    let cli = match arguments::parse() {
+        Ok(cli) => cli,
+        Err(code) => return code,
     };
-    if let Some((flag, _)) = args.flags.iter().find(|(flag, _)| !allowed.contains(&flag.as_str())) {
-        eprintln!("{flag} is not an option for {}.\n{}", words[0], usage_of(words[0]).unwrap_or(USAGE));
-        return ExitCode::FAILURE;
-    }
+    let args = Args::new(cli.root);
+    let command = match cli.command {
+        Some(command) => command,
+        None => {
+            eprintln!("{USAGE}");
+            return ExitCode::FAILURE;
+        }
+    };
     let target = |file: &str| json!({ "kind": "local", "path": file });
-    match words.as_slice() {
-        ["mcp", "serve"] | ["mcp"] => {
+    match &command {
+        Command::Mcp { .. } => {
             serve(args.root, None, Default::default())
         }
-        ["tool", _, _, extra, ..] => {
-            eprintln!("underleaf tool takes a tool name and one JSON input; {extra} is one argument too many (quote the JSON).\n\n{USAGE}");
-            ExitCode::FAILURE
-        }
-        ["read" | "check" | "export" | "share" | "build" | "layout" | "preview" | "optimize", _, extra, ..] => {
-            eprintln!("{} takes one document; {extra} is one argument too many.\n\n{USAGE}", words[0]);
-            ExitCode::FAILURE
-        }
-        ["tool", name, rest @ ..] => {
-            let mut raw = rest.first().map(|s| s.to_string()).unwrap_or_else(|| "{}".into());
-            if raw == "-" {
-                raw.clear();
-                let _ = std::io::stdin().read_to_string(&mut raw);
-            }
-            match serde_json::from_str::<Value>(&raw) {
+        Command::Tool { name, input } => {
+            let mut stdin = String::new();
+            let raw = if input == "-" {
+                let _ = std::io::stdin().read_to_string(&mut stdin);
+                &stdin
+            } else { input };
+            match serde_json::from_str::<Value>(raw) {
                 Ok(input) => {
                     let (root, input) = tool_root(&args, input);
                     print_output(Runtime::new(root).call(name, &input))
@@ -258,7 +196,7 @@ fn command_line() -> ExitCode {
                 }
             }
         }
-        ["check", file] => {
+        Command::Check { file } => {
             let runtime = Runtime::new(args.root_for(file));
             let output = runtime.call("underleaf_read", &json!({ "action": "document_check", "target": target(&abs(&args, file)) }));
             // A script or CI step gates on the exit status: 2 when the document has errors (what prints wrongly).
@@ -266,10 +204,10 @@ fn command_line() -> ExitCode {
             let printed = print_output(output);
             if errors { ExitCode::from(2) } else { printed }
         }
-        ["build", file] => {
+        Command::Build { file, out, title: requested_title, pdf, format } => {
             let source = args.root.join(file);
-            let out_path = match args.flag("--out") {
-                Some(Some(out)) => args.root.join(out),
+            let out_path = match out {
+                Some(out) => args.root.join(out),
                 _ if *file == "-" => {
                     eprintln!("Building from stdin needs --out <file.underleaf>.");
                     return ExitCode::FAILURE;
@@ -285,7 +223,7 @@ fn command_line() -> ExitCode {
                 eprintln!("Build takes Markdown or a JSON brief and writes a .underleaf output. Use export to print an existing document.");
                 return ExitCode::FAILURE;
             }
-            let pdf_output = if let Some(pdf) = args.flag("--pdf") {
+            let pdf_output = if let Some(pdf) = pdf {
                 let path = pdf.as_deref().map(|p| args.root.join(p)).unwrap_or_else(|| crate::export_pdf::default_output(&out_path));
                 let Some(path) = checked_path(&args, path, true) else { return ExitCode::FAILURE };
                 if !has_extension(&path, "pdf") || path == source {
@@ -308,7 +246,7 @@ fn command_line() -> ExitCode {
                 return ExitCode::FAILURE;
             }
             let stem = out_path.file_stem().and_then(|s| s.to_str()).unwrap_or("document");
-            let title = args.flag("--title").and_then(Option::as_deref).unwrap_or(stem);
+            let title = requested_title.as_deref().unwrap_or(stem);
             // Keep temporary history, lifecycle and operation receipts together.
             // Only the compiled document is published, on the same filesystem.
             let work = match tempfile::Builder::new().prefix(".underleaf-build-").tempdir_in(&out_dir) {
@@ -326,7 +264,7 @@ fn command_line() -> ExitCode {
                 "fileName": temp_name,
                 "open": false,
             });
-            let is_brief = match args.flag("--format").and_then(Option::as_deref) {
+            let is_brief = match format.as_deref() {
                 Some("json") => true,
                 Some("markdown") => false,
                 Some(_) => { eprintln!("Use --format markdown or --format json for build."); return ExitCode::FAILURE; }
@@ -342,7 +280,7 @@ fn command_line() -> ExitCode {
                     Ok(_) => { eprintln!("A brief must be a JSON object."); return ExitCode::FAILURE; }
                     Err(e) => { eprintln!("Invalid brief JSON: {e}"); return ExitCode::FAILURE; }
                 };
-                if args.flag("--title").is_some() { brief.insert("title".into(), json!(title)); }
+                if requested_title.is_some() { brief.insert("title".into(), json!(title)); }
                 request["brief"] = Value::Object(brief);
             } else {
                 request["markdown"] = markdown.into();
@@ -403,20 +341,11 @@ fn command_line() -> ExitCode {
             println!("{}", serde_json::to_string_pretty(&summary).unwrap_or_default());
             if has_errors { ExitCode::from(2) } else { ExitCode::SUCCESS }
         }
-        ["optimize", file] => {
-            let apply = args.flag("--apply").is_some();
-            if apply && args.flag("--dry-run").is_some() {
-                eprintln!("Choose either --dry-run or --apply.");
-                return ExitCode::FAILURE;
-            }
+        Command::Optimize { file, target_pages, apply, .. } => {
             let rt = Runtime::new(args.root_for(file));
             let path = abs(&args, file);
             let mut req = json!({"action":"optimize_layout","target":target(&path),"dryRun":!apply});
-            if let Some(Some(raw)) = args.flag("--target-pages") {
-                let Ok(n) = raw.parse::<u64>() else {
-                    eprintln!("--target-pages takes a positive integer.");
-                    return ExitCode::FAILURE;
-                };
+            if let Some(n) = target_pages {
                 req["targetPages"] = json!(n);
             }
             match rt.capture(&path) {
@@ -425,63 +354,28 @@ fn command_line() -> ExitCode {
             }
             print_output(rt.call("underleaf_apply", &req))
         }
-        [command @ ("read" | "layout"), file] => {
-            let mut req = json!({ "action": format!("document_{command}"), "target": target(&abs(&args, file)) });
-            if args.flag("--quality").is_some() { req["quality"] = json!(true); }
-            if *command == "read" {
-                req["format"] = args.flag("--format").and_then(Option::as_deref).unwrap_or(if args.flag("--compact").is_some() { "compact" } else { "json" }).into();
-            }
-            for key in ["offset", "limit"] {
-                if let Some(Some(raw)) = args.flag(&format!("--{key}")) {
-                    let Ok(n) = raw.parse::<u64>() else {
-                        eprintln!("--{key} takes a non-negative integer.");
-                        return ExitCode::FAILURE;
-                    };
-                    req[key] = json!(n);
-                }
-            }
-            let output = Runtime::new(args.root_for(file)).call("underleaf_read", &req);
-            print_output(output)
+        Command::Read { range, format, compact } => {
+            let format = format.as_deref().unwrap_or(if *compact { "compact" } else { "json" });
+            read(&args, range, Some(format), false)
         }
-        ["preview", file] => {
-            let review = args.flag("--review").is_some();
-            if review && args.flag("--pages").is_some() {
-                eprintln!("Choose --review for automatic selection or --pages for specific pages.");
-                return ExitCode::FAILURE;
-            }
-            let contact_sheet = review || args.flag("--contact-sheet").is_some() || args.flag("--pages").is_some();
-            if contact_sheet && args.flag("--page").is_some() {
-                eprintln!("Use --page for a single image or --pages 1,3,5 for a contact sheet.");
-                return ExitCode::FAILURE;
-            }
-            if let Some(Some(out)) = args.flag("--out") && !has_extension(std::path::Path::new(out), "png") {
+        Command::Layout { range, quality } => read(&args, range, None, *quality),
+        Command::Preview { file, page, pages, review, contact_sheet, out } => {
+            let contact_sheet = *review || *contact_sheet || !pages.is_empty();
+            if let Some(out) = out && !has_extension(out, "png") {
                 eprintln!("Preview output must end in .png.");
                 return ExitCode::FAILURE;
             }
-            let page = match args.flag("--page") {
-                Some(Some(raw)) => match raw.parse::<u64>().ok().filter(|n| *n >= 1) {
-                    Some(n) => n,
-                    None => {
-                        eprintln!("--page takes a positive page number, like 1.");
-                        return ExitCode::FAILURE;
-                    }
-                },
-                _ => 1,
-            };
+            let page = page.unwrap_or(1);
             let mut req = if contact_sheet {
                 json!({ "action": "document_preview", "target": target(&abs(&args, file)), "contactSheet": true })
             } else {
                 json!({ "action": "document_preview", "target": target(&abs(&args, file)), "page": page })
             };
-            if review {
+            if *review {
                 req["action"] = json!("document_layout");
                 req["quality"] = json!(true);
             }
-            if let Some(Some(raw)) = args.flag("--pages") {
-                let Ok(pages) = raw.split(',').map(|s| s.trim().parse::<u64>()).collect::<Result<Vec<_>, _>>() else {
-                    eprintln!("--pages takes comma-separated page numbers, e.g. --pages 1,3,5.");
-                    return ExitCode::FAILURE;
-                };
+            if !pages.is_empty() {
                 req["pages"] = json!(pages);
             }
             let doc_path = args.root.join(file);
@@ -490,7 +384,7 @@ fn command_line() -> ExitCode {
             } else {
                 format!("{}-page-{page}.png", doc_path.file_stem().and_then(|s| s.to_str()).unwrap_or("document"))
             };
-            let out_path = args.flag("--out").and_then(Option::as_deref).map(|p| args.root.join(p)).unwrap_or_else(|| doc_path.with_file_name(default_name));
+            let out_path = out.as_ref().map(|p| args.root.join(p)).unwrap_or_else(|| doc_path.with_file_name(default_name));
             let Some(out_path) = checked_path(&args, out_path, true) else { return ExitCode::FAILURE };
             let output = Runtime::new(args.root_for(file)).call("underleaf_read", &req);
             if output.is_error {
@@ -498,7 +392,7 @@ fn command_line() -> ExitCode {
             }
             let data = output.structured.unwrap_or_default();
             let Some(png_b64) = data["png"].as_str() else {
-                if review && data["reviewPages"] == json!([]) {
+                if *review && data["reviewPages"] == json!([]) {
                     println!("No pages flagged. No image written.");
                     return ExitCode::SUCCESS;
                 }
@@ -517,13 +411,16 @@ fn command_line() -> ExitCode {
             println!("Wrote {} ({} pages)", out_path.display(), data["pageCount"].as_u64().unwrap_or(0));
             ExitCode::SUCCESS
         }
-        ["skill"] | ["skill", "install"] => {
+        Command::Skill { action, .. } if action == "show" => {
+            print!("{}", crate::skill::SKILL_MD);
+            ExitCode::SUCCESS
+        }
+        Command::Skill { agent, .. } => {
             let Some(home) = dirs::home_dir() else {
                 eprintln!("Could not determine home directory.");
                 return ExitCode::FAILURE;
             };
-            let spec = args.flag("--agent").and_then(Option::as_deref).unwrap_or("auto");
-            match crate::skill::install(spec, &home) {
+            match crate::skill::install(agent, &home) {
                 Ok(written) if written.is_empty() => {
                     println!("No supported agent config folders (~/.config/opencode, ~/.claude, ~/.codex) were found. Pass --agent all, opencode, claude, or codex.");
                     ExitCode::SUCCESS
@@ -540,14 +437,10 @@ fn command_line() -> ExitCode {
                 }
             }
         }
-        ["skill", "show"] => {
-            print!("{}", crate::skill::SKILL_MD);
-            ExitCode::SUCCESS
-        }
-        ["export", file] => {
+        Command::Export { file, out } => {
             let Some(document) = checked_path(&args, args.root.join(file), false) else { return ExitCode::FAILURE };
-            let output = match args.flag("--out") {
-                Some(Some(out)) => args.root.join(out),
+            let output = match out {
+                Some(out) => args.root.join(out),
                 _ => crate::export_pdf::default_output(&document),
             };
             // A folder that is not there is made, and said so: a typo in --out should not go unseen.
@@ -576,22 +469,12 @@ fn command_line() -> ExitCode {
                 }
             }
         }
-        ["open", files @ ..] if !files.is_empty() => {
-            let port = match args.flag("--port") {
-                Some(Some(port)) => match port.parse::<u16>() {
-                    Ok(port) => port,
-                    Err(_) => {
-                        eprintln!("--port takes a number, like 4729.");
-                        return ExitCode::FAILURE;
-                    }
-                },
-                _ => 0,
-            };
+        Command::Open { files, port, browser, continuous } => {
             // Several documents share one server, one key and one port.
             let mut opened = vec![];
             for file in files {
                 let Some(path) = checked_path(&args, args.root.join(file), false) else { return ExitCode::FAILURE };
-                match crate::editor_server::open(&path, port) {
+                match crate::editor_server::open(&path, *port) {
                     Ok(document) => opened.push((file, document.url)),
                     Err(error) => {
                         eprintln!("{file}: {error}");
@@ -600,7 +483,7 @@ fn command_line() -> ExitCode {
                 }
             }
             // `--continuous`: one long page with no page breaks, like a web page (the editor's view setting, for this tab).
-            if args.flag("--continuous").is_some() {
+            if *continuous {
                 for (_, url) in opened.iter_mut() {
                     url.push_str("&view=continuous");
                 }
@@ -608,10 +491,10 @@ fn command_line() -> ExitCode {
             for (_, url) in &opened {
                 println!("{url}");
             }
-            let names: Vec<&str> = opened.iter().map(|(file, _)| **file).collect();
+            let names: Vec<&str> = opened.iter().map(|(file, _)| file.as_str()).collect();
             let (what, at) = if names.len() == 1 { (names[0].to_string(), "the address above") } else { (names.join(", "), "the addresses above") };
             eprintln!("Editing {what} at {at}, in any browser. Edits are saved to the file, and changes made to it (by you, an agent or git) show there. Ctrl+C stops.");
-            if args.flag("--browser").is_some() {
+            if *browser {
                 for (_, url) in &opened {
                     open_in_browser(url);
                 }
@@ -623,7 +506,7 @@ fn command_line() -> ExitCode {
             eprintln!("Another Underleaf process took over this address and serves these documents now; the page carries on there.");
             ExitCode::SUCCESS
         }
-        ["login"] => {
+        Command::Login => {
             let signed = underleaf_engine::share::sign_in(&|url| {
                 eprintln!("Opening Google sign-in in your browser. If it does not open, go to:\n  {url}");
                 open_in_browser(url);
@@ -639,7 +522,7 @@ fn command_line() -> ExitCode {
                 }
             }
         }
-        ["logout"] => match underleaf_engine::share::sign_out() {
+        Command::Logout => match underleaf_engine::share::sign_out() {
             Ok(_) => {
                 println!("Signed out.");
                 ExitCode::SUCCESS
@@ -649,7 +532,7 @@ fn command_line() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
-        ["whoami"] => {
+        Command::Whoami => {
             let status = underleaf_engine::share::status();
             match status["email"].as_str() {
                 Some(email) => println!("{email}"),
@@ -657,8 +540,7 @@ fn command_line() -> ExitCode {
             }
             ExitCode::SUCCESS
         }
-        ["share", file] => {
-            let unshare = args.flag("--off").is_some();
+        Command::Share { file, off: unshare } => {
             let output = Runtime::new(args.root_for(file)).call("underleaf_document", &json!({
                 "action": "share", "enabled": !unshare,
                 "target": target(&abs(&args, file)),
@@ -668,7 +550,7 @@ fn command_line() -> ExitCode {
                 eprintln!("{}", result["error"]["message"].as_str().unwrap_or(&output.text));
                 return ExitCode::FAILURE;
             }
-            if unshare {
+            if *unshare {
                 println!("{}", if result["removed"].is_string() { "The link is off." } else { "This document has no link." });
             } else if let Some(url) = result["shareUrl"].as_str() {
                 println!("{url}");
@@ -679,36 +561,16 @@ fn command_line() -> ExitCode {
             }
             ExitCode::SUCCESS
         }
-        ["version"] => {
+        Command::Version => {
             println!("underleaf {}", crate::VERSION);
             ExitCode::SUCCESS
         }
-        [] if args.flag("--version").is_some() => {
-            println!("underleaf {}", crate::VERSION);
+        Command::Help => {
+            println!("{USAGE}");
             ExitCode::SUCCESS
-        }
-        _ => {
-            if words == ["help"] {
-                println!("{USAGE}");
-                return ExitCode::SUCCESS;
-            }
-            match words.first() {
-                None => eprintln!("{USAGE}"),
-                Some(word) => match usage_of(word).filter(|_| COMMANDS.contains(word)) {
-                    Some(usage) => eprintln!("Use it like this:\n  {usage}"),
-                    None => {
-                        let meant = closest_command(word).map(|command| format!(" Did you mean {command}?")).unwrap_or_default();
-                        eprintln!("There is no command \"{word}\".{meant}\nRun underleaf help to see them all.");
-                    }
-                },
-            }
-            ExitCode::FAILURE
         }
     }
 }
-
-/// The commands the command line answers; anything else, as `underleaf-mcp`, is the MCP server's flags.
-const COMMANDS: [&str; 17] = ["mcp", "tool", "read", "check", "build", "layout", "preview", "optimize", "export", "open", "skill", "version", "help", "login", "logout", "whoami", "share"];
 
 /// Whether this program was started under the server's name (`underleaf-mcp`, `underleaf-mcp.exe`).
 fn called_as_server() -> bool {
@@ -733,9 +595,8 @@ pub fn main() -> ExitCode {
             println!("underleaf-mcp {}", crate::VERSION);
             ExitCode::SUCCESS
         }
-        Some(word) if COMMANDS.contains(&word) => command_line(),
-        // A mistyped command, not a server to start and wait on (the server takes only options).
-        Some(word) if called_as_server() && !word.starts_with('-') => command_line(),
+        // Even a mistyped command goes to the CLI; the server takes only options.
+        Some(word) if !word.starts_with('-') => command_line(),
         _ if called_as_server() => mcp_server(),
         _ => command_line(),
     }
@@ -787,27 +648,6 @@ fn serve(root: std::path::PathBuf, commands: Option<crate::run_command::CommandC
         Err(error) => {
             eprintln!("Underleaf MCP server stopped: {error}");
             ExitCode::FAILURE
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{closest_command, usage_of, COMMANDS};
-
-    #[test]
-    fn a_mistyped_command_finds_the_one_meant() {
-        for (typed, meant) in [("chekc", "check"), ("exprot", "export"), ("raed", "read"), ("Open", "open"), ("logn", "login")] {
-            assert_eq!(closest_command(typed), Some(meant), "{typed}");
-        }
-        assert_eq!(closest_command("frobnicate"), None);
-        assert_eq!(closest_command("x"), None);
-    }
-
-    #[test]
-    fn a_command_without_its_file_shows_its_own_line() {
-        for command in COMMANDS {
-            assert!(usage_of(command).unwrap().contains(command), "{command}");
         }
     }
 }

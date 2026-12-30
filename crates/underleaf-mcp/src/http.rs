@@ -7,7 +7,8 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use underleaf_engine::loopback::{read_error, read_head};
 
 /// The largest body a request may carry (an image pasted into the editor, as base64).
 const MAX_BODY: usize = 64 * 1024 * 1024;
@@ -16,7 +17,7 @@ const IDLE: Duration = Duration::from_secs(120);
 /// A request's line and headers must arrive within this long once it has begun.
 const HEAD_TIME: Duration = Duration::from_secs(20);
 /// The most bytes a request's line and headers may take.
-const MAX_HEAD: u64 = 64 * 1024;
+const MAX_HEAD: usize = 64 * 1024;
 /// The most connections served at once; more are refused (a page needs a handful).
 const MAX_CONNECTIONS: usize = 256;
 
@@ -58,22 +59,6 @@ impl Response {
     }
 }
 
-fn reason(status: u16) -> &'static str {
-    match status {
-        200 => "OK",
-        302 => "Found",
-        400 => "Bad Request",
-        408 => "Request Timeout",
-        431 => "Request Header Fields Too Large",
-        503 => "Service Unavailable",
-        403 => "Forbidden",
-        404 => "Not Found",
-        405 => "Method Not Allowed",
-        413 => "Payload Too Large",
-        _ => "Error",
-    }
-}
-
 /// Answers every connection to `listener` with `handler`, each on a thread of its own, until `stop` is set: then the listener is closed (once one more connection wakes the
 /// loop) and every connection closes after the response it is writing, so the port is free for another.
 pub fn serve_until(listener: TcpListener, stop: Arc<AtomicBool>, handler: impl Fn(&Request) -> Response + Send + Sync + 'static) {
@@ -99,138 +84,116 @@ pub fn serve_until(listener: TcpListener, stop: Arc<AtomicBool>, handler: impl F
 
 fn connection(stream: TcpStream, handler: &dyn Fn(&Request) -> Response, stop: &AtomicBool) -> std::io::Result<()> {
     let _ = stream.set_nodelay(true);
-    let mut reader = BufReader::new(stream.try_clone()?);
-    let mut writer = stream;
+    let mut reader = BufReader::new(stream);
     loop {
-        let Some(request) = read_request(&mut reader)? else { return Ok(()) };
-        let request = match request {
+        reader.get_ref().set_read_timeout(Some(IDLE))?;
+        if reader.fill_buf()?.is_empty() {
+            return Ok(());
+        }
+        let (request, persistent) = match read_request(&mut reader) {
             Ok(request) => request,
             Err(status) => {
-                write_response(&mut writer, "GET", Response::new(status, vec![]), false)?;
+                write_response(reader.get_mut(), "GET", Response::new(status, vec![]), false)?;
                 return Ok(());
             }
         };
         let response = handler(&request);
         // Once stopped, the browser opens a new connection, which reaches whoever has the port now.
-        let keep_alive = !request.header("Connection").is_some_and(|c| c.eq_ignore_ascii_case("close")) && !stop.load(Ordering::SeqCst);
-        write_response(&mut writer, &request.method, response, keep_alive)?;
+        let keep_alive = persistent && !stop.load(Ordering::SeqCst);
+        write_response(reader.get_mut(), &request.method, response, keep_alive)?;
         if !keep_alive {
             return Ok(());
         }
     }
 }
 
-/// One line of a request's head, counted against `budget`; `None` when the browser closed the connection.
-fn head_line(reader: &mut BufReader<TcpStream>, budget: &mut u64, started: Instant) -> std::io::Result<Option<Result<String, u16>>> {
-    let mut line = Vec::new();
-    let read = reader.by_ref().take(*budget).read_until(b'\n', &mut line)?;
-    if read == 0 {
-        return Ok(if *budget == 0 { Some(Err(431)) } else { None });
-    }
-    *budget -= read as u64;
-    if !line.ends_with(b"\n") {
-        // The connection closed mid-line, or the head outgrew its budget.
-        return Ok(if *budget == 0 { Some(Err(431)) } else { None });
-    }
-    if started.elapsed() > HEAD_TIME {
-        return Ok(Some(Err(408)));
-    }
-    Ok(Some(String::from_utf8(line).map_err(|_| 400)))
+fn parse_error(error: httparse::Error) -> u16 {
+    if error == httparse::Error::TooManyHeaders { 431 } else { 400 }
 }
 
-/// The next request, `None` when the browser closed the connection, or the status to refuse it with.
-fn read_request(reader: &mut BufReader<TcpStream>) -> std::io::Result<Option<Result<Request, u16>>> {
-    let mut budget = MAX_HEAD;
-    let mut started;
-    // Browsers may send an empty line between requests.
-    let line = loop {
-        reader.get_ref().set_read_timeout(Some(IDLE))?;
-        if reader.fill_buf()?.is_empty() {
-            return Ok(None);
-        }
-        // A request has begun: its head must arrive soon.
-        started = Instant::now();
-        reader.get_ref().set_read_timeout(Some(HEAD_TIME))?;
-        match head_line(reader, &mut budget, started)? {
-            None => return Ok(None),
-            Some(Err(status)) => return Ok(Some(Err(status))),
-            Some(Ok(line)) if line.trim().is_empty() => continue,
-            Some(Ok(line)) => break line,
-        }
+fn read_request(reader: &mut BufReader<TcpStream>) -> Result<(Request, bool), u16> {
+    let head = read_head(reader, MAX_HEAD, HEAD_TIME, false)?;
+    let mut slots = [httparse::EMPTY_HEADER; 100];
+    let mut parsed = httparse::Request::new(&mut slots);
+    if parsed.parse(&head).map_err(parse_error)?.is_partial() {
+        return Err(400);
+    }
+    let mut headers = Vec::with_capacity(parsed.headers.len());
+    for header in parsed.headers.iter() {
+        let value = std::str::from_utf8(header.value).map_err(|_| 400u16)?;
+        headers.push((header.name.to_string(), value.to_string()));
+    }
+    let mut request = Request {
+        method: parsed.method.ok_or(400u16)?.to_ascii_uppercase(),
+        target: parsed.path.ok_or(400u16)?.to_string(),
+        headers,
+        body: vec![],
     };
-    let mut parts = line.split_whitespace();
-    let (Some(method), Some(target)) = (parts.next(), parts.next()) else { return Ok(Some(Err(400))) };
-    let (method, target) = (method.to_ascii_uppercase(), target.to_string());
-    let mut headers = vec![];
-    loop {
-        let header = match head_line(reader, &mut budget, started)? {
-            None => return Ok(None),
-            Some(Err(status)) => return Ok(Some(Err(status))),
-            Some(Ok(header)) => header,
-        };
-        let header = header.trim_end_matches(['\r', '\n']);
-        if header.is_empty() {
-            break;
-        }
-        if headers.len() > 100 {
-            return Ok(Some(Err(431)));
-        }
-        if let Some((name, value)) = header.split_once(':') {
-            headers.push((name.trim().to_string(), value.trim().to_string()));
+    // A single interpretation of routing, authorization and body length on a shared connection.
+    for name in ["Host", "Origin", "X-Underleaf-Key", "Content-Length", "Transfer-Encoding"] {
+        if request.headers_named(name).nth(1).is_some() {
+            return Err(400);
         }
     }
-    let mut request = Request { method, target, headers, body: vec![] };
-    if let Some(encoding) = request.header("Transfer-Encoding") {
-        // Both lengths at once could smuggle a second request; only plain chunked bodies are read.
-        if request.header("Content-Length").is_some() || !encoding.eq_ignore_ascii_case("chunked") {
-            return Ok(Some(Err(400)));
+    reader.get_ref().set_read_timeout(Some(HEAD_TIME)).map_err(read_error)?;
+    match (request.header("Transfer-Encoding"), request.header("Content-Length")) {
+        (Some(encoding), None) if encoding.eq_ignore_ascii_case("chunked") => request.body = read_chunked(reader)?,
+        (Some(_), _) => return Err(400),
+        (None, Some(length)) => {
+            if !length.bytes().all(|b| b.is_ascii_digit()) {
+                return Err(400);
+            }
+            let length = length.parse::<usize>().map_err(|_| 400u16)?;
+            if length > MAX_BODY {
+                return Err(413);
+            }
+            request.body.resize(length, 0);
+            reader.read_exact(&mut request.body).map_err(read_error)?;
         }
-        return Ok(Some(match read_chunked(reader)? {
-            Ok(body) => Ok(Request { body, ..request }),
-            Err(status) => Err(status),
-        }));
+        (None, None) => {}
     }
-    let Ok(length) = request.header("Content-Length").map_or(Ok(0), |l| l.trim().parse::<usize>()) else { return Ok(Some(Err(400))) };
-    if length > MAX_BODY {
-        return Ok(Some(Err(413)));
-    }
-    request.body = vec![0; length];
-    reader.read_exact(&mut request.body)?;
-    Ok(Some(Ok(request)))
+    // HTTP/1.0 clients expect EOF unless they explicitly request persistence.
+    let connection = |token: &str| request.headers_named("Connection").flat_map(|v| v.split(',')).any(|v| v.trim().eq_ignore_ascii_case(token));
+    let persistent = (parsed.version == Some(1) || connection("keep-alive")) && !connection("close");
+    Ok((request, persistent))
 }
 
 /// A chunked body (`Transfer-Encoding: chunked`), as fetch sends a streamed one.
-fn read_chunked(reader: &mut BufReader<TcpStream>) -> std::io::Result<Result<Vec<u8>, u16>> {
+fn read_chunked(reader: &mut BufReader<TcpStream>) -> Result<Vec<u8>, u16> {
     let mut body = Vec::new();
+    let mut size = Vec::new();
     loop {
-        let mut size = String::new();
-        reader.by_ref().take(1024).read_line(&mut size)?;
-        let Ok(length) = usize::from_str_radix(size.trim().split(';').next().unwrap_or("").trim(), 16) else { return Ok(Err(400)) };
-        if body.len() + length > MAX_BODY {
-            return Ok(Err(413));
+        size.clear();
+        reader.by_ref().take(1024).read_until(b'\n', &mut size).map_err(read_error)?;
+        // httparse also accepts an empty size as zero. Require at least one hex digit.
+        if !size.first().is_some_and(u8::is_ascii_hexdigit) {
+            return Err(400);
+        }
+        let Ok(httparse::Status::Complete((_, length))) = httparse::parse_chunk_size(&size) else { return Err(400) };
+        if length > (MAX_BODY - body.len()) as u64 {
+            return Err(413);
         }
         if length == 0 {
-            // Trailers, up to the empty line.
-            loop {
-                let mut trailer = String::new();
-                if reader.by_ref().take(8192).read_line(&mut trailer)? == 0 || trailer.trim().is_empty() {
-                    return Ok(Ok(body));
-                }
+            let trailers = read_head(reader, MAX_HEAD, HEAD_TIME, true)?;
+            if httparse::parse_headers(&trailers, &mut [httparse::EMPTY_HEADER; 100]).map_err(parse_error)?.is_partial() {
+                return Err(400);
             }
+            return Ok(body);
         }
         let start = body.len();
-        body.resize(start + length, 0);
-        reader.read_exact(&mut body[start..])?;
+        body.resize(start + length as usize, 0);
+        reader.read_exact(&mut body[start..]).map_err(read_error)?;
         let mut end = [0u8; 2];
-        reader.read_exact(&mut end)?;
+        reader.read_exact(&mut end).map_err(read_error)?;
         if &end != b"\r\n" {
-            return Ok(Err(400));
+            return Err(400);
         }
     }
 }
 
 fn write_response(writer: &mut TcpStream, method: &str, response: Response, keep_alive: bool) -> std::io::Result<()> {
-    let mut head = format!("HTTP/1.1 {} {}\r\nContent-Length: {}\r\n", response.status, reason(response.status), response.body.len());
+    let status = http::StatusCode::from_u16(response.status).unwrap_or(http::StatusCode::INTERNAL_SERVER_ERROR);
+    let mut head = format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\n", response.body.len());
     head.push_str(if keep_alive { "Connection: keep-alive\r\n" } else { "Connection: close\r\n" });
     for (name, value) in &response.headers {
         head.push_str(&format!("{name}: {value}\r\n"));
@@ -269,12 +232,23 @@ mod tests {
     fn exchange(request: &[u8]) -> String {
         let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let port = listener.local_addr().unwrap().port();
-        std::thread::spawn(move || serve(listener, |request| Response::new(200, request.body.clone())));
+        std::thread::spawn(move || {
+            let stream = listener.accept().unwrap().0;
+            let _ = connection(stream, &|request| Response::new(200, request.body.clone()), &AtomicBool::new(false));
+        });
         let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
         stream.write_all(request).unwrap();
+        let _ = stream.shutdown(std::net::Shutdown::Write);
         let mut answer = String::new();
         let _ = stream.read_to_string(&mut answer);
         answer
+    }
+
+    #[test]
+    fn persistence_depends_on_the_request_version_and_connection_tokens() {
+        assert!(exchange(b"GET / HTTP/1.0\r\n\r\n").contains("Connection: close"));
+        assert!(exchange(b"GET / HTTP/1.0\r\nConnection: Keep-Alive\r\n\r\n").contains("Connection: keep-alive"));
+        assert!(exchange(b"GET / HTTP/1.1\r\nConnection: keep-alive, close\r\n\r\n").contains("Connection: close"));
     }
 
     #[test]
@@ -283,6 +257,33 @@ mod tests {
         assert!(answer.starts_with("HTTP/1.1 200") && answer.ends_with("abcde"), "{answer}");
         let answer = exchange(b"POST /a HTTP/1.1\r\nTransfer-Encoding: chunked\r\nContent-Length: 3\r\n\r\n0\r\n\r\n");
         assert!(answer.starts_with("HTTP/1.1 400"), "{answer}");
+    }
+
+    #[test]
+    fn invalid_or_ambiguous_headers_are_refused() {
+        for headers in [
+            "Content-Length: 0\r\ncontent-length: 1",
+            "Transfer-Encoding: chunked\r\nTransfer-Encoding: gzip",
+            "Content-Length: +0",
+            "Host: localhost\r\nHost: example.com",
+            "Origin: http://localhost\r\norigin: https://example.com",
+            "Content-Length : 0",
+        ] {
+            let answer = exchange(format!("POST / HTTP/1.1\r\n{headers}\r\n\r\n").as_bytes());
+            assert!(answer.starts_with("HTTP/1.1 400"), "{headers}: {answer}");
+        }
+    }
+
+    #[test]
+    fn chunk_sizes_and_trailers_are_bounded() {
+        let post = |chunks: &str| exchange(format!("POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n{chunks}").as_bytes());
+        assert!(post("1\r\na\r\nffffffffffffffff\r\n").starts_with("HTTP/1.1 413"));
+        assert!(post("\r\n\r\n").starts_with("HTTP/1.1 400"));
+        assert!(post("0\r\n").starts_with("HTTP/1.1 400"));
+        assert!(post(&format!("0\r\nX: {}\r\n\r\n", "a".repeat(MAX_HEAD))).starts_with("HTTP/1.1 431"));
+        let answer = post("0\r\nX: trailer\r\n\r\n\r\nPOST / HTTP/1.1\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok");
+        assert_eq!(answer.matches("HTTP/1.1 200").count(), 2, "{answer}");
+        assert!(answer.ends_with("ok"));
     }
 
     #[test]

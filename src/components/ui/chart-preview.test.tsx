@@ -3,10 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ChartPreview, readChartData } from './chart-preview'
 import { ChartElement } from './chart-node'
 
-const mocks = vi.hoisted(() => ({ setNodes: vi.fn(), findPath: vi.fn(() => [0]), readOnly: false }))
+const mocks = vi.hoisted(() => ({ setNodes: vi.fn(), findPath: vi.fn((_node: unknown) => [0]), readOnly: false }))
 vi.mock('platejs/react', () => ({
   PlateElement: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  useEditorRef: () => ({ api: { findPath: mocks.findPath }, tf: { setNodes: mocks.setNodes } }),
+  useEditorRef: () => ({ api: { findPath: mocks.findPath, node: () => [mocks.findPath.mock.lastCall?.[0]] }, tf: { setNodes: mocks.setNodes } }),
   useReadOnly: () => mocks.readOnly,
   useSelected: () => false,
   withHOC: (_provider: unknown, Component: unknown) => Component,

@@ -3,7 +3,7 @@ import type { PlateEditor } from "platejs/react"
 import { isUrl } from 'platejs'
 import type { TElement, Value } from "platejs"
 import { collectNodeIds, nodeType, uniqueNodeId } from "./document/node-utils"
-import { hasLikelyMarkdownRecoveryHazard, hasUnsafeMarkdownPasteSyntax, isClearlyStructuredMarkdown, tameRawHtml, normalizeBreakTags, normalizePastedMathArtifacts } from "@underleaf/document-export/markdown-paste-heuristics"
+import { createMarkdownPasteInspector, tameRawHtml, normalizeBreakTags, normalizePastedMathArtifacts } from "@underleaf/document-export/markdown-paste-heuristics"
 
 import type { PasteRequest, PasteAction } from "./markdown-paste-capture"
 import { preprocessMarkdown } from "@underleaf/document-export/underleaf-md-preprocess"
@@ -301,30 +301,22 @@ export function planPaste({ editor, values, selection, claimPlainText }: PasteRe
   if (!explicitMarkdown && hasPreservableRichHtml(html, text)) return null
   let markdown = normalizeBreakTags(explicitMarkdown) || text
   const claim = claimPlainText && !html && !/[\r\n]/.test(markdown)
-  if (claim && !isClearlyStructuredMarkdown(markdown) && !/[*_~`\[\]$]/.test(markdown)) return literal
+  const syntax = createMarkdownPasteInspector()
+  if (claim && !/[*_~`\[\]$]/.test(markdown) && !syntax.structured(markdown)) return literal
   // Underleaf-only syntax ({#id}, @{key}, ```bibtex) is rewritten into plain
   // Markdown first, so the safety heuristics judge what the parser will see.
   const prepared = preprocessMarkdown(markdown)
-  const isStructuredMarkdown = !!explicitMarkdown || claim || prepared.fences > 0 || isClearlyStructuredMarkdown(prepared.source)
-  let hasUnsafeSyntax = hasUnsafeMarkdownPasteSyntax(prepared.source)
-  if (hasUnsafeSyntax && isStructuredMarkdown) {
+  const structured = !!explicitMarkdown || claim || prepared.fences > 0 || syntax.structured(prepared.source)
+  if (!structured) {
+    // Native MDX recovery can truncate source paths such as <sys/wait.h>.
+    if (/[\r\n]/.test(text) || syntax.unsafe(prepared.source) || syntax.recoveryHazard(markdown)) return literal
+    return null
+  }
+  if (syntax.unsafe(prepared.source)) {
     // A stray tag in otherwise clear Markdown: keep the structure, show the tag as text.
     const tamed = tameRawHtml(markdown)
-    const tamedPrepared = preprocessMarkdown(tamed)
-    if (!hasUnsafeMarkdownPasteSyntax(tamedPrepared.source)) {
-      markdown = tamed
-      hasUnsafeSyntax = false
-    }
-  }
-  if (!isStructuredMarkdown || hasUnsafeSyntax) {
-    // Plate's native Markdown/MDX recovery can truncate malformed JSX-like
-    // source (for example C headers) and can reinterpret raw HTML. Once rich
-    // HTML has been ruled out, literal insertion is the lossless fallback for
-    // unsafe content and any multiline plain-text payload.
-    if (hasUnsafeSyntax || /[\r\n]/.test(text) || (!isStructuredMarkdown && hasLikelyMarkdownRecoveryHazard(markdown))) {
-      return literal
-    }
-    return null
+    if (tamed === markdown || syntax.unsafe(preprocessMarkdown(tamed).source)) return literal
+    markdown = tamed
   }
   return async draftId => {
     const pasted = await parseMarkdown({

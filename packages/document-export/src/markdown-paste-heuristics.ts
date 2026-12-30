@@ -3,8 +3,7 @@ import remarkMath from "remark-math"
 import remarkMdx from "remark-mdx"
 import remarkParse from "remark-parse"
 import { unified } from "unified"
-import { CONTINUE, EXIT, visit } from "unist-util-visit"
-import type { Node } from "unist"
+import { visit } from "unist-util-visit"
 import { mapMarkdownProse, maskMarkdownCode } from "./markdown-syntax"
 
 /**
@@ -42,24 +41,19 @@ const STRUCTURAL_NODES = new Set([
   "thematicBreak",
 ])
 
-interface AstNode extends Node {
-  name?: unknown
-  attributes?: Array<{ type: string; value?: unknown }>
-}
-
-function parseMarkdown(markdown: string): AstNode | null {
+function parseMarkdown(markdown: string) {
   try {
-    return markdownParser.parse(markdown) as AstNode
+    return { tree: markdownParser.parse(markdown), mdxParseFailed: false }
   } catch {
     // MDX treats source-language angle brackets such as `<sys/wait.h>` as
     // JSX. If that interpretation fails, still inspect the payload as plain
     // Markdown so fenced code and other real structure are not lost.
     try {
-      return fallbackMarkdownParser.parse(markdown) as AstNode
+      return { tree: fallbackMarkdownParser.parse(markdown), mdxParseFailed: true }
     } catch {
       // A malformed extension should never make this capture handler throw
       // while handling clipboard data.
-      return null
+      return { tree: null, mdxParseFailed: true }
     }
   }
 }
@@ -91,14 +85,6 @@ function hasUnclosedMdxExpression(markdown: string): boolean {
   return depth > 0
 }
 
-function isAllowedExtension(node: AstNode): boolean {
-  return (
-    (node.type === "mdxJsxFlowElement" || node.type === "mdxJsxTextElement") &&
-    typeof node.name === "string" &&
-    ALLOWED_EXTENSION_TAG.test(node.name)
-  )
-}
-
 /**
  * `<br>` is how other tools write a line break inside a table cell or a paragraph. Left as raw HTML it makes
  * the whole paste literal text (a table would arrive as `| a | b |` lines), so it becomes a space inside a
@@ -114,75 +100,84 @@ export function normalizeBreakTags(markdown: string): string {
   )
 }
 
-/** A conservative detector for Markdown that contains real document structure. */
-export function isClearlyStructuredMarkdown(markdown: string): boolean {
-  const text = markdown.replace(/\r\n?/g, "\n").trim()
-  if (!text) return false
-
-  const tree = parseMarkdown(text)
-  if (!tree) return false
-
+/** Keep looking for structure after an unsafe node: a stray tag can be escaped. */
+function inspectSyntax(markdown: string) {
+  const { tree, mdxParseFailed } = parseMarkdown(markdown)
   let hasStructure = false
+  let unsafe = !tree
+  if (!tree) return { hasStructure, unsafe, recoveryHazard: true }
+  // Mask opaque spans during the same visit for the source-based checks.
+  let masked = ""
+  let cursor = 0
   visit(tree, (node) => {
-    const astNode = node as AstNode
-    if (isAllowedExtension(astNode) || STRUCTURAL_NODES.has(astNode.type)) {
-      hasStructure = true
-      return EXIT
+    if (STRUCTURAL_NODES.has(node.type)) hasStructure = true
+    switch (node.type) {
+      case "code":
+      case "inlineCode":
+      case "math":
+      case "inlineMath": {
+        const start = node.position?.start.offset
+        const end = node.position?.end.offset
+        if (start !== undefined && end !== undefined) {
+          masked += markdown.slice(cursor, start) + markdown.slice(start, end).replace(/[^\r\n]/g, " ")
+          cursor = end
+        }
+        break
+      }
+      case "mdxjsEsm":
+      case "html":
+      case "mdxFlowExpression":
+      case "mdxTextExpression":
+        unsafe = true
+        break
+      case "mdxJsxFlowElement":
+      case "mdxJsxTextElement":
+        if (node.name && ALLOWED_EXTENSION_TAG.test(node.name)) hasStructure = true
+        else unsafe = true
+        if (node.attributes.some(attribute =>
+          attribute.type !== "mdxJsxAttribute" || (attribute.value !== null && typeof attribute.value === "object"))) unsafe = true
     }
-    return CONTINUE
   })
-
-  // A one-line heading/list is too easy to produce accidentally while typing
-  // in another app. Preserve the previous paste contract: custom Underleaf
-  // blocks are explicit and may stand alone; regular Markdown requires a
-  // block boundary before we intercept clipboard data.
-  return hasStructure && (text.includes("\n") || /<\/?(?:callout|underleaf-[a-z0-9-]+)\b/i.test(text))
+  // MDX alone disables indented code. Keep those lines opaque to the
+  // plain-text checks even when MDX successfully parsed them as prose.
+  const prose = !mdxParseFailed && /^(?: {4}| {0,3}\t)/m.test(markdown) && /import|export|</.test(markdown)
+    ? maskMarkdownCode(markdown)
+    : masked + markdown.slice(cursor)
+  unsafe ||= (/import|export/.test(prose) && hasLikelyMdxEsm(prose)) ||
+    (mdxParseFailed && (hasLikelyUnfinishedJsx(prose) || hasUnclosedMdxExpression(prose)))
+  return { hasStructure, unsafe, get recoveryHazard() { return recoveryHazardInProse(prose) } }
 }
 
-/**
- * Raw HTML and executable MDX are literal pasted text. The only allowlisted
- * JSX is the serialized Underleaf extension set used by our Markdown codec.
- */
-export function hasUnsafeMarkdownPasteSyntax(markdown: string): boolean {
-  const prose = maskMarkdownCode(markdown)
-  if (hasLikelyMdxEsm(prose)) return true
-
-  // Invalid JavaScript-like prose (for example, "import raw materials") is
-  // rejected by remark-mdx's Acorn parser. Re-parse it as plain Markdown so
-  // ordinary English is not classified as executable content. A valid ESM
-  // statement is already handled by the syntax check above.
-  let mdxParseFailed = false
-  try {
-    markdownParser.parse(markdown)
-  } catch {
-    mdxParseFailed = true
+// Keep the cache local to a paste. Preprocessing and HTML escaping often leave
+// the input untouched, but changes to indentation can change the syntax.
+export function createMarkdownPasteInspector() {
+  const cache = new Map<string, ReturnType<typeof inspectSyntax>>()
+  function inspect(source: string) {
+    let result = cache.get(source)
+    if (!result) {
+      result = inspectSyntax(source)
+      cache.set(source, result)
+    }
+    return result
   }
-  if (mdxParseFailed && (hasLikelyUnfinishedJsx(prose) || hasUnclosedMdxExpression(prose))) return true
+  function structured(source: string) {
+    const text = source.replace(/\r\n?/g, "\n").trim()
+    // Ordinary one-line headings/lists are ambiguous; extension tags are explicit.
+    return (text.includes("\n") || /<\/?(?:callout|underleaf-[a-z0-9-]+)\b/i.test(text)) && inspect(text).hasStructure
+  }
+  return {
+    structured,
+    unsafe: (source: string) => inspect(source).unsafe,
+    recoveryHazard: (source: string) => cache.get(source)?.recoveryHazard ?? hasLikelyMarkdownRecoveryHazard(source),
+  }
+}
 
-  const tree = parseMarkdown(markdown)
-  if (!tree) return true
+export function isClearlyStructuredMarkdown(markdown: string): boolean {
+  return createMarkdownPasteInspector().structured(markdown)
+}
 
-  let unsafe = false
-  visit(tree, (node) => {
-    const astNode = node as AstNode
-    if (astNode.type === "mdxjsEsm" || astNode.type === "html") {
-      unsafe = true
-      return EXIT
-    }
-    if (astNode.type === "mdxFlowExpression" || astNode.type === "mdxTextExpression") {
-      unsafe = true
-      return EXIT
-    }
-    if (astNode.type === "mdxJsxFlowElement" || astNode.type === "mdxJsxTextElement") {
-      if (!isAllowedExtension(astNode) || astNode.attributes?.some(attribute =>
-        attribute.type !== "mdxJsxAttribute" || (attribute.value !== null && typeof attribute.value === "object"))) {
-        unsafe = true
-        return EXIT
-      }
-    }
-    return CONTINUE
-  })
-  return unsafe
+export function hasUnsafeMarkdownPasteSyntax(markdown: string): boolean {
+  return inspectSyntax(markdown).unsafe
 }
 
 /**
@@ -191,6 +186,7 @@ export function hasUnsafeMarkdownPasteSyntax(markdown: string): boolean {
  * tag made the whole paste literal text, headings and lists included.
  */
 export function tameRawHtml(markdown: string): string {
+  if (!markdown.includes("<")) return markdown
   return mapMarkdownProse(markdown, (text) => text
     .replace(/<kbd>([^<`\n]*)<\/kbd>/gi, "`$1`")
     .replace(/<(strong|b)>([^<*\n]*)<\/\1>/gi, "**$2**")
@@ -205,7 +201,11 @@ export function tameRawHtml(markdown: string): string {
  * fenced code block containing the same text is safe to parse structurally.
  */
 export function hasLikelyMarkdownRecoveryHazard(markdown: string): boolean {
-  return MDX_RECOVERY_HAZARD.test(maskMarkdownCode(markdown).replace(/<(?:https?|mailto):[^>]*>/gi, ""))
+  return recoveryHazardInProse(maskMarkdownCode(markdown))
+}
+
+function recoveryHazardInProse(prose: string): boolean {
+  return MDX_RECOVERY_HAZARD.test(prose.replace(/<(?:https?|mailto):[^>]*>/gi, ""))
 }
 
 function findBalancedBrace(text: string, openBrace: number): number {
@@ -275,6 +275,7 @@ function isSourceMathCharacter(character: string): boolean {
  * fractions and leave unmatched source untouched.
  */
 function normalizeDuplicatedFractionMath(text: string): string {
+  if (!text.includes("\\frac")) return text
   return text.replace(/(\d+)\s*[\/⁄]\s*(\d+)(\\frac\s*\{([^{}]+)\}\s*\{([^{}]+)\})/g, (match, numerator: string, denominator: string, expression: string, texNumerator: string, texDenominator: string, offset: number) => {
     if (isInsideDelimitedMath(text, offset)) return match
     if (numerator !== texNumerator.trim() || denominator !== texDenominator.trim()) return match
@@ -284,55 +285,69 @@ function normalizeDuplicatedFractionMath(text: string): string {
 
 /** Repair `A→BCA\to BC`-style clipboard duplication when HTML annotations are unavailable. */
 function normalizeDuplicatedLatexMath(text: string): string {
-  const replacements: Array<{ start: number; end: number; expression: string }> = []
+  let result = ""
+  let cursor = 0
   LATEX_DUPLICATE_COMMAND.lastIndex = 0
   let command: RegExpExecArray | null
   while ((command = LATEX_DUPLICATE_COMMAND.exec(text))) {
     const commandStart = command.index
-    if (isInsideDelimitedMath(text, commandStart)) continue
-
-    const candidateStarts: number[] = []
-    let candidate = commandStart - 1
-    while (candidate >= 0 && isSourceMathCharacter(text[candidate])) {
-      candidateStarts.push(candidate)
-      candidate -= 1
+    if (commandStart <= cursor || !isSourceMathCharacter(text[commandStart - 1])) continue
+    const symbol = latexVisualForm(command[0])
+    let firstEnd = LATEX_DUPLICATE_COMMAND.lastIndex
+    if (!symbol) {
+      // Unsupported commands cannot match. \text only has a visual form
+      // once its argument closes, so don't render each partial argument.
+      if (command[0] !== "\\text") continue
+      firstEnd = text.indexOf("}", firstEnd) + 1
+      if (!firstEnd) continue
     }
+    if (isInsideDelimitedMath(text, commandStart)) continue
 
     const lineEnd = text.indexOf("\n", commandStart)
     const maxEnd = lineEnd < 0 ? Math.min(text.length, commandStart + 160) : lineEnd
-    let found = false
-    for (const sourceStart of candidateStarts) {
-      const sourcePrefix = text.slice(0, sourceStart)
-      const visibleMatch = sourcePrefix.match(/([A-Za-z0-9₀-₉→←↔⇔⇒⇐≤≥≠∈∉∞ϵε±×÷]+)\s*$/)
-      if (!visibleMatch) continue
-      const visible = visibleMatch[1]
-      // The expression must start immediately after the visible duplicate;
-      // the optional separator space is removed with that duplicate.
-      const replacementStart = sourceStart - visibleMatch[0].length
-
-      for (let end = commandStart + command[0].length; end <= maxEnd; end += 1) {
+    let visibleStart = commandStart
+    let simplePrefix = true
+    for (let sourceStart = commandStart - 1; sourceStart >= cursor && isSourceMathCharacter(text[sourceStart]); sourceStart--) {
+      // Adjacent candidate splits share the same visible word. Scan it once,
+      // backwards, instead of matching the entire preceding clipboard each time.
+      let visibleEnd = sourceStart
+      while (visibleEnd > 0 && /\s/.test(text[visibleEnd - 1])) visibleEnd--
+      if (visibleEnd < visibleStart) {
+        visibleStart = visibleEnd
+        while (visibleStart > 0 && /[A-Za-z0-9₀-₉→←↔⇔⇒⇐≤≥≠∈∉∞ϵε±×÷]/.test(text[visibleStart - 1])) visibleStart--
+      }
+      simplePrefix &&= /[A-Za-z0-9₀-₉]/.test(text[sourceStart])
+      if (visibleStart < cursor || visibleStart === visibleEnd) continue
+      // In A→BCA\to BC, the arrow must come exactly one character after
+      // the visible start. Reject other splits before rendering any suffix.
+      const prefixLength = commandStart - sourceStart
+      if (simplePrefix && prefixLength > visibleEnd - visibleStart) continue
+      if (simplePrefix && symbol && text[visibleStart + prefixLength] !== symbol) continue
+      const visible = text.slice(visibleStart, visibleEnd)
+      if (symbol && !visible.includes(symbol)) continue
+      for (let end = firstEnd; end <= maxEnd; end++) {
+        // Read a whole control word: \ne and \neq have the same visual form.
+        if (text[end - 1] === "\\") {
+          if (!/[A-Za-z]/.test(text.charAt(end))) continue
+          while (end < maxEnd && /[A-Za-z]/.test(text[end])) end++
+          if (end === maxEnd && /[A-Za-z]/.test(text.charAt(end))) break
+        }
         const expression = text.slice(sourceStart, end).trimEnd()
-        if (!expression || !/[\\]/.test(expression)) continue
-        if (latexVisualForm(expression) !== visible.replace(/[_\s]/g, "")) continue
-        if (replacements.some((entry) => replacementStart < entry.end && end > entry.start)) break
-        replacements.push({ start: replacementStart, end, expression })
-        found = true
+        const rendered = latexVisualForm(expression)
+        if (!visible.startsWith(rendered)) break
+        if (rendered !== visible) continue
+        // Braces disappear in the visual form. Keep the closing group inside
+        // the formula, and leave incomplete annotations as plain text.
+        if (expression.split("{").length !== expression.split("}").length) continue
+        result += text.slice(cursor, visibleStart) + `$${expression}$`
+        cursor = end
+        LATEX_DUPLICATE_COMMAND.lastIndex = end
         break
       }
-      if (found) break
+      if (cursor > commandStart) break
     }
   }
-
-  if (replacements.length === 0) return text
-  replacements.sort((left, right) => right.start - left.start)
-  let result = text
-  const applied: Array<{ start: number; end: number }> = []
-  for (const replacement of replacements) {
-    if (applied.some((other) => replacement.start < other.end && replacement.end > other.start)) continue
-    result = `${result.slice(0, replacement.start)}$${replacement.expression}$${result.slice(replacement.end)}`
-    applied.push(replacement)
-  }
-  return result
+  return result + text.slice(cursor)
 }
 
 /**
@@ -344,6 +359,7 @@ function normalizeDuplicatedLatexMath(text: string): string {
  * byte-for-byte unchanged.
  */
 export function normalizePastedMathArtifacts(text: string): string {
+  if (!text.includes("\\")) return text
   const normalizeSegment = (segment: string): string => {
     LATEX_BOX_COMMAND.lastIndex = 0
     let output = ""

@@ -7,7 +7,7 @@
 //! `UNDERLEAF_SHARE_URL` points at another server (a local `cf dev` in worker/).
 
 use std::collections::BTreeMap;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -303,17 +303,18 @@ pub fn sign_in(open: &dyn Fn(&str)) -> Result<Value, String> {
 }
 
 /// One request to the loopback address: the sign-in's answer when it is `/callback` with our state, else nothing.
-fn answer_callback(mut stream: TcpStream, state: &str) -> Option<Result<String, String>> {
+fn answer_callback(stream: TcpStream, state: &str) -> Option<Result<String, String>> {
     stream.set_nonblocking(false).ok()?;
-    stream.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
-    let mut line = String::new();
-    BufReader::new(&stream).read_line(&mut line).ok()?;
-    let target = line.split_whitespace().nth(1)?.to_string();
-    let query = target.strip_prefix("/callback?")?;
-    let params: BTreeMap<String, String> = query.split('&').filter_map(|pair| {
-        let (key, value) = pair.split_once('=')?;
-        Some((query_decode(key), query_decode(value)))
-    }).collect();
+    let mut reader = BufReader::new(stream);
+    let head = crate::loopback::read_head(&mut reader, 16 * 1024, Duration::from_secs(5), false).ok()?;
+    let mut headers = [httparse::EMPTY_HEADER; 100];
+    let mut request = httparse::Request::new(&mut headers);
+    if request.parse(&head).ok()?.is_partial() || request.method != Some("GET") {
+        return None;
+    }
+    let query = request.path?.strip_prefix("/callback?")?;
+    let mut stream = reader.into_inner();
+    let params: BTreeMap<_, _> = form_urlencoded::parse(query.as_bytes()).into_owned().collect();
     if params.get("state").map(String::as_str) != Some(state) {
         let _ = reply(&mut stream, "This sign-in link is not the one Underleaf is waiting for.");
         return None;
@@ -331,11 +332,6 @@ fn answer_callback(mut stream: TcpStream, state: &str) -> Option<Result<String, 
 fn reply(stream: &mut TcpStream, message: &str) -> std::io::Result<()> {
     let body = format!("<!doctype html><meta charset=utf-8><title>Underleaf</title><body style=\"font:16px system-ui;display:grid;place-items:center;height:90vh;margin:0\"><p>{message}</p>");
     write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n{body}", body.len())
-}
-
-/// A value in a query string, where `+` stands for a space.
-fn query_decode(text: &str) -> String {
-    underleaf_document::percent_decode(&text.replace('+', " "))
 }
 
 /// Signs out here and turns the token off on the server.
@@ -589,10 +585,25 @@ mod tests {
         std::fs::remove_file(file).ok();
     }
 
+    fn callback(request: &str) -> Option<Result<String, String>> {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        client.write_all(request.as_bytes()).unwrap();
+        client.shutdown(std::net::Shutdown::Write).unwrap();
+        answer_callback(listener.accept().unwrap().0, "expected")
+    }
+
     #[test]
     fn the_callback_is_decoded() {
-        assert_eq!(query_decode("a%20b+c%2Fd"), "a b c/d");
-        assert_eq!(query_decode("bad%zz"), "bad%zz");
-        assert_eq!(query_decode("end%2"), "end%2");
+        assert_eq!(callback("GET /callback?state=exp%65cted&token=ul_a%20b+c%2Fd%zz%2 HTTP/1.1\r\n\r\n"), Some(Ok("ul_a b c/d%zz%2".into())));
+        assert_eq!(callback("GET /callback?state=expected&error=denied HTTP/1.1\r\n\r\n"), Some(Err("Sign-in was cancelled.".into())));
+    }
+
+    #[test]
+    fn only_a_complete_bounded_get_with_our_state_finishes_sign_in() {
+        assert_eq!(callback("GET /callback?state=other&token=ul_x HTTP/1.1\r\n\r\n"), None);
+        assert_eq!(callback("POST /callback?state=expected&token=ul_x HTTP/1.1\r\n\r\n"), None);
+        assert_eq!(callback("GET /callback?state=expected&token=ul_x HTTP/1.1\r\n"), None);
+        assert_eq!(callback(&format!("GET /callback?state=expected&token=ul_x HTTP/1.1\r\nX: {}\r\n\r\n", "x".repeat(16384))), None);
     }
 }

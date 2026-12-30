@@ -1,12 +1,12 @@
 import * as React from 'react';
-import { PlateElement, useEditorRef, useReadOnly, withHOC } from 'platejs/react';
+import { PlateElement, withHOC } from 'platejs/react';
 import { ResizableProvider } from '@platejs/resizable';
 import { normalizePlotData, plotFunctionErrors, type PlotFunction } from '@underleaf/document-export/function-plot-svg';
 import { DEFAULT_CHART_PALETTE, chartColor } from '@/lib/chart-model';
 import { FunctionGraph, PlusIcon, Trash2 } from '@/components/ui/icons';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { useAgentEditing } from '@/features/local-agent/use-agent-editing';
+import { useFigureEditor } from './use-figure-editor';
 import { BLOCK_EDIT_GROUP, BlockEditorPopover } from './block-editor-popover';
 import { ChartNumberInput } from './chart-number-input';
 import { PlotPreview } from './plot-preview';
@@ -71,28 +71,12 @@ function PlotElementBase({
   element,
   ...props
 }: React.ComponentProps<typeof PlateElement>) {
-  const editorRef = useEditorRef();
-  const readOnly = useReadOnly();
-  const agentEditing = useAgentEditing(JSON.stringify(element));
+  const { readOnly, agentEditing, figureRef, caption, updateCaption, setFields } = useFigureEditor(element);
   const [isEditing, setIsEditing] = React.useState(false);
-  const figureRef = React.useRef<HTMLElement>(null);
 
   const model = normalizePlotData(element);
   const functions: PlotFunction[] = model.functions;
   const errors = plotFunctionErrors(model);
-  const caption = typeof element.caption === 'string' ? element.caption : '';
-
-  const setFields = (fields: Record<string, unknown>) => {
-    if (readOnly) return;
-    const path = editorRef.api.findPath(element);
-    if (!path) return;
-    const unset = Object.keys(fields).filter((key) => fields[key] === undefined);
-    const set = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
-    editorRef.tf.withoutNormalizing(() => {
-      if (Object.keys(set).length) editorRef.tf.setNodes(set, { at: path });
-      if (unset.length) editorRef.tf.unsetNodes(unset, { at: path });
-    });
-  };
 
   const setFunctions = (next: PlotFunction[]) => setFields({ functions: next });
   const setExpression = (index: number, expression: string) =>
@@ -172,7 +156,7 @@ function PlotElementBase({
 
           <PlotPreview element={element} />
 
-          <FigureCaption name="Graph caption" value={caption} onValueChange={(text) => setFields({ caption: text })} readOnly={readOnly} />
+          <FigureCaption name="Graph caption" value={caption} onValueChange={updateCaption} readOnly={readOnly} />
         </div>
       </FigureFrame>
       {children}

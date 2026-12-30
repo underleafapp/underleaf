@@ -18,6 +18,8 @@ const PAGE: usize = 200;
 const MAX_MATCHES: usize = 100;
 /// How far a walk goes, so a huge folder stays cheap: files looked at, and folders deep.
 const MAX_WALKED: usize = 20_000;
+// A tree of empty folders or skipped entries must also have a stopping point.
+const MAX_ENTRIES: usize = MAX_WALKED * 2;
 const MAX_DEPTH: usize = 12;
 /// Files larger than this are not searched (read them in parts instead).
 const MAX_SEARCH_BYTES: u64 = 4 * 1024 * 1024;
@@ -138,35 +140,46 @@ fn skipped(name: &str) -> bool {
     name.starts_with('.') || matches!(name, "node_modules" | "target" | "__pycache__" | "dist" | "build")
 }
 
-/// Files below `dir` (hidden folders and build output skipped), in name order, at most `limit` looked at.
-fn walk(dir: &Path, depth: usize, limit: &mut usize, visit: &mut dyn FnMut(&Path) -> bool) -> bool {
-    if depth > MAX_DEPTH {
-        return true;
-    }
-    let Ok(entries) = std::fs::read_dir(dir) else { return true };
-    let mut entries: Vec<_> = entries.flatten().collect();
-    entries.sort_by_key(|e| e.file_name());
-    for entry in entries {
-        if *limit == 0 {
+/// Bound enumeration before sorting: WalkDir's built-in sort reads a whole directory
+/// even when filter_entry is about to prune it.
+fn scan(dir: &Path, mut visit: impl FnMut(walkdir::DirEntry) -> bool) -> bool {
+    let mut complete = true;
+    let mut entries = walkdir::WalkDir::new(dir)
+        .follow_root_links(false)
+        .max_open(MAX_DEPTH + 2)
+        .min_depth(1)
+        .max_depth(MAX_DEPTH + 1)
+        .into_iter();
+    let mut remaining = MAX_ENTRIES;
+    while let Some(entry) = entries.next() {
+        if remaining == 0 {
+            complete = false;
+            break;
+        }
+        remaining -= 1;
+        let Ok(entry) = entry else { continue };
+        if skipped(&entry.file_name().to_string_lossy()) {
+            if entry.file_type().is_dir() {
+                entries.skip_current_dir();
+            }
+        } else if entry.file_type().is_dir() && entry.depth() > MAX_DEPTH {
+            complete = false;
+        } else if entry.file_type().is_file() && !visit(entry) {
             return false;
         }
-        if skipped(&entry.file_name().to_string_lossy()) {
-            continue;
-        }
-        let path = entry.path();
-        let Ok(kind) = entry.file_type() else { continue };
-        if kind.is_dir() {
-            if !walk(&path, depth + 1, limit, visit) {
-                return false;
-            }
-        } else if kind.is_file() {
-            *limit -= 1;
-            if !visit(&path) {
-                return false;
-            }
-        }
     }
-    true
+    complete
+}
+
+fn walk(dir: &Path, limit: usize, visit: impl FnMut(&Path) -> bool) -> bool {
+    let mut files = Vec::new();
+    let complete = scan(dir, |entry| {
+        files.push(entry.into_path());
+        true
+    });
+    // Path ordering compares components, so pagination follows folder order.
+    files.sort_unstable();
+    files.iter().take(limit).map(PathBuf::as_path).all(visit) && files.len() <= limit && complete
 }
 
 fn size_label(bytes: u64) -> String {
@@ -184,48 +197,15 @@ fn file_line(file: &Path) -> String {
     format!("{}\t{}\t{}", file.to_string_lossy(), kind_of(file).label(), size_label(size))
 }
 
-/// A glob as a regular expression over a path with `/` separators: `**` any folders, `*` and `?` within a name,
-/// `{a,b}` either. Without a slash the glob matches the file name alone.
-fn glob_regex(glob: &str) -> Result<regex::Regex, String> {
-    let mut out = String::from("(?i)^");
-    if !glob.contains('/') {
-        out.push_str("(?:.*/)?");
-    }
-    let chars: Vec<char> = glob.chars().collect();
-    let mut i = 0;
-    let mut braces = 0;
-    while i < chars.len() {
-        match chars[i] {
-            '*' if chars.get(i + 1) == Some(&'*') => {
-                i += 1;
-                if chars.get(i + 1) == Some(&'/') {
-                    i += 1;
-                    out.push_str("(?:.*/)?");
-                } else {
-                    out.push_str(".*");
-                }
-            }
-            '*' => out.push_str("[^/]*"),
-            '?' => out.push_str("[^/]"),
-            '{' => {
-                braces += 1;
-                out.push_str("(?:");
-            }
-            '}' if braces > 0 => {
-                braces -= 1;
-                out.push(')');
-            }
-            ',' if braces > 0 => out.push('|'),
-            c => out.push_str(&regex::escape(&c.to_string())),
-        }
-        i += 1;
-    }
-    out.push('$');
-    regex::Regex::new(&out).map_err(|_| format!("{glob} is not a glob this tool reads."))
-}
-
-fn relative(root: &Path, file: &Path) -> String {
-    slashed(file.strip_prefix(root).unwrap_or(file))
+/// A bare file name matches at any depth; a path is relative to the source folder.
+fn source_glob(glob: &str) -> Result<globset::GlobSet, String> {
+    let pattern = if glob.contains('/') { glob.to_owned() } else { format!("**/{glob}") };
+    globset::GlobBuilder::new(&pattern)
+        .literal_separator(true)
+        .case_insensitive(true)
+        .build()
+        .and_then(|glob| globset::GlobSetBuilder::new().add(glob).build())
+        .map_err(|_| format!("{glob} is not a glob this tool reads."))
 }
 
 fn slashed(path: &Path) -> String {
@@ -243,13 +223,16 @@ fn roots(config: &SourcesConfig, path: Option<&str>) -> Result<Vec<PathBuf>, Str
             }
             Ok(vec![folder])
         }
-        _ => Ok(config.folders.iter().filter(|f| f.is_dir()).cloned().collect()),
+        _ => Ok(config.folders.iter().filter(|f| f.is_dir()).filter_map(|f| {
+            // Resolve only explicitly granted root links. Preserve other paths as supplied.
+            if f.is_symlink() { f.canonicalize().ok() } else { Some(f.clone()) }
+        }).collect()),
     }
 }
 
-fn page(lines: Vec<String>, offset: usize, more: bool, what: &str) -> SourceOutput {
-    let total = lines.len();
-    let shown: Vec<String> = lines.into_iter().skip(offset).take(PAGE).collect();
+fn page<T>(entries: Vec<T>, offset: usize, more: bool, what: &str, line: impl Fn(T) -> String) -> SourceOutput {
+    let total = entries.len();
+    let shown: Vec<String> = entries.into_iter().skip(offset).take(PAGE).map(line).collect();
     let mut text = if shown.is_empty() { format!("No {what}.") } else { shown.join("\n") };
     let end = offset + shown.len();
     if end < total {
@@ -266,50 +249,49 @@ fn list(config: &SourcesConfig, path: Option<&str>, glob: Option<&str>, offset: 
         Err(message) => return failure(message),
     };
     if let Some(glob) = glob.filter(|g| !g.trim().is_empty()) {
-        let matcher = match glob_regex(glob) {
+        let matcher = match source_glob(glob) {
             Ok(m) => m,
             Err(message) => return failure(message),
         };
         let mut lines = Vec::new();
         let mut complete = true;
         for root in &roots {
-            let mut limit = MAX_WALKED;
-            complete &= walk(root, 0, &mut limit, &mut |file| {
-                if matcher.is_match(&relative(root, file)) {
-                    lines.push(file_line(file));
+            complete &= walk(root, MAX_WALKED, |file| {
+                if matcher.is_match(file.strip_prefix(root).unwrap_or(file)) {
+                    lines.push(file.to_owned());
                 }
                 true
             });
         }
-        return page(lines, offset, !complete, "matching files");
+        return page(lines, offset, !complete, "matching files", |file| file_line(&file));
     }
     // Without a glob: one level. Folders show how many files they hold, counted cheaply up to a limit.
-    let mut lines = Vec::new();
-    let top = path.is_none_or(|p| p.trim().is_empty());
-    for root in &roots {
-        if top {
-            lines.push(format!("{}/\tfolder\t{}", root.to_string_lossy(), count_label(root)));
-            continue;
-        }
-        let Ok(entries) = std::fs::read_dir(root) else { continue };
-        let mut entries: Vec<_> = entries.flatten().filter(|e| !skipped(&e.file_name().to_string_lossy())).collect();
-        entries.sort_by_key(|e| (!e.path().is_dir(), e.file_name()));
-        for entry in entries {
-            let path = entry.path();
-            if path.is_dir() {
-                lines.push(format!("{}/\tfolder\t{}", path.to_string_lossy(), count_label(&path)));
-            } else if path.is_file() {
-                lines.push(file_line(&path));
+    let mut entries = Vec::new();
+    let mut more = false;
+    if path.is_none_or(|p| p.trim().is_empty()) {
+        entries.extend(roots.into_iter().map(|root| (false, root)));
+    } else if let Ok(mut children) = std::fs::read_dir(&roots[0]) {
+        entries.extend(children.by_ref().take(MAX_ENTRIES).flatten().filter_map(|entry| {
+            let kind = entry.file_type().ok()?;
+            if skipped(&entry.file_name().to_string_lossy()) || !(kind.is_dir() || kind.is_file()) {
+                return None;
             }
-        }
+            Some((!kind.is_dir(), entry.path()))
+        }));
+        more = children.next().is_some();
+        entries.sort_unstable();
     }
-    page(lines, offset, false, "entries")
+    page(entries, offset, more, "entries", |(file, path)| {
+        if file { file_line(&path) } else { format!("{}/\tfolder\t{}", path.to_string_lossy(), count_label(&path)) }
+    })
 }
 
 fn count_label(folder: &Path) -> String {
-    let mut limit = 2_000;
     let mut count = 0;
-    let complete = walk(folder, 0, &mut limit, &mut |_| {
+    let complete = scan(folder, |_| {
+        if count == 2_000 {
+            return false;
+        }
         count += 1;
         true
     });
@@ -325,7 +307,7 @@ fn search(config: &SourcesConfig, pattern: &str, glob: Option<&str>, path: Optio
         Ok(m) => m,
         Err(_) => return failure(format!("{pattern} is not a regular expression this tool reads.")),
     };
-    let only = match glob.filter(|g| !g.trim().is_empty()).map(glob_regex).transpose() {
+    let only = match glob.filter(|g| !g.trim().is_empty()).map(source_glob).transpose() {
         Ok(only) => only,
         Err(message) => return failure(message),
     };
@@ -333,9 +315,8 @@ fn search(config: &SourcesConfig, pattern: &str, glob: Option<&str>, path: Optio
     let mut files = 0;
     let mut complete = true;
     for root in &roots {
-        let mut limit = MAX_WALKED;
-        complete &= walk(root, 0, &mut limit, &mut |file| {
-            if only.as_ref().is_some_and(|g| !g.is_match(&relative(root, file))) {
+        complete &= walk(root, MAX_WALKED, |file| {
+            if only.as_ref().is_some_and(|g| !g.is_match(file.strip_prefix(root).unwrap_or(file))) {
                 return true;
             }
             let text = match kind_of(file) {
@@ -591,6 +572,67 @@ mod tests {
         std::fs::write(dir.path().join("outside.txt"), "not yours").unwrap();
         let config = SourcesConfig { folders: vec![docs.join("Heart guide.assets/attachments"), material], document: Some(docs.join("Heart guide.underleaf")), ..Default::default() };
         (dir, config)
+    }
+
+    #[test]
+    fn source_patterns_distinguish_names_and_relative_paths() {
+        let names = source_glob("v?lves.{MD,txt}").unwrap();
+        assert!(names.is_match("valves.md"));
+        assert!(names.is_match("notes/Valves.txt"));
+        assert!(!names.is_match("v/lves.txt"));
+        assert!(!source_glob("notes/*.md").unwrap().is_match("notes/extra/a.md"));
+        assert!(!source_glob("notes/*.md").unwrap().is_match("other/notes/a.md"));
+        assert!(source_glob("notes/**/*.md").unwrap().is_match("notes/a.md"));
+        assert!(source_glob("notes/**/*.md").unwrap().is_match("notes/extra/a.md"));
+        assert!(source_glob("*.{md,txt").is_err());
+    }
+
+    #[test]
+    fn walk_prunes_build_output_and_stops_in_name_order() {
+        let dir = tempfile::tempdir().unwrap();
+        for folder in ["a", "b", "dist", ".cache"] {
+            let path = dir.path().join(folder);
+            std::fs::create_dir(&path).unwrap();
+            std::fs::write(path.join("note"), "").unwrap();
+        }
+        let mut names = Vec::new();
+        assert!(!walk(dir.path(), 1, |file| {
+            names.push(file.to_owned());
+            true
+        }));
+        assert_eq!(names, [dir.path().join("a/note")]);
+        assert!(walk(dir.path(), 2, |_| true));
+        assert_eq!(count_label(dir.path()), "2 files");
+    }
+
+    #[test]
+    fn depth_limit_includes_files_at_the_boundary_and_reports_truncation() {
+        let dir = tempfile::tempdir().unwrap();
+        let last = dir.path().join("sub/".repeat(MAX_DEPTH));
+        std::fs::create_dir_all(last.join("deeper")).unwrap();
+        std::fs::write(last.join("visible.md"), "needle").unwrap();
+        std::fs::write(last.join("deeper/hidden.md"), "needle").unwrap();
+        let config = SourcesConfig { folders: vec![dir.path().to_owned()], ..Default::default() };
+        let result = search(&config, "needle", Some("*.MD"), None, false);
+        assert!(result.text.contains("visible.md:1") && !result.text.contains("hidden.md"));
+        assert!(result.text.contains("too large"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn follows_granted_roots_but_not_links_inside_them() {
+        use std::os::unix::fs::symlink;
+        let (dir, mut config) = setup();
+        let root = dir.path().join("alias");
+        symlink(&config.folders[1], &root).unwrap();
+        symlink(dir.path().join("outside.txt"), root.join("linked.txt")).unwrap();
+        symlink(dir.path().join("docs"), root.join("linked-folder")).unwrap();
+        config.folders = vec![root.clone()];
+        let one = list(&config, root.to_str(), None, 0);
+        assert!(!one.text.contains("linked"));
+        let all = list(&config, None, Some("**/*"), 0);
+        assert!(all.text.contains("valves.md") && !all.text.contains("linked"));
+        assert!(search(&config, "not yours", None, None, false).text.starts_with("No matches"));
     }
 
     #[test]

@@ -11,6 +11,7 @@
 mod agents;
 mod approvals;
 mod editor;
+pub mod loopback;
 mod library;
 pub use library::{editor_url, encode_component, new_document_publishing};
 pub mod locations;

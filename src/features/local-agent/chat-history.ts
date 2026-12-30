@@ -1,7 +1,7 @@
 import { LOCAL_AGENT_IDS, LOCAL_AGENT_NAMES, type LocalAgentId } from '@underleaf/contracts/agent/local-agent';
+import { z } from 'zod';
 
-import type { AgentTurn, AgentTurnItem, TurnAttachment } from './local-agent-store';
-import type { BlockChange, BlockNode, TurnReview } from './turn-changes';
+import type { AgentTurn } from './local-agent-store';
 
 /** One saved conversation with an agent about a document. */
 export interface SavedChat {
@@ -30,13 +30,12 @@ export interface ChatFileExtras {
   fields: Record<string, unknown>;
 }
 
-const CHAT_KEYS = new Set(['id', 'title', 'agent', 'resume', 'createdAt', 'updatedAt', 'turns', 'foreign']);
 const FILE_KEYS = new Set(['version', 'chats', 'sources', 'trusted', 'seal']);
 
 export function parseChatExtras(raw: unknown): ChatFileExtras {
   if (!isRecord(raw)) return { chats: [], fields: {} };
   const fields = Object.fromEntries(Object.entries(raw).filter(([key]) => !FILE_KEYS.has(key)));
-  const unread = Array.isArray(raw.chats) ? raw.chats.filter((entry) => parseChat(entry, true) === undefined) : [];
+  const unread = Array.isArray(raw.chats) ? raw.chats.filter((entry) => !readableChat.safeParse(entry).success) : [];
   // A chat from a file the app didn't seal stays marked when it is written back.
   const chats = trusted(raw) ? unread : unread.map((entry) => isRecord(entry) ? { ...entry, foreign: true } : entry);
   return { chats, fields };
@@ -65,60 +64,61 @@ export function chatTitle(prompt: string): string {
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
-const text = (value: unknown, max = 100_000): string | undefined => typeof value === 'string' ? value.slice(0, max) : undefined;
-const time = (value: unknown): number | undefined => typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+const record = z.custom<Record<string, unknown>>(isRecord);
+const list = z.custom<unknown[]>(Array.isArray);
+const text = (max = 100_000, min = 0) => z.string().min(min).transform((value) => value.slice(0, max));
+const optionalText = (max: number) => text(max, 1).optional().catch(undefined);
+const time = z.number().optional().catch(undefined);
+const identity = { id: text(200, 1), agent: z.enum(LOCAL_AGENT_IDS) };
 
-function parseItem(raw: unknown): AgentTurnItem | undefined {
-  if (!isRecord(raw)) return undefined;
-  if (raw.kind === 'text') {
-    const body = text(raw.text);
-    return body === undefined ? undefined : { kind: 'text', text: body };
-  }
-  const step = isRecord(raw.step) ? raw.step : undefined;
-  const id = text(step?.id, 200);
-  const name = text(step?.name, 200);
-  if (raw.kind !== 'step' || !step || id === undefined || name === undefined) return undefined;
-  const action = text(step.action, 500);
-  const error = text(step.error, 2000);
-  // A step that never reported back before the app closed did not finish.
-  const status = step.status === 'done' ? 'done' : 'failed';
-  return { kind: 'step', step: { id, name, ...(action ? { action } : {}), status, ...(error ? { error } : {}) } };
+// Zod keeps a key when a malformed optional field falls back to undefined.
+function omitMissing<T extends Record<string, unknown>>(parsed: T): T {
+  for (const key of Object.keys(parsed)) if (parsed[key] === undefined) delete parsed[key];
+  return parsed;
 }
 
-function parseChanges(raw: unknown): BlockChange[] | undefined {
-  if (!Array.isArray(raw)) return undefined;
-  const out = raw.flatMap((entry): BlockChange[] => {
-    if (!isRecord(entry) || typeof entry.id !== 'string' || typeof entry.index !== 'number') return [];
-    if (entry.kind !== 'added' && entry.kind !== 'removed' && entry.kind !== 'changed') return [];
-    if ((entry.kind !== 'added' && !isRecord(entry.before)) || (entry.kind !== 'removed' && !isRecord(entry.after))) return [];
-    return [{
-      id: entry.id, kind: entry.kind, index: entry.index,
-      ...(isRecord(entry.before) ? { before: entry.before as BlockNode } : {}),
-      ...(isRecord(entry.after) ? { after: entry.after as BlockNode } : {}),
-      ...(typeof entry.prev === 'string' ? { prev: entry.prev } : {}),
-    }];
+// Recover each entry independently, even when its siblings are unreadable.
+function valid<T>(schema: z.ZodType<T>) {
+  return (entries: unknown[]) => entries.flatMap((entry) => {
+    const result = schema.safeParse(entry);
+    return result.success ? [result.data] : [];
   });
-  return out.length > 0 ? out : undefined;
 }
 
-function parseOrder(raw: unknown): { before: string[]; after: string[] } | undefined {
-  if (!isRecord(raw) || !Array.isArray(raw.before) || !Array.isArray(raw.after)) return undefined;
-  const ids = (list: unknown[]) => list.filter((id): id is string => typeof id === 'string').slice(0, 20_000);
-  return { before: ids(raw.before), after: ids(raw.after) };
-}
+const item = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('text'), text: text() }),
+  z.object({
+    kind: z.literal('step'),
+    step: z.object({
+      id: text(200), name: text(200), action: optionalText(500), error: optionalText(2000),
+      // A step that never reported back before the app closed did not finish.
+      status: z.enum(['done', 'failed']).catch('failed'),
+    }).transform((step) => omitMissing(step)),
+  }),
+]);
 
-function parseAttachments(raw: unknown): TurnAttachment[] | undefined {
-  if (!Array.isArray(raw)) return undefined;
-  const out = raw.slice(0, 50).flatMap((entry): TurnAttachment[] => {
-    const name = isRecord(entry) ? text(entry.name, 512) : undefined;
-    if (!isRecord(entry) || !name) return [];
-    const url = text(entry.url, 4096);
-    // Only a file kept beside the document is shown from disk.
-    const safe = url && !url.includes('..') && !/^[a-z]+:|^[\\/]/i.test(url) ? url : undefined;
-    return [{ name, kind: entry.kind === 'image' ? 'image' : 'file', ...(safe ? { url: safe } : {}) }];
-  });
-  return out.length > 0 ? out : undefined;
-}
+const change = z.object({
+  id: z.string(), index: z.custom<number>((value) => typeof value === 'number'), kind: z.enum(['added', 'removed', 'changed']),
+  before: record.optional().catch(undefined), after: record.optional().catch(undefined),
+  prev: z.string().optional().catch(undefined),
+}).refine(({ kind, before, after }) => (kind === 'added' || !!before) && (kind === 'removed' || !!after))
+  .transform((entry) => omitMissing(entry));
+
+const ids = list.transform((values) => values.filter((id) => typeof id === 'string').slice(0, 20_000));
+const order = z.object({ before: ids, after: ids });
+const settings = z.object({ before: record, after: record });
+const decisions = record.transform((values) => Object.fromEntries(
+  Object.entries(values).filter((entry): entry is [string, 'kept' | 'undone'] => entry[1] === 'kept' || entry[1] === 'undone'),
+));
+
+const attachment = z.object({
+  name: text(512, 1),
+  kind: z.enum(['image', 'file']).catch('file'),
+  // Only a file kept beside the document is shown from disk.
+  url: text(4096, 1).refine((url) => !url.includes('..') && !/^[a-z]+:|^[\\/]/i.test(url)).optional().catch(undefined),
+}).transform((file) => omitMissing(file));
+const attachments = list.transform((entries) => entries.slice(0, 50)).transform(valid(attachment)).refine((files) => files.length > 0);
+const sourcePaths = valid(z.string().min(1).max(4096));
 
 /** Whether the app itself wrote this chats file (the engine checks its seal and says `trusted: false` otherwise). */
 function trusted(raw: Record<string, unknown>): boolean {
@@ -129,65 +129,48 @@ function trusted(raw: Record<string, unknown>): boolean {
 export function parseSources(raw: unknown): string[] {
   // Folders named by a file the app did not write are never handed to the agent.
   if (!isRecord(raw) || !Array.isArray(raw.sources) || !trusted(raw)) return [];
-  const paths = raw.sources.flatMap((entry) => typeof entry === 'string' && entry.length > 0 && entry.length <= 4096 ? [entry] : []);
-  return [...new Set(paths)].slice(0, MAX_SOURCES);
+  return [...new Set(sourcePaths(raw.sources))].slice(0, MAX_SOURCES);
 }
 
-const REVIEWS: readonly TurnReview[] = ['pending', 'accepted', 'undone', 'partly-undone'];
+const requiredTurn = z.object({ ...identity, prompt: text(), items: list });
+const turn = requiredTurn.extend({
+  items: list.transform(valid(item)),
+  status: z.enum(['done', 'failed', 'cancelled']).catch('cancelled'),
+  selection: optionalText(200), error: optionalText(2000), reviewNote: optionalText(500),
+  startedAt: time, endedAt: time, attachments: attachments.optional().catch(undefined),
+  changes: list.transform(valid(change)).optional().catch(undefined),
+  order: order.optional().catch(undefined), settings: settings.optional().catch(undefined),
+  review: z.enum(['pending', 'accepted', 'undone', 'partly-undone']).catch('pending'),
+  decided: decisions.optional().catch(undefined),
+}).transform(({ changes = [], order, settings, review, decided, ...rest }): AgentTurn => {
+  if (!changes.length && !order && !settings) return omitMissing(rest);
+  return omitMissing({ ...rest, changes, review, decided, order, settings });
+});
 
-function parseTurn(raw: unknown): AgentTurn | undefined {
-  if (!isRecord(raw)) return undefined;
-  const id = text(raw.id, 200);
-  const prompt = text(raw.prompt);
-  const agent = LOCAL_AGENT_IDS.find((candidate) => candidate === raw.agent);
-  if (!id || prompt === undefined || !agent || !Array.isArray(raw.items)) return undefined;
-  const status = raw.status === 'done' || raw.status === 'failed' || raw.status === 'cancelled' ? raw.status : 'cancelled';
-  const selection = text(raw.selection, 200);
-  const error = text(raw.error, 2000);
-  const startedAt = time(raw.startedAt);
-  const endedAt = time(raw.endedAt);
-  const changes = parseChanges(raw.changes) ?? (raw.order || raw.settings ? [] : undefined);
-  const order = parseOrder(raw.order);
-  const settings = isRecord(raw.settings) && isRecord(raw.settings.before) && isRecord(raw.settings.after) ? { before: raw.settings.before, after: raw.settings.after } : undefined;
-  const review = REVIEWS.find((candidate) => candidate === raw.review);
-  const reviewNote = text(raw.reviewNote, 500);
-  const decided = isRecord(raw.decided)
-    ? Object.fromEntries(Object.entries(raw.decided).filter((entry): entry is [string, 'kept' | 'undone'] => entry[1] === 'kept' || entry[1] === 'undone'))
-    : undefined;
-  const attachments = parseAttachments(raw.attachments);
-  return {
-    id, agent, prompt, status,
-    ...(changes ? { changes, review: review ?? 'pending' } : {}),
-    ...(changes && order ? { order } : {}),
-    ...(changes && settings ? { settings } : {}),
-    ...(reviewNote ? { reviewNote } : {}),
-    ...(changes && decided ? { decided } : {}),
-    items: raw.items.flatMap((item) => parseItem(item) ?? []),
-    ...(selection ? { selection } : {}),
-    ...(attachments ? { attachments } : {}),
-    ...(error ? { error } : {}),
-    ...(startedAt !== undefined ? { startedAt } : {}),
-    ...(endedAt !== undefined ? { endedAt } : {}),
-  };
-}
+const chat = z.object({
+  ...identity, turns: list, title: optionalText(200), updatedAt: time, createdAt: time,
+  foreign: z.unknown().optional(),
+  resume: z.string().regex(/^[A-Za-z0-9_][A-Za-z0-9_-]{0,127}$/).optional().catch(undefined),
+});
+const CHAT_KEYS = new Set(Object.keys(chat.shape));
+// Classify unread chats without decoding all their items and changes a second time.
+const readableChat = chat.refine(({ turns }) => turns.slice(-MAX_SAVED_TURNS).some((entry) => requiredTurn.safeParse(entry).success));
 
 function parseChat(entry: unknown, sealed: boolean): SavedChat | undefined {
-  if (!isRecord(entry) || !Array.isArray(entry.turns)) return undefined;
-  const id = text(entry.id, 200);
-  const agent = LOCAL_AGENT_IDS.find((candidate) => candidate === entry.agent);
-  const shown = entry.turns.slice(-MAX_SAVED_TURNS);
-  const turns = shown.flatMap((turn) => parseTurn(turn) ?? []);
-  if (!id || !agent || turns.length === 0) return undefined;
-  const foreign = !sealed || entry.foreign === true;
-  const resume = !foreign && typeof entry.resume === 'string' && /^[A-Za-z0-9_][A-Za-z0-9_-]{0,127}$/.test(entry.resume) ? entry.resume : undefined;
-  const updatedAt = time(entry.updatedAt) ?? turns.at(-1)?.endedAt ?? turns.at(-1)?.startedAt ?? 0;
+  if (!isRecord(entry)) return undefined;
+  const parsed = chat.safeParse(entry).data;
+  if (!parsed) return undefined;
+  const turns = valid(turn)(parsed.turns.slice(-MAX_SAVED_TURNS));
+  if (!turns.length) return undefined;
+  const foreign = !sealed || parsed.foreign === true;
+  const updatedAt = parsed.updatedAt ?? turns.at(-1)?.endedAt ?? turns.at(-1)?.startedAt ?? 0;
   const fields = Object.fromEntries(Object.entries(entry).filter(([key]) => !CHAT_KEYS.has(key)));
-  const olderTurns = entry.turns.slice(0, entry.turns.length - shown.length);
+  const olderTurns = parsed.turns.slice(0, -MAX_SAVED_TURNS);
   return {
-    id, agent, turns, updatedAt,
-    title: text(entry.title, 200)?.trim() || chatTitle(turns[0]!.prompt),
-    createdAt: time(entry.createdAt) ?? updatedAt,
-    ...(resume ? { resume } : {}),
+    id: parsed.id, agent: parsed.agent, turns, updatedAt,
+    title: parsed.title?.trim() || chatTitle(turns[0]!.prompt),
+    createdAt: parsed.createdAt ?? updatedAt,
+    ...(!foreign && parsed.resume ? { resume: parsed.resume } : {}),
     ...(foreign ? { foreign: true as const } : {}),
     ...(Object.keys(fields).length > 0 || olderTurns.length > 0 ? { kept: { fields, olderTurns } } : {}),
   };

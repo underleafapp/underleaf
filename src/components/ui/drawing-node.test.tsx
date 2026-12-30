@@ -3,10 +3,10 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DrawingElement } from './drawing-node'
 
-const mocks = vi.hoisted(() => ({ readOnly: false, setNodes: vi.fn() }))
+const mocks = vi.hoisted(() => ({ readOnly: false, setNodes: vi.fn(), findPath: vi.fn((_node: unknown) => [0]) }))
 vi.mock('platejs/react', () => ({
   PlateElement: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  useEditorRef: () => ({ api: { findPath: () => [0] }, tf: { setNodes: mocks.setNodes } }),
+  useEditorRef: () => ({ api: { findPath: mocks.findPath, node: () => [mocks.findPath.mock.lastCall?.[0]] }, tf: { setNodes: mocks.setNodes } }),
   useReadOnly: () => mocks.readOnly,
   withHOC: (_provider: unknown, Component: unknown) => Component,
 }))

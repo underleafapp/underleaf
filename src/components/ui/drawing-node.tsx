@@ -1,12 +1,12 @@
 import * as React from 'react';
 import 'drawesome/styles.css';
-import { PlateElement, useEditorRef, useReadOnly, withHOC } from 'platejs/react';
+import { PlateElement, withHOC } from 'platejs/react';
 import { ResizableProvider } from '@platejs/resizable';
 import { Draw as DrawCanvas, type DrawHandle, type Stroke } from 'drawesome';
 import deepEqual from 'fast-deep-equal';
 import { advanceStrokeIdCounter, DEFAULT_DRAWING_INK, drawingBoard, MAX_BOARD_HEIGHT, MIN_BOARD_HEIGHT, renderDrawingSvg, sanitizeStrokes } from '@/lib/drawing';
 import { cn } from '@/lib/utils';
-import { useAgentEditing } from '@/features/local-agent/use-agent-editing';
+import { useFigureEditor } from './use-figure-editor';
 import { useViewPublishing } from '@/features/page-view/view-publishing';
 import { resolveTheme } from '@underleaf/document-core/theme';
 import { FigureCaption } from './figure-caption';
@@ -21,15 +21,11 @@ function DrawingElementBase({
   element,
   ...props
 }: React.ComponentProps<typeof PlateElement>) {
-  const editorRef = useEditorRef();
-  const readOnly = useReadOnly();
-  const agentEditing = useAgentEditing(JSON.stringify(element));
+  const { readOnly, agentEditing, figureRef, caption, updateCaption, setFields } = useFigureEditor(element);
   const drawingRef = React.useRef<DrawHandle | null>(null);
 
   const rawStrokes = element.strokes;
   const strokes = React.useMemo(() => sanitizeStrokes(rawStrokes), [rawStrokes]);
-  const caption = typeof element.caption === 'string' ? element.caption : '';
-  const figureRef = React.useRef<HTMLElement>(null);
   // At rest the block is the drawing as it prints. The canvas and its tools
   // exist only while it is being drawn on, and the tools sit below the block,
   // off the drawing itself.
@@ -83,39 +79,25 @@ function DrawingElementBase({
 
   const commitHeight = (boardHeight: number) => {
     setDragHeight(undefined);
-    if (readOnly || boardHeight === drawingBoard(element.boardHeight).h) return;
-    const at = editorRef.api.findPath(element);
-    if (at) editorRef.tf.setNodes({ boardHeight }, { at });
+    if (boardHeight !== drawingBoard(element.boardHeight).h) setFields({ boardHeight });
   };
 
   const handleChange = (nextStrokes: Stroke[]) => {
     if (readOnly || deepEqual(nextStrokes, strokes)) return;
-    const currentPath = editorRef.api.findPath(element);
-    if (currentPath) {
-      editorRef.tf.setNodes({ strokes: nextStrokes }, { at: currentPath });
-    }
+    setFields({ strokes: nextStrokes });
   };
 
   const addText = (text: string, at: [number, number]) => {
     if (readOnly) return;
     void textToStrokes(text, at, textSize, DEFAULT_DRAWING_INK, strokes, board.h).then((added) => {
       if (added.length === 0) return;
-      const currentPath = editorRef.api.findPath(element);
-      if (!currentPath) return;
-      const live = editorRef.api.node(currentPath)?.[0];
-      const existing = sanitizeStrokes(live?.strokes ?? strokes);
-      const top = existing.reduce((max, stroke) => Math.max(max, Math.floor(stroke.id)), 0);
-      const renumbered = added.map((stroke, index) => ({ ...stroke, id: top + 1 + index }));
-      editorRef.tf.setNodes({ strokes: [...existing, ...renumbered] as Stroke[] }, { at: currentPath });
+      setFields((live) => {
+        const existing = sanitizeStrokes(live.strokes);
+        const top = existing.reduce((max, stroke) => Math.max(max, Math.floor(stroke.id)), 0);
+        const renumbered = added.map((stroke, index) => ({ ...stroke, id: top + 1 + index }));
+        return { strokes: [...existing, ...renumbered] };
+      });
     });
-  };
-
-  const updateCaption = (caption: string) => {
-    if (readOnly) return;
-    const currentPath = editorRef.api.findPath(element);
-    if (currentPath) {
-      editorRef.tf.setNodes({ caption }, { at: currentPath });
-    }
   };
 
   return (

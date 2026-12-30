@@ -14,6 +14,11 @@ name = "underleaf"
 path = "src/bin/underleaf.rs"
 
 [dependencies]
+clap = { version = "4", features = ["derive"] }
+httparse = "1"
+http = "1"
+walkdir = "2"
+globset = "0.4"
 strsim = "0.11"
 rmcp = { version = "3", features = ["server", "transport-io"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-std", "sync", "signal"] }

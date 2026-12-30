@@ -1,10 +1,10 @@
 import * as React from 'react';
-import { PlateElement, useEditorRef, useReadOnly, withHOC } from 'platejs/react';
+import { PlateElement, withHOC } from 'platejs/react';
 import { ResizableProvider } from '@platejs/resizable';
 import { TableIcon } from "@/components/ui/icons";
 import { ChartDataSheet } from '@/features/chart-data/chart-data-sheet';
 import { cn } from '@/lib/utils';
-import { useAgentEditing } from '@/features/local-agent/use-agent-editing';
+import { useFigureEditor } from './use-figure-editor';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { BLOCK_EDIT_GROUP, BlockEditorPopover } from './block-editor-popover';
 import { ChartPreview, readChartData } from './chart-preview';
@@ -33,35 +33,13 @@ function ChartElementBase({
   element,
   ...props
 }: React.ComponentProps<typeof PlateElement>) {
-  const editorRef = useEditorRef();
-  const readOnly = useReadOnly();
-  const agentEditing = useAgentEditing(JSON.stringify(element));
+  const { readOnly, agentEditing, figureRef, caption, updateCaption, setFields } = useFigureEditor(element);
 
   const { labels, datasets } = readChartData(element);
-  const caption = typeof element.caption === 'string' ? element.caption : '';
 
   const [isEditingData, setIsEditingData] = React.useState(false);
-  const figureRef = React.useRef<HTMLElement>(null);
-
-  const updateCaption = (newCaption: string) => {
-    if (readOnly) return;
-    const currentPath = editorRef.api.findPath(element);
-    if (currentPath) editorRef.tf.setNodes({ caption: newCaption }, { at: currentPath });
-  };
-
-  const updateData = (newLabels: string[], newDatasets: ChartDataset[]) => {
-    if (readOnly) return;
-    const currentPath = editorRef.api.findPath(element);
-    if (currentPath) {
-      editorRef.tf.setNodes({ labels: newLabels, datasets: newDatasets }, { at: currentPath });
-    }
-  };
-
-  const setChartType = (chartType: ChartType) => {
-    if (readOnly) return;
-    const currentPath = editorRef.api.findPath(element);
-    if (currentPath) editorRef.tf.setNodes({ chartType }, { at: currentPath });
-  };
+  const updateData = (labels: string[], datasets: ChartDataset[]) => setFields({ labels, datasets });
+  const setChartType = (chartType: ChartType) => setFields({ chartType });
 
   return (
     <PlateElement

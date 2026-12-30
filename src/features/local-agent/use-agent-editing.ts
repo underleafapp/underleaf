@@ -1,4 +1,5 @@
 import * as React from 'react';
+import deepEqual from 'fast-deep-equal';
 import { useLocalAgentStore } from './local-agent-store';
 
 /** How long a block keeps its calm "being written" look after its last change while the agent works. */
@@ -9,13 +10,13 @@ const FINISH_MS = 350;
 /**
  * True while the Agent is writing to a block: its content changed during a run and has not been
  * quiet for a moment. A diagram, chart or drawing shows a progress animation and keeps its last
- * good picture instead of rendering a half-written state. `signature` is any string that changes
- * whenever the block's content does.
+ * good picture instead of rendering a half-written state. Slate replaces changed elements, so
+ * only compare their contents when a run is active and the reference has changed.
  */
-export function useAgentEditing(signature: string): boolean {
+export function useAgentEditing(element: object, readOnly = false): boolean {
   const running = useLocalAgentStore((state) => state.running);
   const [editing, setEditing] = React.useState(false);
-  const previous = React.useRef(signature);
+  const previous = React.useRef(element);
   const timer = React.useRef<number | undefined>(undefined);
 
   const settleIn = React.useCallback((ms: number) => {
@@ -24,17 +25,22 @@ export function useAgentEditing(signature: string): boolean {
   }, []);
 
   React.useEffect(() => {
-    if (previous.current === signature) return;
-    previous.current = signature;
-    if (!useLocalAgentStore.getState().running) return;
+    const before = previous.current;
+    previous.current = element;
+    if (readOnly) {
+      window.clearTimeout(timer.current);
+      setEditing(false);
+      return;
+    }
+    if (!running || deepEqual(before, element)) return;
     setEditing(true);
     settleIn(SETTLE_MS);
-  }, [signature, settleIn]);
+  }, [element, running, readOnly, settleIn]);
 
   React.useEffect(() => {
-    if (!running) setEditing((now) => { if (now) settleIn(FINISH_MS); return now; });
-  }, [running, settleIn]);
+    if (!running && editing && !readOnly) settleIn(FINISH_MS);
+  }, [running, editing, readOnly, settleIn]);
 
   React.useEffect(() => () => window.clearTimeout(timer.current), []);
-  return editing;
+  return !readOnly && editing;
 }
