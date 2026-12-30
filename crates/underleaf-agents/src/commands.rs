@@ -202,6 +202,7 @@ pub fn clip(text: &str, max: usize) -> String {
 #[derive(Default)]
 pub struct LineStream {
     claude_streamed_text: bool,
+    claude_text_open: bool,
 }
 
 /// Turns one line of an agent's JSON output into editor events.
@@ -232,13 +233,19 @@ fn claude_events(event: &serde_json::Map<String, Value>, state: &mut LineStream)
         match str_of(inner, "type") {
             Some("message_start") => {
                 state.claude_streamed_text = false;
+                state.claude_text_open = false;
+            }
+            Some("content_block_start") | Some("content_block_stop") => {
+                state.claude_text_open = false;
             }
             Some("content_block_delta") => {
                 if let Some(delta) = inner.get("delta").and_then(Value::as_object) {
                     if str_of(delta, "type") == Some("text_delta") {
                         if let Some(text) = str_of(delta, "text").filter(|t| !t.is_empty()) {
                             state.claude_streamed_text = true;
-                            return vec![AgentEvent::Text { text: text.into() }];
+                            let append = state.claude_text_open;
+                            state.claude_text_open = true;
+                            return vec![AgentEvent::Text { text: text.into(), append }];
                         }
                     }
                 }
@@ -259,12 +266,15 @@ fn claude_events(event: &serde_json::Map<String, Value>, state: &mut LineStream)
         return vec![];
     }
     let skip_text = kind == Some("assistant") && std::mem::take(&mut state.claude_streamed_text);
+    if kind == Some("assistant") {
+        state.claude_text_open = false;
+    }
     let content: Vec<&serde_json::Map<String, Value>> = event.get("message").and_then(Value::as_object).and_then(|m| m.get("content")).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_object).collect()).unwrap_or_default();
     let mut events = Vec::new();
     for block in content {
         let block_kind = str_of(block, "type");
         if kind == Some("assistant") && block_kind == Some("text") && !skip_text && str_of(block, "text").is_some_and(|t| !t.trim().is_empty()) {
-            events.push(AgentEvent::Text { text: str_of(block, "text").unwrap_or_default().into() });
+            events.push(AgentEvent::Text { text: str_of(block, "text").unwrap_or_default().into(), append: false });
         } else if kind == Some("assistant") && block_kind == Some("tool_use") {
             if let (Some(id), Some(name)) = (str_of(block, "id"), str_of(block, "name")) {
                 let action = block.get("input").and_then(Value::as_object).and_then(|i| i.get("action")).and_then(Value::as_str).map(|a| clip(a, ACTION_TEXT_MAX));
@@ -301,7 +311,7 @@ fn codex_events(event: &serde_json::Map<String, Value>) -> Vec<AgentEvent> {
     let Some(id) = str_of(item, "id") else { return vec![] };
     if str_of(item, "type") == Some("agent_message") {
         return match str_of(item, "text") {
-            Some(text) if kind == Some("item.completed") && !text.trim().is_empty() => vec![AgentEvent::Text { text: text.into() }],
+            Some(text) if kind == Some("item.completed") && !text.trim().is_empty() => vec![AgentEvent::Text { text: text.into(), append: false }],
             _ => vec![],
         };
     }
@@ -374,5 +384,36 @@ mod tool_permission_tests {
         let codex = agent_arguments(Agent::Codex, &mcp, &options);
         assert!(codex.contains(&"mcp_servers.underleaf.default_tools_approval_mode=\"approve\"".to_string()), "{codex:?}");
         assert!(!codex.iter().any(|a| a.contains("enabled_tools") || a.contains("disabled_tools")));
+    }
+
+    #[test]
+    fn claude_stream_deltas_append_within_a_block_and_messages_stay_separate() {
+        let mut state = LineStream::default();
+        assert_eq!(
+            parse_line_with_state(Agent::Claude, r#"{"type":"stream_event","event":{"type":"message_start"}}"#, &mut state),
+            vec![]
+        );
+        assert_eq!(
+            parse_line_with_state(Agent::Claude, r#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Hello "}}}"#, &mut state),
+            vec![AgentEvent::Text { text: "Hello ".into(), append: false }]
+        );
+        assert_eq!(
+            parse_line_with_state(Agent::Claude, r#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"world"}}}"#, &mut state),
+            vec![AgentEvent::Text { text: "world".into(), append: true }]
+        );
+        // The full assistant block duplicates what already streamed and is skipped.
+        assert_eq!(
+            parse_line_with_state(Agent::Claude, r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Hello world"}]}}"#, &mut state),
+            vec![]
+        );
+        // Unstreamed assistant messages stay separate text events.
+        assert_eq!(
+            parse_line_with_state(Agent::Claude, r#"{"type":"assistant","message":{"content":[{"type":"text","text":"First"}]}}"#, &mut state),
+            vec![AgentEvent::Text { text: "First".into(), append: false }]
+        );
+        assert_eq!(
+            parse_line_with_state(Agent::Claude, r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Second"}]}}"#, &mut state),
+            vec![AgentEvent::Text { text: "Second".into(), append: false }]
+        );
     }
 }

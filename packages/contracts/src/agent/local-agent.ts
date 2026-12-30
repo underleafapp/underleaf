@@ -78,7 +78,7 @@ export interface LocalAgentInfo {
 export type LocalAgentEvent =
   /** The conversation id to send back as `resume` for a follow-up. */
   | { type: "session"; id: string }
-  | { type: "text"; text: string }
+  | { type: "text"; text: string; /** Continues the preceding text block instead of starting a new message. */ append?: boolean }
   /** A tool call started: `name` is the tool (e.g. `underleaf_apply`), `action` its action when it has one. */
   | { type: "tool"; id: string; name: string; action?: string }
   | { type: "tool-result"; id: string; ok: boolean; error?: string }

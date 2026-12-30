@@ -172,7 +172,7 @@ impl Reporter {
                         }
                     };
                     if let Some(text) = emit {
-                        self.send(AgentEvent::Text { text });
+                        self.send(AgentEvent::Text { text, append: true });
                     }
                 }
             }

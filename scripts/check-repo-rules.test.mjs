@@ -33,7 +33,11 @@ describe("instruction references", () => {
     mkdirSync(path.join(root, "src"))
     writeFileSync(path.join(root, "src/here.ts"), "")
     writeFileSync(path.join(root, "package.json"), JSON.stringify({ scripts: { build: "x" } }))
-    writeFileSync(path.join(root, "AGENTS.md"), "`src/here.ts` `src/gone.ts` `session/new` `@scope/pkg` `bun run build` and `bun run nope`")
+    writeFileSync(path.join(root, "AGENTS.md"), [
+      "`src/here.ts` `src/gone.ts` `session/new` `@scope/pkg`",
+      "`dist/bundle-stats.json` `target/debug/underleaf-mcp` `src/generated/underleaf.wasm`",
+      "`bun run build` and `bun run nope`",
+    ].join("\n"))
     assert.deepEqual(checkInstructionPaths(root, ["AGENTS.md"]), [
       "AGENTS.md names `src/gone.ts`, which does not exist",
       "AGENTS.md names `bun run nope`, which is not a package.json script",

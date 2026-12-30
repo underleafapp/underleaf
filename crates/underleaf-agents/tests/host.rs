@@ -148,10 +148,10 @@ for line in sys.stdin:
     let mut events = Vec::new();
     host(dir.path()).run(request(Agent::Antigravity, &dir.path().join("a.underleaf")), &mut |e| events.push(e), &Cancel::new());
     assert_eq!(events.first(), Some(&AgentEvent::Session { id: "sess-1".into() }), "{events:?}");
-    assert!(events.contains(&AgentEvent::Text { text: "Looking. ".into() }), "{events:?}");
+    assert!(events.contains(&AgentEvent::Text { text: "Looking. ".into(), append: true }), "{events:?}");
     assert!(events.contains(&AgentEvent::Tool { id: "c1".into(), name: "underleaf_read".into(), action: Some("document_read".into()) }), "{events:?}");
     assert!(events.contains(&AgentEvent::ToolResult { id: "c1".into(), ok: true, error: None }), "{events:?}");
-    assert!(events.contains(&AgentEvent::Text { text: "Done.".into() }), "{events:?}");
+    assert!(events.contains(&AgentEvent::Text { text: "Done.".into(), append: true }), "{events:?}");
     assert_eq!(events.last(), Some(&AgentEvent::done_ok()), "{events:?}");
 }
 

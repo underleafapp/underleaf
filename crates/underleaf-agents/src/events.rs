@@ -7,7 +7,12 @@ use serde::Serialize;
 pub enum AgentEvent {
     /// The conversation id to send back as `resume` for a follow-up.
     Session { id: String },
-    Text { text: String },
+    Text {
+        text: String,
+        /// Continues the preceding text block instead of starting a new message.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        append: bool,
+    },
     /// A tool call started: `name` is the tool (e.g. `underleaf_apply`), `action` its action when it has one.
     Tool {
         id: String,

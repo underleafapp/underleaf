@@ -71,9 +71,9 @@ export interface QueuedMessage {
 export function applyAgentEvent(turn: AgentTurn, event: LocalAgentEvent, now: number = Date.now()): AgentTurn {
   switch (event.type) {
     case 'text': {
-      // Consecutive text chunks (token streaming from Claude/ACP) merge into one Markdown block.
+      // Consecutive streamed chunks merge into one Markdown block; whole messages stay separate.
       const last = turn.items.at(-1);
-      if (last?.kind === 'text') {
+      if (event.append && last?.kind === 'text') {
         return { ...turn, items: [...turn.items.slice(0, -1), { kind: 'text', text: last.text + event.text }] };
       }
       return { ...turn, items: [...turn.items, { kind: 'text', text: event.text }] };

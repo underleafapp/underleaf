@@ -58,6 +58,7 @@ export function ReferencePickerElement(props: PlateElementProps) {
   const element = props.element as TElement;
   const mode = element.mode === 'cite' ? 'cite' : 'ref';
   const anchorRef = React.useRef<HTMLSpanElement>(null);
+  const inputRef = React.useRef<HTMLInputElement>(null);
   const [query, setQuery] = React.useState('');
   const [active, setActive] = React.useState(0);
   const [chosen, setChosen] = React.useState<readonly string[]>([]);
@@ -108,9 +109,19 @@ export function ReferencePickerElement(props: PlateElementProps) {
     <PlateElement {...props} as="span" attributes={{ ...props.attributes, contentEditable: false }}>
       <span ref={anchorRef} contentEditable={false} className="rounded-sm bg-muted px-1 text-muted-foreground">{mode === 'ref' ? 'ref' : '[@'}</span>
       <Popover open onOpenChange={(open) => { if (!open) cancel(true); }}>
-        <PopoverContent anchor={anchorRef} align="start" className="w-80 p-2" aria-label={title}>
+        <PopoverContent
+          anchor={anchorRef}
+          align="start"
+          className="w-80 p-2"
+          aria-label={title}
+          initialFocus={inputRef}
+          onKeyDown={(event) => {
+            if (event.target === event.currentTarget) onKeyDown(event);
+          }}
+        >
           <div className="space-y-2" onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancel(true); } }}>
             <Input
+              ref={inputRef}
               autoFocus
               aria-label={mode === 'ref' ? 'Search references' : 'Search bibliography'}
               placeholder={mode === 'ref' ? 'Search figures, tables, equations, sections' : 'Search by key, author, year or title'}

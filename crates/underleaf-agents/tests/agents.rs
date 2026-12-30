@@ -127,7 +127,7 @@ fn claude_partial_deltas_stream_without_duplicating_final_text() {
     let final_msg = r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Hello world"},{"type":"tool_use","id":"t1","name":"mcp__underleaf__underleaf_read","input":{"action":"document_read"}}]}}"#;
     assert!(parse_line_with_state(Agent::Claude, start, &mut state).is_empty());
     assert_eq!(serde_json::to_value(parse_line_with_state(Agent::Claude, delta1, &mut state)).unwrap(), serde_json::json!([{"type": "text", "text": "Hello "}]));
-    assert_eq!(serde_json::to_value(parse_line_with_state(Agent::Claude, delta2, &mut state)).unwrap(), serde_json::json!([{"type": "text", "text": "world"}]));
+    assert_eq!(serde_json::to_value(parse_line_with_state(Agent::Claude, delta2, &mut state)).unwrap(), serde_json::json!([{"type": "text", "text": "world", "append": true}]));
     assert_eq!(
         serde_json::to_value(parse_line_with_state(Agent::Claude, final_msg, &mut state)).unwrap(),
         serde_json::json!([{"type": "tool", "id": "t1", "name": "underleaf_read", "action": "document_read"}])

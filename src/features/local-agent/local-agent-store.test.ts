@@ -28,13 +28,15 @@ describe('applyAgentEvent', () => {
     expect(applyAgentEvent(turn, { type: 'done', ok: false, cancelled: true }).status).toBe('cancelled');
   });
 
-  it('merges consecutive streamed text chunks into one text item', () => {
+  it('merges consecutive streamed text chunks while keeping separate messages apart', () => {
     let next = applyAgentEvent(turn, { type: 'text', text: 'Hello ' });
-    next = applyAgentEvent(next, { type: 'text', text: 'world!' });
+    next = applyAgentEvent(next, { type: 'text', text: 'world!', append: true });
+    next = applyAgentEvent(next, { type: 'text', text: 'Next message.' });
     next = applyAgentEvent(next, { type: 'tool', id: 'a', name: 'underleaf_read' });
-    next = applyAgentEvent(next, { type: 'text', text: 'After tool.' });
+    next = applyAgentEvent(next, { type: 'text', text: 'After tool.', append: true });
     expect(next.items).toEqual([
       { kind: 'text', text: 'Hello world!' },
+      { kind: 'text', text: 'Next message.' },
       { kind: 'step', step: { id: 'a', name: 'underleaf_read', status: 'running' } },
       { kind: 'text', text: 'After tool.' },
     ]);

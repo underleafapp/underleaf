@@ -37,6 +37,7 @@ export function checkEngineCommands(root = ROOT) {
 }
 
 const PATH_LIKE = /\.(?:ts|tsx|mjs|js|rs|json|md|css|sh|ps1|yml|toml)$/
+const GENERATED_PATH = /^(?:dist|target|src\/generated)(?:\/|$)/
 
 /** Backticked repository paths in a Markdown file (globs, placeholders, URLs and `@/` aliases resolved or skipped). */
 export function referencedPaths(markdown) {
@@ -60,8 +61,9 @@ export function checkInstructionPaths(root = ROOT, files = INSTRUCTION_FILES) {
     const text = read(file, root)
     for (const p of referencedPaths(text)) {
       if (p.startsWith("@") && !p.startsWith("@/")) continue // a package name
+      if (GENERATED_PATH.test(p)) continue // CI checks a checkout before building
       // Without an extension a slash may be a protocol method (`session/new`) or
-      // a build output; check it only when its first segment is a real directory.
+      // a repository path; check it only when its first segment is a real directory.
       if (!PATH_LIKE.test(p) && !existsSync(path.join(root, p.split("/")[0]))) continue
       const candidates = [p, path.join(path.dirname(file), p), ...[".ts", ".tsx", ".mjs", ".rs"].map((ext) => p + ext)]
       // Bare file names (`theme.ts`) and paths relative to a package or crate
