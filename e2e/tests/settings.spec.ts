@@ -30,13 +30,15 @@ test("the accent chosen in Settings colors the app and the slash menu's highligh
   await expect(row).toBeVisible()
   const [highlight, expected] = await row.evaluate((element) => {
     const probe = document.createElement("div")
-    probe.style.backgroundColor = "color-mix(in oklch, var(--brand) 86%, black)"
+    probe.style.backgroundColor = "var(--brand-solid)"
     document.body.append(probe)
     const want = getComputedStyle(probe).backgroundColor
     probe.remove()
     return [getComputedStyle(element).backgroundColor, want]
   })
   expect(highlight).toBe(expected)
+  // The solid action and highlight pair preserves the selected blue hue in either theme.
+  expect(highlight).toMatch(/^oklch\(0\.5 0\.15 25[45](?:\.\d+)?\)$/)
   await page.keyboard.press("Escape")
   await page.evaluate(() => localStorage.removeItem("underleaf-accent"))
 })
