@@ -5,7 +5,6 @@ import { toast } from 'sonner';
 import { stripTransientEditorNodes } from '@/editor/document/document-persistence-utils';
 
 import { Button } from '@/components/ui/button';
-import { Spinner } from '@/components/ui/spinner';
 import { ExportNotes, PdfPages } from './export-preview';
 import {
   Dialog,
@@ -195,8 +194,8 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
         <DialogFooter className="m-0 shrink-0 flex-row items-center justify-end gap-2 rounded-none border-t bg-background px-5 py-3">
           {needsImages && isUploadingImages && <p role="status" className="mr-auto text-xs text-muted-foreground">Waiting for images to finish uploading…</p>}
           <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button variant="brand" size="sm" onClick={() => void handleExport()} disabled={exportDisabled}>
-            {(busy || (format === 'pdf' && previewState === 'compiling')) && <Spinner size="sm" aria-hidden />}
+          <Button variant="brand" size="sm" onClick={() => void handleExport()} disabled={exportDisabled}
+            loading={busy || (format === 'pdf' && previewState === 'compiling')}>
             {selected.action}
           </Button>
         </DialogFooter>

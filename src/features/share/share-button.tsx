@@ -1,5 +1,6 @@
+import { Spinner } from "@/components/ui/spinner"
 import { useCallback, useEffect, useState } from 'react';
-import { CopyIcon, GoogleLogoIcon, ShareNetworkIcon, SpinnerGapIcon } from '@underleaf/document-export/product-icons';
+import { CopyIcon, GoogleLogoIcon, ShareNetworkIcon } from '@underleaf/document-export/product-icons';
 
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -98,17 +99,17 @@ export function ShareButton({ documentPath, saveNow, className }: { documentPath
       <PopoverContent align="end" sideOffset={6} className="w-80 space-y-3 text-ui">
         <div className="space-y-1">
           <p className="font-medium text-foreground">Share a link</p>
-          <p className="text-muted-foreground">Anyone with the link can read this document on the web, as one continuous page. They can't edit it.</p>
+          <p className="text-muted-foreground">Anyone with the link can read this document online. They can’t edit it.</p>
         </div>
 
         {account === null && error ? (
           <Button variant="secondary" className="w-full" onClick={check}>Try again</Button>
         ) : account === null || (account.signedIn && share === null) ? (
-          <p className="flex items-center gap-2 text-muted-foreground"><SpinnerGapIcon className="size-4 animate-spin" /> {account === null ? 'Checking your account…' : 'Looking for a link…'}</p>
+          <p className="flex items-center gap-2 text-muted-foreground"><Spinner size="sm" aria-hidden /> {account === null ? 'Checking your account…' : 'Looking for a link…'}</p>
         ) : !account.signedIn ? (
           <div className="space-y-2">
-            <Button className="w-full" onClick={signIn} disabled={busy !== null}>
-              {busy === 'signing-in' ? <SpinnerGapIcon className="size-4 animate-spin" /> : <GoogleLogoIcon className="size-4" />}
+            <Button className="w-full" variant="brand" loading={busy === 'signing-in'} onClick={signIn} disabled={busy !== null}>
+              {busy !== 'signing-in' && <GoogleLogoIcon className="size-4" />}
               {busy === 'signing-in' ? 'Finish signing in in your browser…' : 'Sign in with Google to share'}
             </Button>
             <p className="text-2xs text-muted-foreground">Only documents you share leave this computer.</p>
@@ -130,18 +131,18 @@ export function ShareButton({ documentPath, saveNow, className }: { documentPath
             <p className="text-2xs text-muted-foreground">
               {updatedNow ? 'The link shows the document as it is now.' : 'The link shows the document as it was when you last shared it.'}
             </p>
-            <div className="flex gap-2">
-              <Button size="sm" className="flex-1" onClick={publish} disabled={busy !== null}>
-                {busy === 'publishing' && <SpinnerGapIcon className="size-4 animate-spin" />} Update link
+            <div className="flex flex-col gap-2 border-t border-line pt-2">
+              <Button size="sm" className="w-full" variant="brand" loading={busy === 'publishing'} onClick={publish} disabled={busy !== null}>
+                Update link
               </Button>
-              <Button size="sm" variant="ghost" onClick={unpublish} disabled={busy !== null}>
-                {busy === 'removing' && <SpinnerGapIcon className="size-4 animate-spin" />} Turn off link
+              <Button size="sm" variant="ghost" className="text-destructive" loading={busy === 'removing'} onClick={unpublish} disabled={busy !== null}>
+                Turn off link
               </Button>
             </div>
           </div>
         ) : (
-          <Button className="w-full" onClick={publish} disabled={busy !== null}>
-            {busy === 'publishing' && <SpinnerGapIcon className="size-4 animate-spin" />} Create link
+          <Button className="w-full" variant="brand" loading={busy === 'publishing'} onClick={publish} disabled={busy !== null}>
+            Create link
           </Button>
         )}
 

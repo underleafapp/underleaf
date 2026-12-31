@@ -106,7 +106,7 @@ export function SharedLinks({ onSessionEnded }: { onSessionEnded(): void }) {
             </div>
             {link.path && app?.openEditor ? <Button size="sm" variant="ghost" aria-label={`Open ${link.title}`} onClick={() => open(link)}>Open</Button> : null}
             <Button size="sm" variant="ghost" aria-label={`Copy the link to ${link.title}`} onClick={() => copy(link)}><CopyIcon className="size-4" />{copied === link.id ? "Copied" : "Copy"}</Button>
-            <Button size="sm" variant="ghost" aria-label={`Turn off the link to ${link.title}`} disabled={busy !== null} onClick={() => void turnOff(link)}>{busy === link.id ? <Spinner size="sm" aria-hidden /> : null}Turn off</Button>
+            <Button size="sm" variant="ghost" aria-label={`Turn off the link to ${link.title}`} loading={busy === link.id} disabled={busy !== null} onClick={() => void turnOff(link)}>Turn off</Button>
           </li>
         ))}
       </ul>
@@ -137,8 +137,8 @@ export function SharedView() {
       <div className="flex flex-col items-center gap-3 pt-14 text-center">
         <p className="font-medium">Sign in to see what you have shared</p>
         <p className="max-w-sm text-ui text-muted-foreground">Share in a document makes a link anyone can read. You only need an account for that.</p>
-        <Button size="sm" variant="brand" disabled={signingIn} onClick={() => void signIn()}>
-          {signingIn ? <Spinner size="sm" aria-hidden /> : <GoogleLogoIcon className="size-4" />}
+        <Button size="sm" variant="brand" loading={signingIn} onClick={() => void signIn()}>
+          {!signingIn && <GoogleLogoIcon className="size-4" />}
           {signingIn ? "Finish in your browser…" : "Sign in with Google"}
         </Button>
         {signInError ? <p role="alert" className="text-ui text-destructive">{signInError}</p> : null}

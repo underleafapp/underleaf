@@ -49,22 +49,13 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       return (
         <div className="flex flex-col items-center justify-center min-h-[70vh] p-6">
           <div className="flex flex-col items-center gap-6 max-w-md text-center">
-            <div className="flex flex-col items-center gap-1">
-              <span className="font-pixel text-9xl leading-none tracking-tighter text-foreground/10 select-none">
-                500
-              </span>
-              <span className="text-xs font-pixel text-muted-foreground">
-                Something went wrong
-              </span>
-            </div>
-
-            <p className="text-sm text-muted-foreground leading-relaxed whitespace-nowrap">
-              An unexpected error occurred. Please try reloading the page.
+            <h1 className="font-title text-2xl">Something went wrong</h1>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              Try again first. Reloading the page may discard unsaved changes.
             </p>
-
             <div className="flex gap-2">
               <Button
-                variant="outline"
+                variant="brand"
                 size="sm"
                 onClick={this.handleRetry}
               >

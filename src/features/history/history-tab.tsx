@@ -1,5 +1,6 @@
+import { Spinner } from "@/components/ui/spinner"
 import * as React from 'react'
-import { BookmarkSimpleIcon, SpinnerGapIcon } from '@underleaf/document-export/product-icons'
+import { BookmarkSimpleIcon } from '@underleaf/document-export/product-icons'
 
 import { Button } from '@/components/ui/button'
 import type { DocumentSnapshotData } from '@/editor/document/apply-agent-snapshot'
@@ -138,7 +139,7 @@ export function HistoryTab({
       <nav aria-label="Saved versions" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2.5 pb-3 [scrollbar-width:thin]">
         {list.status === 'loading' && (
           <p role="status" className="flex items-center gap-2 p-2 text-ui text-muted-foreground">
-            <SpinnerGapIcon className="size-4 animate-spin" />
+            <Spinner size="sm" aria-hidden />
             Loading versions…
           </p>
         )}
