@@ -63,7 +63,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         heading: "What is Underleaf?",
         content: [
           { type: "p", text: "Underleaf is a free, open source document editor for Mac, Windows and Linux. You write on the page as it will print: papers, reports, resumes, invoices and anything else that has to look finished. Your own AI (Claude, Codex, Antigravity or OpenCode) can write and edit the document with you, and every page comes out ready to print as a PDF." },
-          { type: "badges", items: ["The page is the PDF", "Your own AI agent", "Files on your computer", "Every version kept", "No account", "Free and open source"] },
+          { type: "badges", items: ["The page is the PDF", "Your own AI agent", "Files on your computer", "Version history", "No account to write", "Free and open source"] },
         ],
       },
       {
@@ -93,7 +93,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Saving",
         content: [
-          { type: "p", text: "There is no Save button to remember. Every change is written to the document's file a moment after you type, and each save becomes a version you can go back to. If an agent, git or another editor changes the file, the open window shows the change." },
+          { type: "p", text: "There is no Save button to remember. Changes are written to the document's file a moment after you type. Routine saves are grouped in version history. If an agent, git or another editor changes the file, the open window shows the change." },
           { type: "kbd-list", items: [
             { key: "Cmd+S", desc: "Save now" },
             { key: "Cmd+Alt+K", desc: "Add or edit a link on the selected text" },
@@ -116,7 +116,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Bring your own AI",
         content: [
-          { type: "p", text: "Underleaf has no AI service of its own. It runs an assistant you already have, under your own account: Claude, Codex, Antigravity or OpenCode. The welcome flow and Settings, AI install a missing assistant with its vendor's own installer and sign you in through its own browser sign-in." },
+          { type: "p", text: "Underleaf has no AI service of its own. It runs Claude, Codex, Antigravity or OpenCode on your computer. The welcome flow and Settings → AI can install an assistant and open its sign-in when needed. Some OpenCode models work without a sign-in." },
           { type: "badges", items: ["Claude", "Codex", "Antigravity", "OpenCode"] },
         ],
       },
@@ -135,7 +135,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Commands",
         content: [
-          { type: "p", text: "The agent can run a command in the document's folder, for example to put real output into a terminal block. The toggle in the composer picks how: Ask first (the default) shows each command and waits for your answer, Turbo runs them without asking." },
+          { type: "p", text: "Underleaf's command tool runs commands in the document's folder, for example to put real output into a terminal block. Ask first (the default) waits for your approval; Turbo runs commands without asking. This setting applies to Underleaf's command tool. Codex also has its own read-only shell." },
         ],
       },
       {
@@ -163,13 +163,13 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
           { type: "code", text: "underleaf mcp serve --root ~/Documents\nunderleaf read paper.underleaf --compact\nunderleaf check paper.underleaf\nunderleaf export paper.underleaf --out paper.pdf\nunderleaf open paper.underleaf\nunderleaf tool underleaf_read '{\"action\":\"reference\"}'\nunderleaf version" },
           { type: "ul", items: [
             "mcp serve: serve the Underleaf MCP server over stdin and stdout. It reads and writes only inside --root",
-            "read: print a document; --compact prints it as Underleaf Markdown with a {#id} after every block",
+            "read: print a document; --compact or --format markdown prints a JSON metadata line followed by Underleaf Markdown with block IDs",
             "check: report broken references, unknown citations and invalid blocks without changing anything",
             "export: print the document as a PDF, exactly as Export in the app does (the same pages, printed by the app's Chromium without opening a window). --out names the file; it defaults to the document's name with .pdf, beside it. On a computer with only the command line, the first export downloads the app once (about 140 MB) into the cache folder",
             "open: serve the full editor for the document at a local address (http://127.0.0.1:…, printed with a key) that any browser can open, including the browser built into Claude, ChatGPT or Codex. Edits there are saved to the file, and changes made to the file meanwhile (by an agent, git or the app) show at once. It keeps running until you press Ctrl+C; --browser also opens it in your default browser, --port picks the port. Agents connected over MCP get the same address from underleaf_document open",
             "tool: call any MCP tool once with a JSON input (or - to read it from stdin) and print the result",
           ] },
-          { type: "p", text: "A command exits with status 1 when it fails; read, check and tool answer with JSON, errors included. check exits with status 2 when the document has errors." },
+          { type: "p", text: "A command exits with status 1 when it fails. Errors from read, check and tool are JSON. check exits with status 2 when the document has errors." },
         ],
       },
       {
@@ -211,13 +211,13 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Documents are files",
         content: [
-          { type: "p", text: "Each document is one .underleaf file (JSON). Its images and attachments are kept in a <name>.assets folder beside it, and its version history in a hidden .<name>.history folder beside it. The home screen lists your library, and opening a .underleaf file from Finder, Explorer or a file manager opens it where it is." },
+          { type: "p", text: "Each document is one .underleaf file (JSON). For paper.underleaf, its images and attachments are kept in paper.assets and its version history in .paper.underleaf.history, both beside the file. The home screen lists your library, and opening a .underleaf file from Finder, Explorer or a file manager opens it where it is." },
         ],
       },
       {
         heading: "Version history",
         content: [
-          { type: "p", text: "Every save is a version, whether it came from you or an agent, and a change made to the file outside Underleaf is recorded before the next write. Open the sidebar's History tab and pick a version: it opens on the page with what changed marked. Restore brings it back, and Done returns to the document. A restore is a new version itself, so it can be undone too." },
+          { type: "p", text: "Routine editor saves are grouped into 10-minute sessions. Changes made outside Underleaf are recorded before the next write. Once history exceeds 1,000 entries, Underleaf removes older unnamed versions while keeping the original and named checkpoints. Open the sidebar's History tab to inspect a version and see what changed. Restore brings it back as a new version, and Done returns to the document." },
         ],
       },
       {
@@ -243,7 +243,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Moving to another computer",
         content: [
-          { type: "p", text: "Export can also save a .uleaf file: the document with its images in one file. Open it in Underleaf on another computer, or import it from the home screen, which also takes Word (.docx) and Markdown files. Copying the .underleaf file together with its .assets folder works too." },
+          { type: "p", text: "Export can also save a .uleaf file: the document with its images in one file. Open it in Underleaf on another computer, or import it from the home screen, which also takes Word (.docx) and Markdown files. To move the original, copy the .underleaf file and its .assets folder together. Copy the hidden history folder too if you want to keep its versions." },
         ],
       },
     ],
@@ -404,9 +404,9 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         content: [
           { type: "ul", items: [
             "Your files stay on your computer, and writing needs no account. Only a share link, which needs a Google sign-in, uploads a copy of that document to underleaf.xyz",
-            "Each account can share up to 10 documents at a time. Updating an existing link uses the same slot. Turn off a link in Settings → Account to free a slot",
-            "Your AI assistant runs under your own account with its own provider, and reads only what Underleaf's tools give it",
-            "The app and website send anonymous usage events, which you can turn off in Settings, General",
+            "Each account can share up to 10 documents at a time, with a limit of 25 MiB per copy including pictures. Updating an existing link uses the same slot. Turn off a link in Settings → Account to free a slot",
+            "When you use AI, prompts and the material your assistant reads can go to its provider",
+            "In the app, switch off usage analytics in Settings → General. The website's PostHog analytics respect your browser's Do Not Track setting",
           ] },
           { type: "p", text: "The Privacy Policy has the full details." },
         ],

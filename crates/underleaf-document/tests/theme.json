@@ -909,7 +909,7 @@
    "args": {},
    "result": {
     "success": false,
-    "error": "setPublishing replaces every publishing setting and takes {publishing: {...}}; to change only some settings, use updatePublishing with those fields, e.g. {headingNumbering: \"1\"}"
+    "error": "setPublishing takes {publishing: {...}} and merges the supplied top-level settings. For a partial change inside frontMatter or coverPage, use updatePublishing."
    }
   },
   {

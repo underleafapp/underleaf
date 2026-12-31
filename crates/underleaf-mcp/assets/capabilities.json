@@ -116,7 +116,7 @@
    "file"
   ],
   "guidance": [
-   "Title, authors, abstract and keywords are not blocks: set `publishing.frontMatter` with setPublishing: `{ title, subtitle?, authors: [{ name, affiliations?: [0, 1], email?, orcid?, corresponding? }], affiliations: [\"…\"], abstract, keywords, date? }`. Author `affiliations` are ZERO-BASED indexes into `frontMatter.affiliations`; the PDF shows superscripts 1, 2, …. Do not also write the title as a heading.",
+    "Set the printed title, authors, abstract and keywords with `updatePublishing` arguments `{ frontMatter: { title, subtitle?, authors: [{ name, affiliations?: [0, 1], email?, orcid?, corresponding? }], affiliations: [\"…\"], abstract, keywords, date? } }`. To replace the entire front matter in one operation, use `setPublishing` arguments `{ publishing: { frontMatter: { ... } } }` with the full object. Author `affiliations` are ZERO-BASED indexes into `frontMatter.affiliations`; the PDF shows superscripts 1, 2, …. Do not also write the title as a heading.",
    "The look is document settings, not a style to apply: updatePublishing `style` with `accent` (#rrggbb), `bodyFont`, `headingFont`, `typeScale`, `headingWeight`, `headingColor` ink|accent, `headingStyle` plain|rule, `spacing`, `tableStyle` minimal|lined|striped|grid, `corners`, `surface` white|ivory|mist, plus top-level `fontSize`, `lineSpacing` and `justify`.",
    "Page layout sits beside the look, e.g. a compact paper `{ fontSize: 10, margin: \"compact\", justify: true, headingNumbering: \"1.1\" }`, thesis `{ fontSize: 12, margin: \"wide\", headingNumbering: \"1.1\", chapterBreaks: true }`.",
    "Running header and footer (updatePublishing): `header` true shows `headerText` (default \"{title}\"; `{section}` is the current h1), `headerSection` true adds the section name at the right, `footerText` (e.g. \"Confidential\") sits left of the page number.",
@@ -843,7 +843,7 @@
   },
   {
    "id": "setPublishing",
-   "description": "Set supported native publishing settings such as page layout, typography, and numbering. A frontMatter passed here replaces the whole front matter; use updatePublishing to change some fields.",
+   "description": "Merge the supplied top-level fields in publishing into the current settings. A supplied frontMatter or coverPage object replaces that whole setting; use updatePublishing to change its fields individually.",
    "destructive": false,
    "inputExample": {
     "publishing": {
@@ -1488,7 +1488,7 @@
   },
   {
    "id": "updatePublishing",
-   "description": "Change some publishing settings and keep the rest (setPublishing replaces them all). Pass the fields to change; frontMatter merges field by field, so {frontMatter: {abstract}} keeps the authors.",
+   "description": "Change some publishing settings and keep the rest. Pass the fields to change directly. Unlike setPublishing, this merges frontMatter and coverPage field by field, so {frontMatter: {abstract}} keeps the authors.",
    "destructive": false,
    "inputExample": {
     "headingNumbering": "1",

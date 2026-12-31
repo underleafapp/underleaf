@@ -59,7 +59,7 @@ describe("static routes", () => {
   it("privacy page renders the policy heading and sections", async () => {
     await renderRoute("./privacy")
     expect(screen.getByRole("heading", { name: /privacy policy/i })).toBeInTheDocument()
-    expect(screen.getAllByText(/anonymous usage analytics/i).length).toBeGreaterThan(0)
+    expect(screen.getByRole("heading", { name: "Usage Analytics" })).toBeInTheDocument()
   })
 
   it("help topic renders a guide", async () => {

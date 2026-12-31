@@ -4,7 +4,7 @@ function PrivacyPolicyContent() {
   return (
     <>
       <p>
-        Underleaf is a document editor that runs on your computer. You need no account to use it, and your documents are never sent to Underleaf unless you share one with a link. This policy explains the little data that does leave your computer, and how to turn it off. It covers:
+        Underleaf is a document editor that keeps your work on your computer. You don’t need an Underleaf account to write. Publishing a share link sends a copy to Underleaf; using AI can send prompts and document material to your chosen provider. This policy explains what is sent and the choices you have. It covers:
       </p>
       <ul>
         <li><strong>The desktop app</strong> for macOS, Windows and Linux, with the <code>underleaf</code> command line tool and the MCP server that ship with it.</li>
@@ -13,77 +13,76 @@ function PrivacyPolicyContent() {
 
       <LegalSection id="documents" title="Your Documents">
         <p>
-          Documents are <code>.underleaf</code> files in folders you choose. Their images and attachments are kept in a <code>&lt;name&gt;.assets</code> folder beside the file, and their version history in a hidden <code>.&lt;name&gt;.history</code> folder beside it. PDFs are printed on your computer. Underleaf's servers keep a document only when you share it (below).
+          Documents are <code>.underleaf</code> files in folders you choose. For <code>paper.underleaf</code>, images and attachments go in <code>paper.assets</code> and versions go in the hidden <code>.paper.underleaf.history</code> folder. Both folders sit beside the file. PDFs are printed on your computer.
         </p>
         <p>
-          The editor on the website keeps its draft in your browser's storage on your device. Clearing your browser's site data deletes it.
+          The editor on the website keeps its draft in IndexedDB on your device. Clearing the website’s data in your browser deletes the draft.
         </p>
       </LegalSection>
 
       <LegalSection id="sharing" title="Accounts and Share Links">
         <p>
-          Sharing a document with a link is optional and needs an Underleaf account, made by signing in with Google. We keep your Google account's e-mail address, name and picture, a record of each signed-in browser or computer, and the documents you share.
+          Sharing a document with a link is optional and needs an Underleaf account, made by signing in with Google. We keep your Google account ID, email address, name and profile picture URL, records of browser sessions and app or command-line sign-ins, and the documents you share.
         </p>
         <p>
-          When you share a document, we store a copy with its pictures in Cloudflare Workers KV. We store the link and its details in Cloudflare D1. Anyone with the link can read that copy without signing in and sees your name as the person who shared it. Sharing again replaces the copy. Shared pages are kept out of search engines.
+          When you share a document, we store a copy with its local pictures in Cloudflare Workers KV. We store the link and its details in Cloudflare D1. Anyone with the link can read that copy without signing in. Your name and the document title can also appear in the link preview. Sharing again replaces the copy. Shared pages ask search engines not to index them.
         </p>
         <p>
           Under Settings → Account you can see your links, turn them off or delete your account. Turning a link off stops access through it immediately. Deleting your account turns off all your links. We delete replaced and revoked copies from storage and retry failed deletions hourly.
         </p>
+        <p>The sign-in service stores your IP address with a rate-limit counter in Cloudflare D1 to limit repeated sign-in attempts.</p>
       </LegalSection>
 
       <LegalSection id="agents" title="AI Agents">
         <p>
-          Underleaf has no AI service of its own. Chipi, quick edits and find by meaning run an assistant you install and sign in to yourself, such as Claude, Codex, Antigravity or OpenCode, under your own account with that provider. What you ask, and the parts of the document the assistant reads to answer, go to that provider under its own terms and privacy policy. Underleaf does not receive them.
+          Underleaf has no AI service of its own. Chipi, quick edits and find by meaning run your chosen assistant on your computer, such as Claude, Codex, Antigravity or OpenCode. What you ask and the material the assistant uses to answer can go to its provider under that provider’s terms and privacy policy. Underleaf does not receive those conversations.
         </p>
         <p>
-          An assistant reaches your documents only through Underleaf's tools on your computer: the open document, files you attach, and folders you add as sources. It can run a command only when you approve it, or when you switch Chipi to Turbo.
+          Chipi gives the assistant Underleaf tools for the open document, files you attach and folders you add as sources. Underleaf’s command tool asks for approval unless you switch Chipi to Turbo. Codex also has its own read-only shell. An assistant you connect from another app can use whatever tools that app gives it, alongside Underleaf’s MCP tools.
         </p>
       </LegalSection>
 
-      <LegalSection id="analytics" title="Anonymous Usage Analytics">
+      <LegalSection id="analytics" title="Usage Analytics">
         <p>
-          To learn which features are used, the app and the website send anonymous usage events to <strong>PostHog</strong> (posthog.com), hosted in the EU. An event says what happened, never what you wrote:
+          To learn which features are used, the app and website can send usage events to <strong>PostHog</strong> (posthog.com) under a random identifier. These events can include:
         </p>
         <ul>
-          <li>Which screen was open (for example the home screen, the editor or Settings), with any document name, path or address removed</li>
+          <li>Which screen or page was open. App document paths, query strings and fragments are removed. A visit to a shared page can include its share link.</li>
           <li>Which feature was used, such as an export, a theme change or a step of the tour</li>
           <li>The app version, operating system, browser engine and screen size</li>
           <li>In the app, a random install identifier, so one computer counts once; on the website, a random identifier kept in your browser</li>
         </ul>
         <p>
-          Events never contain document text, titles, file names, paths, attachments, prompts, agent conversations or anything you type. There are no person profiles, no session recordings, no click or heatmap capture, and no advertising identifiers. We do not sell data or share it for advertising.
+          Analytics do not collect document text, titles, local file names or paths, attachments, prompts or agent conversations. There are no person profiles, session recordings, automatic click or heatmap capture, or advertising identifiers. We do not sell data or share it for advertising.
         </p>
         <p>
-          <strong>Turning it off.</strong> In the app, switch off <strong>Settings → General → Usage analytics</strong>, or set <code>DO_NOT_TRACK=1</code> or <code>UNDERLEAF_TELEMETRY=0</code> in your environment. Nothing is sent after that. On the website, analytics are off when your browser sends Do Not Track.
-        </p>
-        <p>
-          The website also uses <strong>Cloudflare Web Analytics</strong>, which counts page visits without cookies or identifiers.
+          <strong>Turning it off.</strong> In the app, switch off <strong>Settings → General → Usage analytics</strong>, or set <code>DO_NOT_TRACK=1</code> or <code>UNDERLEAF_TELEMETRY=0</code> in your environment. On the website, PostHog respects your browser’s Do Not Track setting.
         </p>
       </LegalSection>
 
       <LegalSection id="network" title="Other Network Requests">
-        <p>Apart from analytics, the app connects to the internet only to:</p>
+        <p>Besides analytics, sign-in and sharing, the app connects to the internet to:</p>
         <ul>
           <li><strong>Check for updates</strong> every few hours on GitHub (github.com) and download new versions from there. Set <code>UNDERLEAF_NO_AUTO_UPDATE=1</code> to turn this off.</li>
           <li><strong>Fetch the template catalog</strong> from underleaf.xyz at most every few hours. Set <code>UNDERLEAF_NO_MARKETPLACE=1</code> to turn this off.</li>
-          <li><strong>Install an assistant</strong> when you ask it to, using that vendor's own installer and sign-in.</li>
+          <li><strong>Install an assistant</strong> when you ask it to, using the vendor’s installer or distribution channel.</li>
+          <li><strong>Load external media</strong>, such as embedded videos. The browser editor and shared pages can also load media from other sites.</li>
         </ul>
         <p>
-          Like any server, these services see your IP address when you connect. Underleaf does not keep it, and no crash or error reports are sent.
+          These services receive your IP address when you connect. The app does not send automatic crash or error reports.
         </p>
       </LegalSection>
 
       <LegalSection id="storage" title="Cookies and Local Storage">
         <p>
-          The website sets one cookie of its own, and only when you sign in to share links: <code>__session</code>, which keeps you signed in for 30 days. It sets no advertising or social media cookies. Your browser's local storage holds your preferences (theme, accent, panel layout), the website editor's draft and the analytics identifier described above. You can clear it at any time in your browser's settings. The app keeps the same preferences, and its analytics choice and install identifier, in its own settings on your computer.
+          A website sign-in sets the <code>__session</code> cookie for 30 days. The app and command line instead keep a token on your computer; it lasts a year and is renewed with use. Underleaf sets no advertising or social media cookies. Browser local storage holds preferences such as theme and accent and the website’s analytics identifier. The website editor stores the draft separately in IndexedDB. You can clear both by deleting the website’s data in your browser. The app keeps its preferences, analytics choice and install identifier on your computer.
         </p>
       </LegalSection>
 
       <LegalSection id="processors" title="Service Providers">
         <ul>
-          <li><strong>PostHog</strong>: anonymous usage analytics (can be turned off)</li>
-          <li><strong>Cloudflare</strong>: website hosting, cookieless page counts, and storing accounts and shared documents</li>
+          <li><strong>PostHog</strong>: usage analytics (can be turned off)</li>
+          <li><strong>Cloudflare</strong>: website hosting, accounts, sign-in rate limiting and shared documents</li>
           <li><strong>Google</strong>: signing in, if you make an account to share links</li>
           <li><strong>GitHub</strong>: downloads, updates and the source code</li>
         </ul>
@@ -98,10 +97,10 @@ function PrivacyPolicyContent() {
           <strong>Use Underleaf without AI.</strong> Every editing feature works without an assistant, and nothing goes to an AI provider unless you use one.
         </p>
         <p>
-          <strong>Use Underleaf offline.</strong> With analytics, updates and the template catalog turned off, the app makes no network requests of its own.
+          <strong>Use Underleaf offline.</strong> You can edit local documents and print PDFs without an internet connection. Sign-in, sharing, external media and online AI providers need a connection.
         </p>
         <p>
-          Analytics events are anonymous, so we cannot link them to you. Depending on where you live, you may still have rights over personal data; contact us with any request.
+          Analytics use a random identifier separate from your Underleaf account. Depending on where you live, you may have rights over personal data; contact us with any request.
         </p>
       </LegalSection>
 
@@ -124,7 +123,7 @@ const PRIVACY_ITEMS = [
   { title: "Your Documents", href: "#documents" },
   { title: "Accounts and Share Links", href: "#sharing" },
   { title: "AI Agents", href: "#agents" },
-  { title: "Anonymous Usage Analytics", href: "#analytics" },
+  { title: "Usage Analytics", href: "#analytics" },
   { title: "Other Network Requests", href: "#network" },
   { title: "Cookies and Local Storage", href: "#storage" },
   { title: "Service Providers", href: "#processors" },
@@ -135,7 +134,7 @@ const PRIVACY_ITEMS = [
 
 export const privacyDocument: LegalDocument = {
   title: "Privacy Policy",
-  lastUpdated: "December 28, 2026",
+  lastUpdated: "December 31, 2026",
   initialActiveId: "documents",
   items: PRIVACY_ITEMS,
   content: <PrivacyPolicyContent />,

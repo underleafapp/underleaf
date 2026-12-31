@@ -23,7 +23,7 @@ export const SOCIAL_IMAGE = {
 }
 
 export const TAGLINE = "The document tool for every agent."
-export const SUMMARY = "Underleaf is the free, open source document tool for every AI agent. Ask Claude, Codex, Cursor or any other agent for a report, a paper or a plan, and Underleaf turns it into a real document you can print as a PDF or share with a link. Documents are files on your computer, and the desktop app for Mac, Windows and Linux keeps them all in one place."
+export const SUMMARY = "Underleaf is a free, open source document editor. Ask Claude, Codex, Cursor or another agent connected through local MCP for a report, a paper or a plan, and Underleaf turns it into a real document you can print as a PDF or share with a link. The desktop app for Mac, Windows and Linux keeps your documents as files on your computer."
 
 export type JsonLd = Record<string, unknown>
 
@@ -69,7 +69,7 @@ function landingMarkdown(): string {
   return [
     `# ${TAGLINE}`,
     HERO_LINE,
-    "Free and open source · Works with any agent",
+    "Free and open source · Works with local MCP",
     "## Install",
     INSTALL_MARKDOWN,
     `Or download the app from [GitHub releases](${RELEASES_URL}), or [try the editor in your browser](${SITE_URL}/write).`,
@@ -80,7 +80,7 @@ function landingMarkdown(): string {
     `## ${DESKTOP.title.replace(/\.$/, "")}`,
     DESKTOP.body,
     "## For AI agents",
-    `Underleaf ships an MCP server and a command line, so any agent can read and edit Underleaf documents. See [Command Line and MCP](${SITE_URL}/help/command-line.md) and [llms.txt](${SITE_URL}/llms.txt).`,
+    `Underleaf ships a local MCP server and a command line so compatible agents can read and edit Underleaf documents. See [Command Line and MCP](${SITE_URL}/help/command-line.md) and [llms.txt](${SITE_URL}/llms.txt).`,
     "## Questions",
     FAQ_ITEMS.map((item) => `### ${item.question}\n\n${item.answer}`).join("\n\n"),
     "Anything else? Write to support@underleaf.xyz.",
@@ -198,7 +198,7 @@ export function sitePages(legal: { privacy: LegalText; terms: LegalText; version
     description: "Try the Underleaf editor in your browser: write on the page as it will print, with headings, equations, tables and charts. No account, no install.",
     markdown: [
       "# Write in your browser",
-      "underleaf.xyz/write is the Underleaf editor in a web browser. You write on the page as it will print, with headings, equations, tables, charts, diagrams and citations. One draft is kept in your browser's storage; nothing is uploaded.",
+      "underleaf.xyz/write is the Underleaf editor in a web browser. You write on the page as it will print, with headings, equations, tables, charts, diagrams and citations. Your draft stays in this browser's storage.",
       "The AI agent and PDF export are part of the desktop app for Mac, Windows and Linux. Install it with:",
       INSTALL_MARKDOWN,
     ].join("\n\n"),
@@ -269,7 +269,7 @@ export function sitePages(legal: { privacy: LegalText; terms: LegalText; version
     })
   }
 
-  pages.push(legalPage("/privacy", legal.privacy.title, "What leaves your computer when you use Underleaf (share links, anonymous usage events, update checks) and how to turn it off.", legal.privacy.markdown, legal.privacy.lastUpdated))
+  pages.push(legalPage("/privacy", legal.privacy.title, "What Underleaf stores or sends when you use share links, AI, usage analytics or update checks, and the choices you have.", legal.privacy.markdown, legal.privacy.lastUpdated))
   pages.push(legalPage("/terms", legal.terms.title, "The terms for using the Underleaf desktop app, command line, MCP server and website.", legal.terms.markdown, legal.terms.lastUpdated))
 
   return pages

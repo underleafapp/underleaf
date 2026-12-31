@@ -8,7 +8,7 @@ export const FAQ_ITEMS: ReadonlyArray<{ value: string; question: string; answer:
     value: "agents",
     question: "Which agents work with Underleaf?",
     answer:
-      "Claude, Claude Code, Codex, Cursor, ChatGPT’s desktop app and most others. Paste one prompt into your agent and it sets Underleaf up. In the desktop app you can also pick Claude, Codex, Antigravity or OpenCode in the side panel.",
+      "Connect Claude, Codex, Cursor or another app that runs local MCP servers. Paste a setup prompt into an agent that can configure its own tools, or enter the server details by hand in ChatGPT Work on desktop. Underleaf’s own side panel supports Claude, Codex, Antigravity and OpenCode.",
   },
   {
     value: "share",
@@ -26,7 +26,7 @@ export const FAQ_ITEMS: ReadonlyArray<{ value: string; question: string; answer:
     value: "how-pdf",
     question: "Is my writing private?",
     answer:
-      "Yes. Your documents stay on your computer, and nothing leaves unless you share it. Your agent works under your own account.",
+      "Underleaf stores your documents on your computer. Publishing a share link uploads a copy to Underleaf. If you use AI, your prompts and the material the assistant reads can go to its provider.",
   },
   {
     value: "export",
@@ -61,15 +61,15 @@ export const FAQ_ITEMS: ReadonlyArray<{ value: string; question: string; answer:
     value: "cost",
     question: "Is Underleaf free?",
     answer:
-      "Yes. Every feature, no plans, no limits.",
+      "Yes. There are no paid plans. An account can have up to 10 active share links, and each shared copy can be up to 25 MiB, including pictures.",
   },
 ]
 
 /** The three promises under the features headline. */
 export const PROMISES: ReadonlyArray<{ title: string; body: string }> = [
-  { title: "Works with your agent", body: "Claude, Codex, Cursor and the rest. Paste one prompt and your agent sets itself up." },
+  { title: "Works with your agent", body: "Connect Claude, Codex, Cursor and other apps that support local MCP servers." },
   { title: "Share with a link", body: "Send anyone a clean page to read. They don’t need the app or an account." },
-  { title: "Files, not accounts", body: "Every document is a file on your computer, with its history beside it. It leaves only when you share it." },
+  { title: "Files, not accounts", body: "The desktop app keeps your documents and their history on your computer. Writing doesn’t require an account." },
 ]
 
 /** The feature cards, in order, with the words search engines and agents also get. */
@@ -77,10 +77,10 @@ export const FEATURES = {
   agent: { label: "Agent", title: "Ask any agent. Get a real document.", body: "Numbered sections, equations, figures and citations, set like a journal page. Your agent writes it. Underleaf makes it look finished." },
   share: { label: "Share", title: "Share it with a link.", body: "Anyone can read it in their browser, as one calm page. Share again, and the same link shows the latest." },
   views: { label: "Views", title: "One long page, or pages.", body: "Read in continuous view, like the web. Switch to pages to see exactly how it will print." },
-  browser: { label: "Browser", title: "Opens right beside the chat.", body: "Ask your agent to open a document and it hands you a link. Edit in any browser, even the one inside your agent’s app, and every change saves to the file." },
+  browser: { label: "Browser", title: "Opens right beside the chat.", body: "Ask your agent to open a document and it hands you a local link. Edit in a browser on the same computer, including a compatible browser inside your agent’s app, and your changes save to the file." },
   live: { label: "Live", title: "Write alongside your agent.", body: "Watch its edits land on the page as it makes them, and keep typing while it works." },
   markdown: { label: "Markdown", title: "Type Markdown, get the page.", body: "Markdown becomes the finished page as you type or paste it. Your agent writes the same Markdown, so you both work on the same text." },
-  history: { label: "History", title: "Every version, kept.", body: "Every change, yours or your agent’s, is saved. Go back to any version in one click." },
+  history: { label: "History", title: "Go back to earlier versions.", body: "Open History to see what changed and restore a saved version." },
   look: { label: "Look", title: "Change the whole look at once.", body: "Pick a typeface, a color and a layout in the side panel, and every page follows." },
   pdf: { label: "PDF", title: "The page on screen is the PDF.", body: "The editor and the PDF come from the same layout, so what you see is exactly what prints." },
   files: { label: "Files", title: "Bring it in, take it out.", body: "Import Word and Markdown, drop in images, add a BibTeX library. Take out a PDF, Word, Markdown, HTML or plain text, or the file itself with its images." },
@@ -89,7 +89,7 @@ export const FEATURES = {
 /** The desktop app section: where every document lives. */
 export const DESKTOP = {
   title: "And a home for every one of them.",
-  body: "The Underleaf app for Mac, Windows and Linux keeps every document your agents write in one place, each with its history. Open one, and your agent writes beside you.",
-  library: { label: "Library", title: "All your docs live here.", body: "Every document your agents write lands in one library. Search every word of it, pick up where you left off, or describe a new one and your agent drafts it." },
-  agent: { label: "Side panel", title: "Your AI, right beside the page.", body: "Pick Claude, Codex, Antigravity or OpenCode the first time you open Underleaf. It installs the ones you choose and signs you in." },
+  body: "The Underleaf app for Mac, Windows and Linux gives your documents a local library. Open one, and your agent can write beside you.",
+  library: { label: "Library", title: "A library for your documents.", body: "Search titles and text in your library, pick up where you left off, or describe a new document for your agent to draft." },
+  agent: { label: "Side panel", title: "Your AI, right beside the page.", body: "Set up Claude, Codex, Antigravity or OpenCode in Underleaf. The app can install an assistant and open its own sign-in when needed." },
 } as const

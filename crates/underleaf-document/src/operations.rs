@@ -204,7 +204,7 @@ fn generate_native(name: &str, args: &Map<String, Value>, state: &DocumentState)
         },
         "setPublishing" => {
             let Some(publishing) = args.get("publishing") else {
-                return err("setPublishing replaces every publishing setting and takes {publishing: {...}}; to change only some settings, use updatePublishing with those fields, e.g. {headingNumbering: \"1\"}");
+                return err("setPublishing takes {publishing: {...}} and merges the supplied top-level settings. For a partial change inside frontMatter or coverPage, use updatePublishing.");
             };
             let Some(requested) = publishing.as_object() else {
                 return err(format!("Invalid input: expected object, received {}", crate::schema::received(Some(publishing))));
