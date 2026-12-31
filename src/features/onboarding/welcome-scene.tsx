@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { RadioGroupItem } from '@/components/ui/radio-group';
 
 import { ChipiGlyph } from '@/features/chipi/chipi';
 import { cn } from '@/lib/utils';
@@ -88,23 +89,21 @@ export function SidebarPreview({ side }: { side: 'left' | 'right' }) {
 }
 
 /** One option on a step: a drawing, a name and a hint. */
-export function Choice({ id, selected, label, hint, onSelect, onHover, children }: {
+export function Choice({ id, value, selected, label, hint, onHover, children }: {
   id: string;
+  value: string;
   selected: boolean;
   label: string;
   hint: string;
-  onSelect(): void;
   onHover(id: string | null): void;
   children: ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={selected}
-      tabIndex={selected ? 0 : -1}
+    <RadioGroupItem
+      value={value}
+      nativeButton
+      render={<button type="button" />}
       data-choice={id}
-      onClick={onSelect}
       onPointerEnter={() => onHover(id)}
       onPointerLeave={() => onHover(null)}
       onFocus={() => onHover(id)}
@@ -121,7 +120,7 @@ export function Choice({ id, selected, label, hint, onSelect, onHover, children 
         <span className="block text-ui font-medium leading-tight">{label}</span>
         <span className="mt-0.5 block text-xs leading-tight text-muted-foreground">{hint}</span>
       </span>
-    </button>
+    </RadioGroupItem>
   );
 }
 

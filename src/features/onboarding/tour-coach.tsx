@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { keyCapLabel } from '@/lib/platform';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEditorRef } from 'platejs/react';
-import { ConfettiIcon, LeafIcon, LightbulbIcon, MinusIcon, SkipForwardIcon, XIcon } from '@underleaf/document-export/product-icons';
+import { LeafIcon, LightbulbIcon, MinusIcon, SkipForwardIcon, XIcon } from '@underleaf/document-export/product-icons';
 
 import { Button } from '@/components/ui/button';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
@@ -38,7 +38,7 @@ export interface TourCoachProps {
  * in the welcome flow and the Agent panel), sits in a card at the bottom left,
  * names one quest at a time, spotlights the control it is about and keeps its
  * eyes on it. The person does the real thing in the real document; the coach
- * watches the editor and cheers, with confetti, when it sees it done.
+ * watches the editor and acknowledges each completed step.
  *
  * Render inside `<Plate>`.
  */
@@ -72,7 +72,6 @@ export function TourCoach({ surface, panelOpen, panelTab, exportOpen }: TourCoac
   const [target, setTarget] = useState<string | null>(null);
   const [cheering, setCheering] = useState<{ quest: Quest; run: number } | null>(null);
   const [hintShown, setHintShown] = useState(false);
-  const mascotRef = useRef<HTMLDivElement>(null);
   const baseline = useRef<{ id: string; run: number; snapshot: TourSnapshot } | null>(null);
 
   const active = status === 'active';
@@ -98,8 +97,6 @@ export function TourCoach({ surface, panelOpen, panelTab, exportOpen }: TourCoac
       if (start?.id === quest.id && start.run === run && quest.done(current, start.snapshot)) {
         setCheering({ quest, run });
         trackEvent('tour_quest_done', { quest: quest.id, step: step + 1 });
-        const origin = mascotRef.current?.getBoundingClientRect();
-        burstConfetti(origin ? { x: origin.left + origin.width / 2, y: origin.top } : { x: 160, y: window.innerHeight - 160 }, { count: 60 });
       }
     };
     tick();
@@ -122,17 +119,14 @@ export function TourCoach({ surface, panelOpen, panelTab, exportOpen }: TourCoac
   useEffect(() => {
     if (!finale) return;
     Analytics.tourCompleted();
-    burstConfetti({ x: window.innerWidth / 2, y: window.innerHeight * 0.7 }, { count: 160, spread: 1.6 });
-    const second = window.setTimeout(() => burstConfetti({ x: window.innerWidth * 0.25, y: window.innerHeight * 0.8 }, { count: 80 }), 350);
-    const third = window.setTimeout(() => burstConfetti({ x: window.innerWidth * 0.75, y: window.innerHeight * 0.8 }, { count: 80 }), 650);
-    return () => { window.clearTimeout(second); window.clearTimeout(third); };
+    burstConfetti({ x: window.innerWidth / 2, y: window.innerHeight * 0.7 }, { count: 48, spread: 1.2 });
   }, [finale]);
 
   const restart = useCallback(() => { Analytics.tourStarted(); start(); }, [start]);
   const commands = useMemo<Command[]>(() => [{
     id: 'onboarding-tour',
     label: 'Take the tour',
-    description: 'Learn Underleaf by playing through a few quick quests',
+    description: 'Learn Underleaf with a short guided tour',
     keywords: ['onboarding', 'tutorial', 'help', 'walkthrough', 'learn', 'guide'],
     icon: LeafIcon,
     onSelect: restart,
@@ -157,21 +151,21 @@ export function TourCoach({ surface, panelOpen, panelTab, exportOpen }: TourCoac
               <div className="min-w-0">
                 <p className="font-title text-base">{name ? `Hi ${name}, it’s Chipi!` : 'Hi, I’m Chipi!'}</p>
                 <p className="mt-1 text-ui text-muted-foreground">
-                  Want a quick tour? You'll learn by doing: {quests.length} tiny quests in your real document, about three minutes. There may be confetti.
+                  Try {quests.length} steps in your document. The tour takes about three minutes.
                 </p>
               </div>
             </div>
             <div className="mt-4 flex justify-end gap-2">
               <Button variant="ghost" size="sm" onClick={() => { Analytics.tourSkipped(); dismiss(); }}>No thanks</Button>
-              <Button variant="brand" size="sm" onClick={restart}>Let's play</Button>
+              <Button variant="brand" size="sm" onClick={restart}>Take the tour</Button>
             </div>
           </CoachCard>
         )}
 
         {active && (quest || cheering) && (
-          <CoachCard key="quest" label="Onboarding quest">
+          <CoachCard key="quest" label="Onboarding step">
             <div className="flex items-center gap-2">
-              <span className="text-2xs font-medium text-muted-foreground">Quest {Math.min(step + 1, quests.length)} of {quests.length}</span>
+              <span className="text-2xs font-medium text-muted-foreground">Step {Math.min(step + 1, quests.length)} of {quests.length}</span>
               <div className="ml-auto flex items-center">
                 <Button variant="ghost" size="icon-xs" aria-label="Hide the tour for now" title="Hide for now" onClick={pause}><MinusIcon className="size-3.5" /></Button>
                 <Button variant="ghost" size="icon-xs" aria-label="End the tour" title="End the tour" onClick={() => { Analytics.tourSkipped(); dismiss(); }}><XIcon className="size-3.5" /></Button>
@@ -179,11 +173,11 @@ export function TourCoach({ surface, panelOpen, panelTab, exportOpen }: TourCoac
             </div>
             <ProgressDots total={quests.length} done={doneCount + (cheering ? 1 : 0)} />
             <div className="mt-3 flex items-start gap-3">
-              <div ref={mascotRef}><Chipi size={44} mood={cheering ? 'happy' : spotlight ? 'curious' : 'idle'} lookAt={spotlight === CARET_BLOCK ? CARET_LOOK : spotlight} label="Chipi" /></div>
+              <div><Chipi size={44} mood={cheering ? 'happy' : spotlight ? 'curious' : 'idle'} lookAt={spotlight === CARET_BLOCK ? CARET_LOOK : spotlight} label="Chipi" /></div>
               <AnimatePresence mode="wait" initial={false}>
                 {cheering ? (
                   <motion.div key={`cheer-${cheering.quest.id}`} className="min-w-0" initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }}>
-                    <p className="flex items-center gap-1.5 font-title text-base"><ConfettiIcon className="size-4 text-brand" />Quest complete!</p>
+                    <p className="flex items-center gap-1.5 font-title text-base">Step complete</p>
                     <p className="mt-1 text-ui text-muted-foreground">{cheering.quest.cheer}</p>
                   </motion.div>
                 ) : quest ? (
@@ -242,7 +236,7 @@ export function TourCoach({ surface, panelOpen, panelTab, exportOpen }: TourCoac
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 12 }}
             whileHover={{ scale: 1.04 }}
-            className="surface-floating fixed bottom-20 left-4 z-[45] flex items-center gap-2 py-1 pl-1 pr-3 text-ui print:hidden"
+            className="surface-floating fixed bottom-20 left-4 z-(--z-index-coach) flex items-center gap-2 py-1 pl-1 pr-3 text-ui print:hidden"
           >
             <Chipi size={28} />
             Resume tour
@@ -280,7 +274,7 @@ function CoachCard({ children, label = 'Onboarding', wide = false }: { children:
       transition={{ type: 'spring', stiffness: 380, damping: 28 }}
       className={cn(
         'surface-panel pointer-events-auto fixed bottom-20 left-4 p-4 print:hidden',
-        wide ? 'z-[85]' : 'z-[45]',
+        wide ? 'z-(--z-index-guide)' : 'z-(--z-index-coach)',
         wide ? 'w-[min(24rem,calc(100vw-2rem))]' : 'w-[min(20rem,calc(100vw-2rem))]',
       )}
     >

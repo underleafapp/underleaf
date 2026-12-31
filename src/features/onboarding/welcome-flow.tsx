@@ -1,7 +1,7 @@
 import { Input } from '@/components/ui/input';
 import { IconButton } from '@/components/ui/icon-button';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { radioArrowKeys } from "@/lib/radio-keys"
+import { RadioGroup } from '@/components/ui/radio-group';
 import { ArrowLeftIcon, ArrowRightIcon } from '@underleaf/document-export/product-icons';
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react';
 
@@ -172,17 +172,17 @@ export function WelcomeFlow({ onDone }: { onDone: (next: 'blank' | 'tour' | 'hom
                   ) : null}
                 </SpeechBubble>
                 {step === 'theme' ? (
-                  <div role="radiogroup" aria-label="Theme" className="flex gap-3" onKeyDown={radioArrowKeys}>
-                    <Choice id="light" selected={theme === 'light'} label="Light" hint="Bright and paper-like" onHover={setHovered} onSelect={() => choose(() => setTheme('light'))}><ChoicePreview theme="light" /></Choice>
-                    <Choice id="dark" selected={theme === 'dark'} label="Dark" hint="Easy on the eyes" onHover={setHovered} onSelect={() => choose(() => setTheme('dark'))}><ChoicePreview theme="dark" /></Choice>
-                    <Choice id="system" selected={theme === 'system'} label="Automatic" hint="Follows your system" onHover={setHovered} onSelect={() => choose(() => setTheme('system'))}><ChoicePreview theme="system" /></Choice>
-                  </div>
+                  <RadioGroup aria-label="Theme" value={theme} onValueChange={(next) => choose(() => setTheme(next as 'light' | 'dark' | 'system'))} className="flex gap-3">
+                    <Choice id="light" value="light" selected={theme === 'light'} label="Light" hint="Bright and paper-like" onHover={setHovered}><ChoicePreview theme="light" /></Choice>
+                    <Choice id="dark" value="dark" selected={theme === 'dark'} label="Dark" hint="Easy on the eyes" onHover={setHovered}><ChoicePreview theme="dark" /></Choice>
+                    <Choice id="system" value="system" selected={theme === 'system'} label="Automatic" hint="Follows your system" onHover={setHovered}><ChoicePreview theme="system" /></Choice>
+                  </RadioGroup>
                 ) : null}
                 {step === 'sidebar' ? (
-                  <div role="radiogroup" aria-label="Sidebar side" className="flex gap-3" onKeyDown={radioArrowKeys}>
-                    <Choice id="sidebar-left" selected={sidebarSide === 'left'} label="Left" hint="Panel on the left, outline on the right" onHover={setHovered} onSelect={() => choose(() => setSidebarSide('left'))}><SidebarPreview side="left" /></Choice>
-                    <Choice id="sidebar-right" selected={sidebarSide === 'right'} label="Right" hint="Panel on the right, outline on the left" onHover={setHovered} onSelect={() => choose(() => setSidebarSide('right'))}><SidebarPreview side="right" /></Choice>
-                  </div>
+                  <RadioGroup aria-label="Sidebar side" value={sidebarSide} onValueChange={(next) => choose(() => setSidebarSide(next as 'left' | 'right'))} className="flex gap-3">
+                    <Choice id="sidebar-left" value="left" selected={sidebarSide === 'left'} label="Left" hint="Panel on the left, outline on the right" onHover={setHovered}><SidebarPreview side="left" /></Choice>
+                    <Choice id="sidebar-right" value="right" selected={sidebarSide === 'right'} label="Right" hint="Panel on the right, outline on the left" onHover={setHovered}><SidebarPreview side="right" /></Choice>
+                  </RadioGroup>
                 ) : null}
                 {step === 'agents' ? <AgentsStep onReady={() => react('happy', 1400)} /> : null}
                 {step === 'ready' ? (
