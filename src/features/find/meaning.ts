@@ -62,7 +62,7 @@ export function meaningInstruction(query: string): string {
  */
 export function parseMeaningAnswer(answer: string, passages: readonly Passage[]): Passage[] {
   let numbers: number[] = []
-  for (const candidate of answer.match(/\[[^\[\]]*\]/g) ?? []) {
+  for (const candidate of answer.match(/\[[^[\]]*\]/g) ?? []) {
     let parsed: unknown
     try {
       parsed = JSON.parse(candidate)

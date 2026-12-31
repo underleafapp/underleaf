@@ -1,9 +1,12 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["import"],
+  "plugins": ["import", "typescript", "react", "react-perf", "promise"],
   "jsPlugins": ["./scripts/oxlint-underleaf.mjs"],
+  "options": {
+    "typeAware": true
+  },
   "categories": {
-    "correctness": "off"
+    "correctness": "error"
   },
   "ignorePatterns": [
     "**/node_modules/**",
@@ -22,6 +25,25 @@
     "src/routeTree.gen.ts"
   ],
   "rules": {
+    "no-control-regex": "off",
+    "promise/no-callback-in-promise": "off",
+    "react/set-state-in-effect": "off",
+    "react-hooks/exhaustive-deps": "off",
+    "react/refs": "off",
+    "react/purity": "off",
+    "react/immutability": "off",
+    "react/static-components": "off",
+    "react/preserve-manual-memoization": "off",
+    "react/use-memo": "off",
+    "typescript/no-floating-promises": "error",
+    "typescript/await-thenable": "error",
+    "typescript/unbound-method": "off",
+    "typescript/no-base-to-string": "off",
+    "typescript/no-redundant-type-constituents": "off",
+    "typescript/restrict-template-expressions": "off",
+    "typescript/no-misused-spread": "off",
+    "typescript/no-meaningless-void-operator": "off",
+    "typescript/triple-slash-reference": "off",
     "import/no-cycle": ["error", { "ignoreTypes": true }],
     "max-lines": ["error", { "max": 500 }],
     "no-restricted-imports": [
@@ -68,7 +90,9 @@
     {
       "files": ["src/vendor/**"],
       "rules": {
-        "underleaf/ui-all-caps": "off"
+        "underleaf/ui-all-caps": "off",
+        "no-unused-expressions": "off",
+        "typescript/no-floating-promises": "off"
       }
     },
     {
@@ -306,6 +330,7 @@
         ]
       }
     },
+    { "files": ["apps/desktop/src/main.ts"], "rules": { "max-lines": ["error", { "max": 690 }] } },
     { "files": ["src/components/ui/block-draggable.tsx"], "rules": { "max-lines": ["error", { "max": 562 }] } },
     { "files": ["src/vendor/stageshow/kit/act.ts"], "rules": { "max-lines": ["error", { "max": 669 }] } },
     { "files": ["src/vendor/stageshow/kit/stage.tsx"], "rules": { "max-lines": ["error", { "max": 612 }] } },

@@ -5,4 +5,28 @@ description: How Underleaf's desktop app (Electron) and CLI are built, packed, r
 
 # Building and releasing Underleaf
 
-The desktop app is the product: Electron (`apps/desktop`), which ships its own Chromium, with the pages (`dist`) inside and the Rust engine (`underleaf-mcp`) beside the executable. `bun scripts/build-desktop-app.ts` (`bun run build:desktop`) builds the pages, the engine and the main process, packs them with `@electron/packager` and archives `underleaf-desktop-<os>-<cpu>.tar.gz` (`.zip` on Windows). The release layout is the one the old Tauri app used (macOS `Underleaf.app/Contents/MacOS/Underleaf`, Linux `Underleaf/underleaf-desktop`, Windows `Underleaf/Underleaf.exe`, `underleaf-mcp` beside it), so earlier installs update onto it. The command line is the app's own `underleaf-mcp` (one program, see the crates table in CLAUDE.md): Settings > General > Command line links `~/.underleaf/bin/underleaf` to it and adds that folder to the PATH (copied on Windows), the install script links it instead of downloading the CLI when it installs the app, and at each start the app re-points a command line already there at itself (`apps/desktop/src/command-line.ts`), so the CLI updates with the app. The standalone `underleaf-cli-*` download is for people without the app. Releases: push a tag `vX.Y.Z` (or dispatch `release.yml` with `dry_run` false) and `.github/workflows/release.yml` builds, smoke-tests and publishes the GitHub release with `underleaf-desktop-*`, `underleaf-cli-<os>-<cpu>[.exe]` and `SHA256SUMS`. There is no npm package. The install scripts (`public/install.sh`, `public/install.ps1`) and the app's updater (`apps/desktop/src/updater.ts`, every 6 hours, `UNDERLEAF_NO_AUTO_UPDATE=1` turns it off; it stages the new version and swaps it in when the app quits) read the latest release. macOS binaries are ad-hoc signed only, with no notarization. Gatekeeper only checks quarantined files, and only browsers and mail set the quarantine flag, so ship through installs that never set it: the install script (curl) and the app's updater.
+## Architecture & layout
+
+- **Desktop app**: Electron (`apps/desktop`) ships Chromium, `dist`, and the Rust engine (`underleaf-mcp`) beside the executable.
+- **Release layout** (matches the old Tauri app so earlier installs update cleanly):
+  - macOS: `Underleaf.app/Contents/MacOS/Underleaf`
+  - Linux: `Underleaf/underleaf-desktop`
+  - Windows: `Underleaf/Underleaf.exe`
+  - `underleaf-mcp` sits beside the executable.
+- **CLI link**: one binary (`underleaf-mcp`). Settings > General > Command line links `~/.underleaf/bin/underleaf` to it and adds that folder to `PATH` (copied on Windows). The install script links it when installing the app, and on startup `apps/desktop/src/command-line.ts` re-points any existing link at itself. Standalone `underleaf-cli-*` is only for headless installs.
+- **Updates**: `apps/desktop/src/updater.ts` polls GitHub Releases every 6 hours, stages the update, and swaps on quit (`UNDERLEAF_NO_AUTO_UPDATE=1` disables it). Install scripts (`public/install.sh`, `public/install.ps1`) also read the latest release. There is no npm package.
+- **macOS signing**: ad-hoc signed only (not notarized). Only browsers/mail set the Gatekeeper quarantine flag, so ship via `curl` install scripts and the in-app updater.
+
+## Build locally
+
+1. Run `bun run build:desktop` (`bun scripts/build-desktop-app.ts`).
+2. Confirm it produces `underleaf-desktop-<os>-<cpu>.tar.gz` (`.zip` on Windows) containing the layout above.
+
+## Cut a release
+
+1. Ensure CI checks pass on the target commit.
+2. Push tag `vX.Y.Z` (or dispatch `.github/workflows/release.yml` with `dry_run: false`).
+3. Confirm `.github/workflows/release.yml` completes build, smoke test, and publish with:
+   - `underleaf-desktop-*`
+   - `underleaf-cli-<os>-<cpu>[.exe]`
+   - `SHA256SUMS`

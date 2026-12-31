@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import {
+  checkInstructionBudgets,
   checkInstructionPaths,
   compareEngineCommands,
   engineCommands,
@@ -24,8 +25,15 @@ describe("engine commands", () => {
 })
 
 describe("instruction references", () => {
-  it("collects paths and skips URLs, globs and placeholders", () => {
-    assert.deepEqual(referencedPaths("see `src/a.ts:12`, `@/lib/x`, `https://x.y/z`, `packages/*`, `<repo>/dist`, `bun`"), ["src/a.ts", "src/lib/x"])
+  it("collects paths and skips URLs, globs, extensions and placeholders", () => {
+    assert.deepEqual(referencedPaths("see `src/a.ts:12`, `@/lib/x`, `https://x.y/z`, `packages/*`, `.md`, `<repo>/dist`, `bun`"), ["src/a.ts", "src/lib/x"])
+  })
+
+  it("flags an instruction file over its character budget", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "repo-budget-"))
+    writeFileSync(path.join(root, "AGENTS.md"), "x".repeat(21))
+    assert.equal(checkInstructionBudgets(root, { "AGENTS.md": 20 }).length, 1)
+    assert.deepEqual(checkInstructionBudgets(root, { "AGENTS.md": 21 }), [])
   })
 
   it("flags a missing path and a missing bun script", () => {

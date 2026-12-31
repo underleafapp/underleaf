@@ -606,7 +606,7 @@ const exportRequest = exportRequestFile
 if (exportRequest || exportServerMode) {
   // The command line printing one document or keeping a warm worker (export.ts): no windows of its own, and it runs beside an open app.
   app.on("window-all-closed", () => {})
-  app.whenReady().then(() => {
+  void app.whenReady().then(() => {
     serveHeadless()
     handleScheme()
     // New clients also pass a one-shot request so older apps stay headless.
@@ -644,7 +644,7 @@ if (exportRequest || exportServerMode) {
     }
   })
 
-  app.whenReady().then(() => {
+  void app.whenReady().then(() => {
     handleScheme()
     rebuildMenu()
     if (icons.icon === "dark") icons.applyAppIcon()

@@ -1,14 +1,29 @@
 // Checks rules that used to live only as prose in AGENTS.md and CLAUDE.md, so
 // they fail CI instead of relying on an agent having read them.
 //
-//   engine-commands    every command the app passes to the engine is one the engine answers
-//   instruction-paths  every file path the root instructions name exists
+//   engine-commands     every command the app passes to the engine is one the engine answers
+//   instruction-paths   every file path the root instructions and skills name exists
 //   instruction-scripts every `bun run <script>` they name is in package.json
+//   instruction-budgets instruction and skill files do not grow past their size ceilings
 import { existsSync, readFileSync, readdirSync } from "node:fs"
 import path from "node:path"
 
 const ROOT = process.cwd()
-export const INSTRUCTION_FILES = ["AGENTS.md", "CLAUDE.md"]
+export const INSTRUCTION_FILES = [
+  "AGENTS.md",
+  "CLAUDE.md",
+  "skills/underleaf/SKILL.md",
+  ".claude/skills/release/SKILL.md",
+]
+
+// Ratchet-only character ceilings (current size + small headroom). Lower them
+// when prose is moved into focused docs; do not raise them casually.
+export const INSTRUCTION_BUDGETS = {
+  "AGENTS.md": 36000,
+  "CLAUDE.md": 11500,
+  "skills/underleaf/SKILL.md": 8500,
+  ".claude/skills/release/SKILL.md": 2600,
+}
 
 const read = (file, root = ROOT) => readFileSync(path.join(root, file), "utf8")
 
@@ -45,6 +60,7 @@ export function referencedPaths(markdown) {
   for (const [, raw] of markdown.matchAll(/`([^`\s]+)`/g)) {
     let p = raw.replace(/[:#].*$/, "").replace(/\/$/, "")
     if (/^https?:|[<>*{}$|]|^\.\.\.|^~/.test(p)) continue
+    if (/^\.[a-z0-9]+$/i.test(p)) continue // bare file extension like `.md`
     if (p.startsWith("@/")) p = `src/${p.slice(2)}`
     if (!p.includes("/") && !PATH_LIKE.test(p)) continue
     if (!/^[\w.@-]/.test(p) || p.split("/").some((part) => part === "")) continue
@@ -82,6 +98,19 @@ export function checkInstructionPaths(root = ROOT, files = INSTRUCTION_FILES) {
   return problems
 }
 
+export function checkInstructionBudgets(root = ROOT, budgets = INSTRUCTION_BUDGETS) {
+  const problems = []
+  for (const [file, maxChars] of Object.entries(budgets)) {
+    const full = path.join(root, file)
+    if (!existsSync(full)) continue
+    const size = readFileSync(full, "utf8").length
+    if (size > maxChars) {
+      problems.push(`${file} is ${size} chars, over its ${maxChars}-char budget (move detail into focused docs instead of growing always-loaded instructions)`)
+    }
+  }
+  return problems
+}
+
 let trackedFiles
 function findByTail(root, tail) {
   trackedFiles ??= listFiles(root)
@@ -112,12 +141,12 @@ function readdirSafe(dir) {
 }
 
 if (process.argv[1]?.endsWith("check-repo-rules.mjs")) {
-  const problems = [...checkEngineCommands(), ...checkInstructionPaths()]
+  const problems = [...checkEngineCommands(), ...checkInstructionPaths(), ...checkInstructionBudgets()]
   if (problems.length) {
     console.error("Repository rules failed:")
     for (const problem of problems) console.error(`  - ${problem}`)
     process.exitCode = 1
   } else {
-    console.log("Repository rules passed: engine commands agree, instruction paths and scripts exist.")
+    console.log("Repository rules passed: engine commands agree, instruction paths, scripts, and budgets hold.")
   }
 }
