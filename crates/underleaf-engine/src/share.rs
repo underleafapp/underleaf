@@ -7,14 +7,14 @@
 //! `UNDERLEAF_SHARE_URL` points at another server (a local `cf dev` in worker/).
 
 use std::collections::BTreeMap;
-use std::io::{BufReader, Write};
-use std::net::{TcpListener, TcpStream};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use tiny_http::{Header, Method, Request, Response, Server};
 use underleaf_store::io::FileLock;
 
 use crate::locations::config_dir;
@@ -274,23 +274,22 @@ pub fn status() -> Value {
 /// Opens Google's sign-in in the browser and waits (up to five minutes) for the site to send the token back.
 /// `open` shows the address: the app's shell opens it, the command line prints it too.
 pub fn sign_in(open: &dyn Fn(&str)) -> Result<Value, String> {
-    let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| format!("Could not listen for the sign-in: {e}"))?;
-    let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+    let listener = Server::http("127.0.0.1:0").map_err(|e| format!("Could not listen for the sign-in: {e}"))?;
+    let port = listener.server_addr().to_ip().ok_or("Could not read sign-in port")?.port();
     let state = uuid::Uuid::new_v4().simple().to_string();
     open(&format!("{}/api/auth/google?app_port={port}&app_state={state}", server()));
-    listener.set_nonblocking(true).map_err(|e| e.to_string())?;
     let started = Instant::now();
     let token = loop {
-        if started.elapsed() > SIGN_IN_WAIT {
+        let Some(remaining) = SIGN_IN_WAIT.checked_sub(started.elapsed()) else {
             return Err("Sign-in took longer than five minutes. Try again.".into());
-        }
-        match listener.accept() {
-            Ok((stream, _)) => {
-                if let Some(outcome) = answer_callback(stream, &state) {
+        };
+        match listener.recv_timeout(remaining) {
+            Ok(Some(request)) => {
+                if let Some(outcome) = answer_callback(request, &state) {
                     break outcome?;
                 }
             }
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(100)),
+            Ok(None) => return Err("Sign-in took longer than five minutes. Try again.".into()),
             Err(e) => return Err(e.to_string()),
         }
     };
@@ -303,20 +302,18 @@ pub fn sign_in(open: &dyn Fn(&str)) -> Result<Value, String> {
 }
 
 /// One request to the loopback address: the sign-in's answer when it is `/callback` with our state, else nothing.
-fn answer_callback(stream: TcpStream, state: &str) -> Option<Result<String, String>> {
-    stream.set_nonblocking(false).ok()?;
-    let mut reader = BufReader::new(stream);
-    let head = crate::loopback::read_head(&mut reader, 16 * 1024, Duration::from_secs(5))?;
-    let mut headers = [httparse::EMPTY_HEADER; 100];
-    let mut request = httparse::Request::new(&mut headers);
-    if request.parse(&head).ok()?.is_partial() || request.method != Some("GET") {
+fn answer_callback(request: Request, state: &str) -> Option<Result<String, String>> {
+    if request.method() != &Method::Get {
         return None;
     }
-    let query = request.path?.strip_prefix("/callback?")?;
-    let mut stream = reader.into_inner();
+    let header_bytes: usize = request.headers().iter().map(|h| h.field.as_str().len() + h.value.as_str().len()).sum();
+    if request.url().len() + header_bytes > 16 * 1024 {
+        return None;
+    }
+    let query = request.url().strip_prefix("/callback?")?;
     let params: BTreeMap<_, _> = form_urlencoded::parse(query.as_bytes()).into_owned().collect();
     if params.get("state").map(String::as_str) != Some(state) {
-        let _ = reply(&mut stream, "This sign-in link is not the one Underleaf is waiting for.");
+        reply(request, "This sign-in link is not the one Underleaf is waiting for.");
         return None;
     }
     let outcome = match (params.get("token"), params.get("error")) {
@@ -325,13 +322,16 @@ fn answer_callback(stream: TcpStream, state: &str) -> Option<Result<String, Stri
         (_, Some(error)) => Err(format!("Sign-in failed ({error}).")),
         _ => Err("Sign-in failed.".to_string()),
     };
-    let _ = reply(&mut stream, if outcome.is_ok() { "You're signed in to Underleaf. You can close this tab." } else { "Sign-in didn't finish. You can close this tab and try again." });
+    reply(request, if outcome.is_ok() { "You're signed in to Underleaf. You can close this tab." } else { "Sign-in didn't finish. You can close this tab and try again." });
     Some(outcome)
 }
 
-fn reply(stream: &mut TcpStream, message: &str) -> std::io::Result<()> {
+fn reply(request: Request, message: &str) {
     let body = format!("<!doctype html><meta charset=utf-8><title>Underleaf</title><body style=\"font:16px system-ui;display:grid;place-items:center;height:90vh;margin:0\"><p>{message}</p>");
-    write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n{body}", body.len())
+    let response = Response::from_string(body)
+        .with_header(Header::from_bytes(&b"Content-Type"[..], &b"text/html; charset=utf-8"[..]).expect("valid static header"))
+        .with_header(Header::from_bytes(&b"Cache-Control"[..], &b"no-store"[..]).expect("valid static header"));
+    let _ = request.respond(response);
 }
 
 /// Signs out here and turns the token off on the server.
@@ -586,11 +586,13 @@ mod tests {
     }
 
     fn callback(request: &str) -> Option<Result<String, String>> {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let server = Server::http("127.0.0.1:0").unwrap();
+        let addr = server.server_addr().to_ip().unwrap();
+        let mut client = std::net::TcpStream::connect(addr).unwrap();
         client.write_all(request.as_bytes()).unwrap();
         client.shutdown(std::net::Shutdown::Write).unwrap();
-        answer_callback(listener.accept().unwrap().0, "expected")
+        let received = server.recv_timeout(Duration::from_millis(500)).ok()??;
+        answer_callback(received, "expected")
     }
 
     #[test]

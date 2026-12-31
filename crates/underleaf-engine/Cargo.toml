@@ -6,7 +6,6 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-httparse = "1"
 form_urlencoded = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
@@ -23,3 +22,4 @@ underleaf-markdown = { path = "../underleaf-markdown" }
 underleaf-store = { path = "../underleaf-store" }
 underleaf-service = { path = "../underleaf-service" }
 sha2 = "0.10"
+tiny_http = "0.12.2"
