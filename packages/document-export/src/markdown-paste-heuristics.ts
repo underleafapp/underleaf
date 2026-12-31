@@ -264,7 +264,7 @@ function latexVisualForm(text: string): string {
 }
 
 function isSourceMathCharacter(character: string): boolean {
-  return /[A-Za-z0-9₀-₉_\\^{}\/⁄]/.test(character)
+  return /[A-Za-z0-9₀-₉_\\^{}/⁄]/.test(character)
 }
 
 /**
@@ -276,7 +276,7 @@ function isSourceMathCharacter(character: string): boolean {
  */
 function normalizeDuplicatedFractionMath(text: string): string {
   if (!text.includes("\\frac")) return text
-  return text.replace(/(\d+)\s*[\/⁄]\s*(\d+)(\\frac\s*\{([^{}]+)\}\s*\{([^{}]+)\})/g, (match, numerator: string, denominator: string, expression: string, texNumerator: string, texDenominator: string, offset: number) => {
+  return text.replace(/(\d+)\s*[/⁄]\s*(\d+)(\\frac\s*\{([^{}]+)\}\s*\{([^{}]+)\})/g, (match, numerator: string, denominator: string, expression: string, texNumerator: string, texDenominator: string, offset: number) => {
     if (isInsideDelimitedMath(text, offset)) return match
     if (numerator !== texNumerator.trim() || denominator !== texDenominator.trim()) return match
     return `$${expression}$`

@@ -1,5 +1,8 @@
+import escapeHtml from "escape-html"
 import { frontMatterHasContent, type FrontMatter } from "@underleaf/document-core/front-matter"
 import { isNodeRecord } from "../node-utils"
+
+export { escapeHtml }
 
 /** HTML for the cover page and the front matter title block. */
 
@@ -28,10 +31,6 @@ export const COVER_LOGO_MAX_LENGTH = 4_000_000
  */
 export function safeCoverLogo(value: unknown): string | undefined {
   return typeof value === "string" && value.length <= COVER_LOGO_MAX_LENGTH && COVER_LOGO_RE.test(value) ? value : undefined
-}
-
-export function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!)
 }
 
 /** PUBLISHING_SCHEMA keeps coverPage extras, so narrow the render fields before use. */

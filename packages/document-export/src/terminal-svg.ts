@@ -6,6 +6,7 @@
  */
 
 import Anser from "anser"
+import escapeHtml from "escape-html"
 import stringWidth from "string-width"
 
 export type TerminalTheme = "dark" | "light"
@@ -188,10 +189,6 @@ function markPrompt(cells: Cell[]): boolean {
   return m[3] === undefined || m[3] === ""
 }
 
-function esc(text: string): string {
-  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
-}
-
 interface Run {
   col: number
   cols: number
@@ -248,7 +245,7 @@ export function renderTerminalSvg(node: Record<string, unknown>): TerminalSvg {
   const out: string[] = []
   const firstCommand = rows.map((cells) => cells.filter((c) => c.role === "command").map((c) => c.ch).join("")).map(trimSpaces).find((t) => t !== "")
   const description = fields.title !== "" ? `Terminal: ${fields.title}` : firstCommand !== undefined ? `Terminal: ${firstCommand}` : "Terminal output"
-  out.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${esc(description)}" font-family="${MONO}" font-size="${FONT_SIZE}">`)
+  out.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${escapeHtml(description)}" font-family="${MONO}" font-size="${FONT_SIZE}">`)
   out.push(`<rect width="${width}" height="${height}" rx="10" fill="${palette.border}"/>`)
   out.push(`<rect x="1" y="1" width="${width - 2}" height="${height - 2}" rx="9" fill="${palette.bg}"/>`)
   if (bar > 0) {
@@ -260,7 +257,7 @@ export function renderTerminalSvg(node: Record<string, unknown>): TerminalSvg {
     if (fields.title !== "") {
       const chars = Array.from(fields.title)
       const title = chars.length > MAX_TITLE ? `${chars.slice(0, MAX_TITLE - 1).join("")}…` : fields.title
-      out.push(`<text x="${width / 2}" y="23" text-anchor="middle" font-family="${SANS}" font-size="12" fill="${palette.muted}">${esc(title)}</text>`)
+      out.push(`<text x="${width / 2}" y="23" text-anchor="middle" font-family="${SANS}" font-size="12" fill="${palette.muted}">${escapeHtml(title)}</text>`)
     }
   }
 
@@ -290,7 +287,7 @@ export function renderTerminalSvg(node: Record<string, unknown>): TerminalSvg {
         s.dim ? 'opacity="0.6"' : "",
         'xml:space="preserve"',
       ].filter(Boolean)
-      out.push(`<text ${attrs.join(" ")}>${esc(body)}</text>`)
+      out.push(`<text ${attrs.join(" ")}>${escapeHtml(body)}</text>`)
     }
     if (row === cursorRow) {
       out.push(`<rect x="${PAD_X + widthOf(cells) * CHAR_W + (cells.length > 0 && cells[cells.length - 1].ch === " " ? 0 : CHAR_W)}" y="${y + 2}" width="${CHAR_W}" height="16" fill="${palette.fg}" opacity="0.7"/>`)

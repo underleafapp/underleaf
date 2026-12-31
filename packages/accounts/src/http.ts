@@ -60,9 +60,9 @@ export async function sha256Hex(text: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")
 }
 
-export function escapeHtml(text: string): string {
-  return text.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!)
-}
+import escapeHtml from "escape-html"
+
+export { escapeHtml }
 
 /** Reads at most `limit` bytes of the body as text, refusing anything longer before it is all in memory. */
 export async function readBody(request: Request, limit: number): Promise<string> {

@@ -1,3 +1,6 @@
+import { scaleLinear } from "d3-scale"
+import { arc as d3Arc, curveMonotoneX, line as d3Line, pie as d3Pie, type PieArcDatum } from "d3-shape"
+import escapeHtml from "escape-html"
 import type { ResolvedTheme } from "@underleaf/document-core/theme"
 import { comparisonBars } from "./comparison-bars"
 import { DEFAULT_CHART_PALETTE, chartColor, normalizeChartData, type ChartModel, type ChartType } from "./chart-model"
@@ -59,8 +62,9 @@ const AXIS = (): string => T.axis
 const cornerScale = (): number => T.radius / DEFAULT_CHART_THEME.radius
 
 export function escapeXml(value: string): string {
-  return value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&apos;" })[char] ?? char)
-    // XML 1.0 forbids most control characters, even escaped.
+  // XML 1.0 forbids most control characters, even escaped, and uses &apos; instead of &#39;.
+  return escapeHtml(value)
+    .replace(/&#39;/g, "&apos;")
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "")
 }
 
@@ -91,38 +95,22 @@ export function niceScale(minimum: number, maximum: number, includeZero: boolean
   let high = includeZero ? Math.max(0, maximum) : maximum
   if (!Number.isFinite(low) || !Number.isFinite(high)) { low = 0; high = 1 }
   if (low === high) { high = low + (low === 0 ? 1 : Math.abs(low) * 0.5); if (!includeZero) low -= high - low }
-  const rough = (high - low) / Math.max(1, targetTicks)
-  const magnitude = 10 ** Math.floor(Math.log10(rough))
-  const residual = rough / magnitude
-  const step = (residual > 5 ? 10 : residual > 2 ? 5 : residual > 1 ? 2 : 1) * magnitude
-  const min = Math.floor(low / step) * step
-  const max = Math.ceil(high / step) * step
-  const ticks: number[] = []
-  for (let tick = min; tick <= max + step / 2 && ticks.length < 50; tick += step) ticks.push(Math.round(tick / step) * step)
-  return { min, max, ticks }
+  const count = Math.max(1, targetTicks)
+  const scale = scaleLinear().domain([low, high]).nice(count)
+  const [min, max] = scale.domain()
+  return { min, max, ticks: scale.ticks(count) }
 }
+
+const curveLine = d3Line<readonly [number, number]>()
+  .x((point) => Number(n(point[0])))
+  .y((point) => Number(n(point[1])))
+  .curve(curveMonotoneX)
 
 /** A smooth curve through the points that never overshoots between them (monotone cubic). */
 function smoothPath(points: ReadonlyArray<readonly [number, number]>): string {
+  if (points.length === 0) return ""
   if (points.length < 3) return points.map(([px, py], index) => `${index ? "L" : "M"}${n(px)} ${n(py)}`).join(" ")
-  const dx = points.slice(1).map((point, i) => point[0] - points[i]![0])
-  const slope = points.slice(1).map((point, i) => dx[i]! === 0 ? 0 : (point[1] - points[i]![1]) / dx[i]!)
-  const tangent = points.map((_, i) => i === 0 ? slope[0]! : i === points.length - 1 ? slope[i - 1]! : slope[i - 1]! * slope[i]! <= 0 ? 0 : (slope[i - 1]! + slope[i]!) / 2)
-  for (let i = 0; i < slope.length; i++) {
-    if (slope[i] === 0) { tangent[i] = 0; tangent[i + 1] = 0; continue }
-    const a = tangent[i]! / slope[i]!
-    const b = tangent[i + 1]! / slope[i]!
-    const h = Math.hypot(a, b)
-    if (h > 3) { tangent[i] = (3 * a / h) * slope[i]!; tangent[i + 1] = (3 * b / h) * slope[i]! }
-  }
-  let d = `M${n(points[0]![0])} ${n(points[0]![1])}`
-  for (let i = 0; i < points.length - 1; i++) {
-    const [x0, y0] = points[i]!
-    const [x1, y1] = points[i + 1]!
-    const step = (x1 - x0) / 3
-    d += ` C${n(x0 + step)} ${n(y0 + tangent[i]! * step)} ${n(x1 - step)} ${n(y1 - tangent[i + 1]! * step)} ${n(x1)} ${n(y1)}`
-  }
-  return d
+  return curveLine(points) ?? ""
 }
 
 function hashId(value: string): string {
@@ -392,31 +380,33 @@ function pieChart(svg: Svg, model: ChartModel, top: number, donut: boolean, heig
     svg.circle(cx, cy, r, GRID())
     return
   }
-  let angle = -Math.PI / 2
-  values.forEach((value, index) => {
-    if (value <= 0) return
-    const sweep = (value / total) * Math.PI * 2
-    const color = pieColor(model, index)
+  const slices = d3Pie<number>().value((v) => v).sort(null)(values)
+  const sliceArc = d3Arc<PieArcDatum<number>>().innerRadius(0).outerRadius(r)
+  const labelRadius = donut ? (r + inner) / 2 : r * 0.64
+  const labelArc = d3Arc<PieArcDatum<number>>().innerRadius(labelRadius).outerRadius(labelRadius)
+  svg.parts.push(`<g transform="translate(${n(cx)} ${n(cy)})">`)
+  for (const slice of slices) {
+    const value = slice.value
+    if (value <= 0) continue
+    const sweep = slice.endAngle - slice.startAngle
+    const color = pieColor(model, slice.index)
     if (sweep >= Math.PI * 2 - 1e-9) {
-      svg.circle(cx, cy, r, color)
+      svg.circle(0, 0, r, color)
     } else {
-      const end = angle + sweep
-      const large = sweep > Math.PI ? 1 : 0
-      const [x1, y1, x2, y2] = [cx + r * Math.cos(angle), cy + r * Math.sin(angle), cx + r * Math.cos(end), cy + r * Math.sin(end)]
-      svg.path(`M${n(cx)} ${n(cy)} L${n(x1)} ${n(y1)} A${n(r)} ${n(r)} 0 ${large} 1 ${n(x2)} ${n(y2)} Z`, `fill="${color}" stroke="${T.surface}" stroke-width="2" stroke-linejoin="round"`)
+      const d = sliceArc(slice)
+      if (d) svg.path(d, `fill="${color}" stroke="${T.surface}" stroke-width="2" stroke-linejoin="round"`)
     }
     if (model.showValues && sweep > 0.3) {
-      const mid = angle + sweep / 2
-      const labelRadius = donut ? (r + inner) / 2 : r * 0.64
-      svg.text(cx + labelRadius * Math.cos(mid), cy + labelRadius * Math.sin(mid) + 3.5, `${Math.round((value / total) * 100)}%`, { size: 10.5, anchor: "middle", fill: "#ffffff", weight: "500" })
+      const [lx, ly] = labelArc.centroid(slice)
+      svg.text(lx, ly + 3.5, `${Math.round((value / total) * 100)}%`, { size: 10.5, anchor: "middle", fill: "#ffffff", weight: "500" })
     }
-    angle += sweep
-  })
-  if (donut) {
-    svg.circle(cx, cy, inner, T.surface)
-    svg.text(cx, cy + 4, formatChartNumber(total), { size: 20, anchor: "middle", fill: INK(), weight: "600" })
-    svg.text(cx, cy + 20, "Total", { size: 10, anchor: "middle" })
   }
+  if (donut) {
+    svg.circle(0, 0, inner, T.surface)
+    svg.text(0, 4, formatChartNumber(total), { size: 20, anchor: "middle", fill: INK(), weight: "600" })
+    svg.text(0, 20, "Total", { size: 10, anchor: "middle" })
+  }
+  svg.parts.push("</g>")
 }
 
 function pieColor(model: ChartModel, index: number): string {

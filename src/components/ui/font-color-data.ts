@@ -1,3 +1,5 @@
+import { colord } from "colord"
+
 export type TColor = {
   isBrightColor: boolean
   name: string
@@ -17,12 +19,7 @@ export function isValidHexColor(color: string): boolean {
 
 export function computeIsBrightColor(hex: string): boolean {
   if (!isValidHexColor(hex)) return false
-
-  const r = Number.parseInt(hex.slice(1, 3), 16)
-  const g = Number.parseInt(hex.slice(3, 5), 16)
-  const b = Number.parseInt(hex.slice(5, 7), 16)
-
-  return (r * 299 + g * 587 + b * 114) / 1000 > 130
+  return colord(hex).isLight()
 }
 export const DEFAULT_COLORS = [
   {

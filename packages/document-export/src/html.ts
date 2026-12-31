@@ -1,3 +1,4 @@
+import escapeHtml from "escape-html"
 import type { AnyPluginConfig, Value } from "platejs"
 
 import { deserializeHtml } from "@platejs/core"
@@ -211,12 +212,6 @@ export interface PlateToHtmlDocumentOptions {
   fontCss?: string
 }
 
-function escapeHtmlText(value: string): string {
-  return value.replace(/[&<>"']/g, (char) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-  })[char]!)
-}
-
 /** Wraps a body HTML fragment into a complete standalone HTML document with typography & styling. */
 export function wrapHtmlDocument(bodyHtml: string, options: PlateToHtmlDocumentOptions = {}): string {
   const title = options.title || "Document"
@@ -230,11 +225,11 @@ export function wrapHtmlDocument(bodyHtml: string, options: PlateToHtmlDocumentO
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data: https: http:; media-src data: https: http:; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${escapeHtmlText(title)}</title>
+  <title>${escapeHtml(title)}</title>
   <style>
     ${options.fontCss ?? ""}
     body {
-      font-family: "${escapeHtmlText(font)}";
+      font-family: "${escapeHtml(font)}";
       line-height: 1.6;
       color: #1e293b;
       max-width: 800px;
