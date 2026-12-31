@@ -4,6 +4,8 @@ import { createPlateEditor, ParagraphPlugin, Plate } from 'platejs/react';
 
 import { dockShift, EditorDock } from '@/components/editor-dock';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { zoomLayout } from '@/features/page-view/zoom-control';
+import { wordCountReserve } from '@/features/page-settings/word-count';
 
 function renderDock(readOnly: boolean, value: unknown[] = [{ id: 'a', type: 'p', children: [{ text: 'x' }] }], caret?: number[]) {
   const editor = createPlateEditor({
@@ -21,6 +23,17 @@ function renderDock(readOnly: boolean, value: unknown[] = [{ id: 'a', type: 'p',
 }
 
 describe('EditorDock', () => {
+  it.each([320, 375, 419, 420, 421, 599, 600, 601, 959, 960, 961])('reserves both sides of a %ipx desk before wrapping', deskWidthPx => {
+    const editor = createPlateEditor({ plugins: [ParagraphPlugin] });
+    const rightReservePx = zoomLayout(deskWidthPx).reserve;
+    const left = wordCountReserve(deskWidthPx);
+    const placement = { centerPx: deskWidthPx / 2, deskWidthPx, rightReservePx };
+    render(<TooltipProvider><Plate editor={editor}>
+      <EditorDock placement={placement} leftReservePx={left} />
+    </Plate></TooltipProvider>);
+    const pill = screen.getByRole('toolbar', { name: 'Editing toolbar' });
+    expect(pill.style.maxWidth).toBe(`${deskWidthPx - Math.max(12, left) - Math.max(12, rightReservePx)}px`);
+  });
   it('renders the docked toolbar with its groups when editing', () => {
     const { container } = renderDock(false);
     const dock = container.querySelector('[data-slot="editor-dock"]');

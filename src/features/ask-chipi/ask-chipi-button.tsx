@@ -83,7 +83,7 @@ export function AskChipiButton() {
           {copy && (
             <label className="flex flex-col gap-1 text-xs text-muted-foreground">
               Copy this prompt into your chat
-              <textarea readOnly rows={5} value={copy} onFocus={(event) => event.target.select()} className="w-full rounded-md bg-fill-hover p-2 text-ui text-foreground outline-none" />
+              <textarea readOnly rows={5} value={copy} onFocus={(event) => event.target.select()} className="w-full rounded-md bg-fill-hover p-2 text-ui text-foreground ui-focus" />
             </label>
           )}
         </AskChipiBox>

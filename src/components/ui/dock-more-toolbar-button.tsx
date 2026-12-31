@@ -2,7 +2,7 @@ import * as React from 'react';
 import { canUndoRedo } from '@/editor/undo-availability';
 
 import type { Alignment } from '@platejs/basic-styles';
-import { TextAlignPlugin } from '@platejs/basic-styles/react';
+import { LineHeightPlugin, TextAlignPlugin } from '@platejs/basic-styles/react';
 import { useIndentButton, useOutdentButton } from '@platejs/indent/react';
 import { useEditorPlugin, useEditorRef, useEditorSelector } from 'platejs/react';
 import { useSelectionProp } from '@/components/ui/selection-prop';
@@ -31,6 +31,7 @@ import {
   AlignTextRightIcon,
   DecreaseIndentIcon,
   IncreaseIndentIcon,
+  LineHeightIcon,
   MoreOptionsIcon,
   RedoIcon,
   UndoIcon,
@@ -63,10 +64,19 @@ function useAlignValue() {
   return raw === 'start' ? 'left' : raw === 'end' ? 'right' : raw;
 }
 
+function useLineHeight() {
+  const editor = useEditorRef();
+  const props = editor.getInjectProps(LineHeightPlugin);
+  const value = useSelectionProp({ defaultValue: props.defaultNodeValue, getProp: node => node.lineHeight });
+  const set = (next: string) => editor.getTransforms(LineHeightPlugin).lineHeight.setNodes(Number(next));
+  return { value, set, options: (props.validNodeValues ?? []).map(String) };
+}
+
 /** The same menu as a system menu, in the app. */
 function NativeDockMoreButton({ inText }: { inText: boolean }) {
   const { editor, tf } = useEditorPlugin(TextAlignPlugin);
   const align = useAlignValue();
+  const height = useLineHeight();
   const indent = useIndentButton().props;
   const outdent = useOutdentButton().props;
   const act = (run: () => void) => () => { run(); editor.tf.focus(); };
@@ -83,6 +93,9 @@ function NativeDockMoreButton({ inText }: { inText: boolean }) {
             run: act(() => tf.textAlign.setNodes(item.value as Alignment)),
           })),
         },
+        { label: 'Line height', items: height.options.map(label => ({
+          label, checked: label === String(height.value), run: act(() => height.set(label)),
+        })) },
         { label: 'Indent', run: () => indent.onClick?.() },
         { label: 'Outdent', run: () => outdent.onClick?.() },
         { separator: true },
@@ -130,6 +143,7 @@ function PageDockMoreButton({ inText }: { inText: boolean }) {
           <>
             <DropdownMenuGroup>
               <AlignmentSubmenu />
+              <LineHeightSubmenu />
               <IndentItem direction="in" />
               <IndentItem direction="out" />
             </DropdownMenuGroup>
@@ -150,6 +164,20 @@ function PageDockMoreButton({ inText }: { inText: boolean }) {
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+function LineHeightSubmenu() {
+  const height = useLineHeight();
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger><LineHeightIcon />Line height</DropdownMenuSubTrigger>
+      <DropdownMenuSubContent className="ignore-click-outside/toolbar">
+        <DropdownMenuRadioGroup value={height.value} onValueChange={height.set}>
+          {height.options.map(value => <DropdownMenuRadioItem key={value} value={value} closeOnClick>{value}</DropdownMenuRadioItem>)}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
   );
 }
 

@@ -1,6 +1,5 @@
 import * as React from 'react';
 
-import { LineHeightPlugin } from '@platejs/basic-styles/react';
 import { KEYS } from 'platejs';
 import { useEditorRef, useEditorSelector } from 'platejs/react';
 import { ChatCircleTextIcon } from '@underleaf/document-export/product-icons';
@@ -10,16 +9,10 @@ import {
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useSelectionProp } from '@/components/ui/selection-prop';
 import { EDITOR_SHORTCUTS } from '@/editor/action-registry';
 import { desktopApp } from '@/lib/desktop-app';
 import { modDisplay } from '@/lib/platform';
@@ -29,7 +22,6 @@ import {
   ClearFormattingIcon,
   InlineCodeIcon,
   KeyboardShortcutIcon,
-  LineHeightIcon,
   MoreOptionsIcon,
   StrikethroughIcon,
   SubscriptIcon,
@@ -45,13 +37,11 @@ const MARKS = [
   { mark: KEYS.kbd, label: 'Keyboard input', Icon: KeyboardShortcutIcon },
 ] as const;
 
-/** What the selection toolbar's one row has no room for, by name: rarer marks, text size, line height and comments. */
+/** Rarer marks, text size and comments. */
 export function SelectionMoreMenu() {
   const editor = useEditorRef();
   const [open, setOpen] = React.useState(false);
   const active = useEditorSelector((editor) => MARKS.filter(({ mark }) => editor.api.hasMark(mark)).map(({ mark }) => mark).join(), []);
-  const lineHeights = editor.getInjectProps(LineHeightPlugin);
-  const lineHeight = useSelectionProp({ defaultValue: lineHeights.defaultNodeValue, getProp: (node) => node.lineHeight });
 
   return (
     <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
@@ -82,19 +72,6 @@ export function SelectionMoreMenu() {
         ))}
         <DropdownMenuSeparator />
         <FontSizeRow />
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger><LineHeightIcon />Line height</DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="ignore-click-outside/toolbar">
-            <DropdownMenuRadioGroup
-              value={lineHeight}
-              onValueChange={(next) => editor.getTransforms(LineHeightPlugin).lineHeight.setNodes(Number(next))}
-            >
-              {(lineHeights.validNodeValues ?? []).map((value) => (
-                <DropdownMenuRadioItem key={value} value={value} closeOnClick>{value}</DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
         <DropdownMenuSeparator />
         {desktopApp()?.editor?.review && (
           <DropdownMenuItem onSelect={() => window.dispatchEvent(new Event('underleaf-comment'))}>

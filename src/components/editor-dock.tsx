@@ -1,6 +1,7 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { useEditorReadOnly, useEditorRef } from 'platejs/react';
-import { ChatsIcon } from '@underleaf/document-export/product-icons';
+import { useEditorReadOnly, useEditorRef, useEditorSelector } from 'platejs/react';
+import { RangeApi } from 'platejs';
+import { SparkleIcon } from '@underleaf/document-export/product-icons';
 
 import { readEditorSelection } from '@/editor/read-selection';
 import { AskChipiBox } from '@/features/ask-chipi/ask-chipi-box';
@@ -54,6 +55,7 @@ export function EditorDock({ className, style, placement, leftReservePx }: {
   const pillRef = useRef<HTMLDivElement>(null);
   const [pillWidth, setPillWidth] = useState(0);
   const context = useTextContext();
+  const hasSelection = useEditorSelector(e => !!e.selection && !RangeApi.isCollapsed(e.selection), []);
   const askAgent = useContext(AskAgentContext);
   const agentWorking = useLocalAgentStore((state) => state.running);
   const [askOpen, setAskOpen] = useState(false);
@@ -75,7 +77,13 @@ export function EditorDock({ className, style, placement, leftReservePx }: {
     return () => observer.disconnect();
   }, [readOnly, reviewing]);
   if (readOnly) return null;
-  const shift = placement ? dockShift(placement.centerPx, placement.deskWidthPx, placement.rightReservePx, pillWidth, leftReservePx) : 0;
+  const available = placement && placement.deskWidthPx > 0
+    ? Math.max(0, placement.deskWidthPx - Math.max(DOCK_EDGE_PX, leftReservePx ?? 0) - Math.max(DOCK_EDGE_PX, placement.rightReservePx))
+    : undefined;
+  const compact = available !== undefined && available < (waiting ? 550 : 410);
+  const shift = placement ? dockShift(placement.centerPx, placement.deskWidthPx, Math.max(DOCK_EDGE_PX, placement.rightReservePx), pillWidth, leftReservePx) : 0;
+  const pillStyle = { maxWidth: available, transform: shift ? `translateX(${shift}px)` : undefined };
+  const askLabel = agentWorking ? 'Chipi is working' : 'Ask Chipi';
   const toggleAsk = () => {
     // While Chipi is already working, reveal the live conversation and Stop control instead of opening an empty box.
     if (agentWorking) {
@@ -94,15 +102,14 @@ export function EditorDock({ className, style, placement, leftReservePx }: {
     <div
       data-slot="editor-dock"
       className={cn(
-        'pointer-events-none absolute inset-x-0 bottom-4 z-40 flex flex-col items-center gap-2 px-3 print:hidden',
+        'pointer-events-none absolute inset-x-0 bottom-4 z-(--z-index-tools) flex flex-col items-center gap-2 px-3 print:hidden',
         className,
       )}
       style={style}
     >
       {askOpen && askAgent && (
         <div
-          style={shift ? { transform: `translateX(${shift}px)` } : undefined}
-          className="surface-floating pointer-events-auto w-[min(32rem,calc(100vw-2rem))] rounded-xl"
+          className="surface-floating pointer-events-auto w-full max-w-[26rem] rounded-xl"
         >
           <AskChipiBox
             placeholder={asksSelection ? 'Ask Chipi to change this…' : 'Ask Chipi for a change…'}
@@ -115,10 +122,10 @@ export function EditorDock({ className, style, placement, leftReservePx }: {
           />
         </div>
       )}
-      {reviewing ? <ReviewBar ref={pillRef} style={shift ? { transform: `translateX(${shift}px)` } : undefined} /> : (
+      {reviewing ? <ReviewBar ref={pillRef} compact={available !== undefined && available < 580} style={pillStyle} /> : (
       <Toolbar
         ref={pillRef}
-        style={shift ? { transform: `translateX(${shift}px)` } : undefined}
+        style={pillStyle}
         aria-label="Editing toolbar"
         // Keep the editor selection when pressing the pill's padding or separators.
         onMouseDown={(event) => {
@@ -143,26 +150,22 @@ export function EditorDock({ className, style, placement, leftReservePx }: {
           <InsertToolbarButton />
           <DockMoreToolbarButton inText={context.inText} />
         </div>
-        {askAgent && (
+        {askAgent && (!hasSelection || askOpen || agentWorking) && (
           <>
             <DockSeparator />
             <button
               type="button"
               aria-expanded={askOpen}
+              aria-label={askLabel}
+              title={askLabel}
               onClick={toggleAsk}
               className={cn(
-                'flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-2 text-ui font-medium transition-colors',
+                'ui-focus flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-2 text-ui font-medium transition-colors',
                 askOpen ? 'bg-fill-selected text-foreground' : 'text-foreground/85 hover:bg-fill-hover hover:text-foreground',
               )}
             >
-              <ChatsIcon className="size-3.5" />
-              <span>{agentWorking ? 'Chipi is working' : 'Ask Chipi'}</span>
-              {agentWorking && (
-                <span aria-hidden className="relative flex size-1.5">
-                  <span className="absolute inset-0 animate-ping rounded-full bg-brand/60" />
-                  <span className="relative size-1.5 rounded-full bg-brand" />
-                </span>
-              )}
+              <SparkleIcon className="size-4" />
+              {!compact && <span>{askLabel}</span>}
             </button>
           </>
         )}
@@ -170,7 +173,7 @@ export function EditorDock({ className, style, placement, leftReservePx }: {
           <>
             <DockSeparator />
             <button type="button" className="flex h-7 shrink-0 items-center rounded-lg px-2 text-ui font-medium text-brand hover:bg-fill-hover" onClick={() => openReview()}>
-              {waiting === 1 ? 'Review 1 Change' : `Review ${waiting} Changes`}
+              {compact ? `Review (${waiting})` : waiting === 1 ? 'Review 1 Change' : `Review ${waiting} Changes`}
             </button>
           </>
         )}

@@ -6,13 +6,17 @@ import type { Page } from "@playwright/test"
 
 const STUDY = "The quick study shows that a longer look at the same data changes what we think happened."
 const bar = (page: Page) => page.getByRole("toolbar", { name: "Review changes" })
+// macOS Home/End scroll the document. Cmd+Left/Right move to the line boundaries.
+const lineStart = process.platform === "darwin" ? "Meta+ArrowLeft" : "Home"
+const lineEnd = process.platform === "darwin" ? "Meta+ArrowRight" : "End"
 
 test("a quick edit from the selection is marked on the page, and can be undone or kept", async ({ app, page }) => {
   await app.open([h(1, "Results"), p(STUDY), p("After")])
   const line = app.editor.getByText(STUDY)
   await line.click({ position: { x: 60, y: 8 } })
-  await page.keyboard.press("Home")
-  await page.keyboard.press("Shift+End")
+  await page.keyboard.press(lineStart)
+  await page.keyboard.press(`Shift+${lineEnd}`)
+  await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toMatch(/^The quick study/)
   await page.getByRole("button", { name: "Bold" }).waitFor()
   await page.getByRole("button", { name: "Ask Chipi" }).last().click()
   const box = page.getByRole("form", { name: "Ask Chipi" })
@@ -111,7 +115,7 @@ test("the comment shortcut takes words selected a moment before", async ({ app, 
 test("a saved version opens on the page with its changes marked", async ({ app, page }) => {
   await app.open([h(1, "Results"), p("The quick study shows that a longer look changes what we think."), p("Last line.")])
   await app.editor.getByText("Last line.").click()
-  await page.keyboard.press("End")
+  await page.keyboard.press(lineEnd)
   await page.keyboard.press("Enter")
   await page.keyboard.type("A new line about results.")
   await app.saved()

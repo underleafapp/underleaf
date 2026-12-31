@@ -13,10 +13,10 @@ export function useReviewing(agentWorking: boolean): boolean {
 const NAMES = { block: '', settings: 'Document settings', rest: 'Everything else' } as const;
 
 /** The toolbar's own buttons are plain; this one stays in the accent. */
-const KEEP = 'bg-brand! text-brand-foreground! hover:bg-brand/90!';
+const KEEP = 'bg-brand-solid! text-brand-ink! hover:bg-brand-hover! active:bg-brand-pressed!';
 
 /** Steps through what agents changed, and keeps or undoes it: one change at a time, or all of it. */
-export function ReviewBar({ ref, style }: { ref?: Ref<HTMLDivElement>; style?: CSSProperties }) {
+export function ReviewBar({ ref, style, compact }: { ref?: Ref<HTMLDivElement>; style?: CSSProperties; compact?: boolean }) {
   const { items, at, busy } = useReviewStore();
   const current = items[at];
   if (!current) return null;
@@ -30,13 +30,15 @@ export function ReviewBar({ ref, style }: { ref?: Ref<HTMLDivElement>; style?: C
       data-underleaf-ui
       className="native-toolbar pointer-events-auto max-w-full justify-center gap-0.5"
     >
+      <div className={compact && many ? 'flex w-full items-center justify-center' : 'flex min-w-0 items-center'}>
       {many && <Button size="icon-sm" variant="ghost" aria-label="Previous change" onClick={() => goToChange(-1)}><CaretLeftIcon className="size-4" /></Button>}
-      <button type="button" title="Show this change" onClick={() => goToChange(0)} className="shrink-0 px-2 text-ui font-medium tabular-nums" role="status">
-        {many ? `Change ${at + 1} of ${items.length}` : name || '1 change'}
+      <button type="button" aria-live="polite" title="Show this change" onClick={() => goToChange(0)} className="ui-focus truncate px-2 text-ui font-medium tabular-nums">
+        {many ? compact ? `${at + 1} / ${items.length}` : `Change ${at + 1} of ${items.length}` : name || '1 change'}
         {many && name && <span className="font-normal text-muted-foreground"> · {name}</span>}
       </button>
       {many && <Button size="icon-sm" variant="ghost" aria-label="Next change" onClick={() => goToChange(1)}><CaretRightIcon className="size-4" /></Button>}
-      <Separator />
+      </div>
+      {(!compact || !many) && <Separator />}
       <Button size="sm" variant="ghost" disabled={busy} onClick={() => void decideChanges(true, current)}>Undo</Button>
       <Button size="sm" variant={many ? 'secondary' : 'brand'} className={many ? undefined : KEEP} disabled={busy} onClick={() => void decideChanges(false, current)}>Keep</Button>
       {many && (

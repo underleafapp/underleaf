@@ -17,7 +17,7 @@ const HIGHLIGHT_MARKS: string[] = [KEYS.backgroundColor, KEYS.highlight];
 
 /**
  * The selection toolbar: what applies to the selected text, in one row that
- * never grows over the page. The rarer marks, text size, line height and
+ * never grows over the page. The rarer marks, text size and
  * comments are in its ⋯ menu, by name (`SelectionMoreMenu`). What applies to
  * the whole paragraph (text style, lists, alignment, indent) and inserting
  * blocks live in the bottom toolbar (`EditorDock`), so the two never show the
