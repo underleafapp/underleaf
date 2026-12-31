@@ -42,7 +42,7 @@ function TerminalElementBase({ attributes, children, className, editor, element,
                 aria-label="Terminal text"
                 autoFocus
                 onFocus={(e) => { const end = e.currentTarget.value.length; e.currentTarget.setSelectionRange(end, end) }}
-                className="block w-full resize-y rounded-md border border-line bg-muted/35 p-2.5 font-mono text-xs leading-relaxed text-foreground outline-none focus:border-line-strong"
+                className="ui-source"
                 spellCheck={false}
                 wrap="off"
               />

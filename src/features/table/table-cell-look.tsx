@@ -15,12 +15,7 @@ import { ColorDropdownMenuItems } from '@/components/ui/font-color-toolbar-butto
 import { DEFAULT_COLORS } from '@/components/ui/font-color-data';
 import { ChevronDown } from '@/components/ui/icons';
 import { FIELD } from '@/components/ui/inspector';
-import { BorderAllIcon } from '@/components/ui/table-icons/border-all';
-import { BorderBottomIcon } from '@/components/ui/table-icons/border-bottom';
-import { BorderLeftIcon } from '@/components/ui/table-icons/border-left';
-import { BorderNoneIcon } from '@/components/ui/table-icons/border-none';
-import { BorderRightIcon } from '@/components/ui/table-icons/border-right';
-import { BorderTopIcon } from '@/components/ui/table-icons/border-top';
+import { CellBorderIcon } from '@/components/ui/cell-border-icon';
 import { cn } from '@/lib/utils';
 
 const TRIGGER = cn(FIELD, 'justify-between bg-fill-hover font-normal text-foreground');
@@ -50,12 +45,12 @@ export function CellFillMenu({ value }: { value?: string }) {
 }
 
 const BORDERS = [
-  { border: 'top', label: 'Top', Icon: BorderTopIcon },
-  { border: 'right', label: 'Right', Icon: BorderRightIcon },
-  { border: 'bottom', label: 'Bottom', Icon: BorderBottomIcon },
-  { border: 'left', label: 'Left', Icon: BorderLeftIcon },
-  { border: 'none', label: 'None', Icon: BorderNoneIcon },
-  { border: 'outer', label: 'Outside', Icon: BorderAllIcon },
+  { border: 'top', label: 'Top' },
+  { border: 'right', label: 'Right' },
+  { border: 'bottom', label: 'Bottom' },
+  { border: 'left', label: 'Left' },
+  { border: 'none', label: 'None' },
+  { border: 'outer', label: 'Outside' },
 ] as const;
 
 function bordersOn(editor: PlateEditor): string {
@@ -77,9 +72,9 @@ export function CellBordersMenu() {
         <ChevronDown />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-44">
-        {BORDERS.map(({ border, label, Icon }) => (
+        {BORDERS.map(({ border, label }) => (
           <DropdownMenuCheckboxItem key={border} checked={on.includes(border)} onCheckedChange={toggle(border)}>
-            <Icon />
+            <CellBorderIcon side={border} />
             {label}
           </DropdownMenuCheckboxItem>
         ))}

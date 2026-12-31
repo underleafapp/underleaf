@@ -18,7 +18,7 @@ import {
   PreviousIcon,
 } from './semantic-icons';
 
-const buttonVariants = cva('rounded bg-[rgba(0,0,0,0.5)] px-1', {
+const buttonVariants = cva('ui-focus grid size-7 place-items-center rounded-md hover:bg-white/15 focus-visible:outline-white', {
   defaultVariants: {
     variant: 'default',
   },
@@ -75,8 +75,7 @@ export function MediaPreviewDialog() {
       onContextMenu={(e) => e.stopPropagation()}
       {...maskLayerProps}
     >
-      <div className="absolute inset-0 size-full bg-black opacity-30" />
-      <div className="absolute inset-0 size-full bg-black opacity-30" />
+      <div className="absolute inset-0 bg-black/50" />
       <div className="absolute inset-0 flex items-center justify-center">
         <div className="relative flex max-h-screen w-full items-center">
           <PreviewImage
@@ -86,12 +85,14 @@ export function MediaPreviewDialog() {
             )}
           />
           <div
-            className="-translate-x-1/2 absolute bottom-0 left-1/2 z-40 flex w-fit justify-center gap-4 p-2 text-center text-white"
+            role="group" aria-label="Image controls"
+            className="absolute bottom-0 left-1/2 z-40 flex w-max max-w-full -translate-x-1/2 flex-wrap items-center justify-center gap-1 rounded-xl bg-black/90 p-1 text-center text-ui text-white tabular-nums"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex gap-1">
+            <div className="flex items-center gap-1">
               <button
                 {...prevProps}
+                aria-label="Previous image" disabled={prevDisabled}
                 className={cn(
                   buttonVariants({
                     variant: prevDisabled ? 'disabled' : 'default',
@@ -104,6 +105,7 @@ export function MediaPreviewDialog() {
               {(currentUrlIndex ?? 0) + 1}
               <button
                 {...nextProps}
+                aria-label="Next image" disabled={nextDisabled}
                 className={cn(
                   buttonVariants({
                     variant: nextDisabled ? 'disabled' : 'default',
@@ -114,7 +116,7 @@ export function MediaPreviewDialog() {
                 <NextIcon />
               </button>
             </div>
-            <div className="flex">
+            <div className="flex items-center">
               <button
                 className={cn(
                   buttonVariants({
@@ -122,6 +124,7 @@ export function MediaPreviewDialog() {
                   })
                 )}
                 {...zommOutProps}
+                aria-label="Zoom out" disabled={zoomOutDisabled}
                 type="button"
               >
                 <DecreaseIcon className="size-4" />
@@ -129,7 +132,7 @@ export function MediaPreviewDialog() {
               <div className="mx-px">
                 {isEditingScale ? (
                   <>
-                    <ScaleInput className="w-10 rounded px-1 text-muted-foreground outline" />{' '}
+                    <ScaleInput aria-label="Zoom percentage" className="w-10 rounded px-1 text-white outline" />{' '}
                     <span>%</span>
                   </>
                 ) : (
@@ -143,6 +146,7 @@ export function MediaPreviewDialog() {
                   })
                 )}
                 {...zoomInProps}
+                aria-label="Zoom in" disabled={zoomInDisabled}
                 type="button"
               >
                 <IncreaseIcon className="size-4" />
@@ -155,6 +159,7 @@ export function MediaPreviewDialog() {
                 })
               )}
               disabled={downloadDisabled}
+              aria-label="Download image"
               onClick={handleDownload}
               type="button"
             >
@@ -162,6 +167,7 @@ export function MediaPreviewDialog() {
             </button>
             <button
               {...closeProps}
+              aria-label="Close preview"
               className={cn(buttonVariants())}
               type="button"
             >

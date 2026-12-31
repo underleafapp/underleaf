@@ -15,7 +15,7 @@ import {
 } from '@/editor/features/references/bibliography-fields';
 import { cn } from '@/lib/utils';
 
-const selectClass = 'h-8 rounded-lg bg-secondary/60 px-2 text-sm outline-none hover:bg-secondary/80 focus:bg-secondary focus-visible:ring-2 focus-visible:ring-ring/40 dark:bg-secondary/50';
+const selectClass = 'ui-field h-8 px-2 text-ui';
 
 function FieldRow({ spec, draft, error, onChange, onBlur }: {
   spec: FieldSpec;
@@ -34,7 +34,7 @@ function FieldRow({ spec, draft, error, onChange, onBlur }: {
     onBlur: () => onBlur(spec.name),
   };
   return (
-    <div className={cn('flex flex-col gap-0.5', spec.name === 'title' || spec.list ? 'col-span-2' : '')}>
+    <div className={cn('flex flex-col gap-0.5', spec.name === 'title' || spec.list ? 'col-span-full' : '')}>
       <label htmlFor={id} className="text-xs text-muted-foreground">{spec.label}</label>
       {spec.list ? (
         <textarea
@@ -42,7 +42,7 @@ function FieldRow({ spec, draft, error, onChange, onBlur }: {
           rows={2}
           spellCheck={false}
           onChange={(event) => onChange(spec.name, event.target.value)}
-          className="w-full resize-y rounded-lg bg-secondary/60 px-2.5 py-1.5 text-sm outline-none focus:bg-secondary focus-visible:ring-2 focus-visible:ring-ring/40 aria-invalid:ring-2 aria-invalid:ring-destructive/30"
+          className="ui-field w-full resize-y px-2 py-1.5 text-ui"
         />
       ) : (
         <Input {...common} spellCheck={false} onChange={(event) => onChange(spec.name, event.target.value)} />
@@ -93,11 +93,11 @@ export function BibliographyEntryForm({ initial, otherKeys, isNew, onSave, onCan
   return (
     <form
       aria-label={isNew ? 'New bibliography entry' : `Edit ${initial.key}`}
-      className="space-y-2 rounded-lg border border-border/70 bg-background p-3"
+      className="@container space-y-3 p-2"
       onSubmit={(event) => { event.preventDefault(); save(); }}
     >
-      <div className="grid grid-cols-2 gap-2">
-        <div className="col-span-2 flex flex-col gap-0.5">
+      <div className="grid grid-cols-1 @min-[340px]:grid-cols-2 gap-2">
+        <div className="col-span-full flex flex-col gap-0.5">
           <label htmlFor={typeId} className="text-xs text-muted-foreground">Type</label>
           <select id={typeId} value={draft.type} onChange={(event) => change('type', event.target.value)} className={selectClass}>
             {BIBLIOGRAPHY_ENTRY_TYPES.map((type) => <option key={type} value={type}>{ENTRY_TYPE_LABELS[type]}</option>)}
@@ -107,12 +107,12 @@ export function BibliographyEntryForm({ initial, otherKeys, isNew, onSave, onCan
         {more && DETAIL_FIELDS.map((spec) => <FieldRow key={spec.name} spec={spec} draft={draft} error={visibleError(spec.name)} onChange={change} onBlur={blur} />)}
       </div>
       {deleteWarning && <p role="alert" className="text-xs text-destructive">{deleteWarning}</p>}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <Button type="button" variant="ghost" size="sm" onClick={() => setMore(!more)}>{more ? 'Fewer fields' : 'More fields'}</Button>
-        <div className="flex items-center gap-2">
-          {onDelete && (
-            <Button type="button" variant="ghost" size="sm" aria-label={`Delete ${initial.key}`} onClick={onDelete}><Trash2Icon className="size-4" />Delete</Button>
-          )}
+        {onDelete && (
+            <Button type="button" variant="ghost" size="sm" className="text-destructive" aria-label={`Delete ${initial.key}`} onClick={onDelete}><Trash2Icon className="size-4" />Delete</Button>
+        )}
+        <div className="ml-auto flex items-center gap-2">
           <Button type="button" variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>
           <Button type="submit" size="sm">{isNew ? 'Add entry' : 'Save'}</Button>
         </div>

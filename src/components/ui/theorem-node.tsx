@@ -56,7 +56,7 @@ export function TheoremElement(props: PlateElementProps) {
           <div className="native-toolbar flex items-center gap-0.5">
             <input
               aria-label={proof ? 'Proof title' : 'Theorem title'}
-              className="h-6 w-44 rounded-md bg-transparent px-2 outline-none placeholder:text-muted-foreground focus:bg-muted"
+              className="ui-inline-field w-44"
               placeholder={proof ? 'Replace “Proof”' : 'Add a title'}
               value={title}
               onChange={(event) => setTitle(event.target.value)}

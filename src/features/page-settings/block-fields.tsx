@@ -51,7 +51,7 @@ export function TextField({ label, value, placeholder, onCommit, wide }: {
       onChange={(event) => setDraft(event.target.value)}
       onBlur={commit}
       onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); commit(); } }}
-      className={cn(FIELD, wide && 'w-full', 'placeholder:text-muted-foreground/60')}
+      className={cn(FIELD, wide && 'w-full')}
     />
   );
   return wide ? <PanelField label={label}>{input}</PanelField> : <PanelRow label={label}>{input}</PanelRow>;

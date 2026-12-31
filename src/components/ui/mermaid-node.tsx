@@ -111,7 +111,7 @@ function MermaidElementBase({
                 autoFocus
                 // Opening the source puts the caret after the last line, ready to add to it.
                 onFocus={(e) => { const end = e.currentTarget.value.length; e.currentTarget.setSelectionRange(end, end); }}
-                className="block w-full resize-y rounded-md border border-line bg-muted/35 p-2.5 font-mono text-xs leading-relaxed text-foreground outline-none focus:border-line-strong"
+                className="ui-source"
                 spellCheck={false}
               />
               {renderError && localSource.trim() ? <p role="status" className="mt-1.5 text-destructive">{renderError}</p> : null}
