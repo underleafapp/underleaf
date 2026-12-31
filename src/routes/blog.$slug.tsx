@@ -1,3 +1,4 @@
+import { scrollBehavior } from "@/lib/motion"
 import { createFileRoute, Link, useParams } from "@tanstack/react-router"
 import { ArrowLeftIcon, BookOpenIcon } from "@underleaf/document-export/product-icons"
 import { useState, useEffect, useRef, useMemo } from "react"
@@ -113,7 +114,7 @@ function BlogPostPage() {
                   const id = item.href.replace("#", "")
                   const el = document.getElementById(id)
                   if (el) {
-                    el.scrollIntoView({ behavior: "smooth", block: "start" })
+                    el.scrollIntoView({ behavior: scrollBehavior(), block: "start" })
                   }
                   setActiveId(id)
                 }}
@@ -196,7 +197,7 @@ function BlogPostPage() {
         label="On this page"
         sections={toc.map((entry) => ({ key: entry.href, title: entry.title, active: activeId === entry.href, indent: entry.level === 3 }))}
         onPick={(href) => {
-          document.getElementById(href)?.scrollIntoView({ behavior: "smooth", block: "start" })
+          document.getElementById(href)?.scrollIntoView({ behavior: scrollBehavior(), block: "start" })
           setActiveId(href)
         }}
       />

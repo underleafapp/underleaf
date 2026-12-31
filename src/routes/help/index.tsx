@@ -3,6 +3,7 @@ import { ArrowRightIcon, MagnifyingGlassIcon, XIcon } from "@underleaf/document-
 import { useMemo, useState } from "react"
 
 import { LegalPageLayout } from "@/components/legal-page-layout"
+import { PublicIndex } from "@/components/public-index"
 import { HelpGuideNav } from "@/features/help/help-guide-nav"
 import { guides } from "@/lib/help-content"
 import { searchHelpContent } from "@/lib/help-search"
@@ -29,13 +30,8 @@ function HelpPage() {
 
   return (
     <LegalPageLayout current="/help" initialActiveId="" items={[]} asideBefore={<HelpGuideNav />}>
-      <main className="pt-10 pb-12 max-w-3xl">
-        <div className="mb-8">
-          <h1 className="text-2xl md:text-3xl font-semibold tracking-tight">Help Center</h1>
-          <p className="mt-2 text-muted-foreground">
-            Guides for writing in Underleaf, working with your agent, and sharing documents.
-          </p>
-        </div>
+      <main>
+        <PublicIndex title="Help Center" description="Guides for writing in Underleaf, working with your agent, and sharing documents.">
 
         <div className="relative mb-10">
           <MagnifyingGlassIcon className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -126,6 +122,7 @@ function HelpPage() {
             </section>
           </>
         )}
+        </PublicIndex>
       </main>
     </LegalPageLayout>
   )

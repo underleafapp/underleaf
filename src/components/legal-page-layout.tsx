@@ -1,3 +1,4 @@
+import { scrollBehavior } from "@/lib/motion"
 import type { ReactNode } from "react"
 import { useEffect, useRef, useState } from "react"
 import { Link } from "@tanstack/react-router"
@@ -60,7 +61,7 @@ export function useLegalPageNavigation(
     const id = item.href.replace("#", "")
     const section = document.getElementById(id)
     if (section) {
-      section.scrollIntoView({ behavior: "smooth", block: "start" })
+      section.scrollIntoView({ behavior: scrollBehavior(), block: "start" })
     }
     setActiveId(id)
   }
