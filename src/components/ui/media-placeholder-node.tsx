@@ -60,10 +60,14 @@ export const PlaceholderElement = withHOC(
       [api.placeholder, element.id, uploadFile]
     );
 
+    const elementRef = React.useRef(element);
+    elementRef.current = element;
+
     React.useEffect(() => {
       if (!uploadedFile) return;
 
-      const path = editor.api.findPath(element);
+      const currentElement = elementRef.current;
+      const path = editor.api.findPath(currentElement);
       if (!path) return;
 
       editor.tf.withoutSaving(() => {
@@ -71,22 +75,21 @@ export const PlaceholderElement = withHOC(
 
         // Only what the picture needs is stored: no upload bookkeeping (isUpload, name, placeholderId).
         const node = {
-          id: (element.id as string) || crypto.randomUUID(),
+          id: (currentElement.id as string) || crypto.randomUUID(),
           children: [{ text: '' }],
-          type: element.mediaType!,
+          type: currentElement.mediaType!,
           url: uploadedFile.url,
-          ...(element.mediaType === KEYS.file ? { name: uploadedFile.name } : {}),
+          ...(currentElement.mediaType === KEYS.file ? { name: uploadedFile.name } : {}),
         };
 
         editor.tf.insertNodes(node, { at: path });
 
-        replacePlaceholderInHistory(editor, element.id as string, node);
+        replacePlaceholderInHistory(editor, currentElement.id as string, node);
       });
 
-      api.placeholder.removeUploadingFile(element.id as string);
-      useUploadStore.getState().removeUpload(element.id as string);
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [uploadedFile, element.id]);
+      api.placeholder.removeUploadingFile(currentElement.id as string);
+      useUploadStore.getState().removeUpload(currentElement.id as string);
+    }, [api.placeholder, editor, uploadedFile]);
 
     // Track whether this placeholder has triggered replacement
     const isReplaced = React.useRef(false);
@@ -113,12 +116,12 @@ export const PlaceholderElement = withHOC(
     // (useUploadFile), and a placeholder would only stay in the file as an empty block.
     React.useEffect(() => {
       if (!error || !isReplaced.current) return;
-      const path = editor.api.findPath(element);
+      const currentElement = elementRef.current;
+      const path = editor.api.findPath(currentElement);
       if (path) editor.tf.removeNodes({ at: path });
-      api.placeholder.removeUploadingFile(element.id as string);
-      useUploadStore.getState().removeUpload(element.id as string);
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [error]);
+      api.placeholder.removeUploadingFile(currentElement.id as string);
+      useUploadStore.getState().removeUpload(currentElement.id as string);
+    }, [api.placeholder, editor, error]);
 
     return (
       <PlateElement className="my-1" {...props}>
@@ -176,7 +179,6 @@ function ImageProgress({
 
   React.useEffect(() => {
     const url = URL.createObjectURL(file);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- Store the object URL tied to this File and revoke it on cleanup.
     setObjectUrl(url);
 
     return () => {
