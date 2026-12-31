@@ -100,6 +100,10 @@ jobs:
         with:
           bun-version: 1.4.4
 
+      # The Worker imports the accounts workspace directly, outside worker/node_modules.
+      - name: Install accounts runtime dependencies
+        run: bun install --frozen-lockfile --filter @underleaf/accounts --production
+
       - uses: actions/download-artifact@v8
         with:
           name: web-dist
