@@ -1,6 +1,6 @@
 import {
-  ArrowUpIcon, CaretDownIcon, LinkIcon, PlusIcon, StopIcon, TextBIcon, TextItalicIcon, CheckIcon, DotsThreeIcon,
-  ExportIcon, FunctionIcon, ListNumbersIcon, ListBulletsIcon, MagnifyingGlassIcon, SidebarSimpleIcon, SpinnerGapIcon,
+  ArrowUpIcon, CaretDownIcon, StopIcon, TextBIcon, TextItalicIcon, CheckIcon,
+  ExportIcon, ListNumbersIcon, ListBulletsIcon, MagnifyingGlassIcon, SidebarSimpleIcon, SpinnerGapIcon,
 } from "@underleaf/document-export/product-icons"
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react"
 import { useHasScrolled } from "@/components/landing/motion"
@@ -11,7 +11,7 @@ import { Collapse } from "@/vendor/stageshow/kit/motion/Collapse"
 import { Stream } from "@/vendor/stageshow/kit/motion/Stream"
 import { Toast } from "@/vendor/stageshow/kit/parts/Toast"
 import { Chart } from "@/vendor/stageshow/kit/chart"
-import { DEFAULT_LOOK, TABS, TabPanel, command, lookFont, type Look, type Tab } from "./hero-demo-panels"
+import { DEFAULT_LOOK, TABS, TabPanel, useDemoCommands, lookFont, type Look, type Tab } from "./hero-demo-panels"
 import "./hero-demo.css"
 
 // The landing hero, built with Stageshow. One story, told in the editor as it
@@ -196,6 +196,7 @@ function Composer({ s, compact, live }: { s: S; compact: boolean; live: Live | n
       <textarea
         ref={live.composerRef}
         className="uh-input"
+        aria-label="Demo prompt"
         rows={2}
         value={live.draft}
         placeholder={s.section ? "Ask for an edit, a draft or a check…" : PROMPT}
@@ -262,23 +263,23 @@ function AgentThread({ s, compact, live }: { s: S; compact: boolean; live: Live 
 }
 
 /** The editor's bottom toolbar, floating over the desk. */
-function Dock({ live }: { live: boolean }) {
-  const run = (name: string) => (live ? command(name) : {})
+function Dock({ live }: { live: Live | null }) {
+  const { selected, run } = useDemoCommands(live?.docRef)
   return (
-    <div className="uh-dock">
-      <span className="uh-dock-turn">Text <CaretDownIcon className="size-3" /></span>
-      <i />
-      <button type="button" aria-label="Bold" {...run("bold")}><TextBIcon className="size-4" /></button>
-      <button type="button" aria-label="Italic" {...run("italic")}><TextItalicIcon className="size-4" /></button>
-      <span><LinkIcon className="size-4" /></span>
-      <span><FunctionIcon className="size-4" /></span>
-      <i />
-      <span><ListBulletsIcon className="size-4" /></span>
-      <span><ListNumbersIcon className="size-4" /></span>
-      <i />
-      <span><PlusIcon className="size-4" /></span>
-      <span><DotsThreeIcon className="size-4" /></span>
-    </div>
+    <>
+      {selected && <div className="uh-dock uh-marks" role="group" aria-label="Selected text">
+        <button type="button" aria-label="Bold" {...run("bold")}><TextBIcon className="size-4" /></button>
+        <button type="button" aria-label="Italic" {...run("italic")}><TextItalicIcon className="size-4" /></button>
+      </div>}
+      <div className="uh-dock" role="group" aria-label="Paragraph tools">
+        <button type="button" className="uh-dock-turn" {...run("justifyLeft")}>Align left</button>
+        <i />
+        <button type="button" aria-label="Bulleted list" {...run("insertUnorderedList")}><ListBulletsIcon className="size-4" /></button>
+        <button type="button" aria-label="Numbered list" {...run("insertOrderedList")}><ListNumbersIcon className="size-4" /></button>
+        <i />
+        <button type="button" className="uh-dock-turn" {...run("insertHorizontalRule")}>Insert rule</button>
+      </div>
+    </>
   )
 }
 
@@ -369,11 +370,11 @@ function useLiveDemo() {
     })
   }, [live])
 
-  function takeOver(event: React.PointerEvent) {
+  function takeOver(event: React.PointerEvent | React.FocusEvent) {
     if (live) return
     const target = event.target as HTMLElement
-    if (target.closest(".uh-composer")) focus.current = { at: "composer" }
-    else if (target.closest("[data-editable]")) focus.current = { at: "page", x: event.clientX, y: event.clientY }
+    if (target === event.currentTarget || target.closest(".uh-composer")) focus.current = { at: "composer" }
+    else if ("clientX" in event && target.closest("[data-editable]")) focus.current = { at: "page", x: event.clientX, y: event.clientY }
     // Settle on a whole frame: the finished run, or the page before it
     const s = frame.current
     setLive(s.section && !s.restored ? POSTER : initial)
@@ -416,7 +417,7 @@ export function HeroDemo() {
   const { live, state, frame, takeOver } = useLiveDemo()
   const scrolled = useHasScrolled()
   return (
-    <div onPointerDownCapture={takeOver} data-live={live ? true : undefined} className="uh-host">
+    <div onPointerDownCapture={takeOver} onFocusCapture={takeOver} tabIndex={live ? -1 : 0} role="group" aria-label="Try the editor demo" data-live={live ? true : undefined} className="uh-host">
     <Stage<S>
       width={1000}
       height={520}
@@ -453,7 +454,7 @@ export function HeroDemo() {
                     <div className="uh-sheet">
                       <Paper s={s} compact={false} live={state} />
                     </div>
-                    <Dock live={!!live} />
+                    <Dock live={state} />
                   </div>
                 </div>
               </div>

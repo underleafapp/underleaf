@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 
 export const TABS = ["Chipi", "Format"] as const
 export type Tab = (typeof TABS)[number]
@@ -8,7 +8,7 @@ export type Look = { style: "paper" | "report" | "classic"; columns: 1 | 2; pape
 export const DEFAULT_LOOK: Look = { style: "paper", columns: 1, paper: "A4", align: "left" }
 
 const TYPEFACES: Array<{ id: Look["style"]; name: string; font: string }> = [
-  { id: "paper", name: "Source Serif", font: '"Source Serif 4 Variable", Georgia, serif' },
+  { id: "paper", name: "Source Serif", font: 'var(--font-title)' },
   { id: "report", name: "Inter", font: '"Inter Variable", "Inter", system-ui, sans-serif' },
   { id: "classic", name: "Garamond", font: '"EB Garamond Variable", "EB Garamond", Georgia, serif' },
 ]
@@ -34,12 +34,44 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
+export function useDemoCommands(doc?: React.RefObject<HTMLDivElement | null>) {
+  const [selected, setSelected] = useState(false)
+  const range = useRef<Range | null>(null)
+  useEffect(() => {
+    if (!doc) return
+    const update = () => {
+      const selection = window.getSelection()
+      if (!selection?.rangeCount || !doc.current?.contains(selection.anchorNode) || !doc.current.contains(selection.focusNode)) {
+        if (!document.activeElement?.closest(".uh-dock")) {
+          range.current = null
+          setSelected(false)
+        }
+        return
+      }
+      range.current = selection.getRangeAt(0).cloneRange()
+      setSelected(!selection.isCollapsed)
+    }
+    document.addEventListener("selectionchange", update)
+    return () => document.removeEventListener("selectionchange", update)
+  }, [doc])
+  return { selected, run: (name: string) => command(name, range, doc) }
+}
+
 /** Runs a formatting command on the page's selection without taking focus from it. */
-export function command(name: string) {
+function command(name: string, range: React.RefObject<Range | null>, doc?: React.RefObject<HTMLDivElement | null>) {
   return {
-    onMouseDown: (event: { preventDefault: () => void }) => {
-      event.preventDefault()
-      document.execCommand(name)
+    onMouseDown: (event: React.MouseEvent) => event.preventDefault(),
+    onClick: () => {
+      const root = doc?.current
+      if (!root) return
+      const saved = range.current
+      if (saved && root.contains(saved.commonAncestorContainer)) {
+        window.getSelection()?.removeAllRanges()
+        window.getSelection()?.addRange(saved)
+      } else {
+        root.querySelector<HTMLElement>(".uh-p[contenteditable]")?.focus()
+      }
+      if (root.contains(window.getSelection()?.anchorNode ?? null)) document.execCommand(name)
     },
   }
 }

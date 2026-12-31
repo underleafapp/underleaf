@@ -43,7 +43,7 @@
 
 .usd .usd-page[data-face="inter"] { font-family: "Inter Variable", "Inter", system-ui, sans-serif; }
 
-.usd .usd-page[data-face="source-serif"] { font-family: "Source Serif 4 Variable", "Source Serif 4", Georgia, serif; }
+.usd .usd-page[data-face="source-serif"] { font-family: var(--font-title); }
 .usd .usd-page[data-face="source-serif"] .usd-title { font-size: 19px; font-weight: 500; }
 
 .usd .usd-page[data-face="garamond"] { font-family: "EB Garamond Variable", "EB Garamond", Georgia, serif; }
@@ -96,7 +96,7 @@
 .usd .usd-tile[data-on] .usd-swatch { box-shadow: 0 0 0 1.5px #1a1a1a, 0 0 0 3.5px rgb(15 15 25 / 0.08); }
 
 .usd .usd-swatch[data-face="inter"] { font-family: "Inter Variable", "Inter", system-ui, sans-serif; font-weight: 600; }
-.usd .usd-swatch[data-face="source-serif"] { font-family: "Source Serif 4 Variable", "Source Serif 4", Georgia, serif; }
+.usd .usd-swatch[data-face="source-serif"] { font-family: var(--font-title); }
 .usd .usd-swatch[data-face="garamond"] { font-family: "EB Garamond Variable", "EB Garamond", Georgia, serif; }
 .usd .usd-swatch[data-face="lora"] { font-family: "Lora", Georgia, serif; }
 

@@ -71,7 +71,7 @@
 .uh .uh-head-left .uh-head-icons { justify-self: auto; }
 
 .uh .uh-head-title {
-  font-family: "Source Serif 4 Variable", "Source Serif 4", Georgia, serif;
+  font-family: var(--font-title);
   font-size: 14.5px;
   color: var(--ss-text-strong);
 }
@@ -166,18 +166,19 @@
   background: rgb(255 255 255 / 0.95);
   box-shadow: 0 0 0 0.5px var(--line-strong, oklch(0 0 0 / 0.12)), 0 1px 2px rgb(16 18 27 / 0.04), 0 8px 24px -8px rgb(16 18 27 / 0.16);
   color: var(--ss-text-strong);
-  font-size: 11.5px;
+  font-size: var(--text-ui);
   font-weight: 500;
   transform: translateX(-50%);
   white-space: nowrap;
 }
 
+.uh .uh-marks { bottom: 140px; }
 .uh .uh-dock > span,
 .uh .uh-dock > button {
   display: grid;
   place-items: center;
-  min-width: 26px;
-  height: 26px;
+  min-width: 28px;
+  height: 28px;
   border-radius: 6px;
 }
 
@@ -350,7 +351,7 @@
 }
 
 .uh .uh-title {
-  font-family: "Source Serif 4 Variable", "Source Serif 4", Georgia, serif;
+  font-family: var(--font-title);
   font-size: 25px;
   font-weight: 600;
   line-height: 1.15;
@@ -364,7 +365,7 @@
 
 .uh .uh-h {
   margin: 20px 0 6px;
-  font-family: "Source Serif 4 Variable", "Source Serif 4", Georgia, serif;
+  font-family: var(--font-title);
   font-size: 17px;
   font-weight: 600;
   line-height: 1.2;
@@ -376,7 +377,7 @@
   line-height: 1.65;
 }
 
-.uh .uh-p i { font-family: "Source Serif 4 Variable", Georgia, serif; font-size: 1.08em; }
+.uh .uh-p i { font-family: var(--font-title); font-size: 1.08em; }
 
 .uh .uh-lines,
 .uh .uh-tail {
@@ -498,12 +499,12 @@
 }
 
 .uh textarea.uh-input:focus,
-.uh textarea.uh-input:focus-visible { outline: none; box-shadow: none; }
+.uh textarea.uh-input:focus-visible, .uh [contenteditable]:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
 /* A click is not a focus worth marking; the keyboard still gets a soft ring */
 .uh button { -webkit-tap-highlight-color: transparent; }
 .uh button:focus { outline: none; box-shadow: none; }
-.uh button:focus-visible { outline: 2px solid oklch(0 0 0 / 0.15); outline-offset: 1px; }
+.uh button:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .uh .uh-tabs button[data-on]:focus,
 .uh .uh-seg button[data-on]:focus { box-shadow: 0 0 0 0.5px oklch(0 0 0 / 0.08), 0 1px 2px rgb(16 18 27 / 0.06); }
 
