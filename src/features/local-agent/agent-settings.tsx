@@ -1,5 +1,6 @@
+import { Spinner } from "@/components/ui/spinner"
 import { useState } from 'react';
-import { CaretRightIcon, CircleNotchIcon } from '@underleaf/document-export/product-icons';
+import { CaretRightIcon } from '@underleaf/document-export/product-icons';
 import { LOCAL_AGENT_DEFAULT_MODEL, LOCAL_AGENT_IDS, LOCAL_AGENT_NAMES, type LocalAgentId, type LocalAgentInfo } from '@underleaf/contracts/agent/local-agent';
 
 import { Button } from '@/components/ui/button';
@@ -65,7 +66,7 @@ function AgentGroup({ id, agent, loading, work, error, enabled, onEnabled, onSta
           <Button size="sm" variant="outline" onClick={onCancel}>Cancel</Button>
         ) : step === 'install' || step === 'sign-in' ? (
           <Button size="sm" variant="outline" onClick={() => onStart(step)}>{error ? 'Try Again' : step === 'install' ? 'Install' : 'Sign In'}</Button>
-        ) : step === 'unknown' && loading ? <CircleNotchIcon className="size-4 shrink-0 animate-spin text-muted-foreground" aria-label="Looking" /> : null}
+        ) : step === 'unknown' && loading ? <Spinner size="sm" className="text-muted-foreground" aria-label="Looking" /> : null}
         <Switch checked={enabled} onCheckedChange={onEnabled} aria-label={`Use ${name}`} />
       </div>
       {enabled && step !== 'install' && models.length > 0 ? <ModelList id={id} name={name} models={models} /> : null}
@@ -80,7 +81,7 @@ function ModelList({ id, name, models }: { id: LocalAgentId; name: string; model
   const shown = models.filter((model) => !modelsOff.includes(modelKey(id, model.id))).length;
   return (
     <div className="border-t border-line">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full cursor-default items-center gap-1.5 py-2 text-left text-ui outline-none focus-visible:text-foreground">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full cursor-default items-center gap-1.5 py-2 text-left text-ui ui-focus focus-visible:text-foreground">
         <CaretRightIcon className={cn('size-3 text-muted-foreground transition-transform duration-150', open && 'rotate-90')} />
         <span className="flex-1">Models</span>
         <span className="text-2xs text-muted-foreground">{shown === models.length ? `All ${models.length} in the picker` : `${shown} of ${models.length} in the picker`}</span>

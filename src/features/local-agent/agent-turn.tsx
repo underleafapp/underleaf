@@ -159,7 +159,7 @@ export function Reply({ turn, isLatest = false }: { turn: AgentTurn; isLatest?: 
         )}
         {(turn.status === 'done' || turn.status === 'cancelled') && <TurnFooter turn={turn} isLatest={isLatest} />}
         {turn.changes && turn.review && <TurnReviewRow turn={turn} />}
-        {!turn.changes && turn.reviewNote && <p className="text-2xs text-ink-faint">{turn.reviewNote}</p>}
+        {!turn.changes && turn.reviewNote && <p className="text-xs text-muted-foreground">{turn.reviewNote}</p>}
       </MessageContent>
     </Message>
   );
@@ -219,7 +219,7 @@ function StepTimeline({ steps, live, lost }: { steps: AgentStep[]; live: boolean
       {/* The thread that ties the steps together. */}
       {shown.length > 1 && <span aria-hidden className="absolute top-2.5 bottom-2.5 left-2.5 w-px bg-line" />}
       {hidden > 0 && (
-        <li className="relative pl-7 text-2xs text-ink-faint">
+        <li className="relative pl-7 text-xs text-muted-foreground">
           {hidden === 1 ? '1 earlier step' : `${hidden} earlier steps`}
         </li>
       )}
@@ -250,7 +250,6 @@ function StepRow({ step, lost }: { step: AgentStep; lost: boolean }) {
       title={step.error ?? (step.name === 'shell' ? step.action : undefined)}
     >
       <span className="relative flex size-5 shrink-0 items-center justify-center">
-        {running && <span aria-hidden className="absolute inset-0 animate-step-ripple rounded-full bg-brand/25" />}
         <span
           className={cn(
             'relative flex size-5 items-center justify-center rounded-full bg-background ring-1 ring-line transition-colors duration-300',
@@ -272,7 +271,7 @@ function StepRow({ step, lost }: { step: AgentStep; lost: boolean }) {
         <span
           className={cn(
             'min-w-0 truncate',
-            running ? 'text-shimmer font-medium' : lost ? 'text-destructive' : 'text-muted-foreground',
+            running ? 'text-foreground font-medium' : lost ? 'text-destructive' : 'text-muted-foreground',
           )}
         >
           {agentStepLabel(step)}
@@ -325,7 +324,7 @@ function WorkingLine({ turn }: { turn: AgentTurn }) {
   const last = turn.items.at(-1);
   if (last?.kind === 'step' && last.step.status === 'running') {
     return (
-      <div className="-mt-1 flex items-center gap-1 pl-7 text-2xs text-ink-faint">
+      <div className="-mt-1 flex items-center gap-1 pl-7 text-xs text-muted-foreground">
         <RollingText text={formatSeconds(elapsed)} />
         <FollowButton />
       </div>
@@ -335,7 +334,7 @@ function WorkingLine({ turn }: { turn: AgentTurn }) {
   return (
     <div className="flex animate-fade-in items-center gap-2 text-xs" role="status">
       <Chipi size={20} mood="thinking" />
-      <span className="text-shimmer">{label}…</span>
+      <span className="text-foreground">{label}…</span>
       <span className="text-2xs text-ink-faint">
         <RollingText text={formatSeconds(elapsed)} />
       </span>

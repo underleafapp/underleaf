@@ -84,14 +84,14 @@ export function AgentPickerMenu({
   };
 
   return (
-      <div className={cn('flex min-h-0', several ? 'h-[min(340px,60vh)]' : 'max-h-[min(440px,65vh)]')}>
+      <div className={cn('flex min-h-0 @max-[380px]:flex-col', several ? 'h-[min(340px,60vh)]' : 'max-h-[min(440px,65vh)]')}>
         {several && (
           <div
             role="tablist"
             aria-label="Assistants"
             aria-orientation="vertical"
             onKeyDown={onRailKeyDown}
-            className="flex w-[148px] shrink-0 flex-col gap-px overflow-y-auto border-r border-line bg-fill-hover/40 p-1"
+            className="flex w-[148px] shrink-0 @max-[380px]:max-h-24 @max-[380px]:w-full @max-[380px]:border-r-0 @max-[380px]:border-b flex-col gap-px overflow-y-auto border-r border-line bg-fill-hover/40 p-1"
           >
             {offered.map((candidate) => {
               const blocked = running && candidate.id !== agent;
@@ -111,7 +111,7 @@ export function AgentPickerMenu({
                   onPointerEnter={() => { if (!blocked) setViewing(candidate.id); }}
                   onFocus={() => { if (!blocked) setViewing(candidate.id); }}
                   className={cn(
-                    'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-ui outline-none transition-colors',
+                    'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-ui ui-focus transition-colors',
                     showing ? 'bg-fill-selected text-foreground' : 'text-muted-foreground',
                     blocked ? 'cursor-not-allowed opacity-45' : !showing && 'hover:bg-fill-hover hover:text-foreground',
                     'focus-visible:ring-2 focus-visible:ring-ring/40',
@@ -125,7 +125,7 @@ export function AgentPickerMenu({
             })}
           </div>
         )}
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {info && (
             <div className="flex items-center gap-1.5 px-3 pt-2.5 pb-1 text-2xs text-ink-faint">
               <span className="truncate">{own ? `${LOCAL_AGENT_NAMES[info.id]} models` : `Switch to ${LOCAL_AGENT_NAMES[info.id]}: pick a model`}</span>
@@ -152,7 +152,7 @@ export function AgentPickerMenu({
                         if (!option.efforts?.length) onClose();
                       }}
                       className={cn(
-                        'relative flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-ui transition-colors outline-none',
+                        'relative flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-ui transition-colors ui-focus',
                         blocked ? 'cursor-not-allowed opacity-45' : 'hover:bg-fill-hover focus-visible:bg-fill-hover',
                       )}
                     >

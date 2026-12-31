@@ -86,7 +86,7 @@ export function AgentHistory({
           </div>
         )}
         {filtered.length === 0 ? (
-          <p className="py-5 text-center text-xs text-ink-faint">No matching chats</p>
+          <p className="py-5 text-center text-xs text-muted-foreground">No matching chats</p>
         ) : (
           <ul className="flex max-h-72 flex-col gap-0.5 overflow-y-auto overscroll-contain [scrollbar-width:thin]">
             {filtered.map((chat) => {

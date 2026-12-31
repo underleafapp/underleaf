@@ -45,7 +45,7 @@ export function TrayThinkingStatus({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: reduce ? 0 : -4 }}
             transition={{ duration: 0.16, ease: ease.out }}
-            className="text-shimmer block truncate font-medium"
+            className="text-foreground block truncate font-medium"
           >
             {status}
           </motion.span>
@@ -98,7 +98,7 @@ export function QueueList({
                 value={text}
                 maxLength={LOCAL_AGENT_PROMPT_MAX}
                 aria-label="Edit the waiting request"
-                className="min-w-0 flex-1 bg-transparent text-xs text-foreground outline-none"
+                className="min-w-0 flex-1 bg-transparent text-xs text-foreground ui-focus"
                 onChange={(event) => setText(event.target.value)}
                 onBlur={() => commit(item.id)}
                 onKeyDown={(event) => {

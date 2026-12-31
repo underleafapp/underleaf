@@ -60,7 +60,7 @@ export function AgentPicker({
         side="top"
         align="end"
         sideOffset={6}
-        className={cn('max-w-[calc(100vw-2rem)] p-0', several ? 'w-[440px]' : 'w-[300px]')}
+        className={cn('@container max-w-[calc(100vw-2rem)] p-0', several ? 'w-[440px]' : 'w-[300px]')}
       >
         <Suspense fallback={<div className={several ? 'h-[min(340px,60vh)]' : 'h-24'} />}>
           <AgentPickerMenu

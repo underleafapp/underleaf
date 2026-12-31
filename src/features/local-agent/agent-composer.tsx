@@ -342,10 +342,6 @@ export function AgentComposer({
                   tooltip="Stop (Esc)"
                   className="relative ml-0.5"
                 >
-                  <span
-                    aria-hidden
-                    className="absolute -inset-0.5 animate-spin rounded-full border-2 border-transparent border-t-brand [animation-duration:1.1s]"
-                  />
                   <StopIcon className="size-3" />
                 </IconButton>
               ) : (

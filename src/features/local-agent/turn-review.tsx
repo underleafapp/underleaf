@@ -37,7 +37,7 @@ export function TurnReviewRow({ turn }: { turn: AgentTurn }) {
           ? <Button size="xs" variant="ghost" type="button" className="ml-auto text-brand" onClick={() => openReview(turn.id)}>Review</Button>
           : <span className="ml-auto shrink-0 text-xs text-muted-foreground">{RESULT[turn.review ?? ''] ?? ''}</span>}
       </div>
-      {turn.reviewNote && <p className="text-2xs text-ink-faint">{turn.reviewNote}</p>}
+      {turn.reviewNote && <p className="text-xs text-muted-foreground">{turn.reviewNote}</p>}
     </div>
   );
 }

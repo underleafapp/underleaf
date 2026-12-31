@@ -1,6 +1,6 @@
+import { Spinner } from "@/components/ui/spinner"
 import { Button } from '@/components/ui/button';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CircleNotchIcon } from '@underleaf/document-export/product-icons';
 import { LOCAL_AGENT_IDS, LOCAL_AGENT_NAMES, type LocalAgentId, type LocalAgentInfo } from '@underleaf/contracts/agent/local-agent';
 
 import { Switch } from '@/components/ui/switch';
@@ -120,7 +120,7 @@ export function AgentSetupList({ onReadyChange }: { onReadyChange?: (ready: bool
               <Button size="sm" variant="secondary" type="button" onClick={() => void start(id, step)}>
                 {error ? 'Try again' : step === 'install' ? 'Install' : 'Sign in'}
               </Button>
-            ) : <CircleNotchIcon className="size-4 shrink-0 animate-spin text-muted-foreground" />}
+            ) : <Spinner size="sm" aria-hidden className="text-muted-foreground" />}
             <Switch checked={isEnabled(off, id)} onCheckedChange={(on) => setEnabled(id, on)} aria-label={`Use ${LOCAL_AGENT_NAMES[id]}`} />
           </li>
         );
