@@ -1,3 +1,4 @@
+import { scrollBehavior } from "@/lib/motion"
 import { useCallback, useMemo, type ComponentType } from "react"
 import { NodeApi, type TElement } from "platejs"
 import type { PlateEditor } from "platejs/react"
@@ -88,7 +89,7 @@ export default function PaletteEditingCommands({ editor, commandBus, editable }:
         icon: LinkIcon,
         onSelect: () => {
           const element = editor.api.toDOMNode(node)
-          element?.scrollIntoView({ block: "center", behavior: "smooth" })
+          element?.scrollIntoView({ block: "center", behavior: scrollBehavior() })
           const start = editor.api.start(match.path)
           if (start) editor.tf.select(start)
           editor.tf.focus()

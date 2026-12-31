@@ -46,7 +46,6 @@
     --animate-fade-in-up: fade-in-up 260ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
     --animate-fade-in: fade-in 160ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
     --animate-scale-in: scale-in 180ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
-    --animate-step-ripple: step-ripple 1.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
     /*
      * Type scale. Nine steps; 13px (text-ui) is the
      * default for menus and controls. No arbitrary px sizes in app code.
@@ -85,6 +84,16 @@
     --color-fill-selected: var(--fill-selected);
     --color-desk: var(--desk);
     --color-brand: var(--brand);
+    --color-brand-solid: var(--brand-solid);
+    --color-brand-hover: var(--brand-hover);
+    --color-brand-pressed: var(--brand-pressed);
+    --color-brand-ink: white;
+    --z-index-tools: 40;
+    --z-index-coach: 45;
+    --z-index-menu: 50;
+    --z-index-modal: 50;
+    --z-index-spotlight: 80;
+    --z-index-guide: 85;
     --color-brand-foreground: var(--brand-foreground);
     /* Elevation scale: every shadow-* utility reads a layered token defined per theme below. */
     --shadow-2xs: var(--elevation-2xs);
@@ -165,27 +174,6 @@
 @keyframes scale-in {
   from { opacity: 0; transform: scale(0.95); }
   to { opacity: 1; transform: scale(1); }
-}
-
-/* A highlight that sweeps across live status text (the Agent panel's "working on…" line). */
-@keyframes text-shimmer {
-  from { background-position: 100% 0; }
-  to { background-position: 0% 0; }
-}
-
-@utility text-shimmer {
-  color: transparent;
-  background-image: linear-gradient(90deg, var(--muted-foreground) 0%, var(--muted-foreground) 40%, var(--foreground) 50%, var(--muted-foreground) 60%, var(--muted-foreground) 100%);
-  background-size: 250% 100%;
-  background-clip: text;
-  -webkit-background-clip: text;
-  animation: text-shimmer 2.2s linear infinite;
-}
-
-/* A ring that breathes out of the step the agent is on. */
-@keyframes step-ripple {
-  from { transform: scale(1); opacity: 0.45; }
-  to { transform: scale(2.1); opacity: 0; }
 }
 
 /* Timing of the crossfade between pages (main.tsx). */
@@ -364,6 +352,12 @@
   &[aria-invalid="true"] { outline: 1px solid var(--destructive); }
   @media (prefers-reduced-motion: reduce) { transition: none; }
 }
+@utility ui-source {
+  @apply ui-field block w-full resize-y p-2.5 font-mono text-xs leading-relaxed;
+}
+@utility ui-inline-field {
+  @apply ui-field h-6 bg-transparent px-2 text-ui placeholder:text-muted-foreground;
+}
 @utility ui-composer {
   @apply rounded-xl bg-card p-1 shadow-sm ring-1 ring-line-strong transition-shadow duration-150;
   &:focus-within { @apply ring-brand/60; }
@@ -406,7 +400,7 @@ html.os-win .surface-floating {
   box-shadow: 0 0 0 0.5px var(--line-strong), var(--elevation-xl);
 }
 /* A menu drawn as the system draws one (the slash menu). macOS: the menu's translucent
-   material, 13px rows 22px tall, 5px inset, a rounded highlight in the person's accent
+   material, 13px rows 24px tall, 5px inset, a rounded highlight in the person's accent
    color with white text, thin separators between groups. Windows 11 (html.os-win):
    8px corners, taller rows and a quiet gray highlight, as its context menus have. */
 @utility native-menu {
@@ -417,7 +411,7 @@ html.os-win .surface-floating {
   line-height: 16px;
   letter-spacing: 0;
   /* The app's accent (Settings > General), a shade deeper so white text reads on it in light and dark. */
-  --menu-highlight: color-mix(in oklch, var(--brand) 86%, black);
+  --menu-highlight: var(--brand-solid);
   --menu-highlight-ink: white;
 }
 @utility native-menu-row {
@@ -434,7 +428,7 @@ html.os-win .surface-floating {
   }
   &[data-highlighted] :is(svg, [data-menu-hint]) {
     color: inherit;
-    opacity: 0.85;
+    opacity: 1;
   }
 }
 @utility native-menu-label {
@@ -772,6 +766,16 @@ html.dark .native-toolbar [role="radiogroup"] > button[aria-checked="true"] {
 }
 
 @media (prefers-reduced-transparency: reduce) {
+  .editor-title-fade::after {
+    background: var(--title-fade-surface);
+    mask-image: none;
+    backdrop-filter: none;
+  }
+  .native-toolbar, .native-menu, .surface-overlay, .surface-floating, .surface-panel {
+    background-color: var(--popover) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
   .backdrop-blur-xs,
   .backdrop-blur-sm,
   .backdrop-blur-md,
@@ -954,10 +958,14 @@ html.desktop-app :is(input, textarea, [contenteditable="true"], .select-text, .t
 /* The app accent chosen in Settings (src/lib/app-accent.ts), in a shade for light surfaces and one for dark.
    Declared on <html> only: the palettes above (the app's and each page's, which may differ in a dark app)
    pick the shade as `--brand`, so the caret, selection and controls on the page follow the accent too.
-   Orange is the default, with no attribute. */
+   Orange is the web default; desktop follows the system until overridden. */
 :root {
   --accent-light: oklch(0.64 0.19 45); --accent-light-foreground: oklch(0.99 0 0);
   --accent-dark: oklch(0.72 0.16 50); --accent-dark-foreground: oklch(0.18 0 0);
+  /* Bound luminance even for arbitrary OS colors. Keep decorative accents unchanged. */
+  --brand-solid: oklch(from var(--accent-light) clamp(.42, l, .50) min(c, .15) h / 1);
+  --brand-hover: color-mix(in oklab, var(--brand-solid) 94%, black);
+  --brand-pressed: color-mix(in oklab, var(--brand-solid) 88%, black);
 }
 html[data-accent] { --accent-light-foreground: oklch(0.99 0 0); --accent-dark-foreground: oklch(0.18 0 0); }
 html[data-accent="system"] { --accent-light: var(--os-accent, oklch(0.58 0.19 255)); --accent-dark: var(--os-accent, oklch(0.58 0.19 255)); --accent-dark-foreground: oklch(0.99 0 0); }

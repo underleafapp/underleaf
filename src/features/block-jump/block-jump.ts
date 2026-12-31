@@ -1,3 +1,4 @@
+import { scrollBehavior } from "@/lib/motion"
 const FLASH_CLASS = 'ul-block-flash';
 const FLASH_MS = 1600;
 
@@ -25,7 +26,7 @@ export function hasBlock(children: readonly unknown[], id: string): boolean {
 export function jumpToBlock(id: string, root: ParentNode = document): boolean {
   const block = Array.from(root.querySelectorAll<HTMLElement>('[data-block-id]')).find((node) => node.dataset.blockId === id);
   if (!block) return false;
-  block.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  block.scrollIntoView({ block: 'center', behavior: scrollBehavior() });
   block.classList.remove(FLASH_CLASS);
   void block.offsetWidth; // restart the animation when the same block is cited twice
   block.classList.add(FLASH_CLASS);

@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/ui/spinner"
 import { useBlockAnchor } from '@/editor/use-block-anchor';
 
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
@@ -10,7 +11,6 @@ import { listLocalAgents } from '@/features/local-agent/local-agent-client';
 import { CommandApprovals } from '@/features/local-agent/command-approvals';
 import { Plate } from 'platejs/react';
 import { DndPlugin } from '@platejs/dnd';
-import { SpinnerGapIcon } from '@underleaf/document-export/product-icons';
 
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { DocumentEditorHeader, HEADER_ICON_BUTTON, HeaderActions } from '@/components/document-editor-header';
@@ -97,7 +97,7 @@ export function DocumentEditorPage({ source }: DocumentEditorPageProps) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background text-sm text-muted-foreground">
         <div className="flex items-center gap-2">
-          <SpinnerGapIcon className="size-4 animate-spin text-primary" />
+          <Spinner size="sm" aria-hidden className="text-primary" />
           <span>Loading document…</span>
         </div>
       </div>

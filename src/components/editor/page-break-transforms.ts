@@ -1,3 +1,4 @@
+import { scrollBehavior } from "@/lib/motion"
 import { type Path, type TElement, KEYS } from 'platejs';
 import type { PlateEditor } from 'platejs/react';
 
@@ -92,7 +93,7 @@ function followCaretToNewPage(editor: PlateEditor) {
     const element = block ? editor.api.toDOMNode(block[0]) : undefined;
     if (!element || typeof element.scrollIntoView !== 'function') return;
     const { top, bottom } = element.getBoundingClientRect();
-    if (top < 0 || bottom > window.innerHeight - 96) element.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (top < 0 || bottom > window.innerHeight - 96) element.scrollIntoView({ block: 'center', behavior: scrollBehavior() });
   }));
 }
 

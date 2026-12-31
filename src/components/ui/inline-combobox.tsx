@@ -252,14 +252,14 @@ const InlineComboboxContent = ({
         align={align}
         side={side}
         collisionAvoidance={{ side: 'none', align: 'shift' }}
-        className="z-500 outline-none"
+        className="z-(--z-index-menu) outline-none"
         sideOffset={sideOffset}
       >
         <Combobox.Popup
           ref={popupRef}
           className={cn(
-            'z-500 max-h-[min(340px,var(--available-height))] w-[300px] scroll-py-1 overflow-y-auto overscroll-contain',
-            native ? 'native-menu' : 'rounded-lg border border-border/70 bg-popover p-1 text-popover-foreground shadow-lg',
+            'z-(--z-index-menu) max-h-[min(340px,var(--available-height))] w-[min(300px,calc(100vw-2rem))] scroll-py-1 overflow-y-auto overscroll-contain',
+            native ? 'native-menu' : 'surface-floating p-1',
             // A short fade only: no scale or slide, so the menu does not jump while you type.
             'transition-opacity duration-100 data-[starting-style]:opacity-0 data-[ending-style]:opacity-0 motion-reduce:transition-none',
             className
@@ -274,7 +274,7 @@ const InlineComboboxContent = ({
 };
 
 const comboboxItemVariants = cva(
-  'relative flex h-8 select-none items-center rounded-md px-1.5 text-foreground text-sm outline-none [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
+  'relative flex h-8 select-none items-center rounded-md px-1.5 text-foreground text-ui outline-none [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
   {
     defaultVariants: {
       interactive: true,

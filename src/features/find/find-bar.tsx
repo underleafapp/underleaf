@@ -1,3 +1,4 @@
+import { scrollBehavior } from "@/lib/motion"
 import { Input } from '@/components/ui/input';
 import { IconButton } from '@/components/ui/icon-button';
 import { Button } from '@/components/ui/button';
@@ -73,7 +74,7 @@ function FindBarBody() {
       const match = currentMatches(editor)[index]
       // A match in a caption or an equation has no text range: its block is shown instead.
       const current = match?.field ? blockElement(editor, match.path) : FIND_HIGHLIGHTS ? currentFindRange()?.startContainer.parentElement : document.querySelector(".ul-find-current")
-      current?.scrollIntoView({ block: "center", behavior: "smooth" })
+      current?.scrollIntoView({ block: "center", behavior: scrollBehavior() })
     })
     return () => cancelAnimationFrame(frame)
   }, [editor, query, caseSensitive, index, total, byMeaning])

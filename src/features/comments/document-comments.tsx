@@ -82,7 +82,7 @@ export function DocumentComments({ path, className, rightInset = 0 }: { path: st
         >
           <ChatCircleTextIcon className="size-4" />
           {openCount > 0 && (
-            <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-brand px-1 text-center text-2xs leading-4 text-brand-foreground">{openCount}</span>
+            <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-brand-solid px-1 text-center text-2xs leading-4 text-brand-ink">{openCount}</span>
           )}
         </PopoverTrigger>
         <PopoverContent align="end" className="max-h-[75vh] w-[min(22rem,92vw)] overflow-auto rounded-xl p-3 text-ui wrap-anywhere">

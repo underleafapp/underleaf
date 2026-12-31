@@ -22,7 +22,7 @@ const buttonVariants = cva(
           "bg-destructive/10 text-destructive hover:bg-destructive/20 active:bg-destructive/25 focus-visible:ring-destructive/30 dark:bg-destructive/20 dark:hover:bg-destructive/30",
         /* The main call to action on a screen: the only button in the accent. Rounded like the platform's own push buttons, as every other button. */
         brand:
-          "bg-brand text-brand-foreground hover:bg-brand/90 active:bg-brand/85",
+          "bg-brand-solid text-brand-ink hover:bg-brand-hover active:bg-brand-pressed",
         link: "text-foreground underline-offset-4 hover:underline",
       },
       size: {

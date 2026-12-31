@@ -117,7 +117,15 @@ function Foundations() {
     </Sample>
     <Sample title="Edges and elevation">
       <div className="surface-group p-4">Group</div><div className="surface-inset p-4">Inset</div>
-      <div className="native-toolbar"><Button variant="ghost" size="sm">Toolbar</Button></div>
+      <div className="native-toolbar flex max-w-full flex-wrap">
+        {['Text', 'Lists', 'Insert', 'More', 'Ask Chipi'].map(label => <Button key={label} variant="ghost" size="sm">{label}</Button>)}
+      </div>
+      <div className="native-menu">
+        <div className="native-menu-row flex items-center" data-highlighted="">Undo <span data-menu-hint>⌘Z</span></div>
+        <div className="native-menu-row flex items-center">Redo</div>
+      </div>
+      <div className="ul-sheet bg-background p-3 text-foreground">Light paper <Button size="sm" variant="brand">Keep</Button></div>
+      <div className="ul-sheet bg-background p-3 text-foreground" data-dark-paper="">Dark paper <Button size="sm" variant="brand">Keep</Button></div>
       <div className="surface-floating p-4">Popover</div><div className="surface-panel p-4">Dialog</div>
     </Sample>
     <Sample title="Chipi">
@@ -172,11 +180,18 @@ export default function Playground() {
   // Portals share the preview theme. Never write the person's saved preferences.
   useLayoutEffect(() => {
     const root = document.documentElement;
+    const classes = ['desktop-app', 'dark', 'os-win'].map(name => [name, root.classList.contains(name)] as const);
+    const original = root.dataset.accent;
     root.classList.add('desktop-app');
     root.classList.toggle('dark', dark);
     root.classList.toggle('os-win', platform === 'win');
     if (accent === 'orange') delete root.dataset.accent;
     else root.dataset.accent = accent;
+    return () => {
+      for (const [name, enabled] of classes) root.classList.toggle(name, enabled);
+      if (original === undefined) delete root.dataset.accent;
+      else root.dataset.accent = original;
+    };
   }, [accent, dark, platform]);
   return <TooltipProvider>
     <div className="flex h-dvh flex-col bg-desk text-ui text-foreground md:flex-row">
@@ -186,6 +201,7 @@ export default function Playground() {
       </nav>
       <main className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
         <header className="flex flex-wrap items-center gap-4 border-b border-line px-5 py-3">
+          <span className="text-xs text-muted-foreground">Platform preview uses local fonts</span>
           <Segmented label="Platform" className="w-56" value={platform} onChange={setPlatform}
             options={[{ value: 'mac', label: 'macOS' }, { value: 'win', label: 'Windows' }, { value: 'linux', label: 'Linux' }]} />
           <div role="radiogroup" aria-label="Accent" className="flex gap-2">{ACCENTS.map(option =>

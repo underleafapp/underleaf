@@ -152,7 +152,7 @@ function PopoverContent({
       <PopoverPrimitive.Positioner
         data-slot="popover-positioner"
         // Above editor content that sets its own z-index (table cells do).
-        className="z-50"
+        className="z-(--z-index-menu)"
         anchor={positioningAnchor}
         align={align}
         alignOffset={alignOffset}
@@ -165,7 +165,7 @@ function PopoverContent({
         <PopoverPrimitive.Popup
           data-slot="popover-content"
           className={cn(
-            "z-50 w-72 surface-floating p-3 duration-150 outline-none motion-reduce:animate-none motion-reduce:transition-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+            "z-(--z-index-menu) w-72 max-w-[calc(100vw-1rem)] surface-floating p-3 duration-150 outline-none motion-reduce:animate-none motion-reduce:transition-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
             className
           )}
           render={render}

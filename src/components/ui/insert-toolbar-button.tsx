@@ -1,3 +1,4 @@
+import { scrollBehavior } from "@/lib/motion"
 import { MagnifyingGlassIcon, PlusIcon } from '@underleaf/document-export/product-icons';
 import { Popover, PopoverContent, PopoverTrigger } from './popover';
 import { ToolbarButton } from './toolbar';
@@ -22,7 +23,7 @@ function showPageStart(selector: string) {
   // Later than the menu's own close, which hands the focus back to its button.
   window.setTimeout(() => {
     const opener = document.querySelector(selector);
-    opener?.closest('[data-underleaf-editor-scroll]')?.scrollTo({ top: 0, behavior: 'smooth' });
+    opener?.closest('[data-underleaf-editor-scroll]')?.scrollTo({ top: 0, behavior: scrollBehavior() });
     opener?.querySelector<HTMLElement>('[contenteditable="plaintext-only"], [contenteditable="true"]')?.focus({ preventScroll: true });
   }, 200);
 }
@@ -204,7 +205,7 @@ export function InsertToolbarButton() {
                   e.currentTarget.closest('[data-insert-picker]')?.querySelector('button')?.click();
                 }
               }}
-              className="min-w-0 flex-1 bg-transparent text-ui outline-none"
+              className="min-w-0 flex-1 bg-transparent text-ui ui-focus"
             />
           </div>
           <div key={search} className="min-h-0 overflow-y-auto overscroll-contain pb-2">
