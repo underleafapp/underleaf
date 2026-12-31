@@ -105,14 +105,15 @@ pub fn sanitize_mermaid_result(raw: &str) -> String {
     static CLOSE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^\s*(`{3,}|~{3,}|`)\s*$").expect("pattern"));
     let out = raw.trim();
     let Some(open) = OPEN.captures(out) else { return out.to_string() };
-    let mut body = out[open.get(0).unwrap().end()..].to_string();
+    let Some(whole) = open.get(0) else { return out.to_string() };
+    let mut body = out[whole.end()..].to_string();
     if let Some(close) = CLOSE.find(&body) {
         body.truncate(close.start());
-    } else {
-        let marker = open.get(1).unwrap().as_str();
-        let ch = marker.chars().next().unwrap();
+    } else if let Some(marker) = open.get(1).map(|m| m.as_str())
+        && let Some(ch) = marker.chars().next()
+    {
         let min = if marker.len() > 1 { 2 } else { 1 };
-        let trailing = Regex::new(&format!(r"{}{{{},}}\s*$", regex::escape(&ch.to_string()), min)).unwrap();
+        let trailing = Regex::new(&format!(r"{}{{{},}}\s*$", regex::escape(&ch.to_string()), min)).expect("valid trailing fence regex");
         body = trailing.replace(&body, "").to_string();
     }
     body.trim().to_string()
@@ -387,13 +388,13 @@ pub fn run_inline_ai(request: &InlineAiRequest, mut complete: impl FnMut(&str) -
         return Err(InlineAiError::new(400, "Describe what you want"));
     }
     let context = request.context.as_deref();
-    let structured = matches!(context, Some("table" | "chart"));
-    if structured && !text.is_empty() {
+    let structured = context.filter(|c| matches!(*c, "table" | "chart"));
+    if let Some(ctx) = structured && !text.is_empty() {
         let valid = serde_json::from_str::<Value>(text).ok().and_then(|v| v.as_object().cloned()).is_some_and(|m| {
-            if context == Some("table") { parse_table(&m).is_ok() } else { parse_chart(&m).is_ok() }
+            if ctx == "table" { parse_table(&m).is_ok() } else { parse_chart(&m).is_ok() }
         });
         if !valid {
-            return Err(InlineAiError::new(400, format!("Invalid {} data", context.unwrap())));
+            return Err(InlineAiError::new(400, format!("Invalid {ctx} data")));
         }
     }
     let instructions = [if action == "custom" { custom } else { base }, context_instruction(context.unwrap_or("text"))]
@@ -403,8 +404,7 @@ pub fn run_inline_ai(request: &InlineAiRequest, mut complete: impl FnMut(&str) -
         .collect::<Vec<_>>()
         .join("\n\n");
     let ask = |complete: &mut dyn FnMut(&str) -> Result<String, String>, prompt: &str| complete(prompt).map_err(|e| InlineAiError::new(502, e));
-    if structured {
-        let context = context.unwrap();
+    if let Some(context) = structured {
         let mut prompt = inline_ai_prompt(&instructions, text);
         let mut last = String::new();
         for _ in 0..MAX_STRUCTURED_ATTEMPTS {

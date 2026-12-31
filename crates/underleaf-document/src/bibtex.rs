@@ -365,14 +365,14 @@ fn convert_entry(kind: &str, key: &str, fields: &Fields, diagnostics: &mut Vec<B
         let Some(issue) = check(&schema, &Value::Object(candidate.clone())) else {
             return Some(Value::Object(in_schema_order(&candidate)));
         };
-        let first = issue.path.first().map(String::as_str);
-        if issue.path.is_empty() || matches!(first, Some("key" | "type" | "title")) {
+        let Some(first) = issue.path.first().map(String::as_str).filter(|name| !matches!(*name, "key" | "type" | "title")) else {
+            let first = issue.path.first().map(String::as_str);
             let missing = first == Some("title") && !candidate.contains_key("title");
             let what = if missing { "Entry has no title".to_string() } else { format!("Entry is invalid ({}: {})", if issue.path.is_empty() { "entry".to_string() } else { issue.path.join(".") }, issue.message) };
             c.diagnostic("bibtex-invalid-entry", "error", format!("{what}; it was skipped."));
             return None;
-        }
-        let name = first.unwrap().to_string();
+        };
+        let name = first.to_string();
         candidate.shift_remove(&name);
         c.diagnostic("bibtex-invalid-field", "warning", format!("Field \"{name}\" was dropped: {}.", issue.message));
     }
@@ -394,7 +394,8 @@ pub fn parse_bibtex(source: &str) -> BibtexParseResult {
     let mut rest = source;
     let mut recovering = false;
     while let Some(start) = RECORD_START.captures(rest) {
-        rest = &rest[start.get(0).unwrap().end()..];
+        let Some(whole) = start.get(0) else { break };
+        rest = &rest[whole.end()..];
         let Some(kind) = start.get(1).map(|m| m.as_str().to_ascii_lowercase()) else { continue };
         let close = if &start[2] == "(" { b')' } else { b'}' };
         let comment = kind == "comment";

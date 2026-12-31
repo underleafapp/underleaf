@@ -164,7 +164,9 @@ fn strip_styling(node: &mut Value, kept: &HashSet<String>, dropped: &mut Vec<Str
 fn is_empty_paragraph(node: &Value) -> bool {
     is_element(node)
         && node["type"] == "p"
-        && node["children"].as_array().unwrap().iter().all(|c| is_leaf(c) && crate::js::js_trim(c["text"].as_str().unwrap()).is_empty())
+        && node["children"].as_array().is_some_and(|children| {
+            children.iter().all(|c| is_leaf(c) && c["text"].as_str().is_some_and(|t| crate::js::js_trim(t).is_empty()))
+        })
 }
 
 pub struct DesignPolicyResult {
@@ -326,12 +328,12 @@ fn heading_level(kind: &str) -> Option<usize> {
 
 fn plain_text(node: &Value) -> String {
     if is_leaf(node) {
-        return if node.get("code").is_some_and(truthy) { String::new() } else { node["text"].as_str().unwrap().to_string() };
+        return if node.get("code").is_some_and(truthy) { String::new() } else { node["text"].as_str().unwrap_or_default().to_string() };
     }
     if !is_element(node) || node["type"] == "code_block" {
         return String::new();
     }
-    node["children"].as_array().unwrap().iter().map(plain_text).collect()
+    node["children"].as_array().map(Vec::as_slice).unwrap_or_default().iter().map(plain_text).collect()
 }
 
 fn truthy(v: &Value) -> bool {
@@ -346,13 +348,15 @@ fn truthy(v: &Value) -> bool {
 
 fn leaf_stats(node: &Value, total: &mut usize, bold: &mut usize) {
     if is_leaf(node) {
-        let len = utf16_len(js_trim(node["text"].as_str().unwrap()));
+        let len = utf16_len(js_trim(node["text"].as_str().unwrap_or_default()));
         *total += len;
         if node.get("bold").is_some_and(truthy) {
             *bold += len;
         }
-    } else if is_element(node) {
-        for child in node["children"].as_array().unwrap() {
+    } else if is_element(node)
+        && let Some(children) = node["children"].as_array()
+    {
+        for child in children {
             leaf_stats(child, total, bold);
         }
     }
@@ -364,7 +368,7 @@ fn nested_heading_levels(node: &Value) -> Vec<usize> {
             if !is_element(child) {
                 continue;
             }
-            match heading_level(child["type"].as_str().unwrap()) {
+            match child["type"].as_str().and_then(heading_level) {
                 Some(l) => out.push(l),
                 None => visit(child["children"].as_array(), out),
             }
@@ -385,9 +389,9 @@ pub fn design_issues(content: &[Value], publishing: Option<&Map<String, Value>>)
     let (mut last_level, mut callout_run, mut callouts, mut blank_run) = (0usize, 0usize, 0usize, 0usize);
     let blocks: Vec<&Value> = content.iter().filter(|n| is_element(n)).collect();
     for (index, node) in blocks.iter().enumerate() {
-        let kind = node["type"].as_str().unwrap();
+        let Some(kind) = node["type"].as_str() else { continue };
         let text = plain_text(node);
-        let children = node["children"].as_array().unwrap();
+        let children = node["children"].as_array().map(Vec::as_slice).unwrap_or_default();
         if let Some(level) = heading_level(kind) {
             let trimmed = js_trim(&text);
             if trimmed.is_empty() {
@@ -406,7 +410,7 @@ pub fn design_issues(content: &[Value], publishing: Option<&Map<String, Value>>)
                 add(&mut issues, node, "design-heading-emoji", "Emoji in a heading; polished documents leave them out.".into(), "info");
             }
             let next = blocks.get(index + 1);
-            let next_level = next.and_then(|n| heading_level(n["type"].as_str().unwrap()));
+            let next_level = next.and_then(|n| n["type"].as_str()).and_then(heading_level);
             if !trimmed.is_empty() && (next.is_none() || next_level.is_some_and(|nl| nl <= level)) {
                 add(&mut issues, node, "design-empty-section", "Heading has no content under it.".into(), "warning");
             }
@@ -476,7 +480,7 @@ pub fn design_issues(content: &[Value], publishing: Option<&Map<String, Value>>)
         }
         if kind == "table" {
             let first_row = children.iter().find(|c| is_element(c));
-            let columns = first_row.map_or(0, |r| r["children"].as_array().unwrap().iter().filter(|c| is_element(c)).count());
+            let columns = first_row.and_then(|r| r["children"].as_array()).map_or(0, |cells| cells.iter().filter(|c| is_element(c)).count());
             if columns > Limits::TABLE_COLUMNS {
                 add(&mut issues, node, "design-table-wide", format!("Table has {columns} columns and won't fit the page; keep {} or fewer or split it.", Limits::TABLE_COLUMNS), "warning");
             }

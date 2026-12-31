@@ -223,10 +223,11 @@ impl Brief {
                     .highlight
                     .as_ref()
                     .is_some_and(|h| h.chars().count() <= 280)
+                    && let Some(node) = highlight.take()
                 {
                     content.push(columns(
                         std::mem::take(&mut chart),
-                        vec![highlight.take().unwrap()],
+                        vec![node],
                         46,
                     ));
                 } else if highlight.is_none()
@@ -313,9 +314,7 @@ fn prepare_with_id(value: &Value, first_id: Option<&Value>, defaults: &serde_jso
     let mut tried = 0;
     let has_columns = base["content"]
         .as_array()
-        .unwrap()
-        .iter()
-        .any(|b| b["type"] == "column_group");
+        .is_some_and(|items| items.iter().any(|b| b["type"] == "column_group"));
     for (stacked, tight) in [(false, false), (false, true), (true, false), (true, true)] {
         if stacked && !has_columns {
             break;

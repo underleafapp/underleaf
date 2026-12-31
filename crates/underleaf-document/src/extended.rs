@@ -272,7 +272,7 @@ fn field_kind(node_type: &str, field: &str) -> Option<Field> {
         "date" => (field == "date").then_some(Field::Known(|v| v.as_str().is_some_and(is_iso_date))),
         "footnoteDefinition" | "footnoteReference" | "footnoteInput" | "footnote" => (field == "identifier").then_some(Field::Known(short)),
         "drawing" => ["strokes", "shapes", "boardHeight", "caption", "width", "align"].contains(&field).then(|| match field {
-            "caption" | "width" | "align" => media_field(field, &["caption", "width", "align"]).unwrap(),
+            "caption" | "width" | "align" => media_field(field, &["caption", "width", "align"]).expect("known media field"),
             _ => Field::Pending,
         }),
         "barchart" => match field {
@@ -366,11 +366,11 @@ fn column_count(rows: &[&Value]) -> Option<usize> {
 fn has_stable_ids(value: &Value) -> bool {
     match value {
         Value::Object(map) => {
-            if map.get("type").is_some_and(Value::is_string) && map.get("children").is_some_and(Value::is_array) {
+            if map.get("type").is_some_and(Value::is_string) && let Some(children) = map.get("children").and_then(Value::as_array) {
                 if !map.get("id").and_then(Value::as_str).is_some_and(|s| !s.trim().is_empty()) {
                     return false;
                 }
-                return map["children"].as_array().unwrap().iter().all(has_stable_ids);
+                return children.iter().all(has_stable_ids);
             }
             true
         }
@@ -500,8 +500,7 @@ fn validate(operation: &Extended, state: &DocumentState) -> Option<String> {
             marks.keys().any(|k| !MARKS.contains(&k.as_str())).then(|| "A mark name is not supported by the native editor".into())
         }
         Extended::SetElementProperties { node_id, properties, unset } => {
-            let Some(node) = find_node(&state.content, node_id).filter(|n| n.get("type").is_some_and(Value::is_string)) else { return Some(format!("The element was not found: no block or inline element has the ID {node_id}")) };
-            let kind = node["type"].as_str().unwrap();
+            let Some(kind) = find_node(&state.content, node_id).and_then(|n| n.get("type")).and_then(Value::as_str) else { return Some(format!("The element was not found: no block or inline element has the ID {node_id}")) };
             if !editable(kind) {
                 return Some(format!("Element properties are not editable for {kind}"));
             }
@@ -548,7 +547,7 @@ fn validate(operation: &Extended, state: &DocumentState) -> Option<String> {
         }
         Extended::WrapTextInLink { node_id, path, start, end, link_id, url, .. } => {
             let Some(leaf) = text_leaf(state, node_id, path) else { return Some("The text leaf was not found".into()) };
-            let len = utf16_len(leaf["text"].as_str().unwrap());
+            let len = utf16_len(leaf["text"].as_str().unwrap_or_default());
             if start >= end || *end > len {
                 return Some("The link selection must be a non-empty range within the text leaf".into());
             }

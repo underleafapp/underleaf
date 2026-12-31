@@ -18,8 +18,8 @@ fn improves(before: &Printed, after: &Printed, target: Option<u64>) -> bool {
         || b["errors"].as_u64() > a["errors"].as_u64() || b["warnings"].as_u64() > a["warnings"].as_u64()
         || after.page_count > before.page_count { return false; }
     // A reduction in total warnings must never hide a new problem on another block.
-    let mut remaining: Vec<_> = a["issues"].as_array().unwrap().iter().collect();
-    for issue in b["issues"].as_array().unwrap() {
+    let mut remaining: Vec<_> = a["issues"].as_array().map(Vec::as_slice).unwrap_or_default().iter().collect();
+    for issue in b["issues"].as_array().map(Vec::as_slice).unwrap_or_default() {
         let Some(index) = remaining.iter().position(|old| old["code"] == issue["code"]
             && old["blockId"] == issue["blockId"] && old["severity"] == issue["severity"]) else { return false };
         remaining.swap_remove(index);
@@ -30,7 +30,7 @@ fn improves(before: &Printed, after: &Printed, target: Option<u64>) -> bool {
 fn proposals(doc: &UnderleafDocument, print: &Printed, target: Option<u64>) -> Vec<Vec<Value>> {
     let mut local = Vec::new();
     let mut compact = target.is_some_and(|n| print.page_count > n);
-    let issues = print.layout["quality"]["issues"].as_array().unwrap();
+    let issues = print.layout["quality"]["issues"].as_array().map(Vec::as_slice).unwrap_or_default();
     for issue in issues {
         let code = issue["code"].as_str().unwrap_or_default();
         compact |= matches!(code, "sparse-last-page" | "blank-page" | "large-gap" | "excessive-whitespace"
@@ -72,7 +72,10 @@ fn proposals(doc: &UnderleafDocument, print: &Printed, target: Option<u64>) -> V
 }
 
 fn simulate(doc: &UnderleafDocument, ops: &[Value]) -> Option<UnderleafDocument> {
-    let operations: Vec<_> = ops.iter().map(|o| (o["name"].as_str().unwrap().to_owned(), o["args"].as_object().unwrap().clone())).collect();
+    let operations: Vec<_> = ops
+        .iter()
+        .filter_map(|o| Some((o["name"].as_str()?.to_owned(), o["args"].as_object()?.clone())))
+        .collect();
     let before = doc.state();
     let next = apply_batch(&before, &operations).ok()?.state;
     if next == before || underleaf_document::design_policy::enforce_agent_design_policy(&before, &next).state != next { return None; }

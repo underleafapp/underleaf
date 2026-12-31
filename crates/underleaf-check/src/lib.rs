@@ -113,7 +113,7 @@ fn recursive_definition(tex: &str) -> Option<String> {
     let definition = DEFINITION.get_or_init(|| regex::Regex::new(r"\\(?:[gex]?def|(?:re)?newcommand\*?|providecommand)\s*\{?\s*\\([A-Za-z]+)\s*\}?(?:\[\d\])?[^{]*\{").unwrap());
     for found in definition.captures_iter(tex) {
         let name = &found[1];
-        let body_start = found.get(0).unwrap().end();
+        let Some(body_start) = found.get(0).map(|m| m.end()) else { continue };
         let mut depth = 1;
         let mut end = body_start;
         let body = tex.as_bytes();

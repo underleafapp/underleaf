@@ -178,7 +178,8 @@ pub fn content_issues(nodes: &[(&Value, Option<&str>)], publishing: Option<&Map<
             let mut rest = text.as_str();
             while let Some(mark) = literal_footnote(rest) {
                 marks.push(mark[2..mark.len() - 1].to_string());
-                rest = &rest[rest.find(mark).unwrap() + mark.len()..];
+                let Some(pos) = rest.find(mark) else { break };
+                rest = &rest[pos + mark.len()..];
             }
             marks
         })
@@ -348,7 +349,7 @@ pub fn content_issues(nodes: &[(&Value, Option<&str>)], publishing: Option<&Map<
             out.push(issue("footnote-nested", "warning", format!("The footnote mark {mark} is inside another footnote; footnotes can't have notes of their own, so {mark} prints as typed and its note is left out of the PDF. Put that note's text in this footnote instead."), id));
         } else if let Some(mark) = literal_footnote(&leaves) {
             out.push(issue("footnote-literal", "warning", format!("The footnote mark {mark} has no footnote, so it prints as typed. Add its definition ([^label]: text) or remove the mark."), id));
-        } else if leaves.contains("^[") && leaves[leaves.find("^[").unwrap()..].contains(']') {
+        } else if let Some(at) = leaves.find("^[") && leaves[at..].contains(']') {
             out.push(issue("footnote-literal", "warning", "An inline note `^[…]` prints as typed. Write it as a footnote: a mark [^1] in the text and its definition `[^1]: text` on its own line.".into(), id));
         }
         let mut bad: Vec<char> = leaves.chars().filter(|c| (c.is_control() && !matches!(c, '\n' | '\t')) || matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')).collect();

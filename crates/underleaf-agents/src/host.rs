@@ -153,7 +153,7 @@ impl Host {
                     builder.permissions(std::fs::Permissions::from_mode(0o700));
                 }
                 data = builder.prefix("underleaf-").tempdir_in(root).map_err(|e| e.to_string())?;
-                Some(data.path().file_name().unwrap().to_string_lossy().into_owned())
+                Some(data.path().file_name().ok_or("Temporary directory has no name.")?.to_string_lossy().into_owned())
             }
             _ => return Err("Expected an ACP agent.".into()),
         };

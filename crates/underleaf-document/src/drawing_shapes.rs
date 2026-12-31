@@ -485,9 +485,8 @@ fn fit_label(label: &str, size: f64, room: Option<f64>) -> (String, f64) {
     let chars: Vec<char> = label.chars().collect();
     let spaces: Vec<usize> = chars.iter().enumerate().filter(|(_, c)| **c == ' ').map(|(i, _)| i).collect();
     let mut text = label.to_string();
-    if !spaces.is_empty() {
-        let middle = chars.len() as f64 / 2.0;
-        let cut = *spaces.iter().min_by(|a, b| ((**a as f64 - middle).abs()).partial_cmp(&(**b as f64 - middle).abs()).unwrap()).unwrap();
+    let middle = chars.len() as f64 / 2.0;
+    if let Some(&cut) = spaces.iter().min_by(|a, b| ((**a as f64 - middle).abs()).total_cmp(&(**b as f64 - middle).abs())) {
         text = format!("{}\n{}", chars[..cut].iter().collect::<String>(), chars[cut + 1..].iter().collect::<String>());
     }
     let width = text.split('\n').map(|r| text_width(r, size)).fold(0.0, f64::max);

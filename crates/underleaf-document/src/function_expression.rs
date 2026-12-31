@@ -334,7 +334,7 @@ impl Parser {
         }
     }
     fn call(&mut self, name: &str) -> R {
-        let &(_, func, min, max) = FUNCTIONS.iter().find(|f| f.0 == name).unwrap();
+        let Some(&(_, func, min, max)) = FUNCTIONS.iter().find(|f| f.0 == name) else { return Err(format!("Unknown name “{name}”.")) };
         if !self.is_op('(') {
             if min > 1 {
                 return Err(format!("{name} needs parentheses: {name}(a, b)."));

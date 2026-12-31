@@ -86,8 +86,8 @@ fn token_issue(token: &str, value: &Value) -> Option<String> {
     if let Some(issue) = check(&schema, value) {
         return Some(issue.message);
     }
-    if token == "bodyFont" && value.as_str().is_some_and(|id| !body_fonts().contains(&id)) {
-        return Some(format!("{} is a display face: use it as headingFont only", value.as_str().unwrap()));
+    if token == "bodyFont" && let Some(id) = value.as_str() && !body_fonts().contains(&id) {
+        return Some(format!("{id} is a display face: use it as headingFont only"));
     }
     None
 }
@@ -113,7 +113,7 @@ pub fn overrides_schema() -> S {
                 let schema = match *name {
                     // The refine on bodyFont is checked apart from the enum.
                     "bodyFont" => S::Enum(body_fonts()),
-                    other => token_schema(other).unwrap(),
+                    other => token_schema(other).expect("style token has schema"),
                 };
                 (*name, schema, true)
             })

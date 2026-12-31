@@ -49,8 +49,8 @@ impl Editor {
         let page: Vec<&Entry> = all.iter().filter(|e| before.is_none_or(|b| e.version < b)).take(limit).collect();
         let more = page.last().is_some_and(|last| all.iter().any(|e| e.version < last.version));
         let mut out = json!({ "currentVersion": all.first().map_or(0, |e| e.version), "versions": page.iter().map(|e| editor_version(e)).collect::<Vec<_>>() });
-        if more {
-            out["nextCursor"] = json!(page.last().unwrap().version.to_string());
+        if more && let Some(last) = page.last() {
+            out["nextCursor"] = json!(last.version.to_string());
         }
         Ok(out)
     }

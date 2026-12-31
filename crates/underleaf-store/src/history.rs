@@ -210,7 +210,9 @@ pub fn record_version(file: &Path, input: &RecordInput) -> Result<Entry> {
         && (now - started).whole_milliseconds() <= EDITOR_SESSION_MS
     {
         let replaced = Entry { created_at: iso(now), file_digest: digest, object: store_object(file, input.bytes)?, ..head.clone() };
-        *entries.last_mut().unwrap() = replaced.clone();
+        if let Some(slot) = entries.last_mut() {
+            *slot = replaced.clone();
+        }
         rewrite_log(file, &entries)?;
         // Avoid scanning the entire objects/ directory on every coalesced autosave: only the replaced object can be orphaned.
         if head.object != replaced.object {

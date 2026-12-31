@@ -483,5 +483,5 @@ const ENTRY_KEYS: &[&str] = &[
 
 /// `ENTRY_NODE_DATA_SCHEMA`.
 pub fn entry_node() -> S {
-    object(ENTRY_KEYS.iter().map(|k| (*k, entry_field(k).unwrap(), *k != "kind")).collect())
+    object(ENTRY_KEYS.iter().map(|k| (*k, entry_field(k).expect("entry field has schema"), *k != "kind")).collect())
 }

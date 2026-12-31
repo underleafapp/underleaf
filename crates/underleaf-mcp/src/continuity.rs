@@ -34,7 +34,9 @@ pub fn starters(input: Map<String, Value>) -> Result<Value, AgentError> {
         .iter()
         .map(|s| {
             let mut summary = s.clone();
-            summary.as_object_mut().unwrap().remove("markdown");
+            if let Some(obj) = summary.as_object_mut() {
+                obj.remove("markdown");
+            }
             summary
         })
         .collect::<Vec<_>>();
