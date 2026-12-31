@@ -39,10 +39,18 @@ Import directly from `src/components/ui`. Editor and application controls use th
 
 Use `surface-group` to group related properties, `surface-inset` for a raised item, `ui-composer` for draft and chat inputs, `surface-floating` for pickers, `surface-panel` for dialogs and `shadow-page` only for paper. Avoid stacking multiple outlines and shadows.
 
+## Interaction and accessibility
+
+- Desktop follows the system accent by default; the site starts orange. Keep `brand` for decoration. Pair `brand-solid`, `brand-hover` and `brand-pressed` with `brand-ink` for filled actions. Use the same solid color for menu highlights except on Windows, where the highlight is neutral. Verify 4.5:1 contrast for normal text and 3:1 for meaningful non-text indicators. Give recovery instructions and errors at least `text-xs` and readable ink. Faint text is for redundant metadata.
+- Use `ui-field` for compact and multiline inputs, `ui-source` for source editors and `ui-inline-field` for short in-document controls. Keep a visible keyboard indicator on the field or its single-purpose container. Most toolbar actions are 28px tall and menu rows at least 24px. Windows uses 32px actions, 30px rows and 8px surfaces. Provider logos and specialized diagrams such as `CellBorderIcon` may use local artwork.
+- Reserve word count, zoom and at least 12px at either edge before positioning the dock. Shorten labels first, then wrap groups. Give review navigation its own row on narrow desks. The dock owns styles, lists, alignment, line height, indentation, insert and history. The selection bar owns marks, text size, links and comments. Show Ask Chipi by the selection when one exists and in the dock otherwise. A demo may show fewer commands; keep this split, working actions and keyboard access.
+- Use the named `--z-index-*` levels for tools, coach, menu, modal, spotlight and guide. Menus and dialogs share a level so a portalled child can appear above its parent. Constrain floating surfaces to the viewport, scroll long lists, support Escape and restore keyboard focus.
+- Keep one ongoing activity indicator per task. Use quiet status text elsewhere. Use `scrollBehavior()` for programmatic navigation. Provide opaque materials for reduced transparency.
+
 ## Review a change
 
 1. Exercise hover, pressed, active, disabled, busy, invalid and keyboard focus states where applicable. Check Tab, arrow keys, Escape and focus restoration.
-2. Check a 300px inspector and a wide window. Check both sidebar sides, long text, both themes and reduced motion. Compare the same controls across the launcher, editor and settings.
+2. Check a 300px inspector, a short landscape viewport and a wide window. Check desk widths just above and below 420, 600 and 960px. Exercise both sidebar sides, long text, all accents, opposite paper and app themes, reduced motion and reduced transparency. Compare the same controls across the launcher, editor and settings.
 3. Keep specialized drag, editing and radio behavior local when a primitive would lose it. Add shared control variants in one place. Avoid new copies under `ui/plate`.
 4. Run `bun run typecheck`, `bun run test:run`, `bun run build`, `bun run check:architecture` and `bun run check:bundle`. With the desktop shell and engine built, run `cd e2e && bunx playwright test design-system.spec.ts sidebar.spec.ts --workers=1` for real-window checks and inspector screenshots.
 

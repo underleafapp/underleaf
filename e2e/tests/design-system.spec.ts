@@ -1,5 +1,92 @@
 import { test, expect, h, p } from "../support/app"
 
+test("the dock clears zoom and Ask Chipi supports keyboard dismissal", async ({ app, electron, page }) => {
+  await app.open([p("Short document")], "compact.underleaf", "continuous")
+  const dock = page.getByRole("toolbar", { name: "Editing toolbar" })
+  const desktop = await electron.app.browserWindow(page)
+  const original = await desktop.evaluate(win => ({ bounds: win.getBounds(), minimum: win.getMinimumSize() }))
+  try {
+    const panel = page.getByRole("complementary", { name: "Document panel" })
+    if (await panel.isVisible()) await page.getByRole("button", { name: "Sidebar" }).click()
+    await desktop.evaluate(win => win.setMinimumSize(300, 400))
+    for (const width of [320, 420, 600, 960]) {
+      await desktop.evaluate((win, width) => win.setContentSize(width, 660), width)
+      await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width)
+      const zoom = page.getByRole("group", { name: "Zoom", exact: true })
+      await expect(zoom).toHaveCount(width < 420 ? 0 : 1)
+      await expect.poll(async () => {
+        const bar = await dock.boundingBox()
+        const buttons = width < 420 ? null : await zoom.boundingBox()
+        return !!bar && bar.x >= 11 && bar.x + bar.width <= (buttons?.x ?? width)
+      }).toBe(true)
+      expect(await dock.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+    await dock.getByRole("button", { name: "Ask Chipi" }).click()
+    const prompt = page.getByRole("form", { name: "Ask Chipi" })
+    await expect(prompt.getByRole("textbox")).toBeFocused()
+    await page.keyboard.press("Escape")
+    await expect(prompt).toHaveCount(0)
+  } finally {
+    await desktop.evaluate((win, { bounds, minimum }) => {
+      win.setMinimumSize(minimum[0], minimum[1])
+      win.setBounds(bounds)
+    }, original)
+  }
+})
+
+test("primary actions and menu highlights meet AA across themes and system accents", async ({ app, page }) => {
+  await app.open([p("Contrast")], "contrast.underleaf", "continuous")
+  const failures = await page.evaluate(() => {
+    const root = document.documentElement
+    const saved = [root.className, root.dataset.accent, root.style.getPropertyValue("--os-accent")] as const
+    const fixture = document.createElement("div")
+    fixture.innerHTML = `<button class="bg-brand-solid text-brand-ink">Action</button>
+      <div class="native-menu"><div class="native-menu-row" data-highlighted>Item</div></div>`
+    document.body.append(fixture)
+    const button = fixture.querySelector("button")!
+    const row = fixture.querySelector<HTMLElement>(".native-menu-row")!
+    const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!
+    const luminance = (color: string) => {
+      ctx.clearRect(0, 0, 1, 1)
+      ctx.fillStyle = color
+      ctx.fillRect(0, 0, 1, 1)
+      const pixel = ctx.getImageData(0, 0, 1, 1).data
+      if (pixel[3] !== 255) throw new Error(`Expected opaque color, got ${color}`)
+      return [0.2126, 0.7152, 0.0722].reduce((sum, weight, i) => {
+        const channel = pixel[i] / 255
+        return sum + weight * (channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4)
+      }, 0)
+    }
+    const failures: string[] = []
+    try {
+      root.classList.remove("os-win")
+      for (const dark of [true, false]) {
+        root.classList.toggle("dark", dark)
+        const system = Array.from({ length: 36 }, (_, i) => `hsl(${i * 10} 100% 50%)`)
+        for (const accent of ["orange", "red", "pink", "purple", "blue", "teal", "green", "graphite", "#fff", "#000", "#ff0", "#0ff", ...system]) {
+          root.dataset.accent = /^[#]|^hsl/.test(accent) ? "system" : accent
+          root.style.setProperty("--os-accent", accent)
+          for (const state of ["solid", "hover", "pressed", "menu"]) {
+            button.style.backgroundColor = state === "solid" ? "" : `var(--brand-${state})`
+            const style = getComputedStyle(state === "menu" ? row : button)
+            const a = luminance(style.color), b = luminance(style.backgroundColor)
+            const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+            if (ratio < 4.5) failures.push(`${dark}/${accent}/${state}: ${ratio}`)
+          }
+        }
+      }
+    } finally {
+      fixture.remove()
+      root.className = saved[0]
+      if (saved[1] === undefined) delete root.dataset.accent
+      else root.dataset.accent = saved[1]
+      root.style.setProperty("--os-accent", saved[2])
+    }
+    return failures
+  })
+  expect(failures).toEqual([])
+})
+
 test("the inspector, Agent, and Find share usable controls", async ({ app, page }, testInfo) => {
   await app.open({ title: "Field notes", content: [h(1, "The shape of a river"), p("A bend begins where the current meets softer ground."), h(2, "Observations"), p("On the outside bank, the current is fastest.")] }, "field-notes.underleaf", "continuous")
   const dock = page.getByRole("toolbar", { name: "Editing toolbar" })

@@ -1,5 +1,6 @@
 import { readFile, readdir } from "node:fs/promises"
 import { gzipSync } from "node:zlib"
+import { riskySelectors } from "./check-editor-selectors.mjs"
 
 // Hard gzip size gates for the public shell, the initial editor closure
 // (excluding interaction-only lazy chunks), and global CSS.
@@ -36,7 +37,12 @@ const shellBytes = sumGzip(closure(byFile, shellEntries))
 const editorBytes = sumGzip(closure(byFile, editorRoots).filter((asset) => !LAZY_EDITOR_FEATURES.test(asset.name)))
 
 const cssFiles = (await readdir("dist/assets")).filter((name) => /^index-.*\.css$/.test(name))
-const cssBytes = (await Promise.all(cssFiles.map(async (name) => gzipSync(await readFile(`dist/assets/${name}`)).byteLength)))
+const cssBytes = (await Promise.all(cssFiles.map(async (name) => {
+  const css = await readFile(`dist/assets/${name}`, "utf8")
+  const failures = riskySelectors(css)
+  if (failures.length) throw new Error(`Expensive editor selectors in ${name}: ${failures.join(", ")}`)
+  return gzipSync(css).byteLength
+})))
   .reduce((total, bytes) => total + bytes, 0)
 
 const checks = [
