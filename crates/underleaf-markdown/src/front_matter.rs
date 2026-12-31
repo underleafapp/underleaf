@@ -588,8 +588,8 @@ pub fn split_front_matter(markdown: &str) -> Split {
         None => None,
         Some(Yaml::Str(s)) => {
             let t = js_trim(s);
-            if t.len() <= 3 && !t.is_empty() && t.chars().all(|c| c.is_ascii_digit()) && t.parse::<u32>().is_ok_and(|n| n >= 1) {
-                Some(Some(t.parse().unwrap()))
+            if t.len() <= 3 && !t.is_empty() && t.chars().all(|c| c.is_ascii_digit()) && let Ok(n) = t.parse::<u32>() && n >= 1 {
+                Some(Some(n))
             } else if ["", "none", "null", "false", "~"].contains(&t.to_lowercase().as_str()) {
                 Some(None)
             } else {

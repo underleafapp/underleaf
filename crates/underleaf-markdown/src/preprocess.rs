@@ -237,17 +237,18 @@ fn scan_lines(source: &str, fences: &mut Vec<CapturedFence>, declared: &mut Hash
                 let info = open[3].trim().to_string();
                 let captured = if open[1].is_empty() {
                     CAPTURED_LANGUAGE.captures(&info).and_then(|c| {
-                        let rest = &info[c.get(0).unwrap().end()..];
+                        let rest = &info[c.get(0)?.end()..];
                         (rest.is_empty() || rest.starts_with(char::is_whitespace) || rest.starts_with('{')).then(|| (c[1].to_lowercase(), rest.trim_start().to_string()))
                     })
                 } else {
                     None
                 };
+                let marker_char = marker.chars().next().unwrap_or('`');
                 let mut end = index + 1;
                 let mut closing_id: Option<String> = None;
                 while end < lines.len() {
                     if let Some(close) = FENCE_CLOSER.captures(lines[end]) {
-                        if close[1].starts_with(marker.chars().next().unwrap()) && close[1].len() >= marker.len() {
+                        if close[1].starts_with(marker_char) && close[1].len() >= marker.len() {
                             closing_id = close.get(2).map(|m| m.as_str().to_string());
                             break;
                         }
@@ -273,7 +274,7 @@ fn scan_lines(source: &str, fences: &mut Vec<CapturedFence>, declared: &mut Hash
                     index = end.min(lines.len() - 1) + 1;
                     continue;
                 }
-                fence = Some((marker.chars().next().unwrap(), marker.len()));
+                fence = Some((marker_char, marker.len()));
                 out.push(line.to_string());
                 index += 1;
                 continue;
@@ -282,7 +283,7 @@ fn scan_lines(source: &str, fences: &mut Vec<CapturedFence>, declared: &mut Hash
         if let Some(one) = MATH_ONE_LINE.captures(line) {
             let inner = if one.get(2).is_some() { None } else { MATH_INNER_ID.captures(&one[1]) };
             let body = match &inner {
-                Some(m) => &one[1][..m.get(0).unwrap().start()],
+                Some(m) => m.get(0).map_or(&one[1], |whole| &one[1][..whole.start()]),
                 None => &one[1],
             };
             out.extend(["$$".to_string(), body.trim().to_string(), "$$".to_string()]);

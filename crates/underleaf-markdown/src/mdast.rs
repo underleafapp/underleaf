@@ -180,9 +180,11 @@ fn paragraph<'a>(n: &'a AstNode<'a>) -> Vec<Value> {
     let total = children.len();
     for (index, child) in children.into_iter().enumerate() {
         if kind_of(&child) == Some("img") {
-            if let Some(text) = inline.last().and_then(|c| c.get("text")).and_then(Value::as_str) {
+            if let Some(last) = inline.last_mut()
+                && let Some(text) = last.get("text").and_then(Value::as_str)
+            {
                 let trimmed = text.trim_end().to_string();
-                inline.last_mut().unwrap()["text"] = Value::String(trimmed);
+                last["text"] = Value::String(trimmed);
             }
             if !inline.is_empty() {
                 flush(&mut inline, &mut elements);
@@ -397,10 +399,10 @@ fn split_footnote_definitions(markdown: &str) -> (Vec<Definition>, Vec<Segment>)
         if line.len() - trimmed.len() <= 3 {
             let run = trimmed.chars().take_while(|c| *c == '`' || *c == '~').count();
             let marker = trimmed.chars().next();
-            if run >= 3 && matches!(marker, Some('`' | '~')) {
+            if run >= 3 && let Some(marker) = marker && matches!(marker, '`' | '~') {
                 match fence {
-                    Some((ch, len)) if marker == Some(ch) && run >= len && trimmed[run..].trim().is_empty() => fence = None,
-                    None => fence = Some((marker.unwrap(), run)),
+                    Some((ch, len)) if marker == ch && run >= len && trimmed[run..].trim().is_empty() => fence = None,
+                    None => fence = Some((marker, run)),
                     _ => {}
                 }
             }
@@ -421,8 +423,8 @@ fn split_footnote_definitions(markdown: &str) -> (Vec<Definition>, Vec<Segment>)
                         }
                         break;
                     }
-                    if continuation.starts_with("    ") || continuation.starts_with('\t') {
-                        body.push(continuation.strip_prefix("    ").or_else(|| continuation.strip_prefix('\t')).unwrap().to_string());
+                    if let Some(stripped) = continuation.strip_prefix("    ").or_else(|| continuation.strip_prefix('\t')) {
+                        body.push(stripped.to_string());
                         next += 1;
                         continue;
                     }

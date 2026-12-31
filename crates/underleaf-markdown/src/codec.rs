@@ -34,9 +34,11 @@ fn normalize_children(children: &[Value]) -> Vec<Value> {
     let mut result: Vec<Value> = vec![];
     for child in children {
         if let (Some(Value::Object(last)), Value::Object(new)) = (result.last_mut(), child) {
-            if last.get("text").is_some_and(Value::is_string) && new.get("text").is_some_and(Value::is_string) && marks_equal(last, new) {
-                let joined = format!("{}{}", last["text"].as_str().unwrap(), new["text"].as_str().unwrap());
-                last.insert("text".into(), Value::String(joined));
+            if let Some(a) = last.get("text").and_then(Value::as_str)
+                && let Some(b) = new.get("text").and_then(Value::as_str)
+                && marks_equal(last, new)
+            {
+                last.insert("text".into(), Value::String(format!("{a}{b}")));
                 continue;
             }
         }

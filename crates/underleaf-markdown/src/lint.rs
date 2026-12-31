@@ -36,8 +36,10 @@ fn in_fence(fence: &mut Option<(char, usize, usize)>, index: usize, line: &str) 
         }
         return true;
     }
-    if let Some(m) = found {
-        *fence = Some((m[1].chars().next().unwrap(), m[1].len(), index));
+    if let Some(m) = found
+        && let Some(ch) = m[1].chars().next()
+    {
+        *fence = Some((ch, m[1].len(), index));
         return true;
     }
     false
@@ -70,8 +72,9 @@ pub fn unwrap_figure_divs(markdown: &str) -> String {
         }
         let open = lines.get(start).and_then(|l| FENCE.captures(l));
         let mut end = start + 1;
-        if let Some(open) = &open {
-            let marker = open[1].chars().next().unwrap();
+        if let Some(open) = &open
+            && let Some(marker) = open[1].chars().next()
+        {
             while end < lines.len() {
                 if let Some(c) = FENCE.captures(lines[end]) {
                     if c[1].starts_with(marker) && c[1].len() >= open[1].len() {

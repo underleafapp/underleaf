@@ -332,7 +332,7 @@ fn markdown_matches(state: &DocumentState, find: &str, node_id: Option<&str>) ->
     let in_syntax: Vec<bool> = found.iter().map(|f| SYNTAX_NAMES.iter().any(|re| within(re, &f.m))).collect();
     if in_syntax.iter().any(|s| !s) {
         let mut syntax = in_syntax.into_iter();
-        found.retain(|_| !syntax.next().unwrap());
+        found.retain(|_| !syntax.next().unwrap_or(false));
     }
     (source, spans, found)
 }
@@ -425,7 +425,9 @@ const FRONT_MATTER_TEXT: [&str; 3] = ["title", "subtitle", "abstract"];
 fn set_front_fields(state: &DocumentState, front: &Map<String, Value>, fields: &[&str], find: &str, replace: &str) -> OpRequest {
     let mut updated = front.clone();
     for k in fields {
-        updated.insert((*k).into(), Value::String(front[*k].as_str().unwrap().replace(find, replace)));
+        if let Some(value) = front.get(*k).and_then(Value::as_str) {
+            updated.insert((*k).into(), Value::String(value.replace(find, replace)));
+        }
     }
     let mut publishing = state.publishing.clone();
     publishing.insert("frontMatter".into(), Value::Object(updated));
@@ -457,7 +459,7 @@ pub fn expand_replace_text(state: &DocumentState, args: &ReplaceTextArgs) -> Res
     let front: Option<&Map<String, Value>> = if args.node_id.is_none() { state.publishing.get("frontMatter").and_then(Value::as_object) } else { None };
     let front_fields: Vec<&str> = front.map(|f| FRONT_MATTER_TEXT.iter().copied().filter(|k| f.get(*k).and_then(Value::as_str).is_some_and(|s| s.contains(find.as_str()))).collect()).unwrap_or_default();
     let leaf_total: usize = leaves.iter().map(|l| l.count).sum();
-    let total = leaf_total + front.map_or(0, |f| front_fields.iter().map(|k| count_of(f[*k].as_str().unwrap(), find)).sum());
+    let total = leaf_total + front.map_or(0, |f| front_fields.iter().filter_map(|k| f.get(*k)?.as_str()).map(|s| count_of(s, find)).sum());
 
     let writes_markdown = adds_markdown(find, replace);
     if let Some((operations, count)) = markdown_replacement(state, args)? {

@@ -104,13 +104,15 @@ fn is_structural(map: &Json) -> bool {
 
 fn series_fields(series: Value) -> Value {
     let Value::Object(mut next) = series else { return series };
-    if next.get("name").is_some_and(Value::is_string) && !next.contains_key("label") {
-        let name = next.shift_remove("name").unwrap();
+    if next.get("name").is_some_and(Value::is_string) && !next.contains_key("label")
+        && let Some(name) = next.shift_remove("name")
+    {
         next.insert("label".into(), name);
     }
     for alias in ["values", "y", "points_y"] {
-        if next.get(alias).is_some_and(Value::is_array) && !next.contains_key("data") {
-            let v = next.shift_remove(alias).unwrap();
+        if next.get(alias).is_some_and(Value::is_array) && !next.contains_key("data")
+            && let Some(v) = next.shift_remove(alias)
+        {
             next.insert("data".into(), v);
         }
     }
@@ -135,8 +137,8 @@ fn entry_strings(value: &mut Value, depth: usize) {
         Value::Array(items) => items.iter_mut().for_each(|item| entry_strings(item, depth + 1)),
         Value::Object(map) => {
             for (key, item) in map.iter_mut() {
-                if key == "tags" && item.as_array().is_some_and(|tags| tags.iter().all(Value::is_string)) {
-                    let joined: Vec<&str> = item.as_array().unwrap().iter().filter_map(Value::as_str).collect();
+                if key == "tags" && let Some(tags) = item.as_array() && tags.iter().all(Value::is_string) {
+                    let joined: Vec<&str> = tags.iter().filter_map(Value::as_str).collect();
                     *item = Value::String(joined.join(", "));
                 } else {
                     entry_strings(item, depth + 1);
@@ -160,20 +162,21 @@ fn lenient_chart(body: &Json) -> (Json, Option<String>) {
         fields.shift_remove("type");
     }
     for key in ["type", "kind"] {
-        if fields.get(key).and_then(Value::as_str).is_some_and(|s| underleaf_document::constants::chart_types().contains(&s)) && !fields.contains_key("chartType") {
-            let v = fields.shift_remove(key).unwrap();
+        if fields.get(key).and_then(Value::as_str).is_some_and(|s| underleaf_document::constants::chart_types().contains(&s)) && !fields.contains_key("chartType")
+            && let Some(v) = fields.shift_remove(key)
+        {
             fields.insert("chartType".into(), v);
         }
     }
     for (from, to) in CHART_RENAMES {
-        if fields.contains_key(from) && !fields.contains_key(to) {
-            let v = fields.shift_remove(from).unwrap();
+        if !fields.contains_key(to) && let Some(v) = fields.shift_remove(from) {
             fields.insert(to.into(), v);
         }
     }
     for (from, to) in [("legend", "showLegend"), ("grid", "showGrid")] {
-        if fields.get(from).is_some_and(Value::is_boolean) && !fields.contains_key(to) {
-            let v = fields.shift_remove(from).unwrap();
+        if fields.get(from).is_some_and(Value::is_boolean) && !fields.contains_key(to)
+            && let Some(v) = fields.shift_remove(from)
+        {
             fields.insert(to.into(), v);
         }
     }
@@ -311,8 +314,9 @@ fn normalize_plot_aliases(fields: &mut Json) {
                         o.insert("expression".into(), e);
                     }
                 }
-                if o.get("name").is_some_and(Value::is_string) && !o.contains_key("label") {
-                    let name = o.shift_remove("name").unwrap();
+                if o.get("name").is_some_and(Value::is_string) && !o.contains_key("label")
+                    && let Some(name) = o.shift_remove("name")
+                {
                     o.insert("label".into(), name);
                 }
                 Value::Object(o)
@@ -436,8 +440,9 @@ pub fn parse_visual_fence(kind: &str, fence: &CapturedFence) -> VisualFence {
                 return reject("The plot fence holds plot fields only (no id, type or children); put the ID in the fence info as {#id}.".into(), "json");
             }
             for alias in ["series", "curves"] {
-                if !fields.contains_key("functions") && fields.get(alias).is_some_and(Value::is_array) {
-                    let v = fields.shift_remove(alias).unwrap();
+                if !fields.contains_key("functions") && fields.get(alias).is_some_and(Value::is_array)
+                    && let Some(v) = fields.shift_remove(alias)
+                {
                     fields.insert("functions".into(), v);
                 }
             }
@@ -450,7 +455,7 @@ pub fn parse_visual_fence(kind: &str, fence: &CapturedFence) -> VisualFence {
             if let Some(issue) = check(&plot_node(), &Value::Object(node.clone())) {
                 return reject(invalid_message("plot", &issue), "json");
             }
-            let bad = node["functions"].as_array().unwrap().iter().filter_map(|f| f["expression"].as_str()).find_map(|e| compile_expression(e).err().map(|err| (e.to_string(), err)));
+            let bad = node["functions"].as_array().map(Vec::as_slice).unwrap_or_default().iter().filter_map(|f| f["expression"].as_str()).find_map(|e| compile_expression(e).err().map(|err| (e.to_string(), err)));
             if let Some((expression, error)) = bad {
                 return reject(format!("The plot function \"{expression}\" does not read: {error} It was kept as a code block."), "json");
             }

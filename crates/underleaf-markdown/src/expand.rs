@@ -363,7 +363,7 @@ struct Native {
 }
 
 fn update_publishing(working: &DocumentState, raw: &Map<String, Value>) -> Result<Native, String> {
-    let patch: &Map<String, Value> = if raw.len() == 1 && raw.get("publishing").is_some_and(Value::is_object) { raw["publishing"].as_object().unwrap() } else { raw };
+    let patch: &Map<String, Value> = if raw.len() == 1 && let Some(inner) = raw.get("publishing").and_then(Value::as_object) { inner } else { raw };
     let current = &working.publishing;
     let empty = Map::new();
     let current_front = current.get("frontMatter").and_then(Value::as_object).unwrap_or(&empty);
@@ -371,8 +371,9 @@ fn update_publishing(working: &DocumentState, raw: &Map<String, Value>) -> Resul
     let written: Option<Map<String, Value>> = patch.get("frontMatter").and_then(Value::as_object).map(|f| {
         if renamed_author {
             let mut rest = f.clone();
-            let author = rest.shift_remove("author").unwrap();
-            rest.insert("authors".into(), if author.is_array() { author } else { json!([author]) });
+            if let Some(author) = rest.shift_remove("author") {
+                rest.insert("authors".into(), if author.is_array() { author } else { json!([author]) });
+            }
             rest
         } else {
             f.clone()
@@ -477,8 +478,8 @@ fn native_for(working: &DocumentState, operation: &OpRequest, ids: &Ids, batch_i
     }
     if operation.name == "replaceText" {
         let args = ReplaceTextArgs {
-            find: operation.args["find"].as_str().unwrap().to_string(),
-            replace: operation.args["replace"].as_str().unwrap().to_string(),
+            find: operation.args["find"].as_str().ok_or("replaceText requires a string find argument.")?.to_string(),
+            replace: operation.args["replace"].as_str().ok_or("replaceText requires a string replace argument.")?.to_string(),
             all: operation.args.get("all").and_then(Value::as_bool).unwrap_or(false),
             node_id: node_id_arg(&operation.args, "nodeId")?,
         };
@@ -502,7 +503,16 @@ fn native_for(working: &DocumentState, operation: &OpRequest, ids: &Ids, batch_i
     let mut replaced: Vec<Value> = vec![];
     let anchor: Map<String, Value>;
     if operation.name == "replaceWithMarkdown" {
-        let node_ids: Vec<String> = operation.args["nodeIds"].as_array().unwrap().iter().map(|v| js_trim(v.as_str().unwrap()).to_string()).collect();
+        let node_ids: Vec<String> = operation.args["nodeIds"]
+            .as_array()
+            .ok_or("replaceWithMarkdown requires a nodeIds array.")?
+            .iter()
+            .filter_map(Value::as_str)
+            .map(|id| js_trim(id).to_string())
+            .collect();
+        if node_ids.is_empty() {
+            return Err("replaceWithMarkdown requires at least one nodeId.".into());
+        }
         let mut positions = Vec::new();
         for id in &node_ids {
             match content.iter().position(|n| n.get("id").and_then(Value::as_str) == Some(id)) {
@@ -517,18 +527,17 @@ fn native_for(working: &DocumentState, operation: &OpRequest, ids: &Ids, batch_i
         replaced = positions.iter().map(|p| content[*p].clone()).collect();
         removed = replaced.iter().map(|n| n["id"].as_str().unwrap_or("").to_string()).collect();
         excluded = collect_element_ids(&replaced);
-        let (first, last) = (positions[0], *positions.last().unwrap());
+        let (first, last) = (positions[0], *positions.last().expect("non-empty positions"));
         remaining = content.iter().enumerate().filter(|(i, _)| *i < first || *i > last).map(|(_, n)| n.clone()).collect();
         let before = first.checked_sub(1).and_then(|i| content.get(i)).and_then(|n| n.get("id")).and_then(Value::as_str).filter(|s| !s.is_empty());
         let after = content.get(last + 1).and_then(|n| n.get("id")).and_then(Value::as_str).filter(|s| !s.is_empty());
-        anchor = match (before, after) {
-            (Some(b), _) => json!({ "afterId": b }),
-            (None, Some(a)) => json!({ "beforeId": a }),
-            _ => json!({}),
+        let mut a = Map::new();
+        match (before, after) {
+            (Some(b), _) => { a.insert("afterId".into(), b.into()); }
+            (None, Some(after_id)) => { a.insert("beforeId".into(), after_id.into()); }
+            _ => {}
         }
-        .as_object()
-        .unwrap()
-        .clone();
+        anchor = a;
     } else {
         let mut a = Map::new();
         if let Some(after) = node_id_arg(&operation.args, "afterId")?.filter(|s| !s.is_empty()) {
@@ -596,7 +605,9 @@ fn native_for(working: &DocumentState, operation: &OpRequest, ids: &Ids, batch_i
         args.extend(chunk_anchor.clone());
         operations.push(OpRequest { name: "insertNodes".into(), args });
         chunk_anchor = Map::new();
-        chunk_anchor.insert("afterId".into(), chunk.last().unwrap()["id"].clone());
+        if let Some(last) = chunk.last() {
+            chunk_anchor.insert("afterId".into(), last["id"].clone());
+        }
     }
     for bibtex in &parsed.bibtex_imports {
         operations.push(OpRequest { name: "importBibtex".into(), args: json!({ "bibtex": bibtex }).as_object().cloned().unwrap_or_default() });

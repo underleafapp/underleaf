@@ -48,7 +48,7 @@ pub fn parse_div_attributes(text: &str) -> Option<DivAttributes> {
     let mut values: Vec<(String, String)> = vec![];
     let mut rest = text;
     while let Some(caps) = TOKEN.captures(rest) {
-        let whole = caps.get(0).unwrap();
+        let whole = caps.get(0)?;
         if let Some(class) = caps.get(1) {
             if kind.is_some() || !is_div_class(class.as_str()) {
                 return None;
@@ -60,11 +60,11 @@ pub fn parse_div_attributes(text: &str) -> Option<DivAttributes> {
             }
             id = Some(found.as_str().to_string());
         } else {
-            let key = caps.get(3).unwrap().as_str();
+            let key = caps.get(3)?.as_str();
             if values.iter().any(|(k, _)| k == key) {
                 return None;
             }
-            let decoded: String = serde_json::from_str(caps.get(4).unwrap().as_str()).ok()?;
+            let decoded: String = serde_json::from_str(caps.get(4)?.as_str()).ok()?;
             if decoded.is_empty() {
                 return None;
             }
@@ -109,9 +109,10 @@ pub fn div_closes(lines: &[&str]) -> std::collections::HashMap<usize, usize> {
             }
             continue;
         }
-        if let Some(found) = FENCE_OPEN.captures(line) {
-            let run = &found[1];
-            fence = Some((run.chars().next().unwrap(), run.len()));
+        if let Some(found) = FENCE_OPEN.captures(line)
+            && let Some(ch) = found[1].chars().next()
+        {
+            fence = Some((ch, found[1].len()));
             continue;
         }
         if let Some(opener) = DIV_OPENER.captures(line) {

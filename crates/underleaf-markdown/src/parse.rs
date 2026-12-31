@@ -71,17 +71,17 @@ static ORDERED_TASK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^ {0,3}
 static TOKEN_PATTERN: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!("{CITE_OPEN}(\\d+){CITE_CLOSE}|[ \\t]*{ID_OPEN}([^{ID_CLOSE}]*){ID_CLOSE}")).unwrap());
 static ONLY_ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"^\s*{ID_OPEN}([^{ID_CLOSE}]*){ID_CLOSE}\s*$")).unwrap());
 static ONLY_FENCE: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"^\s*{FENCE_OPEN}(\d+){FENCE_CLOSE}\s*$")).unwrap());
-static CITATION_KEY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[!$&'()*+\-./0-9:;<=>?@A-Z\[\]^_`a-z|]{1,128}$").unwrap());
+static CITATION_KEY: LazyLock<Regex> = LazyLock::new(|| Regex::new(underleaf_document::constants::citation_key_pattern()).expect("valid citation key regex"));
 static SUPPLEMENT_BEFORE_REF: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"(?i)(^|[\s(]){SUPPLEMENT_WORDS}[ \t\u{{a0}}~]+$")).unwrap());
 static META_ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?:^|\s)\{#([^\s{}\\]{1,256})\}\s*$").unwrap());
 static TABLE_CAPTION_AFTER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:Table:|:\s)").unwrap());
 
 const MAX_ID_LENGTH: usize = 256;
 const OPAQUE_TYPES: [&str; 4] = ["code_block", "code_line", "inline_equation", "equation"];
-const KNOWN_TYPES: &[&str] = &[
-    "p", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "code_block", "code_line", "table", "tr", "td", "th", "img", "hr", "equation", "inline_equation", "a", "callout", "theorem", "column_group", "column", "toc", "pagebreak", "barchart",
-    "plot", "drawing", "mermaid", "terminal", "entry", "bibliography", "cite", "ref", "footnoteDefinition", "footnoteReference", "date", "mention", "li", "lic", "file", "audio", "video", "media_embed", "toggle", "code_syntax", "footnote", "footnoteInput",
-];
+
+fn is_known_type(t: &str) -> bool {
+    t == "mention" || underleaf_document::constants::element_types().contains(&t)
+}
 
 fn text_leaf(text: &str, like: Option<&Json>) -> Value {
     let mut map = Json::new();
@@ -186,8 +186,10 @@ fn drop_supplement_word(result: &mut [Value]) {
     if last.get("code") == Some(&Value::Bool(true)) {
         return;
     }
-    if let Some(m) = SUPPLEMENT_BEFORE_REF.captures(text) {
-        let keep = m.get(0).unwrap().start() + m.get(1).unwrap().len();
+    if let Some(m) = SUPPLEMENT_BEFORE_REF.captures(text)
+        && let (Some(whole), Some(prefix)) = (m.get(0), m.get(1))
+    {
+        let keep = whole.start() + prefix.len();
         let trimmed = text[..keep].to_string();
         last.insert("text".into(), trimmed.into());
     }
@@ -211,7 +213,7 @@ fn resolve_children(children: Vec<Value>, resolver: &mut Resolver) -> Vec<Value>
             }
             let mut cursor = 0;
             for m in TOKEN_PATTERN.captures_iter(text) {
-                let whole = m.get(0).unwrap();
+                let Some(whole) = m.get(0) else { continue };
                 if whole.start() > cursor {
                     result.push(text_leaf(&text[cursor..whole.start()], Some(map)));
                 }
@@ -386,7 +388,7 @@ fn underleaf_fence(fence: &CapturedFence, diagnostics: &mut Vec<Diagnostic>) -> 
     let nodes: Vec<Value> = items
         .into_iter()
         .map(|node| match node {
-            Value::Object(mut m) if m.get("type").and_then(Value::as_str).is_some_and(|t| KNOWN_TYPES.contains(&t)) && !m.contains_key("children") => {
+            Value::Object(mut m) if m.get("type").and_then(Value::as_str).is_some_and(is_known_type) && !m.contains_key("children") => {
                 m.insert("children".into(), json!([{ "text": "" }]));
                 Value::Object(m)
             }
@@ -416,7 +418,7 @@ fn id_from_meta(node: &mut Json) -> Option<String> {
     }
     let meta = node.get("meta")?.as_str()?.to_string();
     let m = META_ID.captures(&meta)?;
-    let rest = meta[..m.get(0).unwrap().start()].trim().to_string();
+    let rest = meta[..m.get(0)?.start()].trim().to_string();
     if rest.is_empty() {
         node.shift_remove("meta");
     } else {
@@ -434,7 +436,7 @@ fn div_error(message: &str) -> Diagnostic {
 }
 
 fn div_entry(fence: &CapturedFence, resolver: &mut Resolver, context: &ParseContext, imports: &mut Vec<String>, parent: Option<&str>) -> Entry {
-    let DivAttributes { kind, id, values } = parse_div_attributes(&fence.info).unwrap();
+    let DivAttributes { kind, id, values } = parse_div_attributes(&fence.info).expect("div fence validated by preprocessor");
     let inner = preprocess_markdown(&fence.body);
     let mut known = resolver.known_ids.clone();
     known.extend(inner.declared_ids.iter().cloned());
@@ -560,8 +562,9 @@ fn classify(raw: Vec<Value>, pre: &Preprocessed, resolver: &mut Resolver, contex
         let Value::Object(original) = original else { continue };
         let children: Vec<Value> = original.get("children").and_then(Value::as_array).cloned().unwrap_or_default();
         let sole: Option<String> = if original.get("type").and_then(Value::as_str) == Some("p") && children.len() == 1 { children[0].get("text").and_then(Value::as_str).map(String::from) } else { None };
-        if let Some(caps) = sole.as_deref().and_then(|s| ONLY_FENCE.captures(s)) {
-            let fence = &pre.fences[caps[1].parse::<usize>().unwrap()];
+        if let Some(caps) = sole.as_deref().and_then(|s| ONLY_FENCE.captures(s))
+            && let Some(fence) = caps[1].parse::<usize>().ok().and_then(|i| pre.fences.get(i))
+        {
             match fence.kind.as_str() {
                 "div" => entries.push(div_entry(fence, resolver, context, imports, parent)),
                 "bibtex" => {
@@ -657,9 +660,13 @@ fn merge_table_captions(entries: Vec<Entry>) -> Vec<Entry> {
         let text = caption_text(entries[index].as_ref());
         let following = caption_text(entries.get(index + 1).and_then(|e| e.as_ref()));
         let third_is_table = entries.get(index + 2).is_some_and(is_table);
-        if is_table(&entries[index]) && !entries[index].as_ref().unwrap().node.contains_key("caption") && TABLE_CAPTION_AFTER.is_match(&following) && !third_is_table {
-            let mut table = entries[index].take().unwrap();
-            let next = entries[index + 1].take().unwrap();
+        if is_table(&entries[index])
+            && entries[index].as_ref().is_some_and(|e| !e.node.contains_key("caption"))
+            && TABLE_CAPTION_AFTER.is_match(&following)
+            && !third_is_table
+            && let Some(mut table) = entries[index].take()
+            && let Some(next) = entries[index + 1].take()
+        {
             let caption = following.trim_start_matches("Table").trim_start_matches(':').trim().to_string();
             let caption = caption.trim().to_string();
             if !caption.is_empty() {
@@ -676,10 +683,12 @@ fn merge_table_captions(entries: Vec<Entry>) -> Vec<Entry> {
             index += 2;
             continue;
         }
-        if entries.get(index + 1).is_some_and(is_table) && text.starts_with("Table:") {
+        if entries.get(index + 1).is_some_and(is_table)
+            && text.starts_with("Table:")
+            && let Some(entry) = entries[index].take()
+            && let Some(mut table) = entries[index + 1].take()
+        {
             let caption = text.trim_start_matches("Table:").trim().to_string();
-            let entry = entries[index].take().unwrap();
-            let mut table = entries[index + 1].take().unwrap();
             if caption.is_empty() {
                 table.node.shift_remove("caption");
             } else {
@@ -698,7 +707,9 @@ fn merge_table_captions(entries: Vec<Entry>) -> Vec<Entry> {
             index += 2;
             continue;
         }
-        result.push(entries[index].take().unwrap());
+        if let Some(entry) = entries[index].take() {
+            result.push(entry);
+        }
         index += 1;
     }
     result

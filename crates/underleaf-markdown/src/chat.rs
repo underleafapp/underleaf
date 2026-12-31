@@ -29,7 +29,7 @@ fn replace_in_prose(source: &str, pattern: &Regex, replace: &dyn Fn(&Found, &str
     let mut from = 0;
     while from <= masked.len() {
         let Some(caps) = pattern.captures_at(&masked, from) else { break };
-        let whole = caps.get(0).unwrap();
+        let Some(whole) = caps.get(0) else { break };
         let (start, end) = (whole.start(), whole.end());
         // A match that swallowed a masked (opaque) region is not plain prose.
         if source[start..end] != *whole.as_str() {

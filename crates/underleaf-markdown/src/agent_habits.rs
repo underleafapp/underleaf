@@ -48,9 +48,9 @@ pub fn drop_manual_heading_numbers(nodes: &mut [Value], numbering: bool) -> Vec<
             continue;
         }
         let Some(leaf) = first_text_mut(node) else { continue };
-        let text = leaf["text"].as_str().unwrap();
+        let Some(text) = leaf["text"].as_str() else { continue };
         let Some(m) = HEADING_NUMBER.captures(text) else { continue };
-        let whole = m.get(0).unwrap();
+        let Some(whole) = m.get(0) else { continue };
         if text[whole.end()..].chars().next().is_none() {
             continue;
         }
@@ -64,8 +64,8 @@ pub fn drop_manual_heading_numbers(nodes: &mut [Value], numbering: bool) -> Vec<
         }
         let node = &mut nodes[i];
         let id = node.get("id").and_then(Value::as_str).unwrap_or("").to_string();
-        let leaf = first_text_mut(node).unwrap();
-        let text = leaf["text"].as_str().unwrap()[len..].to_string();
+        let Some(leaf) = first_text_mut(node) else { continue };
+        let Some(text) = leaf["text"].as_str().map(|t| t[len..].to_string()) else { continue };
         leaf["text"] = Value::String(text);
         fixed.push(id);
     }
@@ -114,7 +114,7 @@ fn children_at<'a>(node: &'a mut Value, path: &[usize]) -> &'a mut Vec<Value> {
     for &i in path {
         current = &mut current["children"][i];
     }
-    current["children"].as_array_mut().unwrap()
+    current["children"].as_array_mut().expect("container node has children array")
 }
 
 /// A proof prints its own QED mark; drops one the agent typed at the end.
