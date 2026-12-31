@@ -4,6 +4,10 @@
   "type": "module",
   "dependencies": {
     "anser": "^2.4.0",
+    "colord": "^2.14.1",
+    "d3-scale": "^4.0.3",
+    "d3-shape": "^3.2.1",
+    "escape-html": "^1.0.3",
     "string-width": "^8"
   },
   "exports": {
@@ -35,5 +39,10 @@
     "./divider-style": "./src/divider-style.ts",
     "./table-elements-static": "./src/table-elements-static.tsx",
     "./print/*": "./src/print/*.ts"
+  },
+  "devDependencies": {
+    "@types/d3-scale": "^4.0.9",
+    "@types/d3-shape": "^3.2.0",
+    "@types/escape-html": "^1.0.4"
   }
 }

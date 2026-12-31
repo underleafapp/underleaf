@@ -23,6 +23,7 @@
   "dependencies": {
     "@underleaf/contracts": "workspace:*",
     "citeproc": "2.5.0",
+    "colord": "^2.14.1",
     "zod": "^4.4.3"
   }
 }

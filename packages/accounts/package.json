@@ -1,5 +1,11 @@
 {
   "name": "@underleaf/accounts",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "escape-html": "^1.0.3"
+  },
+  "devDependencies": {
+    "@types/escape-html": "^1.0.4"
+  }
 }
