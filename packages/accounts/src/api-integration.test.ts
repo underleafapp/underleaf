@@ -295,10 +295,13 @@ describe.skipIf(!sqlite)("accounts and share links API", () => {
     expect(html).toContain("<title>Q3 &lt;script&gt;alert(1)&lt;/script&gt; &quot;plan&quot; · Underleaf</title>")
     expect(html).not.toContain("<script>alert(1)")
     expect(html).toContain('<meta property="og:description" content="Shared by Ada with Underleaf">')
+    expect(html).toContain(`<meta property="og:image" content="${ORIGIN}/opengraph-image.png">`)
+    expect(html).toContain('<meta name="twitter:card" content="summary_large_image">')
     expect(html.match(/<title>/g)).toHaveLength(1)
     const policy = page.headers.get("Content-Security-Policy")!
     expect(policy).toMatch(/^script-src 'self' 'wasm-unsafe-eval' 'sha256-[A-Za-z0-9+/=]+'/)
     const missing = await sharePage(new Request(`${ORIGIN}/s/AAAAAAAAAAAAAAAA`), env, shell, "AAAAAAAAAAAAAAAA")
     expect(missing.status).toBe(404)
+    expect(await missing.text()).toContain('<meta name="twitter:card" content="summary">')
   })
 })

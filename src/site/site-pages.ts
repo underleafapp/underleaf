@@ -11,9 +11,16 @@ import { blogPostMarkdown, helpGuideMarkdown } from "@/site/site-markdown"
 
 export const SITE_URL = "https://underleaf.xyz"
 export const SITE_NAME = "Underleaf"
+export const TWITTER_HANDLE = "@underleafapp"
 export const GITHUB_URL = "https://github.com/underleafapp/underleaf"
 export const RELEASES_URL = `${GITHUB_URL}/releases/latest`
-export const SOCIAL_IMAGE = { url: `${SITE_URL}/underleafthumb.jpg`, width: 1200, height: 712, alt: "The Underleaf editor with a finished page and Chipi beside it" }
+export const SOCIAL_IMAGE = {
+  url: `${SITE_URL}/opengraph-image.png`,
+  type: "image/png",
+  width: 1200,
+  height: 630,
+  alt: "Underleaf — Document tool for every agent",
+}
 
 export const TAGLINE = "The document tool for every agent."
 export const SUMMARY = "Underleaf is the free, open source document tool for every AI agent. Ask Claude, Codex, Cursor or any other agent for a report, a paper or a plan, and Underleaf turns it into a real document you can print as a PDF or share with a link. Documents are files on your computer, and the desktop app for Mac, Windows and Linux keeps them all in one place."
@@ -87,7 +94,7 @@ const ORGANIZATION: JsonLd = {
   url: SITE_URL,
   logo: `${SITE_URL}/underleaf-app-icon-512.png`,
   email: "support@underleaf.xyz",
-  sameAs: [GITHUB_URL],
+  sameAs: [GITHUB_URL, "https://x.com/underleafapp", "https://instagram.com/underleafapp"],
 }
 
 const WEBSITE: JsonLd = {
@@ -110,6 +117,7 @@ const APPLICATION: JsonLd = {
   applicationSubCategory: "Document editor",
   operatingSystem: "macOS, Windows, Linux",
   downloadUrl: RELEASES_URL,
+  releaseNotes: `${GITHUB_URL}/releases`,
   installUrl: `${SITE_URL}/install.sh`,
   image: SOCIAL_IMAGE.url,
   screenshot: SOCIAL_IMAGE.url,
@@ -165,8 +173,9 @@ export interface LegalText {
  * The pages. Legal pages are JSX, so the build script renders them to Markdown and passes
  * them in; everything else is plain data.
  */
-export function sitePages(legal: { privacy: LegalText; terms: LegalText }): SitePage[] {
+export function sitePages(legal: { privacy: LegalText; terms: LegalText; version?: string }): SitePage[] {
   const pages: SitePage[] = []
+  const application: JsonLd = legal.version ? { ...APPLICATION, softwareVersion: legal.version } : APPLICATION
 
   pages.push({
     path: "/",
@@ -175,7 +184,7 @@ export function sitePages(legal: { privacy: LegalText; terms: LegalText }): Site
     markdown: landingMarkdown(),
     markdownPath: "/index.md",
     ogType: "website",
-    jsonLd: graph(ORGANIZATION, WEBSITE, APPLICATION, {
+    jsonLd: graph(ORGANIZATION, WEBSITE, application, {
       "@type": "FAQPage",
       "@id": `${SITE_URL}/#faq`,
       mainEntity: FAQ_ITEMS.map((item) => ({ "@type": "Question", name: item.question, acceptedAnswer: { "@type": "Answer", text: item.answer } })),
@@ -195,7 +204,7 @@ export function sitePages(legal: { privacy: LegalText; terms: LegalText }): Site
     ].join("\n\n"),
     markdownPath: "/write.md",
     ogType: "website",
-    jsonLd: graph({ "@type": "WebApplication", name: "Underleaf in the browser", url: `${SITE_URL}/write`, applicationCategory: "BusinessApplication", operatingSystem: "Any", browserRequirements: "Requires JavaScript", isAccessibleForFree: true, offers: { "@type": "Offer", price: "0", priceCurrency: "USD" }, publisher: { "@id": `${SITE_URL}/#organization` } }),
+    jsonLd: graph({ "@type": "WebApplication", name: "Underleaf in the browser", description: "Try the Underleaf editor in your browser: write on the page as it will print, with headings, equations, tables and charts. No account, no install.", url: `${SITE_URL}/write`, image: SOCIAL_IMAGE.url, screenshot: SOCIAL_IMAGE.url, applicationCategory: "BusinessApplication", operatingSystem: "Any", browserRequirements: "Requires JavaScript", isAccessibleForFree: true, offers: { "@type": "Offer", price: "0", priceCurrency: "USD" }, publisher: { "@id": `${SITE_URL}/#organization` } }),
     section: "Product",
   })
 
@@ -222,7 +231,7 @@ export function sitePages(legal: { privacy: LegalText; terms: LegalText }): Site
       markdownPath: markdownPathOf(path),
       ogType: "article",
       jsonLd: graph(
-        { "@type": "TechArticle", headline: guide.title, description: guide.description, url: `${SITE_URL}${path}`, author: { "@id": `${SITE_URL}/#organization` }, publisher: { "@id": `${SITE_URL}/#organization` }, about: { "@id": `${SITE_URL}/#app` }, inLanguage: "en" },
+        { "@type": "TechArticle", headline: guide.title, description: guide.description, url: `${SITE_URL}${path}`, mainEntityOfPage: `${SITE_URL}${path}`, isPartOf: { "@id": `${SITE_URL}/#website` }, image: SOCIAL_IMAGE.url, author: { "@id": `${SITE_URL}/#organization` }, publisher: { "@id": `${SITE_URL}/#organization` }, about: { "@id": `${SITE_URL}/#app` }, inLanguage: "en" },
         breadcrumbs([SITE_NAME, "/"], ["Help", "/help"], [guide.title, path]),
       ),
       section: "Help",
@@ -253,14 +262,14 @@ export function sitePages(legal: { privacy: LegalText; terms: LegalText }): Site
       publishedTime: published,
       lastModified: published,
       jsonLd: graph(
-        { "@type": "BlogPosting", headline: post.title, description: post.excerpt, url: `${SITE_URL}${path}`, datePublished: published, image: SOCIAL_IMAGE.url, author: { "@id": `${SITE_URL}/#organization` }, publisher: { "@id": `${SITE_URL}/#organization` }, mainEntityOfPage: `${SITE_URL}${path}`, inLanguage: "en" },
+        { "@type": "BlogPosting", headline: post.title, description: post.excerpt, url: `${SITE_URL}${path}`, datePublished: published, dateModified: published, image: SOCIAL_IMAGE.url, author: { "@id": `${SITE_URL}/#organization` }, publisher: { "@id": `${SITE_URL}/#organization` }, mainEntityOfPage: `${SITE_URL}${path}`, inLanguage: "en" },
         breadcrumbs([SITE_NAME, "/"], ["Blog", "/blog"], [post.title, path]),
       ),
       section: "Blog",
     })
   }
 
-  pages.push(legalPage("/privacy", legal.privacy.title, "What leaves your computer when you use Underleaf (anonymous usage events, update checks) and how to turn it off. Your documents are never uploaded.", legal.privacy.markdown, legal.privacy.lastUpdated))
+  pages.push(legalPage("/privacy", legal.privacy.title, "What leaves your computer when you use Underleaf (share links, anonymous usage events, update checks) and how to turn it off.", legal.privacy.markdown, legal.privacy.lastUpdated))
   pages.push(legalPage("/terms", legal.terms.title, "The terms for using the Underleaf desktop app, command line, MCP server and website.", legal.terms.markdown, legal.terms.lastUpdated))
 
   return pages

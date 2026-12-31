@@ -2,16 +2,15 @@
  * The per-page HTML, sitemap, robots.txt and llms.txt that `scripts/build-site.tsx` writes
  * into `dist/` after the Vite build. Pure string functions, so they are tested without a build.
  */
+import escapeHtml from "escape-html"
 import { AGENT_CLI_INSTALL_PROMPT } from "@/lib/install-cli-commands"
-import { GITHUB_URL, INSTALL_MARKDOWN, RELEASES_URL, SITE_NAME, SITE_URL, SOCIAL_IMAGE, SUMMARY, TAGLINE, type SitePage } from "@/site/site-pages"
+import { GITHUB_URL, INSTALL_MARKDOWN, RELEASES_URL, SITE_NAME, SITE_URL, SOCIAL_IMAGE, SUMMARY, TAGLINE, TWITTER_HANDLE, type SitePage } from "@/site/site-pages"
+
+export { escapeHtml }
 
 export const HEAD_START = "<!-- site-head -->"
 export const HEAD_END = "<!-- /site-head -->"
 const ROOT = '<div id="root"></div>'
-
-export function escapeHtml(text: string): string {
-  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
-}
 
 export function canonicalUrl(path: string): string {
   return path === "/" ? `${SITE_URL}/` : `${SITE_URL}${path}`
@@ -38,12 +37,15 @@ export function pageHead(page: SitePage): string {
     meta("property", "og:title", page.title),
     meta("property", "og:description", page.description),
     meta("property", "og:image", SOCIAL_IMAGE.url),
+    meta("property", "og:image:type", SOCIAL_IMAGE.type),
     meta("property", "og:image:width", String(SOCIAL_IMAGE.width)),
     meta("property", "og:image:height", String(SOCIAL_IMAGE.height)),
     meta("property", "og:image:alt", SOCIAL_IMAGE.alt),
     meta("property", "og:locale", "en_US"),
     ...(page.publishedTime ? [meta("property", "article:published_time", page.publishedTime)] : []),
+    ...(page.ogType === "article" && page.lastModified ? [meta("property", "article:modified_time", page.lastModified)] : []),
     meta("name", "twitter:card", "summary_large_image"),
+    meta("name", "twitter:site", TWITTER_HANDLE),
     meta("name", "twitter:title", page.title),
     meta("name", "twitter:description", page.description),
     meta("name", "twitter:image", SOCIAL_IMAGE.url),

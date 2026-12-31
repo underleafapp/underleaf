@@ -58,7 +58,8 @@ const template = built.includes('<div class="site-static">') ? readFileSync(path
 // The desktop app serves the bare shell (apps/desktop/src/protocol.ts): no website head or text.
 write("app.html", template)
 
-const pages = sitePages({ privacy: legal(privacyDocument), terms: legal(termsDocument) })
+const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")) as { version?: string }
+const pages = sitePages({ privacy: legal(privacyDocument), terms: legal(termsDocument), version: pkg.version })
 const guides = agentGuides()
 
 // Latin subsets of the website's text face (Geist) and the landing's headline face (EB Garamond).

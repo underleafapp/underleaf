@@ -15,7 +15,7 @@ function legal(document: typeof privacyDocument) {
   return { title: document.title, lastUpdated: document.lastUpdated, markdown: proseHtmlToMarkdown(renderToStaticMarkup(createElement("div", null, document.content))) }
 }
 
-const pages = sitePages({ privacy: legal(privacyDocument), terms: legal(termsDocument) })
+const pages = sitePages({ privacy: legal(privacyDocument), terms: legal(termsDocument), version: "0.4.0" })
 const template = `<html><head><title>x</title>${HEAD_START}<title>Old</title>${HEAD_END}<script src="/assets/a.js"></script></head><body><div id="root"></div></body></html>`
 
 describe("site pages", () => {
@@ -42,7 +42,9 @@ describe("site pages", () => {
     const graph = landing.jsonLd[0]["@graph"] as Array<Record<string, unknown>>
     const faq = graph.find((node) => node["@type"] === "FAQPage")!
     expect((faq.mainEntity as unknown[]).length).toBe(FAQ_ITEMS.length)
-    expect(graph.some((node) => node["@type"] === "SoftwareApplication")).toBe(true)
+    const app = graph.find((node) => node["@type"] === "SoftwareApplication")!
+    expect(app.softwareVersion).toBe("0.4.0")
+    expect(app.image).toBe(`${SITE_URL}/opengraph-image.png`)
   })
 
   it("turns the legal pages into Markdown with their headings, lists and links", () => {
@@ -64,11 +66,20 @@ describe("site html", () => {
     const page = pages.find((entry) => entry.path === "/help/command-line")!
     const html = renderPage(template, page, "<h1>Command Line</h1>")
     expect(html).toContain(`<link rel="canonical" href="${SITE_URL}/help/command-line" />`)
+    expect(html).toContain(`<meta property="og:image" content="${SITE_URL}/opengraph-image.png" />`)
+    expect(html).toContain('<meta property="og:image:type" content="image/png" />')
+    expect(html).toContain('<meta property="og:image:width" content="1200" />')
+    expect(html).toContain('<meta property="og:image:height" content="630" />')
     expect(html).toContain('<meta name="twitter:card" content="summary_large_image" />')
+    expect(html).toContain('<meta name="twitter:site" content="@underleafapp" />')
     expect(html).toContain('type="application/ld+json"')
     expect(html).not.toContain("<title>Old</title>")
     expect(html).toContain('<div class="site-static">')
     expect(html).toContain('<script src="/assets/a.js"></script>')
+    const post = pages.find((entry) => entry.path === "/blog/underleaf-how-it-works")!
+    const postHead = pageHead(post)
+    expect(postHead).toContain(`<meta property="article:published_time" content="${post.publishedTime}" />`)
+    expect(postHead).toContain(`<meta property="article:modified_time" content="${post.lastModified}" />`)
   })
 
   it("keeps structured data from closing its script element", () => {

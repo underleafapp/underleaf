@@ -13,16 +13,32 @@ export async function sharePage(request: Request, env: Env, shell: string, id: s
   const url = new URL(request.url)
   const title = meta ? meta.title : "Link not found"
   const description = meta ? (meta.ownerName ? `Shared by ${meta.ownerName} with Underleaf` : "Shared with Underleaf") : "This link was turned off or never existed."
+  const imageUrl = `${url.origin}/opengraph-image.png`
   const tags = [
     `<title>${escapeHtml(title)} · Underleaf</title>`,
     `<meta name="description" content="${escapeHtml(description)}">`,
     `<meta name="robots" content="noindex">`,
     `<meta property="og:type" content="article">`,
     `<meta property="og:site_name" content="Underleaf">`,
+    `<meta property="og:locale" content="en_US">`,
     `<meta property="og:title" content="${escapeHtml(title)}">`,
     `<meta property="og:description" content="${escapeHtml(description)}">`,
     `<meta property="og:url" content="${escapeHtml(url.origin + url.pathname)}">`,
-    `<meta name="twitter:card" content="summary">`,
+    ...(meta
+      ? [
+          `<meta property="og:image" content="${escapeHtml(imageUrl)}">`,
+          `<meta property="og:image:type" content="image/png">`,
+          `<meta property="og:image:width" content="1200">`,
+          `<meta property="og:image:height" content="630">`,
+          `<meta property="og:image:alt" content="Underleaf — Document tool for every agent">`,
+          `<meta name="twitter:card" content="summary_large_image">`,
+          `<meta name="twitter:site" content="@underleafapp">`,
+          `<meta name="twitter:title" content="${escapeHtml(title)}">`,
+          `<meta name="twitter:description" content="${escapeHtml(description)}">`,
+          `<meta name="twitter:image" content="${escapeHtml(imageUrl)}">`,
+          `<meta name="twitter:image:alt" content="Underleaf — Document tool for every agent">`,
+        ]
+      : [`<meta name="twitter:card" content="summary">`]),
   ].join("\n    ")
   const html = shell
     .replace(/<title>[\s\S]*?<\/title>/i, "")
