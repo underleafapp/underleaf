@@ -1,3 +1,5 @@
+import { readStorage, writeStorage } from '@/lib/storage';
+
 const SEND_TO_CHIPI_PREFIX = 'underleaf:send-to-chipi:';
 
 export function chipiRequest(text: unknown): string | undefined {
@@ -6,19 +8,11 @@ export function chipiRequest(text: unknown): string | undefined {
 
 /** Remember the "Send to Chipi" checkbox per document; defaults to off so comments stay private unless requested. */
 export function loadSendToChipi(path: string): boolean {
-  try {
-    return localStorage.getItem(SEND_TO_CHIPI_PREFIX + path) === 'true';
-  } catch {
-    return false;
-  }
+  return readStorage(SEND_TO_CHIPI_PREFIX + path) === 'true';
 }
 
 export function saveSendToChipi(path: string, enabled: boolean): void {
-  try {
-    localStorage.setItem(SEND_TO_CHIPI_PREFIX + path, String(enabled));
-  } catch {
-    // Private mode: keep preference for this session only.
-  }
+  writeStorage(SEND_TO_CHIPI_PREFIX + path, String(enabled));
 }
 
 export function threadInstructions(id: string) {

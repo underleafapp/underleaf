@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 
 import { desktopApp } from '@/lib/desktop-app';
+import { readStorage, writeStorage } from '@/lib/storage';
 
 const KEY = 'underleaf:agent-commands';
 
@@ -16,11 +17,7 @@ export interface CommandRequest {
 }
 
 function storedMode(): CommandMode {
-  try {
-    return localStorage.getItem(KEY) === 'turbo' ? 'turbo' : 'ask';
-  } catch {
-    return 'ask';
-  }
+  return readStorage(KEY) === 'turbo' ? 'turbo' : 'ask';
 }
 
 interface CommandPermissionState {
@@ -35,7 +32,7 @@ export const useCommandPermission = create<CommandPermissionState>((set) => ({
   mode: storedMode(),
   requests: [],
   setMode(mode) {
-    try { localStorage.setItem(KEY, mode); } catch { /* the choice lasts until the window closes */ }
+    writeStorage(KEY, mode);
     set({ mode });
   },
   add: (request) => set((state) => (state.requests.some((r) => r.id === request.id) ? state : { requests: [...state.requests, request] })),

@@ -19,25 +19,18 @@ import { press } from '@/components/detent/lib/motion';
 import { Button } from '@/components/ui/button';
 import { useWelcomeStore } from '@/features/onboarding/welcome-store';
 import { useSettingsStore } from '@/features/settings/settings-store';
+import { readStorage, writeStorage } from '@/lib/storage';
 import { cn } from '@/lib/utils';
 
 const INTRO_KEY = 'underleaf:agent-intro-seen';
 
 /** Whether the first-run note has been read (the person has sent a request). */
 export function introSeen(): boolean {
-  try {
-    return window.localStorage.getItem(INTRO_KEY) === '1';
-  } catch {
-    return false;
-  }
+  return readStorage(INTRO_KEY) === '1';
 }
 
 export function markIntroSeen(): void {
-  try {
-    window.localStorage.setItem(INTRO_KEY, '1');
-  } catch {
-    /* shown again next visit */
-  }
+  writeStorage(INTRO_KEY, '1');
 }
 
 export type Idea = { text: string; icon: Icon };

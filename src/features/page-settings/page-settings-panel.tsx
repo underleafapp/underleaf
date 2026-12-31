@@ -5,6 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AgentTab } from '@/features/local-agent/agent-tab';
 import { useLocalAgentStore } from '@/features/local-agent/local-agent-store';
 import { AgentDownloadPrompt } from '@/features/browser-editor/agent-download-prompt';
+import { readStorage, writeStorage } from '@/lib/storage';
 import { cn } from '@/lib/utils';
 import { FormatTab } from './format-tab';
 
@@ -35,20 +36,13 @@ export function usePanelTab(): [PanelTab, (next: PanelTab) => void] {
   return [tab, setTab];
 }
 
-function useStoredState<T>(key: string, fallback: T, parse: (stored: string | null) => T): [T, (next: T | ((current: T) => T)) => void] {
+function useStoredState<T>(key: string, fallback: T, parse: (stored: string) => T): [T, (next: T | ((current: T) => T)) => void] {
   const [value, setValue] = useState(() => {
-    try {
-      return parse(window.localStorage.getItem(key));
-    } catch {
-      return fallback;
-    }
+    const stored = readStorage(key);
+    return stored === null ? fallback : parse(stored);
   });
   useEffect(() => {
-    try {
-      window.localStorage.setItem(key, String(value));
-    } catch {
-      // Private windows: the choice lasts for this visit only.
-    }
+    writeStorage(key, String(value));
   }, [key, value]);
   return [value, setValue];
 }
@@ -113,7 +107,6 @@ export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownl
                 {/* Chipi keeps working while another tab is open: say so on its tab. */}
                 {candidate.id === 'agent' && agentWorking && active !== 'agent' && (
                   <span aria-label="working" className="relative ml-0.5 flex size-1.5">
-                    <span className="absolute inset-0 animate-ping rounded-full bg-brand/60" />
                     <span className="relative size-1.5 rounded-full bg-brand" />
                   </span>
                 )}

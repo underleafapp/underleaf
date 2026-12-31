@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { LOCAL_AGENT_DEFAULT_MODEL, LOCAL_AGENT_IDS, type LocalAgentId, type LocalAgentInfo, type LocalAgentModel } from '@underleaf/contracts/agent/local-agent';
+import { readStorageJson, writeStorageJson } from '@/lib/storage';
 
 const KEY = 'underleaf:agents-off';
 const MODELS_KEY = 'underleaf:models-off';
@@ -19,21 +20,13 @@ export function modelKey(agent: LocalAgentId, model: string): string {
 }
 
 function storedModels(): string[] {
-  try {
-    const parsed: unknown = JSON.parse(window.localStorage.getItem(MODELS_KEY) ?? '[]');
-    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [];
-  } catch {
-    return [];
-  }
+  const parsed = readStorageJson(MODELS_KEY);
+  return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [];
 }
 
 function stored(): LocalAgentId[] {
-  try {
-    const parsed: unknown = JSON.parse(window.localStorage.getItem(KEY) ?? '[]');
-    return Array.isArray(parsed) ? LOCAL_AGENT_IDS.filter((id) => parsed.includes(id)) : [];
-  } catch {
-    return [];
-  }
+  const parsed = readStorageJson(KEY);
+  return Array.isArray(parsed) ? LOCAL_AGENT_IDS.filter((id) => parsed.includes(id)) : [];
 }
 
 /** Which assistants show up in the Agent panel's menu. Turning one off does not uninstall it or sign it out. */
@@ -41,7 +34,7 @@ export const useEnabledAgents = create<EnabledAgentsState>((set, get) => ({
   off: stored(),
   setEnabled(agent, enabled) {
     const off = enabled ? get().off.filter((id) => id !== agent) : [...new Set([...get().off, agent])];
-    try { window.localStorage.setItem(KEY, JSON.stringify(off)); } catch { /* applies to this visit only */ }
+    writeStorageJson(KEY, off);
     set({ off });
   },
   modelsOff: storedModels(),
@@ -49,7 +42,7 @@ export const useEnabledAgents = create<EnabledAgentsState>((set, get) => ({
     if (model === LOCAL_AGENT_DEFAULT_MODEL) return;
     const key = modelKey(agent, model);
     const modelsOff = enabled ? get().modelsOff.filter((item) => item !== key) : [...new Set([...get().modelsOff, key])];
-    try { window.localStorage.setItem(MODELS_KEY, JSON.stringify(modelsOff)); } catch { /* applies to this visit only */ }
+    writeStorageJson(MODELS_KEY, modelsOff);
     set({ modelsOff });
   },
 }));

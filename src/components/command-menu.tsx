@@ -18,6 +18,7 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command"
+import { readStorageJson, writeStorageJson } from "@/lib/storage"
 import { useTheme } from "@/lib/theme-provider"
 import { appCommands } from "./app-commands"
 import { FOUND_PREFIX, matchCommand } from "./command-match"
@@ -33,23 +34,13 @@ const groupRank = (group: string) => { const at = GROUP_ORDER.indexOf(group); re
 type CommandGroupDefinition = { group: string; commands: Command[] }
 
 function loadRecentCommandIds(): string[] {
-  try {
-    const raw = localStorage.getItem(RECENT_COMMANDS_KEY)
-    if (!raw) return []
-    const parsed: unknown = JSON.parse(raw)
-    if (!Array.isArray(parsed)) return []
-    return parsed.filter((id): id is string => typeof id === "string").slice(0, MAX_RECENT_COMMANDS)
-  } catch {
-    return []
-  }
+  const parsed = readStorageJson(RECENT_COMMANDS_KEY)
+  if (!Array.isArray(parsed)) return []
+  return parsed.filter((id): id is string => typeof id === "string").slice(0, MAX_RECENT_COMMANDS)
 }
 
 function saveRecentCommandIds(ids: string[]) {
-  try {
-    localStorage.setItem(RECENT_COMMANDS_KEY, JSON.stringify(ids.slice(0, MAX_RECENT_COMMANDS)))
-  } catch {
-    // Private browsing and storage quotas should not break command execution.
-  }
+  writeStorageJson(RECENT_COMMANDS_KEY, ids.slice(0, MAX_RECENT_COMMANDS))
 }
 
 function rememberCommand(ids: string[], id: string): string[] {

@@ -1,4 +1,5 @@
 import { create } from "zustand"
+import { readStorageJson, writeStorageJson } from "@/lib/storage"
 
 /**
  * Where the person is in the onboarding tour, kept in this browser so the
@@ -27,19 +28,15 @@ export const TOUR_STORAGE_KEY = "underleaf-onboarding"
 const STATUSES: TourStatus[] = ["unseen", "active", "paused", "dismissed", "done"]
 
 function load(): Pick<TourState, "status" | "finished"> {
-  try {
-    const raw = typeof localStorage === "undefined" ? null : localStorage.getItem(TOUR_STORAGE_KEY)
-    const parsed = raw ? JSON.parse(raw) as { status?: unknown; finished?: unknown } : {}
-    const status = STATUSES.find((candidate) => candidate === parsed.status) ?? "unseen"
-    const finished = Array.isArray(parsed.finished) ? parsed.finished.filter((id): id is string => typeof id === "string") : []
-    return { status, finished }
-  } catch {
-    return { status: "unseen", finished: [] }
-  }
+  const raw = readStorageJson(TOUR_STORAGE_KEY)
+  const parsed = raw && typeof raw === "object" ? raw as { status?: unknown; finished?: unknown } : {}
+  const status = STATUSES.find((candidate) => candidate === parsed.status) ?? "unseen"
+  const finished = Array.isArray(parsed.finished) ? parsed.finished.filter((id): id is string => typeof id === "string") : []
+  return { status, finished }
 }
 
 function save({ status, finished }: Pick<TourState, "status" | "finished">) {
-  try { localStorage.setItem(TOUR_STORAGE_KEY, JSON.stringify({ status, finished })) } catch { /* private mode */ }
+  writeStorageJson(TOUR_STORAGE_KEY, { status, finished })
 }
 
 export const useTourStore = create<TourState>((set, get) => {

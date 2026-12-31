@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 
 import { FoldHeading, FoldingSections } from '@/components/ui/inspector';
+import { readStorageJson, writeStorageJson } from '@/lib/storage';
 import { BlockOptions, useOptionsBlock } from './block-options';
 import { ListOptions, useListItem } from './block-options-text';
 import { DocumentTab } from './document-tab';
@@ -10,12 +11,8 @@ const FOLDED_KEY = 'underleaf:format-folded';
 const DOCUMENT = 'Document';
 
 function readFolded(): string[] {
-  try {
-    const stored: unknown = JSON.parse(window.localStorage.getItem(FOLDED_KEY) ?? '[]');
-    return Array.isArray(stored) ? stored.filter((title): title is string => typeof title === 'string') : [];
-  } catch {
-    return [];
-  }
+  const stored = readStorageJson(FOLDED_KEY);
+  return Array.isArray(stored) ? stored.filter((title): title is string => typeof title === 'string') : [];
 }
 
 /** The settings of the block at the caret (a table, a chart, a list…). Text marks stay in the selection toolbar. */
@@ -41,11 +38,7 @@ export function FormatTab() {
     toggle: (title: string) => {
       const next = folded.includes(title) ? folded.filter((other) => other !== title) : [...folded, title];
       setFolded(next);
-      try {
-        window.localStorage.setItem(FOLDED_KEY, JSON.stringify(next));
-      } catch {
-        // Private windows: the choice lasts for this visit only.
-      }
+      writeStorageJson(FOLDED_KEY, next);
     },
   }), [folded]);
   const open = !folding.folded(DOCUMENT);

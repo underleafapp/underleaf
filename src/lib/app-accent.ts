@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react"
+import { readStorage, writeStorage } from "./storage"
 
 /**
  * The app's accent: the caret, selection, focus rings, the highlighted row of a menu and the main
@@ -34,12 +35,8 @@ function isAccent(value: unknown): value is AccentId {
 }
 
 export function readAccent(): AccentId {
-  try {
-    const stored = localStorage.getItem(KEY)
-    return isAccent(stored) ? stored : DEFAULT
-  } catch {
-    return DEFAULT
-  }
+  const stored = readStorage(KEY)
+  return isAccent(stored) ? stored : DEFAULT
 }
 
 function apply(accent: AccentId): void {
@@ -50,11 +47,7 @@ function apply(accent: AccentId): void {
 }
 
 export function setAccent(accent: AccentId): void {
-  try {
-    localStorage.setItem(KEY, accent)
-  } catch {
-    // kept for this window only
-  }
+  writeStorage(KEY, accent)
   apply(accent)
   for (const listener of listeners) listener()
 }

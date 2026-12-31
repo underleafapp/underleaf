@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { readStorage, writeStorage } from '@/lib/storage';
 
 /** Which edge of the window the side panel docks to; the outline takes the other one. */
 export type SidebarSide = 'left' | 'right';
@@ -25,19 +26,11 @@ function storedSetting(key: string) {
 const sideSetting = storedSetting(KEY);
 
 export function readSidebarSide(): SidebarSide {
-  try {
-    return localStorage.getItem(KEY) === 'left' ? 'left' : 'right';
-  } catch {
-    return 'right';
-  }
+  return readStorage(KEY) === 'left' ? 'left' : 'right';
 }
 
 export function setSidebarSide(side: SidebarSide): void {
-  try {
-    localStorage.setItem(KEY, side);
-  } catch {
-    // Private storage: the choice lasts for this page only.
-  }
+  writeStorage(KEY, side);
   sideSetting.notify();
 }
 
@@ -61,20 +54,12 @@ function clampSidebarWidth(width: number): number {
 }
 
 export function readSidebarWidth(): number {
-  try {
-    const stored = Number(localStorage.getItem(WIDTH_KEY));
-    return Number.isFinite(stored) && stored > 0 ? clampSidebarWidth(stored) : SIDEBAR_WIDTH.default;
-  } catch {
-    return SIDEBAR_WIDTH.default;
-  }
+  const stored = Number(readStorage(WIDTH_KEY));
+  return Number.isFinite(stored) && stored > 0 ? clampSidebarWidth(stored) : SIDEBAR_WIDTH.default;
 }
 
 export function setSidebarWidth(width: number): void {
-  try {
-    localStorage.setItem(WIDTH_KEY, String(clampSidebarWidth(width)));
-  } catch {
-    // Private storage: the width lasts for this page only.
-  }
+  writeStorage(WIDTH_KEY, String(clampSidebarWidth(width)));
   widthSetting.notify();
 }
 
