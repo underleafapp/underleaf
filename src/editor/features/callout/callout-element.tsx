@@ -8,7 +8,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { CALLOUT_ICON_OPTIONS, resolveCalloutIcon, resolveCalloutId } from '@/lib/callout-icons';
+import { CALLOUT_ICON_OPTIONS, resolveCalloutIcon, resolveCalloutId } from '@underleaf/document-export/callout-icons';
 import {
   CALLOUT_VARIANT_ICONS,
   CALLOUT_VARIANT_OPTIONS,
@@ -16,7 +16,7 @@ import {
   calloutIconOf,
   calloutVariantOf,
   type CalloutVariant,
-} from '@/lib/callout-colors';
+} from '@underleaf/document-export/callout-colors';
 import { cn } from '@/lib/utils';
 
 
@@ -108,7 +108,7 @@ export function CalloutElement({
               )}
               onClick={() => selectIcon(item.id)}
             >
-              <ItemIcon className="size-4.5" strokeWidth={isSelected ? 2.4 : 1.75} />
+              <ItemIcon className="size-4" />
             </button>
           );
         })}

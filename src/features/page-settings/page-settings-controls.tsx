@@ -3,7 +3,7 @@ import { FIELD, PanelRow } from '@/components/ui/inspector';
 
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
-import type { PublishingSettings } from '@/editor/document/schema';
+import type { PublishingSettings } from '@underleaf/document-core/schema';
 import { cn } from '@/lib/utils';
 
 

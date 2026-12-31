@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import type { Value } from "platejs"
 
 import { insertDocumentNodes, type DocumentCommandEditorPort } from "./editor-command-adapter"
-import type { DocumentContent } from "./schema"
+import type { DocumentContent } from "@underleaf/document-core/schema"
 
 describe("document command editor adapter", () => {
   it("executes a real editor insertion through the typed action boundary", () => {

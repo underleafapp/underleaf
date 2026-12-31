@@ -1,4 +1,4 @@
-import type { DocumentContent } from "./schema"
+import type { DocumentContent } from "@underleaf/document-core/schema"
 
 const TRANSIENT_EDITOR_NODE_TYPES = new Set(["slash_input", "reference_input"])
 

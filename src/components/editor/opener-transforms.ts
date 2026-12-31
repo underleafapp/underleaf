@@ -4,7 +4,7 @@ import { createEntryNode } from '@underleaf/document-core/entry';
 import { coverFieldsFromFrontMatter, frontMatterFromCover, isCoverBlock, openingParagraphs } from '@underleaf/document-core/opener';
 import { insertDocumentNodes } from '@/editor/document/editor-command-adapter';
 import { useDocumentStore } from '@/editor/document/store';
-import type { PublishingSettings } from '@/editor/document/schema';
+import type { PublishingSettings } from '@underleaf/document-core/schema';
 
 /**
  * A document opens with a cover page or a title block, never both (see document-core/opener.ts). Adding one takes

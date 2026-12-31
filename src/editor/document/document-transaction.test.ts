@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest"
 import { createPlateEditor, type PlateEditor } from "platejs/react"
 import { applyAgentSnapshot, enableMetadataUndo } from "./apply-agent-snapshot"
 import { resetDocumentStore, useDocumentStore } from "./store"
-import type { UnderleafDocument } from "./schema"
+import type { UnderleafDocument } from "@underleaf/document-core/schema"
 
 function createTestEditor(initialChildren: PlateEditor["children"]): PlateEditor {
   return createPlateEditor({

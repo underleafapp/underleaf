@@ -1,5 +1,5 @@
 import type { Value } from "platejs"
-import type { UnderleafDocument } from "@/editor/document/schema"
+import type { UnderleafDocument } from "@underleaf/document-core/schema"
 import { coverWithFrontMatter, normalizeCoverPageConfig, renderCoverHtml, renderFrontMatterHtml } from "@underleaf/document-export/print/print-front"
 import { buildVariableContext, resolveBlockData } from "@underleaf/document-export/variables"
 

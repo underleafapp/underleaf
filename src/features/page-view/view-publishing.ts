@@ -1,7 +1,7 @@
 import { createContext, useContext, useSyncExternalStore } from 'react';
 import { contrastRatio, mix, resolveTheme, SURFACES } from '@underleaf/document-core/theme';
 import { useDocumentStore } from '@/editor/document/store';
-import type { PublishingSettings } from '@/editor/document/schema';
+import type { PublishingSettings } from '@underleaf/document-core/schema';
 
 /**
  * The publishing settings the editor draws with, which can differ from the document's own: in the continuous view

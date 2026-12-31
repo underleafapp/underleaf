@@ -3,7 +3,7 @@ import {
   CALLOUT_ICON_OPTIONS,
   resolveCalloutIcon,
   resolveCalloutId,
-} from "./callout-icons"
+} from "@underleaf/document-export/callout-icons"
 import {
   CheckCircleIcon,
   FlameIcon,

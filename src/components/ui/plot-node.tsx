@@ -3,7 +3,7 @@ import { PlateElement, withHOC } from 'platejs/react';
 import { ResizableProvider } from '@platejs/resizable';
 import { normalizePlotData, type PlotFunction } from '@underleaf/document-export/function-plot-svg';
 import { usePlotSamples } from '@/lib/plot-samples';
-import { DEFAULT_CHART_PALETTE, chartColor } from '@/lib/chart-model';
+import { DEFAULT_CHART_PALETTE, chartColor } from '@underleaf/document-export/chart-model';
 import { FunctionGraph, PlusIcon, Trash2 } from '@/components/ui/icons';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';

@@ -2,7 +2,7 @@ import { useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react
 
 import { ChartNumberInput } from '@/components/ui/chart-number-input';
 import { PlusIcon, XIcon } from '@/components/ui/icons';
-import type { ChartDataset } from '@/lib/chart-model';
+import type { ChartDataset } from '@underleaf/document-export/chart-model';
 import { cn } from '@/lib/utils';
 import { addCategory, parseCells, pasteCells, removeCategory } from './chart-cells';
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { findNodeSchemaIssues } from "./schema"
+import { findNodeSchemaIssues } from "@underleaf/document-core/schema"
 
 describe("node-specific persistence schemas", () => {
   it("preserves the stable equation error and path", () => {

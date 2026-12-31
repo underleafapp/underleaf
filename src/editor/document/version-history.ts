@@ -2,7 +2,7 @@ import { z } from "zod"
 
 import { desktopApp } from "@/lib/desktop-app"
 import { desktopPaths } from "@/features/desktop-editor/desktop-session"
-import { UNDERLEAF_DOCUMENT_SCHEMA } from "./schema"
+import { UNDERLEAF_DOCUMENT_SCHEMA } from "@underleaf/document-core/schema"
 
 const ACTOR_SCHEMA = z.object({ type: z.enum(["user", "agent", "unknown"]), name: z.string().optional() }).passthrough()
 const VERSION_SCHEMA = z.object({

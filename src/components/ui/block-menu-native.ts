@@ -1,4 +1,4 @@
-import { CALLOUT_VARIANT_OPTIONS, type CalloutVariant } from '@/lib/callout-colors'
+import { CALLOUT_VARIANT_OPTIONS, type CalloutVariant } from '@underleaf/document-export/callout-colors'
 import { MERMAID_THEME_OPTIONS, type MermaidTheme } from '@/lib/mermaid'
 import { shortcutAccelerator, type NativeMenuEntry } from '@/lib/native-ui'
 

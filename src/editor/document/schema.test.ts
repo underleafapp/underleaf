@@ -3,7 +3,7 @@ import {
   UNDERLEAF_DOCUMENT_SCHEMA,
   CURRENT_DOCUMENT_VERSION,
   createEmptyContent,
-} from "./schema"
+} from "@underleaf/document-core/schema"
 
 function stripKeys(document: object, keys: string[]) {
   return Object.fromEntries(

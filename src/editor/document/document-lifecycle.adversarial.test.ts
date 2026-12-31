@@ -5,7 +5,7 @@ import {
   CURRENT_DOCUMENT_SCHEMA_REVISION,
   createEmptyContent,
   type UnderleafDocument,
-} from "./schema"
+} from "@underleaf/document-core/schema"
 
 const makeValidDoc = (overrides: Partial<UnderleafDocument> = {}): UnderleafDocument => ({
   version: CURRENT_DOCUMENT_VERSION,

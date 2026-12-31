@@ -1,7 +1,7 @@
 import type { Value } from "platejs"
 
 import { collectDocumentNodeIds, ensureDocumentNodeIds, type DocumentNodeIdFactory } from "./node-identity"
-import { CONTENT_SCHEMA } from "./schema"
+import { CONTENT_SCHEMA } from "@underleaf/document-core/schema"
 
 export interface DocumentCommandEditorPort {
   readonly children: unknown

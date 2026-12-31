@@ -5,7 +5,7 @@ import {
   CURRENT_DOCUMENT_SCHEMA_REVISION,
   CURRENT_DOCUMENT_VERSION,
   type UnderleafDocument,
-} from "@/editor/document/schema"
+} from "@underleaf/document-core/schema"
 
 export type TestDocumentOverrides = Partial<Pick<
   UnderleafDocument,

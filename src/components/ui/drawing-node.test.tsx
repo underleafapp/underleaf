@@ -24,8 +24,8 @@ vi.mock('./resize-handle', async () => {
     ResizeHandle: () => null,
   }
 })
-vi.mock('@/lib/drawing', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/lib/drawing')>(),
+vi.mock('@underleaf/document-export/drawing', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@underleaf/document-export/drawing')>(),
   advanceStrokeIdCounter: vi.fn(),
   sanitizeStrokes: (value: unknown) => Array.isArray(value) ? value : [],
   renderDrawingSvg: (_: unknown, board: { h: number }) => ({ svg: `<svg aria-label="Drawing preview" height="${board.h}" />` }),

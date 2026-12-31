@@ -1,6 +1,6 @@
 import type { PlateEditor } from "platejs/react"
 import { detachDocumentData } from "@underleaf/contracts/document-integrity"
-import { DOCUMENT_SNAPSHOT_DATA_SCHEMA } from "./schema"
+import { DOCUMENT_SNAPSHOT_DATA_SCHEMA } from "@underleaf/document-core/schema"
 import { applyAgentSnapshot, type DocumentSnapshotData } from "./apply-agent-snapshot"
 import { stripTransientEditorNodes } from "./document-persistence-utils"
 import { isDocumentEditingLocked, useDocumentStore } from "./store"

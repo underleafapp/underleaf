@@ -1,6 +1,7 @@
+import { Spinner } from "@/components/ui/spinner"
 import { useEffect, useRef, useState } from 'react';
 import { Plate } from 'platejs/react';
-import { LinkIcon, SpinnerGapIcon } from '@underleaf/document-export/product-icons';
+import { LinkIcon } from '@underleaf/document-export/product-icons';
 import type { Value } from 'platejs';
 
 import { DocumentEditorCanvas } from '@/components/document-editor-canvas';
@@ -10,7 +11,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useUnderleafEditor } from '@/editor/create-editor';
 import { resetDocumentStore, useDocumentStore } from '@/editor/document/store';
-import { UNDERLEAF_DOCUMENT_SCHEMA } from '@/editor/document/schema';
+import { UNDERLEAF_DOCUMENT_SCHEMA } from '@underleaf/document-core/schema';
 import { HEADER_PX } from '@/components/header-height';
 import { fetchShare, type SharedDocument } from './share-api';
 
@@ -60,7 +61,7 @@ export function SharedDocumentPage({ shareId }: { shareId: string }) {
   if (loaded.state === 'loading') {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-desk text-sm text-muted-foreground">
-        <SpinnerGapIcon className="mr-2 size-4 animate-spin text-primary" /> Loading document…
+        <Spinner size="sm" aria-hidden className="mr-2 text-primary" /> Loading document…
       </div>
     );
   }

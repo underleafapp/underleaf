@@ -2,7 +2,7 @@ import * as React from 'react'
 import { chartHasData, chartThemeOf, renderChartSvg } from '@underleaf/document-export/chart-svg'
 import { resolveTheme } from '@underleaf/document-core/theme'
 import { useViewChartPalette, useViewPublishing } from '@/features/page-view/view-publishing'
-import { normalizeChartData, type ChartDataset } from '@/lib/chart-model'
+import { normalizeChartData, type ChartDataset } from '@underleaf/document-export/chart-model'
 
 /** Keep the editable table and both renderer surfaces on the same data. */
 export function readChartData(element: Record<string, unknown>): { labels: string[]; datasets: ChartDataset[] } {

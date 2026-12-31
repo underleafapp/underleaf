@@ -1,6 +1,6 @@
 /** The chart data sheet's edits, apart from the page: one row for each category, one column for each series. */
 
-import type { ChartDataset } from "@/lib/chart-model"
+import type { ChartDataset } from "@underleaf/document-export/chart-model"
 
 export interface ChartCells {
   labels: string[]

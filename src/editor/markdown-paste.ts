@@ -301,7 +301,7 @@ export function planPaste({ editor, values, selection, claimPlainText }: PasteRe
   const markdown = normalizeBreakTags(explicitMarkdown) || text
   const claim = claimPlainText && !html && !/[\r\n]/.test(markdown)
   const syntax = createMarkdownPasteInspector()
-  if (claim && !/[*_~`\[\]$]/.test(markdown) && !syntax.structured(markdown)) return literal
+  if (claim && !/[*_~`[\]$]/.test(markdown) && !syntax.structured(markdown)) return literal
   return async draftId => {
     const context = {
       existingIds: Array.from(collectNodeIds(editor.children)),

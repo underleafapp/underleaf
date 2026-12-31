@@ -1,5 +1,5 @@
 import { newDocumentPublishing } from "@underleaf/document-core/theme"
-import { CURRENT_DOCUMENT_SCHEMA_REVISION, CURRENT_DOCUMENT_VERSION, UNDERLEAF_DOCUMENT_SCHEMA, createEmptyContent, toIsoTimestamp, type UnderleafDocument } from "@/editor/document/schema"
+import { CURRENT_DOCUMENT_SCHEMA_REVISION, CURRENT_DOCUMENT_VERSION, UNDERLEAF_DOCUMENT_SCHEMA, createEmptyContent, toIsoTimestamp, type UnderleafDocument } from "@underleaf/document-core/schema"
 
 /**
  * The one document someone writes on the website, without the app. It is

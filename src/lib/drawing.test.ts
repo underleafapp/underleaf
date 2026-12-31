@@ -6,7 +6,7 @@ import {
   sanitizeStrokes,
   strokeIdAdvanceCount,
   advanceStrokeIdCounter,
-} from "./drawing"
+} from "@underleaf/document-export/drawing"
 
 const { mockNextId } = vi.hoisted(() => {
   let counter = 0

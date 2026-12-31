@@ -1,6 +1,6 @@
 import type { PlateEditor } from "platejs/react"
 import type { Value } from "platejs"
-import type { PublishingSettings, UnderleafDocument, VariableDefinition } from "./schema"
+import type { PublishingSettings, UnderleafDocument, VariableDefinition } from "@underleaf/document-core/schema"
 import { quietly } from "./settings-undo"
 import { isDocumentEditingLocked, useDocumentStore } from "./store"
 

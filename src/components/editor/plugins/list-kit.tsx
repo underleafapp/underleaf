@@ -1,4 +1,4 @@
-import { htmlListProperties } from '@/editor/html-node-properties';
+import { htmlListProperties } from '@underleaf/document-export/html-node-properties';
 import {
   isOrderedList,
   TaskListRules,

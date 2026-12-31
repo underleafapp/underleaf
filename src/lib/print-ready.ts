@@ -41,7 +41,7 @@ async function loadAssets(root: HTMLElement) {
   await document.fonts.ready
   if (root.querySelector("pre")) await import("./lowlight").catch(() => undefined)
   await Promise.all(Array.from(root.querySelectorAll("img"), (image) => {
-    if (image.complete) return
+    if (image.complete) return Promise.resolve()
     return new Promise<void>((resolve) => {
       const done = () => {
         image.removeEventListener("load", done)

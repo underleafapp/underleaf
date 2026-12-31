@@ -1,6 +1,6 @@
 import type { SlateElementProps } from 'platejs/static';
 import { SlateElement } from 'platejs/static';
-import { drawingBoard, renderDrawingSvg } from '@/lib/drawing';
+import { drawingBoard, renderDrawingSvg } from '@underleaf/document-export/drawing';
 import { cn } from '@/lib/utils';
 
 export function DrawingElementStatic({

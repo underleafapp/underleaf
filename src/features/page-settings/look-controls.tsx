@@ -3,7 +3,7 @@ import { applyStyleValues, storedStyleRef, styleValuesOf, type StyleLayout, type
 import { contrastRatio, MIN_ACCENT_CONTRAST, THEME_FONT_LABELS, tokenOptions, type StyleTokens } from '@underleaf/document-core/theme';
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import type { PublishingSettings } from '@/editor/document/schema';
+import type { PublishingSettings } from '@underleaf/document-core/schema';
 import { useDocumentStore } from '@/editor/document/store';
 import { FONT_CATALOG } from '@/lib/fonts';
 import { cn } from '@/lib/utils';

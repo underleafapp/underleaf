@@ -3,7 +3,7 @@ import type { Value } from "platejs"
 import type { PlateEditor } from "platejs/react"
 
 import { resetDocumentStore, useDocumentStore } from "@/editor/document/store"
-import { CURRENT_DOCUMENT_SCHEMA_REVISION, CURRENT_DOCUMENT_VERSION, type UnderleafDocument } from "@/editor/document/schema"
+import { CURRENT_DOCUMENT_SCHEMA_REVISION, CURRENT_DOCUMENT_VERSION, type UnderleafDocument } from "@underleaf/document-core/schema"
 import { logger } from "@/lib/client-logger"
 import { applyOutsideDocument } from "@/features/desktop-editor/apply-outside"
 import { browserDocumentStamp, loadBrowserDocument, saveBrowserDocument } from "./browser-document-storage"

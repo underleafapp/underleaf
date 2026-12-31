@@ -6,7 +6,7 @@ import { HEADER_PX } from '@/components/header-height';
 import { Editor, EditorContainer } from '@/components/ui/editor';
 import { UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE } from '@/components/editor/plugins/block-selection-kit';
 import { useUnderleafEditor } from '@/editor/create-editor';
-import type { PublishingSettings } from '@/editor/document/schema';
+import type { PublishingSettings } from '@underleaf/document-core/schema';
 import { useDocumentStore } from '@/editor/document/store';
 import { cn } from '@/lib/utils';
 import { scrollEditorSelectionIntoView, useCaretInView } from '@/components/editor/caret-in-view';

@@ -1,7 +1,7 @@
 import { resolveThemeTokens } from "@underleaf/document-core/theme"
 import { resolveFontFamily } from "@underleaf/document-export/fonts"
 import { printPageGeometry } from "@underleaf/document-export/page-geometry"
-import type { UnderleafDocument } from "@/editor/document/schema"
+import type { UnderleafDocument } from "@underleaf/document-core/schema"
 import { safeMediaUrl } from "@/lib/media-policy"
 import type { DocxRequest, DocxResponse } from "./docx-worker"
 

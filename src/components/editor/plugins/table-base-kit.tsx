@@ -1,4 +1,4 @@
-import { htmlTableProperties, htmlRowProperties, htmlCellProperties } from '@/editor/html-node-properties';
+import { htmlTableProperties, htmlRowProperties, htmlCellProperties } from '@underleaf/document-export/html-node-properties';
 import {
   BaseTableCellHeaderPlugin,
   BaseTableCellPlugin,

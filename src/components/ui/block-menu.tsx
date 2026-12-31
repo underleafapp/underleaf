@@ -42,7 +42,7 @@ import {
   CALLOUT_VARIANT_OPTIONS,
   normalizeCalloutVariant,
   type CalloutVariant,
-} from '@/lib/callout-colors'
+} from '@underleaf/document-export/callout-colors'
 import { MERMAID_THEME_OPTIONS, type MermaidTheme } from '@/lib/mermaid'
 import { cn } from '@/lib/utils'
 import { EDITOR_ACTIONS } from '@/editor/action-registry'

@@ -4,7 +4,7 @@ import { PlateElement, withHOC } from 'platejs/react';
 import { ResizableProvider } from '@platejs/resizable';
 import { Draw as DrawCanvas, type DrawHandle, type Stroke } from 'drawesome';
 import deepEqual from 'fast-deep-equal';
-import { advanceStrokeIdCounter, DEFAULT_DRAWING_INK, drawingBoard, MAX_BOARD_HEIGHT, MIN_BOARD_HEIGHT, renderDrawingSvg, sanitizeStrokes } from '@/lib/drawing';
+import { advanceStrokeIdCounter, DEFAULT_DRAWING_INK, drawingBoard, MAX_BOARD_HEIGHT, MIN_BOARD_HEIGHT, renderDrawingSvg, sanitizeStrokes } from '@underleaf/document-export/drawing';
 import { cn } from '@/lib/utils';
 import { useFigureEditor } from './use-figure-editor';
 import { useViewPublishing } from '@/features/page-view/view-publishing';

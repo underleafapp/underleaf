@@ -1,5 +1,5 @@
 import { create } from "zustand"
-import type { PublishingSettings, VariableDefinition } from "./schema"
+import type { PublishingSettings, VariableDefinition } from "@underleaf/document-core/schema"
 
 export type SaveState = "idle" | "saving" | "saved" | "error"
 /**

@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { cn } from '@/lib/utils';
-import { DRAWING_BOARD } from '@/lib/drawing';
+import { DRAWING_BOARD } from '@underleaf/document-export/drawing';
 import { compileDrawingShapes } from '@/lib/markdown-parse';
 
 const DRAWING_GRID = { width: 100, height: 75 } as const;

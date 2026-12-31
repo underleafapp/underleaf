@@ -2,8 +2,8 @@ import type { SlateElementProps } from 'platejs/static';
 
 import { SlateElement } from 'platejs/static';
 
-import { resolveCalloutIcon, resolveCalloutId } from '@/lib/callout-icons';
-import { CALLOUT_VARIANTS, calloutIconOf, calloutVariantOf } from '@/lib/callout-colors';
+import { resolveCalloutIcon, resolveCalloutId } from '@underleaf/document-export/callout-icons';
+import { CALLOUT_VARIANTS, calloutIconOf, calloutVariantOf } from '@underleaf/document-export/callout-colors';
 import { cn } from '@/lib/utils';
 
 

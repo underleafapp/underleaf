@@ -1,4 +1,4 @@
-import type { PublishingSettings } from '@/editor/document/schema'
+import type { PublishingSettings } from '@underleaf/document-core/schema'
 import type { ReferenceNumbering } from '@underleaf/document-core/numbering'
 import { getCitationStyle, loadCitationStyle, type CitationFormatter } from '@underleaf/document-core/citation-format'
 import type { CitationStyle } from '@underleaf/document-core/references'

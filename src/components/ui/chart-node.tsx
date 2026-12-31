@@ -8,9 +8,9 @@ import { useFigureEditor } from './use-figure-editor';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { BLOCK_EDIT_GROUP, BlockEditorPopover } from './block-editor-popover';
 import { ChartPreview, readChartData } from './chart-preview';
-import type { ChartDataset } from '@/lib/chart-model';
+import type { ChartDataset } from '@underleaf/document-export/chart-model';
 import { FigureCaption } from './figure-caption';
-import { CHART_TYPES, chartTypeOf, type ChartType } from '@/lib/chart-model';
+import { CHART_TYPES, chartTypeOf, type ChartType } from '@underleaf/document-export/chart-model';
 
 const CHART_TYPE_LABELS: Record<ChartType, string> = {
   bar: 'Bar',

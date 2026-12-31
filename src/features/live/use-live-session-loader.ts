@@ -1,7 +1,7 @@
 import { useEffect, type MutableRefObject } from "react"
 import type { Value } from "platejs"
 import { resetDocumentStore, useDocumentStore } from "@/editor/document/store"
-import type { UnderleafDocument } from "@/editor/document/schema"
+import type { UnderleafDocument } from "@underleaf/document-core/schema"
 import { logger } from "@/lib/client-logger"
 import { desktopApp } from "@/lib/desktop-app"
 import { baseDigests, desktopPaths, desktopSessionPath, isDesktopSession } from "@/features/desktop-editor/desktop-session"

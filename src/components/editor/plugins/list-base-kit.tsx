@@ -1,4 +1,4 @@
-import { htmlListProperties } from '@/editor/html-node-properties';
+import { htmlListProperties } from '@underleaf/document-export/html-node-properties';
 import { BaseListPlugin } from '@platejs/list';
 
 import { BaseIndentKit, BASE_INDENT_TARGETS } from '@/components/editor/plugins/indent-base-kit';

@@ -1,5 +1,5 @@
 import type { Value } from "platejs"
-import type { UnderleafDocument } from "@/editor/document/schema"
+import type { UnderleafDocument } from "@underleaf/document-core/schema"
 import { resolveThemeTokens } from "@underleaf/document-core/theme"
 
 export type ExportJobFormat = "markdown" | "underleaf" | "html" | "text" | "docx"

@@ -1,4 +1,4 @@
-import type { UnderleafDocument } from "@/editor/document/schema"
+import type { UnderleafDocument } from "@underleaf/document-core/schema"
 
 /** What two tabs can both change in the draft. */
 export type DraftState = Pick<UnderleafDocument, "title" | "content" | "publishing" | "variables">

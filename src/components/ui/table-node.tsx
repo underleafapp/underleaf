@@ -2,7 +2,7 @@ import { SelectedCellsBar, TableAppendControls, TableCellResizeControls } from '
 import { TableResizeContext, useTableResizeController } from '@/features/table/table-resize';
 import { TableColumnHandle, TableRowHandle } from '@/features/table/table-handles';
 import { TableCaption } from './table-caption';
-import { cellBorderStyles } from '@/editor/html-node-properties';
+import { cellBorderStyles } from '@underleaf/document-export/html-node-properties';
 import * as React from 'react';
 import { useTableSelectionDom } from '@/components/ui/table-selection';
 

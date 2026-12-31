@@ -1,4 +1,4 @@
-import { htmlImageProperties } from '@/editor/html-node-properties';
+import { htmlImageProperties } from '@underleaf/document-export/html-node-properties';
 import { CaptionPlugin } from '@platejs/caption/react';
 import {
   AudioPlugin,
