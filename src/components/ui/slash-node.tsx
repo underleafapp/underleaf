@@ -24,14 +24,12 @@ import {
   Quote,
   RadicalIcon,
   ScissorsIcon,
-  SigmaIcon,
   SuperscriptIcon,
   TableIcon,
   TableOfContentsIcon,
 } from "@/components/ui/icons";
 import { type TComboboxInputElement, KEYS } from 'platejs';
 import { PlateElement } from 'platejs/react';
-import { THEOREM_KINDS, THEOREM_NAMES } from '@underleaf/document-core/theorem';
 import { ENTRY_KIND_DEFINITIONS } from '@underleaf/document-core/entry';
 import { ENTRY_COMPONENT_ORDER, ENTRY_INSERT_ICONS, ENTRY_INSERT_KEYWORDS, ENTRY_PAGE_ORDER } from '@/components/ui/entry-insert-items';
 
@@ -208,12 +206,6 @@ const itemSets: SlashItemSet[] = [
         label: 'Bibliography',
         value: 'bibliography',
       },
-      ...THEOREM_KINDS.map((kind) => ({
-        icon: <SigmaIcon className="size-4" />,
-        keywords: ['theorem', 'academic', 'amsthm', kind],
-        label: THEOREM_NAMES[kind],
-        value: `theorem:${kind}`,
-      })),
     ].map((item) => ({ ...item, onSelect: upsert })),
   },
   {

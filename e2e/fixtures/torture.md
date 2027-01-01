@@ -455,15 +455,11 @@ $$
 \int_0^\infty e^{-x^2}\,dx = \frac{\sqrt{\pi}}{2}
 $$ {#eq-gauss}
 
-::: {.theorem #thm-main title="Main result"}
-Every page holds its blocks.
+::: {.callout variant="info" title="Main result"}
+Every page holds its blocks, as the retained layout checks demonstrate.
 :::
 
-::: {.proof}
-By the tests.
-:::
-
-See @eq-gauss, @fig-flow and @tab-wide and @thm-main.
+See @eq-gauss, @fig-flow and @tab-wide for related layout checks.
 
 ```terminal {#fig-term} title="zsh" caption="Terminal output"
 $ run step 0

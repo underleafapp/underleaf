@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::div::{DIV_CLOSER, DIV_OPENER, theorem_kinds, parse_div_attributes};
+use crate::div::{DIV_CLOSER, DIV_OPENER, parse_div_attributes};
 use crate::shared::{Diagnostic, image_attributes};
 
 static FENCE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^ {0,3}(`{3,}|~{3,})(.*)$").unwrap());
@@ -17,9 +17,7 @@ static LEADING_ESCAPED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*(?:\
 static CLASS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\.([A-Za-z][\w-]*)").unwrap());
 
 fn div_classes() -> Vec<&'static str> {
-    let mut all: Vec<&str> = theorem_kinds().to_vec();
-    all.extend(["callout", "columns", "column", "figure"]);
-    all
+    vec!["callout", "columns", "column", "figure"]
 }
 
 /// Follows the code fences line by line, `fence` holding the open one (its character, length and line).
@@ -127,8 +125,12 @@ pub fn lint_markdown_source(markdown: &str) -> Vec<Diagnostic> {
                 let name = CLASS.captures(&div[2]).map(|c| c[1].to_string());
                 let written = format!("\"::: {{{}}}\"", div[2].trim().chars().take(60).collect::<String>());
                 diagnostics.push(match name.as_deref().filter(|n| classes.contains(n)) {
-                    Some(name) => Diagnostic::new("markdown-div-invalid", "error", format!("Line {}: {written} has attributes .{name} does not take (theorems take #id and title=\"…\"; callouts variant, icon and title; columns nothing; a column width=\"50%\"), so it prints as literal text.", index + 1)),
-                    None => Diagnostic::new("markdown-div-unknown", "error", format!("Line {}: {written} is not an Underleaf block{}, so it prints as literal text. Divs are {}; headline numbers and timelines are an ```entry fence; figures are ```chart, ```plot, ```mermaid, ```terminal or ```drawing fences.", index + 1, name.map(|n| format!(" (.{n})")).unwrap_or_default(), classes.join(", "))),
+                    Some("callout") => Diagnostic::new("markdown-div-invalid", "error", format!("Line {}: {written} has invalid callout attributes; callouts take #id, variant, icon and title, so it prints as literal text.", index + 1)),
+                    Some("columns") => Diagnostic::new("markdown-div-invalid", "error", format!("Line {}: {written} has invalid columns attributes; columns take no attributes, so it prints as literal text.", index + 1)),
+                    Some("column") => Diagnostic::new("markdown-div-invalid", "error", format!("Line {}: {written} has invalid column attributes; columns take #id and width=\"50%\", so it prints as literal text.", index + 1)),
+                    Some("figure") => Diagnostic::new("markdown-div-invalid", "error", format!("Line {}: {written} is not a valid figure wrapper, so it prints as literal text. Put the figure ID and caption on its chart, plot, Mermaid, terminal or drawing fence.", index + 1)),
+                    Some(_) => unreachable!("the class list is exhaustive"),
+                    None => Diagnostic::new("markdown-div-unknown", "error", format!("Line {}: {written} is not an Underleaf block{}, so it prints as literal text. Divs are {}; timeline, signature and cover use an ```entry fence; figures use ```chart, ```plot, ```mermaid, ```terminal or ```drawing fences.", index + 1, name.map(|n| format!(" (.{n})")).unwrap_or_default(), classes.join(", "))),
                 });
             }
         }

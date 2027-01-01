@@ -42,12 +42,12 @@ describe("what a copy gives other apps", () => {
 })
 
 describe("record blocks as text", () => {
-  it("keeps the text a record block stores in its fields", () => {
-    const problem = { type: "entry", kind: "problem", title: "Squares", question: "Show that $x^2 \\ge 0$.", solution: "Both signs give a non-negative product.", children: [{ text: "" }] }
-    expect(fragmentToText([problem])).toBe("Squares\n\nShow that $x^2 \\ge 0$.\n\nBoth signs give a non-negative product.")
-    const invoice = { type: "entry", kind: "invoice", number: "INV-1", currency: "$", items: [{ description: "Design", quantity: "1", price: "2400" }], children: [{ text: "" }] }
-    expect(fragmentToText([invoice])).toBe("INV-1\n\nDesign — 1 — 2400")
-    const resume = { type: "entry", kind: "resume", name: "Jane", sections: [{ title: "Experience", entries: [{ title: "Engineer", titleRight: "2024", bullets: ["Shipped it"] }] }], children: [{ text: "" }] }
-    expect(fragmentToText([resume])).toBe("Jane\n\nExperience\nEngineer — 2024\nShipped it")
+  it("keeps timeline, signature, and cover text while omitting settings and images", () => {
+    const timeline = { type: "entry", kind: "timeline", title: "Roadmap", milestones: [{ date: "Q1", event: "Launch" }], children: [{ text: "" }] }
+    expect(fragmentToText([timeline])).toBe("Roadmap\n\nQ1 — Launch")
+    const signature = { type: "entry", kind: "signature", title: "Agreed", signers: [{ name: "Jane", role: "CEO", image: "data:image/png;base64,abc" }], dateLine: true, children: [{ text: "" }] }
+    expect(fragmentToText([signature])).toBe("Agreed\n\nJane — CEO")
+    const cover = { type: "entry", kind: "cover", title: "Plan", subject: "Strategy", author: "Jane", date: "2027", logo: "data:image/png;base64,abc", children: [{ text: "" }] }
+    expect(fragmentToText([cover])).toBe("Plan\n\nStrategy\n\nJane\n\n2027")
   })
 })

@@ -41,7 +41,7 @@ function listPrefix(node: Node): string {
 }
 
 /** Keys of a record block (`entry`) that are settings or pictures, not printed text. */
-const ENTRY_NON_TEXT = new Set(["type", "id", "kind", "variant", "children", "logo", "image", "url", "currency", "taxRate", "dateLine"])
+const ENTRY_NON_TEXT = new Set(["type", "id", "kind", "variant", "children", "logo", "image", "url", "dateLine"])
 
 /** A record block keeps its text in named fields: one line per field, a row's parts side by side. */
 function entryLines(value: unknown): string[] {

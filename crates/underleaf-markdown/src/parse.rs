@@ -487,14 +487,7 @@ fn div_entry(fence: &CapturedFence, resolver: &mut Resolver, context: &ParseCont
             }
             node.insert("children".into(), Value::Array(inline.unwrap_or_else(|| if children.is_empty() { vec![json!({ "text": "" })] } else { children })));
         }
-        _ => {
-            node.insert("type".into(), "theorem".into());
-            node.insert("kind".into(), kind.clone().into());
-            for (k, v) in &values {
-                node.insert(k.clone(), v.clone().into());
-            }
-            node.insert("children".into(), Value::Array(if children.is_empty() { vec![empty_paragraph()] } else { children }));
-        }
+        _ => unreachable!("parse_div_attributes only accepts callout, columns and column"),
     }
     Entry { node, id, diagnostics, drop: false }
 }

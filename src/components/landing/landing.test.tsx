@@ -57,7 +57,7 @@ describe("landing components", () => {
     expect(headings).toEqual([
       "Your agent brings the equations, figures, citations and charts. Underleaf sets the page.",
       "And a home for every one of them.",
-      "Every block a paper needs.",
+      "Blocks for reports, briefs, and papers.",
       "Start from a template.",
       "Open source, and private by design.",
       "What students say.",
@@ -67,6 +67,8 @@ describe("landing components", () => {
     expect(screen.getAllByText(/claude, codex, antigravity or opencode/i).length).toBeGreaterThan(0)
     const text = document.body.textContent ?? ""
     for (const stale of [/written in rust/i, /50 MB/, /4 ms/, /typst/i, /tauri/i, /DOCX/]) expect(text).not.toMatch(stale)
+    expect(text).not.toMatch(/theorems?|lemma|problem block|exercise block|résumés?|resume pages?|invoices?|memo headers?|key figures/i)
+    expect(text).toMatch(/terminal/i)
     expect(document.body.innerHTML).not.toMatch(/uppercase/)
   })
 

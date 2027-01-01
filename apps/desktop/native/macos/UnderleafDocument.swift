@@ -136,7 +136,7 @@ struct UnderleafDocument {
     case "mermaid", "drawing", "barchart", "plot", "terminal", "web", "file", "toc", "bibliography", "entry":
       let name = ["mermaid": "Diagram", "drawing": "Drawing", "barchart": "Chart", "plot": "Graph", "terminal": "Terminal", "web": "Embed", "file": "File", "toc": "Table of contents", "bibliography": "References", "entry": "Block"][type] ?? "Block"
       return "<figure class=media>\(name)</figure>"
-    case "callout", "theorem", "column_group", "column", "toggle":
+    case "callout", "column_group", "column", "toggle":
       let nested = children.compactMap { $0 as? [String: Any] }
       if nested.contains(where: { $0["type"] != nil }) {
         return "<div class=\(type == "callout" ? "callout" : "group")>\(nested.map(block).joined())</div>"

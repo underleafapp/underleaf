@@ -18,8 +18,10 @@ export function htmlTableProperties(element: HTMLElement) {
   const cells = Array.from(element.querySelector("tr")?.children ?? []) as HTMLElement[]
   const count = cells.reduce((total, cell) => total + Math.max(1, Number(cell.getAttribute("colspan")) || 1), 0)
   const tableWidth = pixels(element.style.width || element.getAttribute("width"))
-  const columns = Array.from(element.querySelectorAll("col"))
-    .map((column) => pixels(column.style.width || column.getAttribute("width")))
+  const columnWidths = Array.from(element.querySelectorAll<HTMLTableColElement>(":scope > colgroup > col"))
+    .map((column) => column.style.width || column.getAttribute("width"))
+  const allPercentages = columnWidths.every((width) => width?.trim().endsWith("%"))
+  const columns = columnWidths.map((width) => pixels(allPercentages ? width?.trim().slice(0, -1) ?? null : width))
   const sizes = cells.flatMap((cell) => {
     const span = Math.max(1, Number(cell.getAttribute("colspan")) || 1)
     const width = pixels(cell.style.width || cell.getAttribute("width"))

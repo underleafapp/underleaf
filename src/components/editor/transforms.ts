@@ -25,10 +25,7 @@ import { openReferencePicker } from '@/components/editor/reference-transforms';
 import { insertPageBreakAtCaret } from '@/components/editor/page-break-transforms';
 import { insertCoverBlock } from '@/components/editor/opener-transforms';
 import { holdCaretUntilPainted } from '@/components/editor/hold-caret';
-import { THEOREM_KINDS } from '@underleaf/document-core/theorem';
-import { ENTRY_KIND_DEFINITIONS, ENTRY_KINDS, createEntryNode } from '@underleaf/document-core/entry';
-import { useDocumentStore } from '@/editor/document/store';
-import { equalTableColumnSizes } from '@/features/table/table-layout';
+import { ENTRY_KINDS, createEntryNode } from '@underleaf/document-core/entry';
 
 /** Side by side: the value is kept as is so saved slash-menu history and tests still match. */
 const ACTION_SIDE_BY_SIDE = 'action_three_columns';
@@ -112,22 +109,8 @@ const selectBlockquoteStart = (editor: PlateEditor, path: Path) => {
 
 const STARTER_TABLE = { colCount: 3, rowCount: 3 };
 
-/**
- * A new table is three by three with a header row, and its columns share
- * the text width equally, so it looks like a table before anything is typed.
- */
 const insertStarterTable = (editor: PlateEditor) => {
   editor.getTransforms(TablePlugin).insert.table({ ...STARTER_TABLE, header: true }, { select: true });
-  const table = editor.api.above({ match: { type: editor.getType(KEYS.table) } });
-  if (!table) return;
-  const dom = editor.api.toDOMNode(editor);
-  // clientWidth includes the page margins, which are the editor's padding.
-  const padding = dom ? parseFloat(getComputedStyle(dom).paddingLeft) + parseFloat(getComputedStyle(dom).paddingRight) : 0;
-  const textWidth = Math.max(0, (dom?.clientWidth ?? 0) - (Number.isFinite(padding) ? padding : 0));
-  editor.tf.setNodes(
-    { colSizes: equalTableColumnSizes(STARTER_TABLE.colCount, textWidth) },
-    { at: table[1] }
-  );
 };
 
 const insertBlockMap: Record<
@@ -160,31 +143,11 @@ const insertBlockMap: Record<
     insertToc(editor, { select: true });
     placeCaretAfterInserted(editor, editor.getType(KEYS.toc));
   },
-  ...Object.fromEntries(THEOREM_KINDS.map((kind) => [`theorem:${kind}`, (editor: PlateEditor) => {
-    const node = { type: 'theorem', kind, children: [{ type: 'p', children: [{ text: '' }] }] };
-    insertDocumentNodes(editor, [node], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) });
-  }])),
   ...Object.fromEntries(ENTRY_KINDS.map((kind) => [`entry:${kind}`, (editor: PlateEditor) => {
-    const node = createEntryNode(kind);
-    if (!ENTRY_KIND_DEFINITIONS[kind].page) {
-      if (insertDocumentNodes(editor, [node], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) })) placeCaretAfterInserted(editor, 'entry');
-      return;
-    }
     // The cover opens the document, ahead of whatever is there, and takes the place of a title block.
     if (kind === 'cover') return insertCoverBlock(editor);
-    // A whole-page block starts its own page: in an empty document it takes the place of the
-    // empty paragraph, otherwise a page break goes before it.
-    const only = editor.children.length === 1 ? editor.children[0] : undefined;
-    if (only && editor.api.isEmpty(only) && typeof only.id === 'string') {
-      if (!insertDocumentNodes(editor, [node], { select: true, afterId: only.id })) return;
-      editor.tf.removeNodes({ at: [0] });
-      // A resume that is the whole document is set like the LaTeX original: narrow margins, no page number.
-      if (kind === 'resume') useDocumentStore.getState().setPublishing((prev) => ({ ...prev, margin: 'compact', pageNumbers: false }));
-      return;
-    }
-    if (insertDocumentNodes(editor, [{ type: 'pagebreak', children: [{ text: '' }] }, node], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) })) {
-      placeCaretAfterInserted(editor, 'entry');
-    }
+    const node = createEntryNode(kind);
+    if (insertDocumentNodes(editor, [node], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) })) placeCaretAfterInserted(editor, 'entry');
   }])),
   bibliography: (editor) => {
     const node = { type: 'bibliography', style: 'ieee', entries: [], children: [{ text: '' }] };

@@ -24,7 +24,7 @@ describe('slash menu ranking', () => {
 
 describe('slash menu inside a table cell', () => {
   it('hides blocks that only live at the top level', () => {
-    for (const value of ['table', 'code_block', 'toc', 'mermaid', 'barchart', 'plot', 'drawing', 'pagebreak', 'entry:invoice']) {
+    for (const value of ['table', 'code_block', 'toc', 'mermaid', 'barchart', 'plot', 'drawing', 'pagebreak', 'entry:cover']) {
       expect(isTopLevelOnlyBlock(value)).toBe(true);
     }
     expect(isTopLevelOnlyBlock('p')).toBe(false);

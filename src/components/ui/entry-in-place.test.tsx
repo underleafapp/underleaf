@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { EntryPreview } from '@underleaf/document-export/entry-element-static';
@@ -24,19 +24,10 @@ describe('component entries edited in place', () => {
     expect(screen.getAllByRole('button', { name: 'Remove milestone' })).toHaveLength(3);
   });
 
-  it('shows a problem typeset, and its text once clicked', () => {
-    const entry = { type: 'entry', kind: 'problem', question: 'Show $x^2 \\ge 0$.' };
-    const { container } = render(<EntryPreview entry={entry} edit={kitFor(entry)} />);
-    expect(container.querySelector('math')).not.toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /Edit Write the question/ }));
-    expect(screen.queryByRole('button', { name: /Edit Write the question/ })).toBeNull();
-    expect(screen.getByRole('textbox', { name: /Write the question/ })).toBeVisible();
-  });
-
   it('prints only the filled rows, with no fields or controls', () => {
-    const html = renderToStaticMarkup(<EntryPreview entry={{ type: 'entry', kind: 'stats', figures: [{ value: '42%', label: 'Growth' }, {}] }} />);
-    expect(html).toContain('42%');
-    expect(html).toContain('Growth');
+    const html = renderToStaticMarkup(<EntryPreview entry={{ type: 'entry', kind: 'timeline', milestones: [{ date: 'Q1', event: 'Launch' }, {}] }} />);
+    expect(html).toContain('Q1');
+    expect(html).toContain('Launch');
     expect(html).not.toContain('data-edit-field');
     expect(html).not.toContain('Remove');
   });

@@ -1,16 +1,14 @@
-import { Spinner } from "@/components/ui/spinner"
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react"
+import { useRef, useState, type MouseEvent as ReactMouseEvent } from "react"
 import { ArrowCounterClockwiseIcon, CopyIcon, DotsThreeIcon, DownloadSimpleIcon, PencilSimpleIcon, TrashIcon } from "@underleaf/document-export/product-icons"
 
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { formatRelativeTime } from "@/lib/use-relative-time"
 import { hasNativeMenus, showNativeMenu, type NativeMenuAnchor, type NativeMenuEntry } from "@/lib/native-ui"
-import { desktopApp } from "@/lib/desktop-app"
 import { cn } from "@/lib/utils"
+import { CardPreview, DocumentPreview } from "./card-preview"
 import { CardTitle } from "./card-title"
-import { loadLocalPreview, type LocalDocument, type LocalPreviewBlock } from "./local-home-client"
-import { PAGE_CHOSEN, PAGE_FRAME, PagePicture } from "./page-picture"
+import type { LocalDocument } from "./local-home-client"
 
 export interface DocumentActions {
   trashView: boolean
@@ -27,28 +25,6 @@ export interface DocumentActions {
   onTrash(): void
   onRestore(): void
   onDestroy(): void
-}
-
-export function PreviewBlock({ block }: { block: LocalPreviewBlock }) {
-  if (block.kind === "divider") return <div className="my-1 h-px bg-foreground/10" />
-  if (block.kind === "media") return <div className="my-1 h-8 rounded-sm bg-foreground/[0.06]" />
-  // The preview is a miniature page, so its type is deliberately below the UI scale.
-  if (!block.text) return block.kind === "table" ? <div className="my-1 h-4 border-y border-foreground/10" /> : null
-  if (block.kind === "heading") return <div className="line-clamp-1 text-[9.5px] font-semibold leading-snug text-foreground/85">{block.text}</div>
-  if (block.kind === "code") return <div className="line-clamp-2 whitespace-pre-line rounded-sm bg-foreground/[0.05] px-1 py-0.5 font-mono text-[7px] leading-snug text-foreground/60">{block.text}</div>
-  if (block.kind === "table") return <div className="line-clamp-1 border-y border-foreground/10 py-0.5 text-[7px] text-foreground/55">{block.text}</div>
-  return <p className="line-clamp-3 text-[7.5px] leading-[1.45] text-foreground/55">{block.text}</p>
-}
-
-/** The first blocks of a document in words, for a card with no picture of its page. */
-function Preview({ path, modifiedAt }: { path: string; modifiedAt: string }) {
-  const [blocks, setBlocks] = useState<LocalPreviewBlock[]>([])
-  useEffect(() => {
-    let current = true
-    loadLocalPreview(path).then((next) => { if (current) setBlocks(next) }, () => undefined)
-    return () => { current = false }
-  }, [path, modifiedAt])
-  return <span className="block space-y-1">{blocks.map((block, index) => <PreviewBlock key={index} block={block} />)}</span>
 }
 
 function documentMenuEntries(actions: DocumentActions): NativeMenuEntry[] {
@@ -137,7 +113,7 @@ function TitleField({ document, actions, className }: { document: LocalDocument;
       onChange={(event) => setValue(event.target.value)}
       onBlur={() => finish(true)}
       onKeyDown={(event) => { if (event.key === "Enter") finish(true); else if (event.key === "Escape") finish(false) }}
-      className={cn("w-full min-w-0 rounded-sm bg-background px-1 text-ui font-medium outline-none ring-2 ring-brand", className)}
+      className={cn("w-full min-w-0 rounded-sm bg-background px-1 text-ui font-medium outline-none ring-1 ring-ring", className)}
     />
   )
 }
@@ -148,36 +124,25 @@ export interface CardChooser {
   onSelect(): void
 }
 
-function OpenArea({ actions, chooser, className, children }: { actions: DocumentActions; chooser?: CardChooser | undefined; className?: string; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={chooser ? chooser.selected : undefined}
-      data-open-area
-      className={cn("cursor-default text-left", actions.loading && "opacity-60", actions.trashView && !chooser && "pointer-events-none", className)}
-      onClick={() => { if (actions.busy) return; if (chooser) chooser.onSelect(); else if (!actions.trashView) actions.onOpen() }}
-      onDoubleClick={() => { if (!actions.busy && chooser && !actions.trashView) actions.onOpen() }}
-      // Not `disabled`: a disabled button drops focus to the page's body while another action runs.
-      aria-disabled={actions.busy || undefined}
-    >
-      {children}
-    </button>
-  )
-}
-
-/** A document as its first page, then the title and when it was edited. */
+/** The opening blocks of a document, then the title and when it was edited. */
 export function DocumentCard({ document, actions, snippet, chooser }: { document: LocalDocument; actions: DocumentActions; /** The words around a search's match in the text. */ snippet?: string | undefined; chooser?: CardChooser }) {
-  const picture = desktopApp()?.library?.picture
   return (
     <li data-document-path={document.path} className="group relative flex min-w-0 flex-col" onContextMenu={onDocumentContextMenu(actions)}>
-      <OpenArea actions={actions} chooser={chooser} className="block w-full rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40">
-        <span className={cn(PAGE_FRAME, chooser?.selected && PAGE_CHOSEN)}>
-          <PagePicture load={picture && (() => picture(document.path))} version={`${document.path}:${document.modifiedAt}`}>
-            <Preview path={document.path} modifiedAt={document.modifiedAt} />
-          </PagePicture>
-          {actions.loading ? <span className="absolute inset-0 flex items-center justify-center bg-background/40"><Spinner size="md" aria-hidden /></span> : null}
-        </span>
-      </OpenArea>
+      <button
+        type="button"
+        aria-label={document.title}
+        aria-pressed={chooser?.selected}
+        // A disabled button drops focus to the page's body while another action runs.
+        aria-disabled={actions.busy || undefined}
+        data-open-area
+        className={cn("block w-full cursor-default rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40", actions.loading && "opacity-60", actions.trashView && !chooser && "pointer-events-none")}
+        onClick={() => { if (actions.busy) return; if (chooser) chooser.onSelect(); else if (!actions.trashView) actions.onOpen() }}
+        onDoubleClick={() => { if (!actions.busy && chooser && !actions.trashView) actions.onOpen() }}
+      >
+        <CardPreview selected={chooser?.selected} opening={actions.loading}>
+          <DocumentPreview path={document.path} modifiedAt={document.modifiedAt} />
+        </CardPreview>
+      </button>
       <div className="flex min-w-0 items-start gap-1 px-0.5 pt-2.5">
         <div className="min-w-0 flex-1">
           {actions.renaming ? <TitleField document={document} actions={actions} /> : <CardTitle title={document.title} onDoubleClick={actions.trashView ? undefined : actions.onStartRename} />}

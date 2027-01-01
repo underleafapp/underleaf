@@ -109,6 +109,8 @@ contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
   },
   closeWindow: () => invoke("close_window"),
   showHome: () => invoke("show_home"),
+  showNewDocument: () => invoke("show_new_document"),
+  pickDocument: () => invoke("pick_document"),
   saveFile: (name: string, bytes: ArrayBuffer) => invoke("save_file", { name, bytes: new Uint8Array(bytes) }),
   pdf: {
     render: (request: unknown) => invoke("pdf_render", { request }),
@@ -149,8 +151,6 @@ contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
     list: (trashed?: boolean) => invoke("library_list", { trashed }),
     preview: (path: string) => invoke("library_preview", { path }),
     templates: () => invoke("library_templates"),
-    picture: (path: string) => invoke("library_picture", { path }),
-    templatePicture: (template: string) => invoke("library_template_picture", { template }),
     defaults: () => invoke("library_defaults"),
     setDefaults: (publishing: unknown) => invoke("library_set_defaults", { publishing }),
     create: (title: string, template?: string) => invoke("library_create", { title, template }),

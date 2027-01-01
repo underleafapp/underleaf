@@ -1,7 +1,7 @@
 //! Replays `goldens.json`, first recorded from the former TypeScript serializer.
 //! The TypeScript codec is gone; Rust is the only one, and deliberate changes edit the JSON.
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use underleaf_markdown::blocks::{join_blocks, serialize_blocks};
 
 #[test]
@@ -45,4 +45,19 @@ fn verified_serializer_matches_the_typescript_codec() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn retired_node_kinds_do_not_serialize_as_legacy_divs_or_entry_fences() {
+    let nodes = vec![
+        json!({
+            "id":"old-theorem","type":"theorem","kind":"lemma",
+            "children":[{"type":"p","children":[{"text":"Legacy"}]}]
+        }),
+        json!({"id":"old-stats","type":"entry","kind":"stats","figures":[{"value":"42","label":"Readers"}],"children":[{"text":""}]}),
+    ];
+    let blocks = serialize_blocks(&nodes);
+    assert_eq!(blocks.len(), 2);
+    assert!(blocks.iter().all(|block| block.fenced && block.markdown.starts_with("```underleaf\n")), "{blocks:?}");
+    assert!(blocks.iter().all(|block| !block.markdown.contains("::: {.lemma") && !block.markdown.starts_with("```entry")), "{blocks:?}");
 }

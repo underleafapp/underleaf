@@ -15,7 +15,7 @@ use underleaf_document::DocumentState;
 use underleaf_document::theme::{self, StyleChange, ThemeChange};
 use underleaf_document::title::is_placeholder_title;
 
-use crate::agent_habits::{affiliations_by_name, drop_manual_heading_numbers, drop_manual_qed};
+use crate::agent_habits::{affiliations_by_name, drop_manual_heading_numbers};
 use crate::parse::{ParseContext, parse_underleaf_markdown};
 use crate::replace_text::{ReplaceTextArgs, expand_replace_text};
 use crate::shared::{Diagnostic, js_trim, utf16_len};
@@ -577,7 +577,6 @@ fn native_for(working: &DocumentState, operation: &OpRequest, ids: &Ids, batch_i
             .or_else(|| working.publishing.get("headingNumbering")).and_then(Value::as_str).is_some_and(|s| s != "none")
     });
     let mut habits = drop_manual_heading_numbers(&mut nodes, numbering);
-    habits.extend(drop_manual_qed(&mut nodes));
     let generated = generated.borrow().clone();
     let declared: HashSet<String> = nodes.iter().filter_map(|n| n.get("id").and_then(Value::as_str)).filter(|id| !generated.contains(*id)).map(str::to_string).collect();
     for (index, node) in nodes.iter_mut().enumerate() {
@@ -653,7 +652,7 @@ fn native_for(working: &DocumentState, operation: &OpRequest, ids: &Ids, batch_i
                 "front-matter-title-repeated",
                 "warning",
                 format!(
-                    "The front matter's title \"{}\" prints a title block, and the first heading prints it again. Keep one: for a resume or letter, drop title/author from the front matter; for a paper, drop the heading.",
+                    "The front matter's title \"{}\" prints a title block, and the first heading prints it again. Keep one: for a document or letter, drop title/author from the front matter; for a paper, drop the heading.",
                     truncate_utf16(&printed, 80)
                 ),
             );

@@ -160,8 +160,8 @@ caption { caption-side: top; text-align: left; font-size: 0.92em; color: var(--u
 thead { display: table-header-group; }
 tr { break-inside: avoid; }
 th, td { min-width: 0 !important; max-width: none !important; vertical-align: top; overflow-wrap: anywhere; text-align: left; padding: 0; }
-th > div, td > div { padding: 0.32em 0.6em; }
-th { font-weight: 700; }
+th > div, td > div { padding: 0.28em 0.5em; }
+th { font-weight: 700; text-wrap: balance; }
 ${tableStyleCss(theme)}
 th > div > .slate-p, td > div > .slate-p, th p, td p { margin: 0; }
 .ul-table { margin: 1em 0; }
@@ -192,13 +192,6 @@ math { font-family: ${cssString(MATH_FAMILY)}, math; }
 .ul-equation-number { flex: none; min-width: 2.5em; text-align: right; font-style: normal; }
 .ul-equation-caption { text-align: center; font-size: 0.9em; color: var(--ul-muted); }
 
-/* Theorem-like blocks and record blocks. */
-.theorem { break-inside: avoid-page; margin: 0.9em 0 !important; }
-/* Run-in header, as in amsthm: "Theorem 1 (Title). Text…" */
-.theorem > [data-theorem-header] { display: inline; margin-right: 0.35em; }
-.theorem > [data-theorem-header] + .slate-p, .theorem > [data-theorem-header] + p { display: inline; }
-.theorem > [data-theorem-header] + .slate-p::after { content: ""; display: block; margin-bottom: var(--ul-space); }
-.theorem > [data-theorem-qed] { margin-top: calc(var(--ul-leading) * -1em - var(--ul-space)); }
 .entry { break-inside: avoid; }
 aside[role="note"] { break-inside: avoid; border-radius: 0 var(--ul-radius) var(--ul-radius) 0; display: grid; grid-template-columns: auto 1fr; column-gap: 0.6em; margin: 0.9em 0 !important; }
 ${calloutCss(theme, root)}
@@ -238,7 +231,6 @@ ${theme.id === "memo" ? `
 .ul-front-title { text-align: left; color: var(--ul-ink); font-size: 2.15em; letter-spacing: -0.025em; text-wrap: balance; border: 0; padding: 0; }
 .ul-front-subtitle, .ul-front-authors, .ul-front-date, .ul-front-affiliations, .ul-front-contact { text-align: left; }
 .ul-front-subtitle { font-size: 0.94em; font-weight: 600; color: var(--ul-accent); }
-[data-entry-kind="stats"]:not([data-entry-kind="stats"] [data-entry-kind="stats"]) { border-block: 0.6pt solid var(--ul-rule); padding-block: 0.95em; margin-block: 0.9em; }
 blockquote { border-left-color: var(--ul-accent); background: var(--ul-accent-soft); color: var(--ul-ink); padding: 0.7em 1em; }
 table { font-variant-numeric: tabular-nums; }
 ` : ""}

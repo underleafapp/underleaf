@@ -1,6 +1,6 @@
-//! The node-specific data schemas (`schema.ts`, `references.ts`, `theorem.ts`,
+//! The node-specific data schemas (`schema.ts`, `references.ts`,
 //! `drawing-shapes.ts`): what a mermaid, drawing, chart, plot, reference,
-//! citation, bibliography, theorem or entry node must hold.
+//! citation, bibliography or entry node must hold.
 
 use std::collections::HashSet;
 use std::sync::LazyLock;
@@ -12,7 +12,6 @@ use crate::schema::*;
 
 pub fn citation_styles() -> &'static [&'static str] { crate::constants::citation_styles() }
 pub fn bibliography_entry_types() -> &'static [&'static str] { crate::constants::bibliography_entry_types() }
-pub fn theorem_kinds() -> &'static [&'static str] { crate::constants::theorem_kinds() }
 
 static CITATION_KEY: LazyLock<Regex> = LazyLock::new(|| Regex::new(crate::constants::citation_key_pattern()).unwrap());
 pub fn citation_key_rule() -> &'static str { crate::constants::citation_key_rule() }
@@ -76,9 +75,6 @@ pub fn ref_target() -> S {
 }
 pub fn ref_node() -> S {
     object(vec![("target", ref_target(), false), ("form", S::Enum(&["full", "number", "page"]), true)])
-}
-pub fn theorem_node() -> S {
-    object(vec![("kind", S::Enum(theorem_kinds()), false), ("title", string_max(300), true)])
 }
 
 pub fn mermaid_node() -> S {
@@ -201,7 +197,6 @@ pub fn node_data_schema(kind: &str) -> Option<S> {
         "ref" => ref_node(),
         "cite" => cite_node(),
         "bibliography" => bibliography_node(),
-        "theorem" => theorem_node(),
         "entry" => entry_node(),
         _ => return None,
     })

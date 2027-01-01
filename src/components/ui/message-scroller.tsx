@@ -1,6 +1,6 @@
 import * as React from "react"
 import { ArrowDownIcon } from "@underleaf/document-export/product-icons"
-import { MessageScroller as MessageScrollerPrimitive } from "@shadcn/react/message-scroller"
+import { MessageScroller as MessageScrollerPrimitive, useMessageScrollerScrollable } from "@shadcn/react/message-scroller"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -11,11 +11,14 @@ function MessageScroller({
   className,
   ...props
 }: React.ComponentProps<typeof MessageScrollerPrimitive.Root>) {
+  const { end } = useMessageScrollerScrollable()
   return (
     <MessageScrollerPrimitive.Root
       data-slot="message-scroller"
+      data-more-below={end || undefined}
       className={cn(
         "group/message-scroller relative flex size-full min-h-0 flex-col overflow-hidden",
+        "after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-4 after:bg-linear-to-t after:from-background after:to-transparent after:opacity-0 after:transition-opacity data-more-below:after:opacity-100",
         className
       )}
       {...props}
@@ -31,7 +34,7 @@ function MessageScrollerViewport({
     <MessageScrollerPrimitive.Viewport
       data-slot="message-scroller-viewport"
       className={cn(
-        "size-full min-h-0 min-w-0 scroll-fade-b overflow-y-auto overscroll-contain outline-none [scrollbar-gutter:stable] [scrollbar-width:thin] data-pending-scroll:invisible",
+        "size-full min-h-0 min-w-0 overflow-y-auto overscroll-contain outline-none [scrollbar-gutter:stable] [scrollbar-width:thin] data-pending-scroll:invisible",
         className
       )}
       {...props}

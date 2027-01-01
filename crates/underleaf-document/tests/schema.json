@@ -296,8 +296,8 @@
  {
   "schema": "entry",
   "value": {
-   "kind": "problem",
-   "question": "q"
+   "kind": "cover",
+   "subject": "q"
   },
   "issue": null
  },
@@ -308,7 +308,7 @@
    "path": [
     "kind"
    ],
-   "message": "Invalid option: expected one of \"problem\"|\"stats\"|\"timeline\"|\"memo\"|\"signature\"|\"resume\"|\"invoice\"|\"cover\""
+   "message": "Invalid option: expected one of \"timeline\"|\"signature\"|\"cover\""
   }
  },
  {
@@ -320,24 +320,36 @@
    "path": [
     "kind"
    ],
-   "message": "Invalid option: expected one of \"problem\"|\"stats\"|\"timeline\"|\"memo\"|\"signature\"|\"resume\"|\"invoice\"|\"cover\""
+   "message": "Invalid option: expected one of \"timeline\"|\"signature\"|\"cover\""
   }
  },
  {
   "schema": "entry",
   "value": {
-   "kind": "stats",
-   "figures": [
+   "kind": "stats"
+  },
+  "issue": {
+   "path": [
+    "kind"
+   ],
+   "message": "Invalid option: expected one of \"timeline\"|\"signature\"|\"cover\""
+  }
+ },
+ {
+  "schema": "entry",
+  "value": {
+   "kind": "timeline",
+   "milestones": [
     {
-     "value": "1",
-     "label": "a",
+     "date": "2026",
+     "event": "Launch",
      "extra": 1
     }
    ]
   },
   "issue": {
    "path": [
-    "figures",
+    "milestones",
     "0"
    ],
    "message": "Unrecognized key: \"extra\""
@@ -346,18 +358,18 @@
  {
   "schema": "entry",
   "value": {
-   "kind": "stats",
-   "figures": [
+   "kind": "timeline",
+   "milestones": [
     {
-     "value": 1
+     "event": 1
     }
    ]
   },
   "issue": {
    "path": [
-    "figures",
+    "milestones",
     "0",
-    "value"
+    "event"
    ],
    "message": "Invalid input: expected string, received number"
   }
@@ -365,8 +377,56 @@
  {
   "schema": "entry",
   "value": {
-   "kind": "stats",
-   "figures": [
+   "kind": "timeline",
+   "milestones": [
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
     {},
     {},
     {},
@@ -384,20 +444,83 @@
   },
   "issue": {
    "path": [
-    "figures"
+    "milestones"
    ],
-   "message": "Too big: expected array to have <=12 items"
+   "message": "Too big: expected array to have <=60 items"
   }
  },
  {
   "schema": "entry",
   "value": {
-   "kind": "memo",
-   "to": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   "kind": "timeline",
+   "milestones": [
+    {
+     "date": "2026",
+     "event": "Launch"
+    }
+   ]
+  },
+  "issue": null
+ },
+ {
+  "schema": "entry",
+  "value": {
+   "kind": "timeline",
+   "milestones": [
+    {
+     "nope": 1
+    }
+   ]
   },
   "issue": {
    "path": [
-    "to"
+    "milestones",
+    "0"
+   ],
+   "message": "Unrecognized key: \"nope\""
+  }
+ },
+ {
+  "schema": "entry",
+  "value": {
+   "kind": "timeline",
+   "milestones": [
+    {
+     "bogus": 1,
+     "other": 2
+    }
+   ]
+  },
+  "issue": {
+   "path": [
+    "milestones",
+    "0"
+   ],
+   "message": "Unrecognized keys: \"bogus\", \"other\""
+  }
+ },
+ {
+  "schema": "entry",
+  "value": {
+   "kind": "timeline",
+   "milestones": "x"
+  },
+  "issue": {
+   "path": [
+    "milestones"
+   ],
+   "message": "Invalid input: expected array, received string"
+  }
+ },
+ {
+  "schema": "entry",
+  "value": {
+   "kind": "cover",
+   "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  "issue": {
+   "path": [
+    "title"
    ],
    "message": "Too big: expected string to have <=500 characters"
   }
@@ -405,15 +528,23 @@
  {
   "schema": "entry",
   "value": {
-   "kind": "memo",
-   "from": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   "kind": "cover",
+   "logo": "http://x"
   },
   "issue": {
    "path": [
-    "from"
+    "logo"
    ],
-   "message": "Too big: expected string to have <=2000 characters"
+   "message": "A cover logo must be a PNG, JPEG, WebP, GIF or SVG data URL"
   }
+ },
+ {
+  "schema": "entry",
+  "value": {
+   "kind": "cover",
+   "logo": "data:image/png;base64,AAAA"
+  },
+  "issue": null
  },
  {
   "schema": "entry",
@@ -464,132 +595,30 @@
  {
   "schema": "entry",
   "value": {
-   "kind": "resume",
-   "sections": [
-    {
-     "title": "Edu",
-     "entries": [
-      {
-       "title": "U",
-       "bullets": [
-        "a"
-       ]
-      }
-     ],
-     "lines": [
-      {
-       "label": "L",
-       "value": "v"
-      }
-     ]
-    }
-   ]
-  },
-  "issue": null
- },
- {
-  "schema": "entry",
-  "value": {
-   "kind": "resume",
-   "sections": [
-    {
-     "entries": [
-      {
-       "nope": 1
-      }
-     ]
-    }
+   "kind": "signature",
+   "signers": [
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {}
    ]
   },
   "issue": {
    "path": [
-    "sections",
-    "0",
-    "entries",
-    "0"
+    "signers"
    ],
-   "message": "Unrecognized key: \"nope\""
+   "message": "Too big: expected array to have <=8 items"
   }
  },
  {
   "schema": "entry",
   "value": {
-   "kind": "resume",
-   "sections": [
-    {
-     "bogus": 1,
-     "other": 2
-    }
-   ]
-  },
-  "issue": {
-   "path": [
-    "sections",
-    "0"
-   ],
-   "message": "Unrecognized keys: \"bogus\", \"other\""
-  }
- },
- {
-  "schema": "entry",
-  "value": {
-   "kind": "resume",
-   "links": [
-    {
-     "label": "a",
-     "url": "u"
-    },
-    {
-     "url": "u"
-    }
-   ]
-  },
-  "issue": {
-   "path": [
-    "links",
-    "1",
-    "label"
-   ],
-   "message": "Invalid input: expected string, received undefined"
-  }
- },
- {
-  "schema": "entry",
-  "value": {
-   "kind": "invoice",
-   "items": [
-    {
-     "description": "d",
-     "quantity": "1",
-     "price": "2"
-    }
-   ],
-   "currency": "$$$$$$$$$"
-  },
-  "issue": {
-   "path": [
-    "currency"
-   ],
-   "message": "Too big: expected string to have <=8 characters"
-  }
- },
- {
-  "schema": "entry",
-  "value": {
-   "kind": "invoice",
-   "taxRate": 10
-  },
-  "issue": {
-   "path": [
-    "taxRate"
-   ],
-   "message": "Invalid input: expected string, received number"
-  }
- },
- {
-  "schema": "entry",
-  "value": {
-   "kind": "problem",
+   "kind": "cover",
    "variant": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
   },
   "issue": {
@@ -602,7 +631,7 @@
  {
   "schema": "entry",
   "value": {
-   "kind": "problem",
+   "kind": "timeline",
    "unknownField": true
   },
   "issue": null

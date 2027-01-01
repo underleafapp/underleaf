@@ -11,7 +11,7 @@
   {
     "id": "decision-memo",
     "name": "Decision memo",
-    "description": "A recommendation, key figures, comparison chart and next steps on one page.",
+    "description": "A recommendation, the numbers behind it, a comparison chart and next steps on one page.",
     "publishing": {
       "theme": "memo",
       "fontSize": 12,
@@ -19,7 +19,7 @@
       "pageNumbers": false,
       "style": { "accent": "#006b60", "bodyFont": "source-sans-3", "headingFont": "source-serif-4", "headingColor": "accent", "tableStyle": "lined", "corners": "square" }
     },
-    "markdown": "---\ntitle: Expand the triage pilot\nsubtitle: Decision memo · Example data\n---\n\n**Recommendation.** Add one support team for four weeks. Compare it with a team handling similar requests before expanding further.\n\n```entry\n{\"kind\":\"stats\",\"figures\":[{\"value\":\"−7 pp\",\"label\":\"Escalation rate change\"},{\"value\":\"50 hours\",\"label\":\"Monthly capacity released\"},{\"value\":\"$1,800\",\"label\":\"Monthly capacity value\"}]}\n```\n\n::: {.columns}\n::: {.column width=\"54%\"}\n### Support activity\n\n| Measure | April | May |\n|:--|--:|--:|\n| Requests | 800 | 1,000 |\n| Escalations | 200 | 180 |\n| Time per request | 12 min | 9 min |\n:::\n::: {.column width=\"46%\"}\n### Escalation rate (%)\n\n```chart\n{\"chartType\":\"horizontalBar\",\"labels\":[\"April\",\"May\"],\"datasets\":[{\"label\":\"Escalation rate (%)\",\"data\":[25,18]}],\"showValues\":true,\"showGrid\":false}\n```\n:::\n:::\n\n> At May volume, three minutes saved on 1,000 requests frees 50 hours. At $36 per hour, that capacity is worth $1,800 a month.\n\n::: {.columns}\n::: {.column width=\"50%\"}\n### What to check\n\nThe mix of support requests may have changed. Compare similar cases and review 20 decisions each week.\n:::\n::: {.column width=\"50%\"}\n### When to pause\n\nPause the trial if the escalation rate exceeds 20% for two consecutive weeks. Review the findings with the support lead.\n:::\n:::\n"
+    "markdown": "---\ntitle: Expand the triage pilot\nsubtitle: Decision memo · Example data\n---\n\n**Recommendation.** Add one support team for four weeks. Compare it with a team handling similar requests before expanding further.\n\n**In numbers.** −7 pp escalation rate; 50 hours of monthly capacity released; $1,800 in monthly capacity value.\n\n::: {.columns}\n::: {.column width=\"54%\"}\n### Support activity\n\n| Measure | April | May |\n|:--|--:|--:|\n| Requests | 800 | 1,000 |\n| Escalations | 200 | 180 |\n| Time per request | 12 min | 9 min |\n:::\n::: {.column width=\"46%\"}\n### Escalation rate (%)\n\n```chart\n{\"chartType\":\"horizontalBar\",\"labels\":[\"April\",\"May\"],\"datasets\":[{\"label\":\"Escalation rate (%)\",\"data\":[25,18]}],\"showValues\":true,\"showGrid\":false}\n```\n:::\n:::\n\n> At May volume, three minutes saved on 1,000 requests frees 50 hours. At $36 per hour, that capacity is worth $1,800 a month.\n\n::: {.columns}\n::: {.column width=\"50%\"}\n### What to check\n\nThe mix of support requests may have changed. Compare similar cases and review 20 decisions each week.\n:::\n::: {.column width=\"50%\"}\n### When to pause\n\nPause the trial if the escalation rate exceeds 20% for two consecutive weeks. Review the findings with the support lead.\n:::\n:::\n"
   },
   {
     "id": "report",
@@ -49,16 +49,6 @@
       "theme": "memo"
     },
     "markdown": "Your Name\nYour Address\nCity, Postcode\n\nToday's date\n\nRecipient Name\nTheir Organization\nTheir Address\n\nDear Recipient,\n\nSay why you are writing in the first sentence. Use the next paragraph for the detail they need, and the last for what you would like them to do.\n\nThank you for your time. I look forward to hearing from you.\n\nSincerely,\n\nYour Name\n"
-  },
-  {
-    "id": "resume",
-    "name": "Résumé",
-    "description": "One page in the classic LaTeX layout: education, experience, projects, skills.",
-    "publishing": {
-      "theme": "classic",
-      "margin": "compact"
-    },
-    "markdown": "```underleaf\n{\"type\":\"entry\",\"kind\":\"resume\",\"name\":\"Your Name\",\"links\":[{\"label\":\"555-123-4567\",\"url\":\"\"},{\"label\":\"email@example.com\",\"url\":\"mailto:email@example.com\"},{\"label\":\"yourwebsite.com\",\"url\":\"https://yourwebsite.com\"}],\"sections\":[{\"title\":\"Education\",\"entries\":[{\"title\":\"University\",\"titleRight\":\"City, Country\",\"subtitle\":\"Degree, Field of study\",\"subtitleRight\":\"Aug. 2016 – May 2020\"}]},{\"title\":\"Experience\",\"entries\":[{\"title\":\"Job Title\",\"titleRight\":\"2023 – Present\",\"subtitle\":\"Company\",\"subtitleRight\":\"City\",\"bullets\":[\"Led a change, with the number that shows it worked\",\"Built or shipped something people use\"]},{\"title\":\"Earlier Title\",\"titleRight\":\"2020 – 2023\",\"subtitle\":\"Earlier Company\",\"subtitleRight\":\"City\",\"bullets\":[\"A result, not a duty\",\"Another result\"]}]},{\"title\":\"Projects\",\"entries\":[{\"title\":\"Project Name\",\"tags\":\"Tools, Used\",\"titleRight\":\"2024\",\"bullets\":[\"What it does and why it matters\"]}]},{\"title\":\"Technical Skills\",\"lines\":[{\"label\":\"Languages\",\"value\":\"A language, another language\"},{\"label\":\"Tools\",\"value\":\"A tool, another tool\"}]}],\"children\":[{\"text\":\"\"}]}\n```\n"
   },
   {
     "id": "notes",

@@ -1,5 +1,4 @@
 import type { CSSProperties, ReactNode } from "react"
-import katex from "katex"
 import { SlateElement, type SlateElementProps } from "platejs/static"
 import {
   entryKindOf,
@@ -8,15 +7,14 @@ import {
   entryText,
   entryVariantOf,
 } from "@underleaf/document-core/entry"
-import { CoverPage, InvoicePage, ResumePage, STATIC_EDIT_KIT, type EntryEditKit } from "./entry-pages"
+import { CoverPage, STATIC_EDIT_KIT, type EntryEditKit } from "./entry-pages"
 
 /**
  * The rendered look of a record block, shared by the editor (where its text
  * is edited in place, or in a card beside it) and the static HTML export. Inline styles keep it
  * independent of the editor's CSS; colors use currentColor so it follows the
- * page's text color in both themes. The component kinds (figures, timeline)
- * take the document's accent through `--ul-accent`, which the page and the
- * print view both define.
+ * page's text color in both themes. The timeline takes the document's accent
+ * through `--ul-accent`, which the page and the print view both define.
  */
 
 type Entry = Readonly<Record<string, unknown>>
@@ -26,50 +24,6 @@ const muted: CSSProperties = { opacity: 0.65 }
 function Placeholder({ label }: { label: string }) {
   // An editor hint: print leaves it out (`data-underleaf-ui`).
   return <span data-underleaf-ui="" data-underleaf-hint="" style={{ opacity: 0.4, fontStyle: "italic" }}>{label}</span>
-}
-
-/** Text with `$…$` spans typeset as math, matching the PDF; `\$` is a dollar sign. */
-function RichText({ value }: { value: string }) {
-  const parts: ReactNode[] = []
-  const pattern = /(?<!\\)\$([^$\n]+?)(?<!\\)\$/g
-  let cursor = 0
-  for (const match of value.matchAll(pattern)) {
-    parts.push(value.slice(cursor, match.index).replace(/\\\$/g, "$"))
-    const html = katex.renderToString(match[1]!, { throwOnError: false, output: "mathml" })
-    parts.push(<span key={match.index} dangerouslySetInnerHTML={{ __html: html }} />)
-    cursor = match.index! + match[0].length
-  }
-  parts.push(value.slice(cursor).replace(/\\\$/g, "$"))
-  return <>{parts}</>
-}
-
-function Problem({ entry, number, kit }: { entry: Entry; number?: number; kit: EntryEditKit }) {
-  const title = entryText(entry, "title")
-  const question = entryText(entry, "question")
-  const solution = entryText(entry, "solution")
-  if (kit.editing) {
-    // Edited where it prints: the math shows typeset until its text is clicked.
-    return (
-      <>
-        <div>
-          <strong>Problem{number ? ` ${number}` : ""}{title ? <> ({kit.text(["title"], title, { placeholder: "Title" })})</> : null}.</strong>{" "}
-          {kit.text(["question"], question, { placeholder: "Write the question; $x^2$ is math", multiline: true, display: <span style={{ whiteSpace: "pre-line" }}><RichText value={question} /></span> })}
-        </div>
-        {solution ? (
-          <div style={{ marginTop: "0.5em" }}><em>Solution.</em> {kit.text(["solution"], solution, { placeholder: "Write the solution", multiline: true, display: <span style={{ whiteSpace: "pre-line" }}><RichText value={solution} /></span> })}</div>
-        ) : null}
-      </>
-    )
-  }
-  return (
-    <>
-      <div style={{ whiteSpace: "pre-line" }}>
-        <strong>Problem{number ? ` ${number}` : ""}{title ? ` (${title})` : ""}.</strong>{" "}
-        {question ? <RichText value={question} /> : <Placeholder label="Write the question — click to fill in" />}
-      </div>
-      {solution ? <div style={{ marginTop: "0.5em", whiteSpace: "pre-line" }}><em>Solution.</em> <RichText value={solution} /></div> : null}
-    </>
-  )
 }
 
 const accent = "var(--ul-accent, currentColor)"
@@ -109,47 +63,6 @@ function pairText(kit: EntryEditKit, field: string, index: number, key: string, 
 /** The list's add control under the rows, editor only. */
 function AddRow({ kit, field, label }: { kit: EntryEditKit; field: string; label: string }) {
   return kit.editing ? <div data-edit-row="" style={{ marginTop: "0.4em" }}>{kit.add([field], {}, label)}</div> : null
-}
-
-function Stats({ entry, kit }: { entry: Entry; kit: EntryEditKit }) {
-  const figures = pairRows(entry, "figures", kit)
-  const cards = entryVariantOf(entry) === "cards"
-  // Let long captions wrap before pushing the fourth figure onto a row of
-  // its own. The intrinsic minimum still protects each unbreakable value.
-  const quartet = !cards && figures.length === 4
-  if (!figures.length) return <Placeholder label="Key figures — click to add numbers" />
-  return (
-    <div style={keep}>
-      <Caption entry={entry} kit={kit} />
-      {/* Tiles size to their value (which never breaks across lines), share a row, and wrap as whole tiles. */}
-      <div style={{ display: "flex", flexWrap: "wrap", gap: cards ? "0.75em" : "0.75em 0", lineHeight: 1.25 }}>
-        {figures.map(({ row: figure, index }) => (
-          <div
-            key={index}
-            style={{
-              position: "relative",
-              flex: quartet ? "1 1 8em" : "1 1 auto",
-              minWidth: quartet ? "auto" : "8em",
-              display: "flex",
-              flexDirection: "column",
-              justifyContent: "flex-start",
-              gap: "0.35em",
-              ...(cards
-                ? { padding: "0.9em 1.1em", borderRadius: "var(--ul-radius, 6px)", background: "var(--ul-accent-soft, color-mix(in srgb, currentColor 6%, transparent))", boxShadow: `inset 0 0 0 0.5pt ${rule}` }
-                : { padding: quartet ? "0.15em 0.65em" : "0.15em 1.2em", borderLeft: index > 0 ? `0.75pt solid ${rule}` : undefined, paddingLeft: index === 0 ? 0 : quartet ? "0.65em" : "1.2em" }),
-            }}
-          >
-            {kit.editing && figures.length > 1 ? kit.remove(["figures", index], "figure") : null}
-            <div style={{ fontFamily: "var(--ul-heading-font, inherit)", fontSize: "1.75em", fontWeight: 700, lineHeight: 1.1, color: accent, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
-              {kit.editing ? pairText(kit, "figures", index, "value", figure.value, "42%") : figure.value || "—"}
-            </div>
-            {figure.label || kit.editing ? <div data-empty-part={figure.label ? undefined : ""} style={{ ...muted, fontSize: "0.85em", lineHeight: 1.3 }}>{pairText(kit, "figures", index, "label", figure.label, "Label")}</div> : null}
-          </div>
-        ))}
-      </div>
-      <AddRow kit={kit} field="figures" label="Figure" />
-    </div>
-  )
 }
 
 function Timeline({ entry, kit }: { entry: Entry; kit: EntryEditKit }) {
@@ -194,30 +107,6 @@ function Timeline({ entry, kit }: { entry: Entry; kit: EntryEditKit }) {
   )
 }
 
-const MEMO_ROWS = [["to", "To", "All staff"], ["from", "From", "Your name"], ["cc", "Cc", ""], ["date", "Date", "Date"], ["subject", "Subject", "Subject"]] as const
-
-function Memo({ entry, kit }: { entry: Entry; kit: EntryEditKit }) {
-  // While editing, the rows a memo needs show even when empty; Cc only once it is filled in.
-  const rows = MEMO_ROWS.filter(([key]) => entryText(entry, key) || (kit.editing && key !== "cc"))
-  const heading = entryText(entry, "title")
-  const boxed = entryVariantOf(entry) === "boxed"
-  if (!rows.length && !heading) return <Placeholder label="Memo header — click to fill in" />
-  return (
-    <div style={{ ...keep, ...(boxed ? { border: `0.75pt solid ${rule}`, borderRadius: "var(--ul-radius, 4px)", padding: "0.9em 1.1em" } : { paddingBottom: "0.7em", borderBottom: "1.5pt solid var(--ul-rule-strong, currentColor)" }) }}>
-      {heading || kit.editing ? <div data-empty-part={heading ? undefined : ""} style={{ fontFamily: "var(--ul-heading-font, inherit)", fontSize: "1.5em", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: "0.5em" }}>{kit.text(["title"], heading, { placeholder: "Memorandum" })}</div> : null}
-      {/* minmax(0, 1fr) and overflow-wrap: a long To or Subject wraps inside the page instead of running off it. */}
-      <div style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", columnGap: "1.2em", rowGap: "0.2em" }}>
-        {rows.map(([key, label, placeholder]) => (
-          <div key={key} style={{ display: "contents" }}>
-            <div style={{ fontWeight: 700 }}>{label}:</div>
-            <div style={{ minWidth: 0, overflowWrap: "anywhere", ...(key === "subject" ? { fontWeight: 600 } : {}) }}>{kit.text([key], entryText(entry, key), { placeholder })}</div>
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
-
 const signatureImage: CSSProperties = { display: "block", maxWidth: "min(100%, 16em)", maxHeight: "3.4em", objectFit: "contain", objectPosition: "left bottom" }
 
 function Signatures({ entry, kit }: { entry: Entry; kit: EntryEditKit }) {
@@ -256,46 +145,23 @@ function Signatures({ entry, kit }: { entry: Entry; kit: EntryEditKit }) {
   )
 }
 
-/** Problems are numbered in document order, as in the PDF. */
-export function problemNumberOf(children: unknown, id: unknown): number | undefined {
-  if (!Array.isArray(children) || typeof id !== "string") return undefined
-  let count = 0
-  for (const node of children) {
-    if (!node || typeof node !== "object") continue
-    const record = node as Record<string, unknown>
-    if (record.type === "entry" && entryKindOf(record) === "problem") {
-      count += 1
-      if (record.id === id) return count
-    }
-  }
-  return undefined
-}
-
-/** One record block's look. `edit` (editor only) makes the whole-page kinds editable in place. */
-export function EntryPreview({ entry, problemNumber, edit = STATIC_EDIT_KIT }: { entry: Entry; problemNumber?: number; edit?: EntryEditKit }) {
+/** One record block's shared layout, with in-place editing when an edit kit is supplied. */
+export function EntryPreview({ entry, edit = STATIC_EDIT_KIT }: { entry: Entry; edit?: EntryEditKit }) {
   const kind = entryKindOf(entry)
-  const boxed = kind === "problem" && entryVariantOf(entry) === "boxed"
-  const style: CSSProperties = boxed ? { border: "1px solid color-mix(in srgb, currentColor 30%, transparent)", borderRadius: 4, padding: "0.7em 0.9em" } : {}
   let body: ReactNode
   switch (kind) {
-    case "problem": body = <Problem entry={entry} number={problemNumber} kit={edit} />; break
-    case "stats": body = <Stats entry={entry} kit={edit} />; break
     case "timeline": body = <Timeline entry={entry} kit={edit} />; break
-    case "memo": body = <Memo entry={entry} kit={edit} />; break
     case "signature": body = <Signatures entry={entry} kit={edit} />; break
-    case "resume": body = <ResumePage entry={entry} kit={edit} />; break
-    case "invoice": body = <InvoicePage entry={entry} kit={edit} />; break
     case "cover": body = <CoverPage entry={entry} kit={edit} />; break
   }
-  return <div data-entry-kind={kind} style={style}>{body}</div>
+  return <div data-entry-kind={kind}>{body}</div>
 }
 
 export function EntryElementStatic(props: SlateElementProps) {
   const element = props.element as Record<string, unknown>
-  const problemNumber = problemNumberOf((props.editor as { children?: unknown } | undefined)?.children, element.id)
   return (
     <SlateElement {...props} className="entry" style={{ margin: "0.9em 0" }}>
-      <div contentEditable={false}><EntryPreview entry={element} problemNumber={problemNumber} /></div>
+      <div contentEditable={false}><EntryPreview entry={element} /></div>
       {props.children}
     </SlateElement>
   )

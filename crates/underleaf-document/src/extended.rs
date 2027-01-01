@@ -2,7 +2,7 @@
 //!
 //! Property values for the simple blocks are checked here; blocks whose data has a
 //! schema of its own (drawing, charts, plots, entries, bibliography, citations,
-//! references, theorems) are checked against it.
+//! references) are checked against it.
 
 use crate::js::utf16_len;
 use serde_json::{Map, Value};
@@ -290,7 +290,6 @@ fn field_kind(node_type: &str, field: &str) -> Option<Field> {
         },
         "ref" => ["target", "form"].contains(&field).then_some(Field::Pending),
         "cite" => ["keys", "locator", "form"].contains(&field).then_some(Field::Pending),
-        "theorem" => ["kind", "title"].contains(&field).then_some(Field::Pending),
         "bibliography" => ["entries", "style", "title"].contains(&field).then_some(Field::Pending),
         "entry" => crate::schema::entry_field(field).map(|_| Field::Pending),
         _ => None,
@@ -313,8 +312,6 @@ fn pending_schema(node_type: &str, field: &str) -> Option<crate::schema::S> {
         ("cite", "keys") => crate::node_schemas::cite_keys(),
         ("cite", "locator") => s::S::Trimmed { min: Some(1), max: Some(80), pattern: None },
         ("cite", "form") => s::S::Enum(&["normal", "prose"]),
-        ("theorem", "kind") => s::S::Enum(crate::node_schemas::theorem_kinds()),
-        ("theorem", "title") => s::string_max(300),
         ("bibliography", "entries") => crate::node_schemas::bibliography_entries(),
         ("bibliography", "style") => s::S::Enum(crate::node_schemas::citation_styles()),
         ("bibliography", "title") => s::S::Trimmed { min: None, max: Some(80), pattern: None },
@@ -328,7 +325,7 @@ fn is_iso_date(s: &str) -> bool {
 }
 
 fn editable(node_type: &str) -> bool {
-    matches!(node_type, "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "blockquote" | "li" | "lic" | "a" | "table" | "tr" | "table_row" | "td" | "th" | "table_cell" | "table_header_cell" | "hr" | "code_block" | "code_syntax" | "equation" | "inline_equation" | "callout" | "img" | "file" | "mermaid" | "drawing" | "barchart" | "plot" | "terminal" | "column" | "date" | "footnoteDefinition" | "footnoteReference" | "footnoteInput" | "footnote" | "ref" | "cite" | "theorem" | "entry" | "bibliography")
+    matches!(node_type, "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "blockquote" | "li" | "lic" | "a" | "table" | "tr" | "table_row" | "td" | "th" | "table_cell" | "table_header_cell" | "hr" | "code_block" | "code_syntax" | "equation" | "inline_equation" | "callout" | "img" | "file" | "mermaid" | "drawing" | "barchart" | "plot" | "terminal" | "column" | "date" | "footnoteDefinition" | "footnoteReference" | "footnoteInput" | "footnote" | "ref" | "cite" | "entry" | "bibliography")
 }
 
 fn rows(table: &Value) -> Option<Vec<&Value>> {

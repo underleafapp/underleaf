@@ -1,8 +1,8 @@
 //! The block half of the serializer. One block per
 //! top-level node; anything without a faithful spelling is kept as an
-//! `underleaf` JSON fence, which the parser accepts back unchanged.
+//! `underleaf` JSON fence for the parser to validate.
 
-use crate::div::{callout_variants, theorem_kinds};
+use crate::div::callout_variants;
 use crate::shared::is_empty_text;
 use serde_json::Value;
 use underleaf_document::bibtex::serialize_bibtex_exact;
@@ -257,7 +257,7 @@ fn has_colon_line(text: &str) -> bool {
     })
 }
 
-const DIV_TYPES: [&str; 4] = ["theorem", "callout", "column_group", "column"];
+const DIV_TYPES: [&str; 3] = ["callout", "column_group", "column"];
 
 fn div_body(kids: &[Value], forbidden: &[&str]) -> Option<String> {
     if let [only] = kids {
@@ -296,18 +296,6 @@ fn optional_text(value: Option<&Value>) -> Option<Option<&str>> {
         Some(Value::String(s)) if !s.is_empty() => Some(Some(s.as_str())),
         _ => None,
     }
-}
-
-fn theorem_markdown(node: &Json, id: Option<&str>) -> Option<String> {
-    let id = id?;
-    let kind = node.get("kind").and_then(Value::as_str).filter(|k| theorem_kinds().contains(k))?;
-    if !has_only(node, &["id", "type", "kind", "title", "children"]) {
-        return None;
-    }
-    let kids = children(node).filter(|c| !c.is_empty())?;
-    let title = optional_text(node.get("title"))?;
-    let body = div_body(kids, &["theorem", "column", "column_group"])?;
-    Some(div_markdown(div_open(kind, Some(id), &[("title", title)]), &body))
 }
 
 fn callout_markdown(node: &Json, id: Option<&str>) -> Option<String> {
@@ -457,7 +445,6 @@ fn serialize_node(node: &Json, state: &mut ListState, top: bool) -> Option<Block
             let text = inline_children(paragraph).filter(|t| !t.is_empty() && !t.contains('\n'))?;
             plain(format!("[^{identifier}]: {text}{suffix}"))
         }
-        "theorem" => theorem_markdown(node, id).and_then(plain),
         "callout" => callout_markdown(node, id).and_then(plain),
         "column_group" => columns_markdown(node, id).and_then(plain),
         "bibliography" => bibliography_markdown(node, id?).and_then(plain),

@@ -33,7 +33,25 @@ fn brief_creation_is_native_retryable_and_rejects_bad_shapes_before_saving() {
     assert_eq!(first["diagnostics"], json!([]), "{first}");
     let snapshot = rt.capture("pilot.underleaf").unwrap();
     let nodes = &snapshot.document.content;
-    assert_eq!(nodes[2]["kind"],"stats");
+    assert_eq!(nodes[2]["type"], "p");
+    let metrics = nodes[2]["children"].as_array().unwrap();
+    let metric_text: Vec<&str> = metrics.iter().map(|leaf| leaf["text"].as_str().unwrap()).collect();
+    assert_eq!(
+        metric_text,
+        [
+            "−7 pp",
+            " Change in escalation rate",
+            " · ",
+            "50 hours",
+            " Monthly capacity released",
+            " · ",
+            "$1,800",
+            " Monthly value at May volume",
+        ]
+    );
+    for index in [0, 3, 6] {
+        assert_eq!(metrics[index]["bold"], true, "{metrics:?}");
+    }
     assert_eq!(nodes[3]["children"][0]["children"][1]["type"],"table");
     assert_eq!(nodes[3]["children"][1]["children"][1]["type"],"barchart");
     let retry = call(&rt,"underleaf_document",input);
@@ -363,7 +381,7 @@ fn an_unclosed_fence_or_div_is_named() {
     let rt = Runtime::new(dir.path());
     let created = create(&rt, dir.path(), "open", Some("Intro.\n\n```python\nx = 1\n\n## Swallowed\n\nText."));
     assert!(created["diagnostics"].to_string().contains("markdown-fence-unclosed"), "{created}");
-    let created = create(&rt, dir.path(), "div", Some("::: {.lemma}\nA lemma.\n\nMore text."));
+    let created = create(&rt, dir.path(), "div", Some("::: {.callout}\nA note.\n\nMore text."));
     assert!(created["diagnostics"].to_string().contains("markdown-div-unclosed"), "{created}");
 }
 

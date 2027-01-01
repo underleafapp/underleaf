@@ -86,9 +86,4 @@ describe("editor input rules", () => {
     expect(editor.children[0].children).toHaveLength(1)
   })
 
-  it("Enter on an empty last paragraph leaves a theorem", () => {
-    const editor = make([{ id: "t", type: "theorem", kind: "theorem", children: [{ id: "p", type: "p", children: [{ text: "body" }] }] }])
-    editor.tf.insertBreak(); editor.tf.insertBreak(); type(editor, "after")
-    expect(blocks(editor).slice(0, 2)).toMatchObject([{ type: "theorem", text: "body" }, { type: "p", text: "after" }])
-  })
 })

@@ -6,8 +6,8 @@ import type { DocumentSpec } from "./app"
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 
-/** The long "Anatomy of the Human Heart" guide an agent wrote: headings, key figures, a drawing, charts, columns,
- *  a table, a callout, two diagrams and a timeline over several pages. */
+/** The long "Anatomy of the Human Heart" guide an agent wrote: headings, tables, a drawing, charts, columns,
+ *  a callout, two diagrams and a timeline over several pages. */
 export function heartDocument(filler = 0): DocumentSpec {
   const doc = JSON.parse(readFileSync(path.join(root, "e2e/fixtures/heart.json"), "utf8")) as DocumentSpec
   if (filler > 0) {

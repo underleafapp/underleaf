@@ -30,19 +30,31 @@ async function add(page: Page, title: string, content: unknown[], publishing: ob
   return file
 }
 
-test("cards show the first page, with names that end where they differ", async ({ page }) => {
+test("cards show opening content, with names that end where they differ", async ({ page, electron }) => {
   await home(page)
   await emptied(page)
-  await add(page, "Grant application for the national research council 2027", [h(1, "Grant application"), p("We ask for two years of support.")])
+  const grantTitle = "Grant application for the national research council 2027"
+  const grant = await add(page, grantTitle, [h(1, "Grant application"), p("We ask for two years of support.")])
   await add(page, "Grant application for the national research council final", [h(1, "Grant application"), { type: "callout", variant: "tip", children: [p("Read this first.")] }], { style: { accent: "#be123c" } })
   await add(page, "Annual report", [p("The year in short.")], { coverPage: { enabled: true, title: "Annual report" }, coverFullBleed: true, coverBackground: "#143a5c" })
-  await home(page)
-  await expect(page.getByTestId("page-picture")).toHaveCount(3, { timeout: 45_000 })
-  await expect(page.getByRole("heading", { name: /council 2027$/ })).toContainText("council 2027")
-  await look(page, "17-home")
-  // Taken once: opening the home screen again shows them at once.
-  await home(page)
-  await expect(page.getByTestId("page-picture")).toHaveCount(3, { timeout: 2_000 })
+  let opened = 0
+  const onWindow = () => { opened++ }
+  electron.app.on("window", onWindow)
+  try {
+    await home(page)
+    const grantCard = page.getByRole("button", { name: grantTitle, exact: true })
+    await expect(grantCard.getByText("We ask for two years of support.", { exact: true })).toBeVisible()
+    await expect(page.getByText("Read this first.", { exact: true })).toBeVisible()
+    await expect(page.getByText("The year in short.", { exact: true })).toBeVisible()
+    await expect(page.getByRole("heading", { name: /council 2027$/ })).toContainText("council 2027")
+    await look(page, "17-home")
+    writeFileSync(grant, JSON.stringify({ ...JSON.parse(readFileSync(grant, "utf8")), content: [p("The application has been revised.")] }))
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")))
+    await expect(grantCard.getByText("The application has been revised.", { exact: true })).toBeVisible()
+    expect(opened).toBe(0)
+  } finally {
+    electron.app.off("window", onWindow)
+  }
 })
 
 test("New holds every way to start, and a double click opens", async ({ page }) => {
@@ -59,8 +71,7 @@ test("New holds every way to start, and a double click opens", async ({ page }) 
   await expect(page.getByRole("dialog")).toHaveCount(0)
   await page.getByRole("button", { name: "New", exact: true }).click()
   await page.getByRole("menuitem", { name: "From Template…" }).click()
-  await expect(page.getByTestId("page-picture").first()).toBeVisible({ timeout: 45_000 })
-  await page.waitForTimeout(process.env.E2E_SHOTS ? 9_000 : 0)
+  await expect(page.getByRole("button", { name: "Essay", exact: true }).getByText("Essay Title", { exact: true })).toBeVisible()
   await look(page, "18-templates")
 })
 

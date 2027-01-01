@@ -834,30 +834,37 @@
     }
   },
   {
-    "name": "entry numbers and tags",
+    "name": "retired invoice entry rejected",
     "source": "```entry\n{\"kind\":\"invoice\",\"items\":[{\"description\":\"x\",\"quantity\":2,\"price\":120.5}],\"taxRate\":19}\n```",
     "result": {
       "content": [
         {
-          "type": "entry",
-          "kind": "invoice",
-          "items": [
-            {
-              "description": "x",
-              "quantity": "2",
-              "price": "120.5"
-            }
-          ],
-          "taxRate": "19",
+          "type": "code_block",
+          "lang": "json",
+          "id": "id-1",
           "children": [
             {
-              "text": ""
+              "type": "code_line",
+              "id": "id-2",
+              "children": [
+                {
+                  "text": "{\"kind\":\"invoice\",\"items\":[{\"description\":\"x\",\"quantity\":2,\"price\":120.5}],\"taxRate\":19}"
+                }
+              ]
             }
-          ],
-          "id": "id-1"
+          ]
         }
       ],
-      "diagnostics": [],
+      "diagnostics": [
+        {
+          "code": "markdown-fence-invalid",
+          "severity": "error",
+          "message": "The entry fence is invalid: kind Invalid option: expected one of \"timeline\"|\"signature\"|\"cover\"; it was kept as a code block.",
+          "path": [
+            "id-1"
+          ]
+        }
+      ],
       "bibtexImports": [],
       "idConflicts": [],
       "frontMatter": null,
@@ -1288,33 +1295,34 @@
     }
   },
   {
-    "name": "theorem div",
+    "name": "retired theorem div rejected",
     "source": "::: {.theorem #thm-a title=\"Main\"}\nBody *text*\n:::",
     "result": {
       "content": [
         {
-          "type": "theorem",
-          "kind": "theorem",
-          "title": "Main",
+          "type": "p",
+          "id": "id-1",
           "children": [
             {
-              "type": "p",
-              "children": [
-                {
-                  "text": "Body "
-                },
-                {
-                  "text": "text",
-                  "italic": true
-                }
-              ],
-              "id": "id-1"
+              "text": "::: {.theorem #thm-a title=\"Main\"}\nBody "
+            },
+            {
+              "text": "text",
+              "italic": true
+            },
+            {
+              "text": ":::"
             }
-          ],
-          "id": "thm-a"
+          ]
         }
       ],
-      "diagnostics": [],
+      "diagnostics": [
+        {
+          "code": "markdown-div-unknown",
+          "severity": "error",
+          "message": "Line 1: \"::: {.theorem #thm-a title=\"Main\"}\" is not an Underleaf block (.theorem), so it prints as literal text. Divs are callout, columns, column, figure; timeline, signature and cover use an ```entry fence; figures use ```chart, ```plot, ```mermaid, ```terminal or ```drawing fences."
+        }
+      ],
       "bibtexImports": [],
       "idConflicts": [],
       "frontMatter": null,
@@ -1324,28 +1332,27 @@
     }
   },
   {
-    "name": "proof div empty",
+    "name": "retired proof div rejected",
     "source": "::: {.proof}\n:::",
     "result": {
       "content": [
         {
-          "type": "theorem",
-          "kind": "proof",
+          "type": "p",
+          "id": "id-1",
           "children": [
             {
-              "type": "p",
-              "children": [
-                {
-                  "text": ""
-                }
-              ],
-              "id": "id-2"
+              "text": "::: {.proof}\n:::"
             }
-          ],
-          "id": "id-1"
+          ]
         }
       ],
-      "diagnostics": [],
+      "diagnostics": [
+        {
+          "code": "markdown-div-unknown",
+          "severity": "error",
+          "message": "Line 1: \"::: {.proof}\" is not an Underleaf block (.proof), so it prints as literal text. Divs are callout, columns, column, figure; timeline, signature and cover use an ```entry fence; figures use ```chart, ```plot, ```mermaid, ```terminal or ```drawing fences."
+        }
+      ],
       "bibtexImports": [],
       "idConflicts": [],
       "frontMatter": null,
@@ -1533,7 +1540,7 @@
         {
           "code": "markdown-div-unknown",
           "severity": "error",
-          "message": "Line 1: \"::: {.nonsense}\" is not an Underleaf block (.nonsense), so it prints as literal text. Divs are theorem, lemma, proposition, corollary, definition, remark, example, proof, callout, columns, column, figure; headline numbers and timelines are an ```entry fence; figures are ```chart, ```plot, ```mermaid, ```terminal or ```drawing fences."
+          "message": "Line 1: \"::: {.nonsense}\" is not an Underleaf block (.nonsense), so it prints as literal text. Divs are callout, columns, column, figure; timeline, signature and cover use an ```entry fence; figures use ```chart, ```plot, ```mermaid, ```terminal or ```drawing fences."
         }
       ],
       "bibtexImports": [],
@@ -2614,84 +2621,112 @@
     }
   },
   {
-    "name": "entry fence",
+    "name": "retired problem entry rejected",
     "source": "```entry {#q1}\n{\"kind\":\"problem\",\"question\":\"Show $x$.\"}\n```",
-    "result": {
-      "content": [
-        {
-          "type": "entry",
-          "kind": "problem",
-          "question": "Show $x$.",
-          "children": [
-            {
-              "text": ""
-            }
-          ],
-          "id": "q1"
-        }
-      ],
-      "diagnostics": [],
-      "bibtexImports": [],
-      "idConflicts": [],
-      "frontMatter": null,
-      "numberSections": null,
-      "cover": null,
-      "maxPages": null
-    }
-  },
-  {
-    "name": "entry node shape",
-    "source": "```entry\n{\"type\":\"entry\",\"id\":\"m1\",\"kind\":\"memo\",\"subject\":\"Move\"}\n```",
-    "result": {
-      "content": [
-        {
-          "type": "entry",
-          "kind": "memo",
-          "subject": "Move",
-          "children": [
-            {
-              "text": ""
-            }
-          ],
-          "id": "m1"
-        }
-      ],
-      "diagnostics": [],
-      "bibtexImports": [],
-      "idConflicts": [],
-      "frontMatter": null,
-      "numberSections": null,
-      "cover": null,
-      "maxPages": null
-    }
-  },
-  {
-    "name": "entry unknown row field",
-    "source": "```entry {#kpi}\n{\"kind\":\"stats\",\"figures\":[{\"value\":\"1\",\"colour\":\"red\"}]}\n```",
     "result": {
       "content": [
         {
           "type": "code_block",
           "lang": "json",
+          "id": "q1",
           "children": [
             {
               "type": "code_line",
+              "id": "id-1",
               "children": [
                 {
-                  "text": "{\"kind\":\"stats\",\"figures\":[{\"value\":\"1\",\"colour\":\"red\"}]}"
+                  "text": "{\"kind\":\"problem\",\"question\":\"Show $x$.\"}"
                 }
-              ],
-              "id": "id-1"
+              ]
             }
-          ],
-          "id": "kpi"
+          ]
         }
       ],
       "diagnostics": [
         {
           "code": "markdown-fence-invalid",
           "severity": "error",
-          "message": "The entry fence is invalid: figures.0 Unrecognized key: \"colour\"; it was kept as a code block.",
+          "message": "The entry fence is invalid: kind Invalid option: expected one of \"timeline\"|\"signature\"|\"cover\"; it was kept as a code block.",
+          "path": [
+            "q1"
+          ]
+        }
+      ],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "retired memo entry rejected",
+    "source": "```entry\n{\"type\":\"entry\",\"id\":\"m1\",\"kind\":\"memo\",\"subject\":\"Move\"}\n```",
+    "result": {
+      "content": [
+        {
+          "type": "code_block",
+          "lang": "json",
+          "id": "id-1",
+          "children": [
+            {
+              "type": "code_line",
+              "id": "id-2",
+              "children": [
+                {
+                  "text": "{\"type\":\"entry\",\"id\":\"m1\",\"kind\":\"memo\",\"subject\":\"Move\"}"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "diagnostics": [
+        {
+          "code": "markdown-fence-invalid",
+          "severity": "error",
+          "message": "The entry fence is invalid: kind Invalid option: expected one of \"timeline\"|\"signature\"|\"cover\"; it was kept as a code block.",
+          "path": [
+            "id-1"
+          ]
+        }
+      ],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "retired stats entry rejected",
+    "source": "```entry {#kpi}\n{\"kind\":\"stats\",\"figures\":[{\"value\":\"1\",\"colour\":\"red\"}]}\n```",
+    "result": {
+      "content": [
+        {
+          "type": "code_block",
+          "lang": "json",
+          "id": "kpi",
+          "children": [
+            {
+              "type": "code_line",
+              "id": "id-1",
+              "children": [
+                {
+                  "text": "{\"kind\":\"stats\",\"figures\":[{\"value\":\"1\",\"colour\":\"red\"}]}"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "diagnostics": [
+        {
+          "code": "markdown-fence-invalid",
+          "severity": "error",
+          "message": "The entry fence is invalid: kind Invalid option: expected one of \"timeline\"|\"signature\"|\"cover\"; it was kept as a code block.",
           "path": [
             "kpi"
           ]
@@ -2706,32 +2741,32 @@
     }
   },
   {
-    "name": "entry removed kind",
+    "name": "unknown entry kind rejected",
     "source": "```entry {#job}\n{\"kind\":\"experience\"}\n```",
     "result": {
       "content": [
         {
           "type": "code_block",
           "lang": "json",
+          "id": "job",
           "children": [
             {
               "type": "code_line",
+              "id": "id-1",
               "children": [
                 {
                   "text": "{\"kind\":\"experience\"}"
                 }
-              ],
-              "id": "id-1"
+              ]
             }
-          ],
-          "id": "job"
+          ]
         }
       ],
       "diagnostics": [
         {
           "code": "markdown-fence-invalid",
           "severity": "error",
-          "message": "The entry fence is invalid: kind Invalid option: expected one of \"problem\"|\"stats\"|\"timeline\"|\"memo\"|\"signature\"|\"resume\"|\"invoice\"|\"cover\"; it was kept as a code block.",
+          "message": "The entry fence is invalid: kind Invalid option: expected one of \"timeline\"|\"signature\"|\"cover\"; it was kept as a code block.",
           "path": [
             "job"
           ]
@@ -2746,26 +2781,32 @@
     }
   },
   {
-    "name": "entry caption attribute",
+    "name": "retired entry with caption attribute rejected",
     "source": "```entry {#e3 caption=\"x\"}\n{\"kind\":\"problem\"}\n```",
     "result": {
       "content": [
         {
-          "type": "entry",
-          "kind": "problem",
+          "type": "code_block",
+          "lang": "json",
+          "id": "e3",
           "children": [
             {
-              "text": ""
+              "type": "code_line",
+              "id": "id-1",
+              "children": [
+                {
+                  "text": "{\"kind\":\"problem\"}"
+                }
+              ]
             }
-          ],
-          "id": "e3"
+          ]
         }
       ],
       "diagnostics": [
         {
-          "code": "markdown-fence-attribute-ignored",
-          "severity": "info",
-          "message": "The entry fence ignored caption= in its info string; put other fields in the JSON body.",
+          "code": "markdown-fence-invalid",
+          "severity": "error",
+          "message": "The entry fence is invalid: kind Invalid option: expected one of \"timeline\"|\"signature\"|\"cover\"; it was kept as a code block.",
           "path": [
             "e3"
           ]
@@ -2780,26 +2821,32 @@
     }
   },
   {
-    "name": "entry other attribute",
+    "name": "retired entry with theme attribute rejected",
     "source": "```entry {#e4 theme=dark}\n{\"kind\":\"problem\"}\n```",
     "result": {
       "content": [
         {
-          "type": "entry",
-          "kind": "problem",
+          "type": "code_block",
+          "lang": "json",
+          "id": "e4",
           "children": [
             {
-              "text": ""
+              "type": "code_line",
+              "id": "id-1",
+              "children": [
+                {
+                  "text": "{\"kind\":\"problem\"}"
+                }
+              ]
             }
-          ],
-          "id": "e4"
+          ]
         }
       ],
       "diagnostics": [
         {
-          "code": "markdown-fence-attribute-ignored",
-          "severity": "warning",
-          "message": "The entry fence ignored theme= in its info string; put other fields in the JSON body.",
+          "code": "markdown-fence-invalid",
+          "severity": "error",
+          "message": "The entry fence is invalid: kind Invalid option: expected one of \"timeline\"|\"signature\"|\"cover\"; it was kept as a code block.",
           "path": [
             "e4"
           ]

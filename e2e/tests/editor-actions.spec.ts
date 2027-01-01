@@ -19,6 +19,16 @@ test("Insert searches page elements and inserts blocks from the keyboard", async
   await expect.poll(async () => (await app.saved()).content.some((node) => node.type === "terminal")).toBe(true)
 })
 
+test("Insert does not offer retired blocks", async ({ app, page }) => {
+  await app.open([p("Start here")])
+  await page.getByRole("button", { name: "Insert", exact: true }).click()
+  const search = page.getByRole("textbox", { name: "Search blocks" })
+  for (const retired of ["theorem", "problem", "key figures", "memo header", "resume", "invoice"]) {
+    await search.fill(retired)
+    await expect(page.getByText("No matching blocks or pages", { exact: true }), retired).toBeVisible()
+  }
+})
+
 test("dragging a block from Insert places it on the page", async ({ app, page }) => {
   await app.open([p("One"), p("Two")])
   await page.getByRole("button", { name: "Insert", exact: true }).click()

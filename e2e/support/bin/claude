@@ -171,13 +171,18 @@ async function main() {
     const result = tool("underleaf_apply", { action: "operations", apiVersion: 1, target, expectedRevision, operations: [{ name: "insertMarkdown", args: { markdown } }] })
     await sleep(300)
     say({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: result.ok !== true, content: [{ type: "text", text: result.ok ? "ok" : result.error?.code ?? "failed" }] }] } })
-    return result.ok === true
+    return result
   }
   say({ type: "assistant", message: { content: [{ type: "text", text: "I'll write the guide in three parts." }] } })
   // The first write names a revision that is not the file's: it fails, and the agent reads again and retries.
   await apply(chunks[0], "sha256:stale")
   for (const chunk of chunks) {
-    if (!(await apply(chunk, revision()))) {
+    let result = await apply(chunk, revision())
+    // The open editor can save a normalized value between the read and the write.
+    for (let retry = 0; retry < 3 && result.error?.code === "STALE_REVISION"; retry++) {
+      result = await apply(chunk, revision())
+    }
+    if (result.ok !== true) {
       say({ type: "result", subtype: "error", is_error: true, result: "A write failed." })
       return
     }

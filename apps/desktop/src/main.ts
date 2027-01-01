@@ -5,8 +5,9 @@
  * PDFs are Chromium printing the editor's pages (print.ts).
  */
 import { existsSync, writeFileSync } from "node:fs"
+import { rm } from "node:fs/promises"
 import { streamAgent } from "./agent-stream"
-import { pickAttachments, closeUnsaved, saveFile } from "./file-dialogs"
+import { pickAttachments, pickDocumentFile, closeUnsaved, saveFile } from "./file-dialogs"
 import { createIconController, type AppIcon } from "./preferences"
 import { createUpdateController } from "./update-controller"
 import path from "node:path"
@@ -18,7 +19,6 @@ import { exportRequestFile, exportServerMode, prepareExport, runExport, runExpor
 import { APP_ID, registerFileTypes } from "./file-types"
 import { buildMenu, confirmDialog, popupMenu, textContextMenu, type MenuState } from "./menu"
 import * as pdf from "./print"
-import * as pictures from "./pictures"
 import { BASE, documentUrl, forgetLocalMarker, forgetOpenPaths, handleScheme, registerScheme, serveHeadless } from "./protocol"
 import { noteOpened, updateJumpList } from "./recent"
 import { documentPath, readSession, writeSession } from "./session"
@@ -123,12 +123,17 @@ function openOutside(url: string): void {
   if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url)
 }
 
-function showLauncher(): void {
-  openLauncher("/")
-}
+const showLauncher = () => openLauncher("/")
+const showNewDocument = () => openLauncher("/#new")
 
 function openLauncher(address: string): void {
   if (launcher && !launcher.isDestroyed()) {
+    if (address === "/#new") {
+      const contents = launcher.webContents
+      const openMenu = () => void contents.executeJavaScript("window.location.hash = 'new'").catch(() => {})
+      if (contents.isLoadingMainFrame()) contents.once("did-finish-load", openMenu)
+      else openMenu()
+    }
     if (launcher.isMinimized()) launcher.restore()
     launcher.focus()
     return
@@ -223,8 +228,6 @@ function openEditor(url: string, tabOf?: BrowserWindow, draft?: unknown): void {
       if (editors.get(key) === opened) editors.delete(key)
       windowFiles.delete(opened.id)
       saveSession()
-      // The page writes its last edits as it goes; the home screen's picture is taken after them.
-      if (file && !quitting) setTimeout(() => { if (!quitting) pictures.documentPicture(file, () => !quitting).catch(() => undefined) }, 1000)
       if (BrowserWindow.getFocusedWindow() === null) activityFor(null)
     })
     opened.on("enter-full-screen", () => void opened.webContents.executeJavaScript("document.documentElement.classList.add('mac-fullscreen')").catch(() => {}))
@@ -346,11 +349,9 @@ async function newDocument(tabOf?: BrowserWindow): Promise<void> {
   }
 }
 
-async function importDocument(): Promise<void> {
-  const owner = focusedWindow()
-  const options = { title: "Import a document", properties: ["openFile" as const], filters: [{ name: "Underleaf, Markdown and Word documents", extensions: ["uleaf", "underleaf", "md", "markdown", "docx"] }] }
-  const chosen = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options)
-  if (!chosen.canceled && chosen.filePaths[0]) await openDocumentFile(chosen.filePaths[0])
+async function pickDocument(owner: BrowserWindow | null, title = "Open a document"): Promise<void> {
+  const file = await pickDocumentFile(owner, title)
+  if (file) await openDocumentFile(file)
 }
 
 async function refreshRecent(): Promise<void> {
@@ -367,8 +368,9 @@ async function refreshRecent(): Promise<void> {
 function rebuildMenu(): void {
   Menu.setApplicationMenu(
     buildMenu(menuState, {
-      newDocument: () => void newDocument(),
-      importDocument: () => void importDocument(),
+      newDocument: showNewDocument,
+      openDocument: () => void pickDocument(focusedWindow()),
+      importDocument: () => void pickDocument(focusedWindow(), "Import a document"),
       showLauncher,
       takeTour,
       showSettings: () => showSettings(),
@@ -463,21 +465,11 @@ async function answer(sender: WebContents, cmd: string, args: Record<string, unk
     case "agents_attach":
     case "library_import":
       return engine.call(cmd, { ...args, bytes: Buffer.from(args.bytes as Uint8Array).toString("base64") })
-    case "library_picture": {
-      const file = await libraryFile(String(args.path))
-      return file ? pictures.documentPicture(file, () => !sender.isDestroyed()) : null
-    }
-    case "library_template_picture": {
-      const id = String(args.template)
-      return pictures.templatePicture(id, await engine.call("library_template", { template: id }), () => !sender.isDestroyed())
-    }
     case "library_trash":
     case "library_delete": {
       const file = await libraryFile(String(args.path))
       if (file) await closeEditorOf(file)
-      const result = await engine.call(cmd, args)
-      if (file && cmd === "library_delete") pictures.forgetPicture(file)
-      return result
+      return engine.call(cmd, args)
     }
     case "library_export": {
       const packed = await engine.call<{ name: string; bytes: string }>("library_export", args)
@@ -520,6 +512,10 @@ async function answer(sender: WebContents, cmd: string, args: Record<string, unk
       return pdf.save(window, String(args.token))
     case "show_home":
       return showLauncher()
+    case "show_new_document":
+      return showNewDocument()
+    case "pick_document":
+      return pickDocument(window)
     case "save_file":
       return saveFile(window, String(args.name), Buffer.from(args.bytes as Uint8Array))
     case "open_editor":
@@ -619,7 +615,7 @@ if (exportRequest || exportServerMode) {
   app.on("second-instance", (_event, argv, cwd) => {
     for (const file of argv.slice(1).filter((a) => !a.startsWith("-") && isDocumentFile(a))) void openDocumentFile(path.resolve(cwd, file))
     // The Jump List's and the Linux launcher's New Document.
-    if (argv.includes("--new-document")) void newDocument()
+    if (argv.includes("--new-document")) showNewDocument()
     const window = focusedWindow()
     if (window) {
       if (window.isMinimized()) window.restore()
@@ -646,6 +642,8 @@ if (exportRequest || exportServerMode) {
 
   void app.whenReady().then(() => {
     handleScheme()
+    // Older versions cached screenshots of document content here.
+    void rm(path.join(app.getPath("userData"), "page-pictures"), { recursive: true, force: true }).catch(() => {})
     rebuildMenu()
     if (icons.icon === "dark") icons.applyAppIcon()
     nativeTheme.on("updated", restyleWindows)
@@ -655,7 +653,7 @@ if (exportRequest || exportServerMode) {
     const asked = pending.length > 0 || process.argv.includes("--new-document")
     if (process.env.UNDERLEAF_OPEN) openEditor(documentUrl(path.resolve(process.env.UNDERLEAF_OPEN)))
     else if (!asked && !restoreSession()) showLauncher()
-    if (process.argv.includes("--new-document")) void newDocument()
+    if (process.argv.includes("--new-document")) showNewDocument()
     ready = true
     for (const file of pending.splice(0)) void openDocumentFile(file)
     void registerFileTypes()

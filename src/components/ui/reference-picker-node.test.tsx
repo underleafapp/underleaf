@@ -52,6 +52,11 @@ describe('reference picker', () => {
     ])
   })
 
+  it('focuses the search input when opened', async () => {
+    renderPicker('ref')
+    expect(await screen.findByRole('combobox', { name: 'Search references' })).toHaveFocus()
+  })
+
   it('inserts the chosen target as a full or number-only ref', async () => {
     const user = userEvent.setup()
     renderPicker('ref')

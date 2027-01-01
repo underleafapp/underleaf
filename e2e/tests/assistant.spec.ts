@@ -37,6 +37,10 @@ test("a quick edit from the selection is marked on the page, and can be undone o
   await panel.getByRole("tab", { name: "Chipi" }).click()
   await expect(panel.getByText("Improve", { exact: true })).toBeVisible()
   await expect(panel.getByText("Undone", { exact: true })).toBeVisible()
+  const conversation = panel.getByLabel("Conversation")
+  await conversation.evaluate(el => { el.scrollTop = el.scrollHeight })
+  await expect(panel.locator('[data-slot="message-scroller"]')).not.toHaveAttribute("data-more-below")
+  await expect(conversation).toHaveCSS("mask-image", "none")
 })
 
 test("an agent's edits are reviewed in one bar, in place of the toolbar", async ({ app, page }) => {

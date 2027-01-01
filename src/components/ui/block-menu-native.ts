@@ -42,7 +42,7 @@ export function nativeBlockMenu(options: {
   rows: { primary: MenuAction[]; format: MenuAction[]; move: MenuAction[]; remove: MenuAction }
   turnInto(type: string): void
   align(value: string): void
-  callouts: { isSelected(id: CalloutVariant): boolean; apply(id: CalloutVariant): void; custom(): void } | null
+  callouts: { isSelected(id: CalloutVariant): boolean; apply(id: CalloutVariant): void } | null
   diagrams: { isSelected(id: MermaidTheme): boolean; apply(id: MermaidTheme): void } | null
 }): NativeMenuEntry[] {
   const { rows, callouts, diagrams } = options
@@ -59,12 +59,8 @@ export function nativeBlockMenu(options: {
   ]
   if (callouts) {
     entries.push({
-      label: 'Callout color',
-      items: [
-        ...CALLOUT_VARIANT_OPTIONS.map(({ id, label }) => ({ label, checked: callouts.isSelected(id), run: () => callouts.apply(id) })),
-        { separator: true },
-        { label: 'Custom color…', run: callouts.custom },
-      ],
+      label: 'Callout style',
+      items: CALLOUT_VARIANT_OPTIONS.map(({ id, label }) => ({ label, checked: callouts.isSelected(id), run: () => callouts.apply(id) })),
     })
   }
   if (diagrams) {
@@ -83,15 +79,4 @@ export function nativeBlockMenu(options: {
     row(rows.remove),
   )
   return entries
-}
-
-/** Opens the system color picker of a hidden color field, set to `value` first. */
-export function openColorPicker(input: HTMLInputElement | null, value: string) {
-  if (!input) return
-  input.value = value
-  try {
-    input.showPicker()
-  } catch {
-    input.click()
-  }
 }

@@ -29,9 +29,11 @@ export function LocalHome() {
   const [busy, setBusy] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
   const [renaming, setRenaming] = useState<string | null>(null)
+  const [newMenuOpen, setNewMenuOpen] = useState(false)
+  const [showLibrary, setShowLibrary] = useState(false)
   const picker = useRef<HTMLInputElement>(null)
   const app = inDesktopApp()
-  // The desktop app shows the home screen as the Open browser, a window of its own;
+  // The desktop library lives in a window of its own;
   // each document opens in an editor window.
   const launcher = typeof desktopApp()?.openEditor === "function"
   const welcomed = useWelcomeStore((state) => state.done)
@@ -158,12 +160,19 @@ export function LocalHome() {
     return () => window.removeEventListener("underleaf:take-tour", tour)
   }, [])
 
-  // Native app menu items (File > New Document, Import…) call these.
+  // File > New Document can open this window or bring it forward.
   useEffect(() => {
-    const target = window as { underleafHome?: { create(): void; import(): void } }
-    target.underleafHome = { create: () => { void create() }, import: () => picker.current?.click() }
-    return () => { delete target.underleafHome }
-  })
+    const openNewMenu = () => {
+      if (window.location.hash !== "#new") return
+      window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search)
+      setShowLibrary(true)
+      setView((current) => current === "trash" ? "recents" : current)
+      setNewMenuOpen(true)
+    }
+    openNewMenu()
+    window.addEventListener("hashchange", openNewMenu)
+    return () => window.removeEventListener("hashchange", openNewMenu)
+  }, [])
 
   const actionsFor = (document: LocalDocument): DocumentActions => ({
     trashView: trashed, busy: busy !== null, loading: busy === document.path, showPath: !app,
@@ -185,7 +194,7 @@ export function LocalHome() {
   }
   const picked = <input ref={picker} type="file" accept={IMPORTABLE.join(",")} multiple hidden onChange={(event) => { if (event.target.files?.length) void importFiles(event.target.files); event.target.value = "" }} />
 
-  if (launcher && !welcomed) {
+  if (launcher && !welcomed && !showLibrary) {
     return (
       <WelcomeFlow onDone={(next) => {
         useWelcomeStore.getState().finish()
@@ -200,6 +209,7 @@ export function LocalHome() {
       view={view} list={list} error={error} busy={busy} dragging={dragging} dropHandlers={dropHandlers} picker={picked}
       actionsFor={actionsFor} templates={templates} onUseTemplate={(template) => { void useTemplate(template) }}
       onCreate={() => { void create() }} onImport={() => picker.current?.click()} onEmptyTrash={() => { void emptyTrash() }}
+      newMenuOpen={newMenuOpen} onNewMenuOpenChange={setNewMenuOpen}
       onChangeView={setView} onRetry={() => { void refresh() }}
     />
   )

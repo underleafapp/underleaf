@@ -313,15 +313,6 @@ describe('Browser audit HTML regressions', () => {
     expect(doc.querySelector('[data-block-id="callout"]')?.getAttribute('style')).toContain('background-color');
     expect(doc.querySelector('[data-block-id="callout"] > div')?.getAttribute('style')).toContain('display:flex');
   });
-  it('exports theorem-like blocks with the PDF numbering, italic statements and a proof mark', async () => {
-    const theorem = (id: string, kind: string, extra: Record<string, unknown> = {}) => ({ id, type: 'theorem', kind, ...extra, children: [{ type: 'p', children: [{ text: `${kind} text` }] }] });
-    const doc = new DOMParser().parseFromString(await plateToHtml([theorem('t1', 'theorem', { title: 'Main' }), theorem('l1', 'lemma'), theorem('d1', 'definition'), theorem('pr', 'proof'), theorem('pr2', 'proof', { title: 'Proof of Lemma 2' })] as any), 'text/html');
-    const headers = [...doc.querySelectorAll('[data-theorem-header]')].map((node) => node.textContent);
-    expect(headers).toEqual(['Theorem 1 (Main).', 'Lemma 2.', 'Definition 1.', 'Proof.', 'Proof of Lemma 2.']);
-    expect(doc.querySelector('[data-block-id="t1"]')?.getAttribute('style')).toContain('font-style:italic');
-    expect(doc.querySelector('[data-block-id="d1"]')?.getAttribute('style')).toContain('font-style:normal');
-    expect(doc.querySelectorAll('[data-theorem-qed]')).toHaveLength(2);
-  });
   it('B41: exported chart bars have sized positioned parents without utility CSS', async () => {
     const html = await plateToHtml([{ id: 'chart', type: 'barchart', labels: ['A'], datasets: [{ label: 'S', data: [-5] }], children: [{ text: '' }] }] as any);
     // Exported charts are the shared, self-sized SVG: no utility CSS is needed to lay the bars out.
@@ -417,7 +408,7 @@ describe('second browser audit HTML regressions', () => {
 it('B85/B86/B87/B88/B89/B92: standalone media and table layouts remain contained and preserve settings', async () => {
   const html = await plateToHtml([
     { id: 'right', type: 'img', width: 2000, align: 'right', url: '/image.png', children: [{ text: '' }] },
-    { id: 'table', type: 'table', colSizes: [400, 400], children: [{ id: 'row', type: 'tr', children: [0, 1].map(i => ({ id: `cell-${i}`, type: 'td', children: [{ id: `p-${i}`, type: 'p', children: [{ text: 'Cell' }] }] })) }] },
+    { id: 'table', type: 'table', colSizes: [300, 500], children: [{ id: 'row', type: 'tr', children: [0, 1].map(i => ({ id: `cell-${i}`, type: 'td', children: [{ id: `p-${i}`, type: 'p', children: [{ text: 'Cell' }] }] })) }] },
     { id: 'dash', type: 'hr', variant: 'dashed', children: [{ text: '' }] },
     { id: 'space', type: 'hr', variant: 'spacer', children: [{ text: '' }] },
     { id: 'line', type: 'p', lineHeight: 1.5, children: [{ text: 'Line height' }] },
@@ -427,6 +418,9 @@ it('B85/B86/B87/B88/B89/B92: standalone media and table layouts remain contained
   expect((doc.querySelector('figure') as HTMLElement).style.maxWidth).toBe('100%')
   expect((doc.querySelector('figure') as HTMLElement).style.display).toBe('inline-block')
   expect((doc.querySelector('[data-block-id="table"]') as HTMLElement).style.overflowX).toBe('auto')
+  expect(Array.from(doc.querySelectorAll('col'), col => col.style.width)).toEqual(['37.5%', '62.5%'])
+  expect(htmlToPlateValue(html).find(node => node.type === 'table')).toMatchObject({ colSizes: [300, 500] })
+  expect(htmlToPlateValue(doc.querySelector('table')!.outerHTML)[0]).toMatchObject({ colSizes: [37.5, 62.5] })
   // jsdom drops a border shorthand whose color is a var(), so read the style text.
   expect((doc.querySelector('[data-block-id="dash"] hr') as HTMLElement).getAttribute('style')).toContain('dashed')
   expect((doc.querySelector('[data-block-id="space"] hr') as HTMLElement).style.background).toBe('transparent')

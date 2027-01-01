@@ -46,13 +46,10 @@ export function PrintedPaper() {
           </div>
         </Annotated>
 
-        <Annotated note="Theorems and proofs, numbered for you" side="right">
-          <p>
-            <span className="font-semibold">Lemma 3</span> <span className="text-neutral-500">(Amplification).</span>{" "}
-            <span className="italic text-neutral-700">Repeating each comparison k times lowers the error to e</span>
-            <sup className="font-serif italic">−ck</sup>.
-          </p>
-          <p className="mt-1 text-neutral-700"><span className="italic">Proof.</span> By a Chernoff bound on the majority vote. <span className="float-right">∎</span></p>
+        <Annotated note="Callouts for notes and warnings" side="right">
+          <div className="rounded-r-md border-l-[3px] border-[#d96a2b] bg-[#f7f3ee] px-3 py-2 text-[12.5px] text-neutral-700">
+            <span className="font-semibold text-neutral-900">Tip.</span> Repeating each comparison three times already halves the expected cost.
+          </div>
         </Annotated>
 
         <Annotated note="Equations" side="left">
@@ -91,32 +88,53 @@ export function PrintedPaper() {
   )
 }
 
-/** The pages that aren't papers: a resume and an invoice, side by side. */
+/** The pages that aren't papers: a cover and a one-page brief, side by side. */
 export function OtherPages() {
   return (
     <div className="mx-auto mt-12 grid max-w-[600px] grid-cols-2 gap-5 sm:gap-8">
       <Reveal><div className="-rotate-[1.5deg] aspect-[1/1.12] rounded-[4px] bg-white p-5 text-[10px] leading-snug text-neutral-700 shadow-page ring-1 ring-black/5 sm:p-7 sm:text-[11px]">
-        <p className="font-title text-[15px] text-neutral-900 sm:text-lg">Maya Okafor</p>
-        <p className="text-neutral-500">maya@example.com · Lagos</p>
-        <p className="mt-3 border-b border-neutral-200 pb-0.5 text-[9px] font-semibold text-neutral-900">Experience</p>
-        <p className="mt-1.5 flex justify-between gap-2"><span className="font-medium text-neutral-900">Data Analyst, Paystack</span><span className="shrink-0 text-neutral-500">2023–now</span></p>
-        <p className="text-neutral-500">Cut report time from days to hours.</p>
-        <p className="mt-3 border-b border-neutral-200 pb-0.5 text-[9px] font-semibold text-neutral-900">Education</p>
-        <p className="mt-1.5 font-medium text-neutral-900">BSc Statistics, University of Lagos</p>
-        <div className="mt-3"><Lines widths={[100, 80]} /></div>
+        <div className="flex h-full flex-col items-center justify-center text-center">
+          <p className="text-[8px] font-semibold tracking-[0.18em] text-neutral-400">Operations</p>
+          <p className="mt-3 font-display text-[19px] leading-tight text-neutral-900 sm:text-[23px]">Quarterly review</p>
+          <span className="mt-3 h-px w-10 bg-[#d96a2b]" aria-hidden />
+          <p className="mt-3 text-neutral-500">Maya Okafor · October 2026</p>
+        </div>
       </div></Reveal>
-      <Reveal><div className="rotate-[1.5deg] aspect-[1/1.12] rounded-[4px] bg-white p-5 text-[10px] text-neutral-700 shadow-page ring-1 ring-black/5 sm:p-7 sm:text-[11px]">
-        <div className="flex items-baseline justify-between">
-          <p className="font-title text-[15px] text-neutral-900 sm:text-lg">Invoice</p>
-          <p className="text-neutral-500">#0042</p>
+      <Reveal><div className="rotate-[1.5deg] aspect-[1/1.12] rounded-[4px] bg-white p-5 text-[10px] leading-snug text-neutral-700 shadow-page ring-1 ring-black/5 sm:p-7 sm:text-[11px]">
+        <p className="font-title text-[15px] text-neutral-900 sm:text-lg">Agency at a glance</p>
+        <table className="mt-2 w-full border-collapse border-y border-neutral-200 text-[9px] sm:text-[10px]">
+          <thead>
+            <tr className="text-neutral-500">
+              <th className="py-1 text-left font-medium">Measure</th>
+              <th className="py-1 text-right font-medium">April</th>
+              <th className="py-1 text-right font-medium">May</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td className="py-0.5">Requests</td><td className="py-0.5 text-right tabular-nums">800</td><td className="py-0.5 text-right tabular-nums">1,000</td></tr>
+            <tr><td className="py-0.5">Escalations</td><td className="py-0.5 text-right tabular-nums">200</td><td className="py-0.5 text-right tabular-nums">180</td></tr>
+            <tr><td className="py-0.5">Time per request</td><td className="py-0.5 text-right tabular-nums">12 min</td><td className="py-0.5 text-right tabular-nums">9 min</td></tr>
+          </tbody>
+        </table>
+        <p className="mt-2.5 text-[8px] font-semibold tracking-wide text-neutral-500">Timeline</p>
+        <div className="mt-1.5 space-y-1.5 border-l border-neutral-200 pl-2.5">
+          {[["Week 1", "Pilot starts"], ["Week 2", "First review"], ["Week 4", "Expand or pause"]].map(([date, event]) => (
+            <p key={date} className="relative">
+              <span className="absolute -left-[14px] top-[0.38em] size-1.5 rounded-full bg-[#d96a2b]" aria-hidden />
+              <span className="font-medium text-neutral-900">{date}</span> <span className="text-neutral-500">{event}</span>
+            </p>
+          ))}
         </div>
-        <p className="text-neutral-500">Due 15 Dec</p>
-        <div className="mt-4 space-y-1.5 border-y border-neutral-200 py-2">
-          <p className="flex justify-between"><span>Logo design</span><span>$1,200</span></p>
-          <p className="flex justify-between"><span>Brand guide</span><span>$800</span></p>
-          <p className="flex justify-between text-neutral-500"><span>Tax</span><span>$0</span></p>
+        <div className="mt-3 grid grid-cols-2 gap-3 border-t border-neutral-200 pt-2">
+          <div>
+            <div className="h-5 border-b border-neutral-300" />
+            <p className="mt-1 text-[8px] text-neutral-500">Signed</p>
+          </div>
+          <div>
+            <div className="h-5 border-b border-neutral-300" />
+            <p className="mt-1 text-[8px] text-neutral-500">Date</p>
+          </div>
         </div>
-        <p className="mt-2 flex justify-between font-semibold text-neutral-900"><span>Total</span><span>$2,000</span></p>
       </div></Reveal>
     </div>
   )

@@ -84,7 +84,7 @@ export function DocumentEditorHeader({
           className,
         )}
       >
-        {/* Left: back to the folder's documents; in the desktop app the Open window is a window of its own (File > Open). */}
+        {/* The desktop library has its own window (File > All Documents). */}
         {inDesktopApp() ? <AppMenuButton /> : (
           <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             <Button
@@ -134,17 +134,17 @@ export function HeaderActions({
       <UpdateCorner />
       {share}
 
-      {/* A toolbar icon like the others, as in a native window's toolbar, not a call-to-action pill. */}
       <Button
         variant="ghost"
-        size="icon-sm"
+        size="sm"
         onClick={onOpenExportDialog}
         title="Export document (⇧⌘E)"
         aria-label="Export"
         data-tour="export"
-        className={HEADER_ICON_BUTTON}
+        className="h-8 shrink-0 gap-1.5 px-2 text-muted-foreground hover:text-foreground"
       >
         <ExportIcon className="size-4" />
+        <span className="hidden sm:inline">Export</span>
       </Button>
     </>
   );

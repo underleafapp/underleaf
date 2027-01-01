@@ -39,6 +39,31 @@ fn adjacent_pandoc_caption_names_the_table_without_adding_a_row() {
 }
 
 #[test]
+fn retired_node_types_and_entry_kinds_in_underleaf_fences_are_rejected() {
+    for (source, expected_message) in [
+        (
+            "```underleaf\n{\"id\":\"old-proof\",\"type\":\"theorem\",\"kind\":\"proof\",\"children\":[{\"text\":\"x\"}]}\n```",
+            "not an Underleaf block type",
+        ),
+        (
+            "```underleaf\n{\"id\":\"old-stats\",\"type\":\"entry\",\"kind\":\"stats\",\"children\":[{\"text\":\"\"}]}\n```",
+            "Invalid option: expected one of \"timeline\"|\"signature\"|\"cover\"",
+        ),
+    ] {
+        let parsed = parse_underleaf_markdown(source, &ParseContext::default());
+        assert_eq!(parsed.content.len(), 1);
+        assert_eq!(parsed.content[0]["type"], "code_block");
+        assert!(
+            parsed.diagnostics.iter().any(|diagnostic| {
+                diagnostic.code == "markdown-fence-invalid" && diagnostic.message.contains(expected_message)
+            }),
+            "{:?}",
+            parsed.diagnostics
+        );
+    }
+}
+
+#[test]
 fn parser_matches_the_typescript_codec() {
     let cases: Vec<Value> = serde_json::from_str(include_str!("parse.json")).unwrap();
     let mut failures = vec![];

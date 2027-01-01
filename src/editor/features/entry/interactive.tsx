@@ -2,7 +2,7 @@ import { createPlatePlugin } from 'platejs/react'
 
 import { lazyEditorElement } from '@/components/editor/lazy-element'
 
-// The edit card loads after the editor shell, like the theorem header.
+// The edit card loads after the editor shell.
 const EntryElement = lazyEditorElement(async () => ({ default: (await import('@/components/ui/entry-node')).EntryElement }))
 
 export const EntryPlugin = createPlatePlugin({

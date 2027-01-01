@@ -30,7 +30,7 @@ export function MatchPicture() {
 export function GalleryPicture() {
   const items: Array<{ page: ReactNode; caption: string; lift: string }> = [
     { page: <TensorPage />, caption: "Diagrams and figures", lift: "md:mt-24" },
-    { page: <TheoryPage />, caption: "Equations, theorems and callouts", lift: "" },
+    { page: <TheoryPage />, caption: "Equations, citations and callouts", lift: "" },
     { page: <ResultsPage />, caption: "Charts and tables", lift: "md:mt-40" },
   ]
   return (

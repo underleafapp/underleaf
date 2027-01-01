@@ -191,8 +191,8 @@ pub fn quick_reference(scoped: bool) -> Value {
             "mermaid": "```mermaid {#fig-flow} caption=\"Flow\"\nflowchart LR\n  A --> B\n```",
             "drawing": "```drawing {#fig-system}\n{\"shapes\":[{\"kind\":\"rect\",\"id\":\"a\",\"at\":[10,20],\"size\":[20,10],\"label\":\"A\"},{\"kind\":\"rect\",\"id\":\"b\",\"at\":[60,20],\"size\":[20,10],\"label\":\"B\"},{\"kind\":\"arrow\",\"from\":\"a.right\",\"to\":\"b.left\"}]}\n```",
             "terminal": "```terminal {#fig-cli} title=\"zsh\"\n$ echo hello\nhello\n```",
-            "entry": "```entry\n{\"kind\":\"stats\",\"figures\":[{\"value\":\"13\",\"label\":\"Samples\"}]}\n```",
-            "divs": ["::: {.callout variant=\"tip\" title=\"Tip\"}\nSave a copy.\n:::", "::: {.columns}\n::: {.column width=\"50%\"}\nLeft\n:::\n::: {.column width=\"50%\"}\nRight\n:::\n:::", "::: {.lemma #lemma-one}\nEvery square is a rectangle.\n:::"]
+            "entry": "```entry\n{\"kind\":\"timeline\",\"milestones\":[{\"date\":\"May\",\"event\":\"Workshop begins\"}]}\n```",
+            "divs": ["::: {.callout variant=\"tip\" title=\"Tip\"}\nSave a copy.\n:::", "::: {.columns}\n::: {.column width=\"50%\"}\nLeft\n:::\n::: {.column width=\"50%\"}\nRight\n:::\n:::"]
         },
         "chartTypes": underleaf_document::constants::chart_types(),
         "entryKinds": underleaf_document::constants::entry_kinds().iter().copied().filter(|k| *k != "cover").collect::<Vec<_>>(),
@@ -220,8 +220,9 @@ mod tests {
     #[test]
     fn node_schemas_hydrate_from_rust_validators() {
         let nodes = super::NODE_SCHEMAS.as_object().expect("object");
-        assert_eq!(nodes.len(), 47);
+        assert_eq!(nodes.len(), 46);
         for (kind, entry) in nodes {
+            assert!(underleaf_document::validate::element_types().contains(&kind.as_str()), "{kind}");
             assert_eq!(entry["id"], *kind);
             assert_eq!(entry["schema"]["properties"]["type"]["const"], *kind);
             assert_eq!(

@@ -188,15 +188,15 @@ impl Brief {
             content.push(text("p", summary));
         }
         if !self.metrics.is_empty() {
-            let mut stats = text("entry", "");
-            stats["kind"] = json!("stats");
-            stats["figures"] = Value::Array(
-                self.metrics
-                    .iter()
-                    .map(|m| json!({"value":m.value,"label":m.label}))
-                    .collect(),
-            );
-            content.push(stats);
+            let mut inlines = Vec::new();
+            for metric in &self.metrics {
+                if !inlines.is_empty() {
+                    inlines.push(json!({"text":" · "}));
+                }
+                inlines.push(json!({"text":metric.value,"bold":true}));
+                inlines.push(json!({"text":format!(" {}", metric.label)}));
+            }
+            content.push(block("p", inlines));
         }
         let table = self
             .comparison

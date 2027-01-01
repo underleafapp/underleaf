@@ -11,7 +11,7 @@ export function EditorContainer({ className, ...props }: React.ComponentProps<'d
     <PlateContainer
       className={cn(
         'ignore-click-outside/toolbar',
-        'relative w-full cursor-text select-text overflow-visible caret-primary selection:bg-brand/25 focus-visible:outline-none [&_.slate-selection-area]:z-50 [&_.slate-selection-area]:border [&_.slate-selection-area]:border-brand/25 [&_.slate-selection-area]:bg-brand/15',
+        'relative w-full cursor-text select-text overflow-visible caret-primary selection:bg-foreground/18 focus-visible:outline-none [&_.slate-selection-area]:z-50 [&_.slate-selection-area]:border [&_.slate-selection-area]:border-line-strong [&_.slate-selection-area]:bg-fill-selected',
         className
       )}
       {...props}

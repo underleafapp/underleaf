@@ -48,7 +48,7 @@ export function TemplatesShowcase() {
               <span className={cn("mt-1 block text-sm text-muted-foreground transition-opacity duration-300", current === index ? "opacity-100" : "opacity-60")}>{template.detail}</span>
             </button>
           ))}
-          <p className="mt-5 text-sm text-muted-foreground">More in the app, from résumés to lab reports. Or start from a blank page.</p>
+          <p className="mt-5 text-sm text-muted-foreground">More in the app, from lab reports to project proposals. Or start from a blank page.</p>
         </div>
 
         <Reveal className="order-1 mx-auto w-full max-w-[400px] rounded-[18px] md:order-2">

@@ -318,7 +318,7 @@ const InlineComboboxEmpty = ({
 }: React.HTMLAttributes<HTMLDivElement>) => {
   return (
     <Combobox.Empty
-      className={cn(comboboxItemVariants({ interactive: false }), className)}
+      className={cn(comboboxItemVariants({ interactive: false }), 'empty:h-0', className)}
     >
       {children}
     </Combobox.Empty>

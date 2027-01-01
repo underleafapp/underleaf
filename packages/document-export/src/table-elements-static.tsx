@@ -1,23 +1,28 @@
 import * as React from "react"
 import type { TTableCellElement, TTableElement } from "platejs"
-import { BaseTablePlugin } from "@platejs/table"
+import { BaseTablePlugin, getTableColumnCount } from "@platejs/table"
 import { SlateElement, type SlateElementProps } from "platejs/static"
 import { cellBorderStyles } from "./html-node-properties"
 import { mediaCaptionText } from "./media-caption"
+import { tableColumnFractions } from "./table-widths"
 
 export function TableElementStatic({ children, ...props }: SlateElementProps<TTableElement>) {
   const { disableMarginLeft } = props.editor.getOptions(BaseTablePlugin)
   const marginLeft = disableMarginLeft ? 0 : props.element.marginLeft
   const captionText = mediaCaptionText((props.element as TTableElement & { caption?: unknown }).caption)
+  const fractions = tableColumnFractions(props.element.colSizes ?? [], getTableColumnCount(props.element))
   return (
     <SlateElement
       {...props}
       className="overflow-x-auto py-5"
       style={{ paddingLeft: marginLeft, overflowX: "auto", maxWidth: "100%" }}
     >
-      <div className="group/table relative w-fit">
-        <table className="mr-0 ml-px table h-px table-fixed border-collapse" style={{ borderCollapse: "collapse", width: "100%" }}>
+      <div className="group/table relative w-full">
+        <table style={{ borderCollapse: "collapse", width: "100%", tableLayout: fractions.length ? "fixed" : "auto" }}>
           {captionText ? <caption>{captionText}</caption> : null}
+          {fractions.length > 0 && <colgroup>
+            {fractions.map((fraction, index) => <col key={index} style={{ width: `${fraction * 100}%` }} />)}
+          </colgroup>}
           <tbody className="min-w-full">{children}</tbody>
         </table>
       </div>
@@ -37,7 +42,7 @@ export function TableRowElementStatic(props: SlateElementProps) {
 export function TableCellElementStatic({ isHeader, ...props }: SlateElementProps<TTableCellElement> & { isHeader?: boolean }) {
   const { editor, element } = props
   const { api } = editor.getPlugin(BaseTablePlugin)
-  const { minHeight, width } = api.table.getCellSize({ element })
+  const { minHeight } = api.table.getCellSize({ element })
   const borders = api.table.getCellBorders({ element })
   const className = [
     "h-full overflow-visible border-none bg-background p-0",
@@ -60,8 +65,6 @@ export function TableCellElementStatic({ isHeader, ...props }: SlateElementProps
         textAlign: element.align as React.CSSProperties["textAlign"],
         backgroundColor: element.background,
         "--cellBackground": element.background,
-        maxWidth: width || 240,
-        minWidth: width || 120,
       } as React.CSSProperties}
       attributes={{
         ...props.attributes,

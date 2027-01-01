@@ -8,7 +8,9 @@ import { Spinner } from "@/components/ui/spinner"
 import { canDraft, DraftComposer } from "./draft-composer"
 
 /** Every way to start a document, in one menu: blank, from a template, drafted by Chipi, or from a file. */
-export function NewMenu({ busy, disabled, onCreate, onTemplates, onImport, onDrafting }: {
+export function NewMenu({ open, onOpenChange, busy, disabled, onCreate, onTemplates, onImport, onDrafting }: {
+  open: boolean
+  onOpenChange(open: boolean): void
   busy: boolean
   disabled: boolean
   onCreate(): void
@@ -19,7 +21,7 @@ export function NewMenu({ busy, disabled, onCreate, onTemplates, onImport, onDra
   const [drafting, setDrafting] = useState(false)
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu open={open && !disabled} onOpenChange={onOpenChange}>
         <DropdownMenuTrigger render={<Button variant="brand" size="sm" disabled={disabled} />}>
           {busy ? <Spinner size="sm" aria-hidden /> : <PlusIcon className="size-4" />}New<CaretDownIcon className="size-3" />
         </DropdownMenuTrigger>

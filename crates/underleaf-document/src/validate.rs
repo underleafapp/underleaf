@@ -142,4 +142,21 @@ mod tests {
         let ok = vec![json!({"id":"a","type":"p","children":[{"text":"x"}]})];
         assert_eq!(content_error(&ok), None);
     }
+
+    #[test]
+    fn refuses_retired_types_and_entry_kinds() {
+        let state = |content| DocumentState {
+            content,
+            title: "Test".into(),
+            publishing: Default::default(),
+            variables: vec![],
+        };
+        let theorem = state(vec![json!({"id":"a","type":"theorem","kind":"lemma","children":[{"text":"x"}]})]);
+        let error = validate_state(&theorem).unwrap_err();
+        assert!(error.starts_with("Invalid option: expected one of \"p\"|"));
+        assert!(!error.contains("\"theorem\""));
+
+        let stats = state(vec![json!({"id":"a","type":"entry","kind":"stats","figures":[],"children":[{"text":""}]})]);
+        assert_eq!(validate_state(&stats).unwrap_err(), "Invalid option: expected one of \"timeline\"|\"signature\"|\"cover\"");
+    }
 }

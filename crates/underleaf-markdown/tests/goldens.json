@@ -1502,12 +1502,11 @@
     "joined": "[^1]: Note text {#f}"
   },
   {
-    "name": "theorem",
+    "name": "callout",
     "nodes": [
       {
         "id": "th",
-        "type": "theorem",
-        "kind": "lemma",
+        "type": "callout",
         "title": "Main",
         "children": [
           {
@@ -1524,7 +1523,7 @@
     ],
     "verified": [
       {
-        "markdown": "::: {.lemma #th title=\"Main\"}\nBody {#tp}\n:::",
+        "markdown": "::: {.callout #th title=\"Main\"}\nBody {#tp}\n:::",
         "joinPrevious": "\n\n",
         "fenced": false,
         "id": "th"
@@ -1532,36 +1531,30 @@
     ],
     "blocks": [
       {
-        "markdown": "::: {.lemma #th title=\"Main\"}\nBody {#tp}\n:::",
+        "markdown": "::: {.callout #th title=\"Main\"}\nBody {#tp}\n:::",
         "joinPrevious": "\n\n",
         "fenced": false,
         "id": "th"
       }
     ],
-    "joined": "::: {.lemma #th title=\"Main\"}\nBody {#tp}\n:::"
+    "joined": "::: {.callout #th title=\"Main\"}\nBody {#tp}\n:::"
   },
   {
-    "name": "theorem empty body",
+    "name": "empty callout",
     "nodes": [
       {
         "id": "th",
-        "type": "theorem",
-        "kind": "proof",
+        "type": "callout",
         "children": [
           {
-            "type": "p",
-            "children": [
-              {
-                "text": ""
-              }
-            ]
+            "text": ""
           }
         ]
       }
     ],
     "verified": [
       {
-        "markdown": "::: {.proof #th}\n:::",
+        "markdown": "::: {.callout #th}\n:::",
         "joinPrevious": "\n\n",
         "fenced": false,
         "id": "th"
@@ -1569,13 +1562,13 @@
     ],
     "blocks": [
       {
-        "markdown": "::: {.proof #th}\n:::",
+        "markdown": "::: {.callout #th}\n:::",
         "joinPrevious": "\n\n",
         "fenced": false,
         "id": "th"
       }
     ],
-    "joined": "::: {.proof #th}\n:::"
+    "joined": "::: {.callout #th}\n:::"
   },
   {
     "name": "callout inline",
@@ -1956,7 +1949,7 @@
         "id": "en",
         "type": "entry",
         "title": "T",
-        "kind": "memo",
+        "kind": "timeline",
         "children": [
           {
             "text": ""
@@ -1966,7 +1959,7 @@
     ],
     "verified": [
       {
-        "markdown": "```entry {#en}\n{\n  \"kind\": \"memo\",\n  \"title\": \"T\"\n}\n```",
+        "markdown": "```entry {#en}\n{\n  \"kind\": \"timeline\",\n  \"title\": \"T\"\n}\n```",
         "joinPrevious": "\n\n",
         "fenced": false,
         "id": "en"
@@ -1974,13 +1967,13 @@
     ],
     "blocks": [
       {
-        "markdown": "```entry {#en}\n{\n  \"kind\": \"memo\",\n  \"title\": \"T\"\n}\n```",
+        "markdown": "```entry {#en}\n{\n  \"kind\": \"timeline\",\n  \"title\": \"T\"\n}\n```",
         "joinPrevious": "\n\n",
         "fenced": false,
         "id": "en"
       }
     ],
-    "joined": "```entry {#en}\n{\n  \"kind\": \"memo\",\n  \"title\": \"T\"\n}\n```"
+    "joined": "```entry {#en}\n{\n  \"kind\": \"timeline\",\n  \"title\": \"T\"\n}\n```"
   },
   {
     "name": "no id falls back",

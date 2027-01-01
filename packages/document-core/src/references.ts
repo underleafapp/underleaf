@@ -95,10 +95,10 @@ export const REF_NODE_DATA_SCHEMA = z.object({
 }).passthrough()
 
 /** What each referenceable node type renders as when cited by a ref. */
-export const REFERENCE_TARGET_KINDS: Readonly<Record<string, "heading" | "equation" | "figure" | "table" | "theorem">> = Object.freeze(
-  modelConstants.referenceTargetKinds as Record<string, "heading" | "equation" | "figure" | "table" | "theorem">,
+export type ReferenceTargetKind = "heading" | "equation" | "figure" | "table"
+export const REFERENCE_TARGET_KINDS: Readonly<Record<string, ReferenceTargetKind>> = Object.freeze(
+  modelConstants.referenceTargetKinds as Record<string, ReferenceTargetKind>,
 )
-export type ReferenceTargetKind = (typeof REFERENCE_TARGET_KINDS)[string]
 
 export interface ReferenceIndex {
   /** Every element ID in the document with its type. */
@@ -133,15 +133,6 @@ function plainText(node: unknown): string {
   return Array.isArray(node.children) ? node.children.map(plainText).join("") : ""
 }
 
-/**
- * The type a ref sees for a node. A proof is unnumbered, so it reads as
- * "proof", which is not a reference target.
- */
-export function referenceTypeOf(node: Record<string, unknown>): string | undefined {
-  if (typeof node.type !== "string") return undefined
-  return node.type === "theorem" && node.kind === "proof" ? "proof" : node.type
-}
-
 function* walk(content: unknown): Generator<Visit> {
   if (!Array.isArray(content)) return
   const pending: Visit[] = []
@@ -170,7 +161,7 @@ export function buildReferenceIndex(content: unknown): ReferenceIndex {
   const visits = [...walk(content)]
   const types = new Map<string, string>()
   for (const { node } of visits) {
-    if (typeof node.id === "string" && typeof node.type === "string") types.set(node.id, referenceTypeOf(node) ?? node.type)
+    if (typeof node.id === "string" && typeof node.type === "string") types.set(node.id, node.type)
   }
 
   // Only the first bibliography block renders.

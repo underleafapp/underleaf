@@ -6,7 +6,7 @@ import type { ChartDataset } from '@underleaf/document-export/chart-model';
 import { cn } from '@/lib/utils';
 import { addCategory, parseCells, pasteCells, removeCategory } from './chart-cells';
 
-const CELL = 'h-7 w-full min-w-0 bg-transparent px-2 text-ui text-foreground outline-none placeholder:text-muted-foreground focus:relative focus:z-10 focus:outline-solid focus:outline-2 focus:-outline-offset-2 focus:outline-brand';
+const CELL = 'h-7 w-full min-w-0 bg-transparent px-2 text-ui text-foreground outline-none placeholder:text-muted-foreground focus:relative focus:z-10 focus:outline-solid focus:outline-2 focus:-outline-offset-2 focus:outline-ring';
 const BORDER = 'border border-line p-0';
 const REMOVE = 'absolute top-1/2 right-1 z-20 flex size-5 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground opacity-0 hover:bg-fill-pressed hover:text-foreground focus-visible:opacity-100 disabled:hidden';
 

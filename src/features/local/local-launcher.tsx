@@ -20,7 +20,7 @@ export type LauncherView = "recents" | "all" | "shared" | "templates" | "trash"
 
 /** How many documents Recents shows. */
 const RECENT_COUNT = 12
-/** As many pages across as fit, so a larger window shows more of them. */
+/** As many cards across as fit, so a larger window shows more of them. */
 const GRID = "grid grid-cols-[repeat(auto-fill,minmax(148px,1fr))] gap-x-5 gap-y-6 p-1"
 const SEARCH_DELAY_MS = 150
 const NOTHING: ReadonlyMap<string, string | undefined> = new Map()
@@ -38,6 +38,8 @@ interface LauncherProps {
   actionsFor(document: LocalDocument): DocumentActions
   onUseTemplate(template: LocalTemplate): void
   onCreate(): void
+  newMenuOpen: boolean
+  onNewMenuOpenChange(open: boolean): void
   onImport(): void
   onEmptyTrash(): void
   onChangeView(view: LauncherView): void
@@ -61,11 +63,11 @@ function SideRow({ icon: Glyph, label, selected, onClick }: { icon: Icon; label:
 /**
  * The desktop app's home screen as a document browser, in the manner of the one
  * Pages and Keynote show on launch: a translucent side (Recents, All Documents, Templates,
- * Trash), and the documents as their first pages under a search field and the New menu.
+ * Trash), and document previews under a search field and the New menu.
  * Click selects, double click or Return opens. The trash and templates have a bar with what
  * to do with the chosen one. The window has no title; the traffic lights float over the side.
  */
-export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers, picker, version, templates, actionsFor, onUseTemplate, onCreate, onImport, onEmptyTrash, onChangeView, onRetry }: LauncherProps) {
+export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers, picker, version, templates, actionsFor, onUseTemplate, onCreate, onImport, onEmptyTrash, onChangeView, onRetry, newMenuOpen, onNewMenuOpenChange }: LauncherProps) {
   const [drafting, setDrafting] = useState(false)
   const idle = busy === null && !drafting
   const trashView = view === "trash"
@@ -180,7 +182,7 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
           />}
           {trashView
             ? <Button variant="outline" size="sm" disabled={!idle || !list?.files.length} onClick={onEmptyTrash}>Empty Trash…</Button>
-            : <NewMenu busy={busy === "new" || busy === "import"} disabled={!idle} onCreate={onCreate} onTemplates={() => show("templates")} onImport={onImport} onDrafting={setDrafting} />}
+            : <NewMenu open={newMenuOpen} onOpenChange={onNewMenuOpenChange} busy={busy === "new" || busy === "import"} disabled={!idle} onCreate={onCreate} onTemplates={() => show("templates")} onImport={onImport} onDrafting={setDrafting} />}
         </PanelHeader>
         <div className={cn("min-h-0 flex-1 overflow-y-auto px-6 pb-4 pt-2", dragging && "ring-2 ring-inset ring-brand")}>
           {sharedView ? <SharedView /> : templatesView ? (

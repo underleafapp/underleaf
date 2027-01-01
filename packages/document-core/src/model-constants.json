@@ -101,14 +101,13 @@
       "lineSpacing": 0.8
     }
   ],
-  "entryKinds": ["problem", "stats", "timeline", "memo", "signature", "resume", "invoice", "cover"],
+  "entryKinds": ["timeline", "signature", "cover"],
   "citationStyles": [
     "ieee", "apa", "chicago-author-date", "mla", "nature", "vancouver",
     "harvard-cite-them-right", "association-for-computing-machinery",
     "american-physics-society", "springer-basic"
   ],
   "bibliographyEntryTypes": ["article", "inproceedings", "book", "chapter", "thesis", "report", "web", "misc"],
-  "theoremKinds": ["theorem", "lemma", "proposition", "corollary", "definition", "remark", "example", "proof"],
   "calloutVariants": ["info", "warning", "tip", "note", "success", "error"],
   "paperSizesMm": {
     "a4": [210, 297],
@@ -125,14 +124,13 @@
     "callout", "toc", "img", "video", "audio", "file", "media_embed", "placeholder",
     "mermaid", "drawing", "barchart", "plot", "terminal", "toggle", "column_group", "column",
     "footnoteDefinition", "footnoteReference", "footnoteInput", "footnote", "li", "lic", "a", "date",
-    "ref", "cite", "bibliography", "theorem", "entry"
+    "ref", "cite", "bibliography", "entry"
   ],
   "referenceTargetKinds": {
     "h1": "heading", "h2": "heading", "h3": "heading", "h4": "heading", "h5": "heading", "h6": "heading",
     "equation": "equation",
     "img": "figure", "mermaid": "figure", "drawing": "figure", "barchart": "figure", "plot": "figure", "terminal": "figure",
-    "table": "table",
-    "theorem": "theorem"
+    "table": "table"
   },
   "citationKeyPattern": "^[!$&'()*+\\-./0-9:;<=>?@A-Z\\[\\]^_`a-z|]{1,128}$",
   "citationKeyRule": "Citation keys are 1-128 printable ASCII characters without spaces or any of , { } \" # % ~ \\"

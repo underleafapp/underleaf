@@ -30,14 +30,21 @@ for (const figure of FIGURES) {
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
     await page.keyboard.type("Q")
     await page.keyboard.press("Delete")
-    expect(texts(await app.saved()).slice(0, 2)).toEqual(["Alpha para", "Before"])
+    expect(texts(await app.saved())).toEqual(["Alpha para", "Before", "After"])
   })
 }
+
+test("clicking a callout title puts the caret in its body", async ({ app, page }) => {
+  await openAt(app, [p("above"), { type: "callout", title: "A title", children: [p("inside")] }, p("below")], 2)
+  await page.getByText("A title", { exact: true }).click()
+  await page.keyboard.type("Q")
+  expect(texts(await app.saved())).toEqual(["above", "Qinside", "below"])
+})
 
 test("typing goes on after a reference that was just inserted", async ({ app, page }) => {
   await openAt(app, [h(1, "Intro"), p("See here ")], 1)
   await app.slash("Reference")
-  await page.getByRole("dialog", { name: "Insert reference" }).waitFor()
+  await expect(page.getByRole("combobox", { name: "Search references" })).toBeFocused()
   await page.keyboard.press("Enter")
   await expect(page.getByRole("dialog", { name: "Insert reference" })).toHaveCount(0)
   await page.keyboard.type("R")
@@ -109,11 +116,10 @@ test("Side by side starts in the first column", async ({ app, page }) => {
   expect((group.children as Node[]).map(textOf)).toEqual(["left", ""])
 })
 
-test("Backspace in an empty theorem leaves an empty paragraph", async ({ app, page }) => {
-  await openAt(app, [p("above"), p("")], 1)
-  await app.slash("Theorem")
+test("Backspace on a selected callout leaves the caret where the block was", async ({ app, page }) => {
+  await openAt(app, [p("above"), { type: "callout", variant: "info", children: [p("inside")] }, p("below")], 1)
+  await page.keyboard.press("Escape")
   await page.keyboard.press("Backspace")
-  await page.keyboard.type("x")
-  const saved = await app.saved()
-  expect(saved.content.slice(0, 2).map((b) => [b.type, textOf(b)])).toEqual([["p", "above"], ["p", "x"]])
+  await page.keyboard.type("!")
+  expect(texts(await app.saved())).toEqual(["above!", "below"])
 })

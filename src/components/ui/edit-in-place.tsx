@@ -1,6 +1,6 @@
 import * as React from 'react';
 import type { CSSProperties } from 'react';
-import { cleanNumberText, type EditPath, type EditTextOptions, type EntryEditKit } from '@underleaf/document-export/entry-pages';
+import { type EditPath, type EditTextOptions, type EntryEditKit } from '@underleaf/document-export/entry-pages';
 import { toast } from 'sonner';
 import { PlusIcon, XIcon } from '@/components/ui/icons';
 import { cn } from '@/lib/utils';
@@ -103,12 +103,8 @@ export function bindEditableField(node: HTMLElement, get: () => FieldHandlers): 
   };
 }
 
-export function EditableText({ fieldKey, value, placeholder, multiline, readOnly, style, display, onCommit, onEnter, onEmptyBackspace }: EditableTextProps) {
+export function EditableText({ fieldKey, value, placeholder, multiline, readOnly, style, onCommit, onEnter, onEmptyBackspace }: EditableTextProps) {
   const ref = React.useRef<HTMLSpanElement>(null);
-  // With a display (typeset math), the text shows only while it is being edited.
-  const [active, setActive] = React.useState(false);
-  const hasDisplay = !!display;
-  const showDisplay = hasDisplay && !!value && !active;
   // The latest props, read by the native listeners without re-binding them.
   const latest = React.useRef({ value, multiline, onCommit, onEnter, onEmptyBackspace });
   latest.current = { value, multiline, onCommit, onEnter, onEmptyBackspace };
@@ -136,29 +132,16 @@ export function EditableText({ fieldKey, value, placeholder, multiline, readOnly
     }
   });
 
-  React.useLayoutEffect(() => {
-    if (active && ref.current && document.activeElement !== ref.current) placeCaretAtEnd(ref.current);
-  }, [active]);
-
-  React.useEffect(() => {
-    const node = ref.current;
-    if (!node || !hasDisplay) return;
-    const onBlur = () => setActive(false);
-    node.addEventListener('blur', onBlur);
-    return () => node.removeEventListener('blur', onBlur);
-  }, [hasDisplay]);
-
   React.useEffect(() => {
     const node = ref.current;
     if (!node || readOnly) return;
     return bindEditableField(node, () => latest.current);
   }, [readOnly]);
 
-  if (readOnly) return value ? <span style={style}>{display ?? value}</span> : null;
-  const field = (
+  if (readOnly) return value ? <span style={style}>{value}</span> : null;
+  return (
     <span
       ref={ref}
-      hidden={showDisplay || undefined}
       role="textbox"
       aria-label={placeholder}
       aria-multiline={multiline || undefined}
@@ -170,31 +153,6 @@ export function EditableText({ fieldKey, value, placeholder, multiline, readOnly
       spellCheck
       style={{ whiteSpace: multiline ? 'pre-wrap' : undefined, ...style }}
     />
-  );
-  if (!display) return field;
-  const stop = (event: React.SyntheticEvent) => event.stopPropagation();
-  // One structure either way, so the field keeps its node (and its listeners) as it shows and hides.
-  return (
-    <>
-      {showDisplay ? <span
-        role="button"
-        tabIndex={0}
-        aria-label={`Edit ${placeholder ?? 'text'}`}
-        data-edit-field=""
-        data-edit-display=""
-        style={style}
-        onMouseDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
-        onPointerDown={stop}
-        onClick={(event) => { event.stopPropagation(); setActive(true); }}
-        onKeyDown={(event) => {
-          event.stopPropagation();
-          if (event.key === 'Enter') { event.preventDefault(); setActive(true); }
-        }}
-      >
-        {display}
-      </span> : null}
-      {field}
-    </>
   );
 }
 
@@ -223,7 +181,7 @@ const CONTROL = 'inline-flex select-none items-center gap-1 rounded-md px-2 py-0
  * The edit kit for one record block in the editor: every piece of text is an
  * EditableText, and lists get add and remove controls. `read()` returns the
  * block as it is now (two writes can follow each other before a render, as
- * when Enter saves a bullet and adds the next one); `write(key, value)` stores
+ * when Enter saves an author and adds the next one); `write(key, value)` stores
  * one top-level field of the block (undefined removes it).
  */
 export function createEditKit({ id, read, readOnly, write }: { id: string; read: () => Record<string, unknown>; readOnly: boolean; write: (key: string, value: unknown) => void }): EntryEditKit {
@@ -252,7 +210,7 @@ export function createEditKit({ id, read, readOnly, write }: { id: string; read:
         value={value}
         readOnly={readOnly}
         {...options}
-        onCommit={(text) => store(path, () => (options?.numeric ? cleanNumberText(text) : text))}
+        onCommit={(text) => store(path, () => text)}
       />
     ),
     image: (path, value, { label, style }) => {
@@ -345,10 +303,7 @@ export function createEditKit({ id, read, readOnly, write }: { id: string; read:
 /** The field a new list item is edited through first, by what the list holds. */
 function firstField(path: EditPath): string {
   const list = path[path.length - 1];
-  if (list === 'items') return 'description';
-  if (list === 'lines' || list === 'links') return 'label';
   if (list === 'authors' || list === 'signers') return 'name';
-  if (list === 'figures') return 'value';
   if (list === 'milestones') return 'date';
   return 'title';
 }

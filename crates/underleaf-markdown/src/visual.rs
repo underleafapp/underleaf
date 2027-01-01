@@ -57,6 +57,9 @@ pub fn visual_block_markdown(node: &Json, id: &str) -> Option<String> {
             Some(fence("drawing", id, &pretty_fields(&fields_of(node, &["strokes"])), ""))
         }
         "entry" => {
+            if underleaf_document::node_schemas::node_data_issue(&Value::Object(node.clone())).is_some() {
+                return None;
+            }
             let mut rest = fields_of(node, &[]);
             let mut ordered = Json::new();
             // `{ kind, ...rest }` puts "kind" first, written as undefined when absent (which JSON drops).

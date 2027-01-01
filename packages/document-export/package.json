@@ -30,7 +30,6 @@
     "./mermaid-svg": "./src/mermaid-svg.ts",
     "./drawing": "./src/drawing.ts",
     "./reference-elements-static": "./src/reference-elements-static.tsx",
-    "./theorem-element-static": "./src/theorem-element-static.tsx",
     "./entry-element-static": "./src/entry-element-static.tsx",
     "./entry-pages": "./src/entry-pages.tsx",
     "./custom-node-definitions": "./src/custom-node-definitions.ts",
@@ -38,6 +37,7 @@
     "./media-caption": "./src/media-caption.ts",
     "./divider-style": "./src/divider-style.ts",
     "./table-elements-static": "./src/table-elements-static.tsx",
+    "./table-widths": "./src/table-widths.ts",
     "./print/*": "./src/print/*.ts"
   },
   "devDependencies": {

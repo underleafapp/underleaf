@@ -94,7 +94,7 @@ export function TensorPage({ className, upto }: { className?: string; upto?: num
   )
 }
 
-/** A theorem, its proof, a callout and a citation. */
+/** An equation, a callout and a citation. */
 export function TheoryPage({ className }: { className?: string }) {
   return (
     <Sheet className={className} head={["Sorting under noise", "Okafor and Lindqvist"]} page={4}>
@@ -102,10 +102,9 @@ export function TheoryPage({ className }: { className?: string }) {
       <p>
         Suppose each comparison errs with probability <Tex tex="p<\tfrac12" />. Repeating it makes the error vanish, as Feige et al. <span className="pp-ref">[2]</span> show.
       </p>
-      <div className="pp-thm">
-        <p><b>Theorem 1</b> <i>(Amplification).</i> <i>Repeating a comparison <Tex tex="k" /> times lowers its error to <Tex tex="e^{-ck}" />.</i></p>
-        <p className="pp-proof"><i>Proof.</i> By a Chernoff bound on the majority vote. <span>∎</span></p>
-      </div>
+      <p>
+        Repeating a comparison <Tex tex="k" /> times lowers its error to <Tex tex="e^{-ck}" />. A Chernoff bound on the majority vote gives the rate <Tex tex="c>0" /> for every <Tex tex="p<\tfrac12" />.
+      </p>
       <div className="pp-eq">
         <Tex display tex="T(n)=\sum_{i=1}^{n}\frac{p_i}{1-2p_i}\,\log_2 n" />
         <span>(2)</span>

@@ -238,10 +238,8 @@
     color-scheme: light;
     --font-geist: 'Geist Variable', sans-serif;
     /*
-     * Palette. Neutral ink on white; one accent,
-     * --brand, used like a proofreader's pen: caret, selection, focus,
-     * the active item and the main call to action. Nothing else is colored.
-     * Lines and fills are ink at low alpha so they read on any surface.
+     * Neutral ink, lines and interaction states. --brand is reserved for
+     * primary actions and intentional accents.
      */
     /* The app's accent (Settings), in its light-surface shade: `--accent-light` is set on <html> below. */
     --brand: var(--accent-light);
@@ -265,7 +263,7 @@
     --accent-foreground: oklch(0.2 0 0);
     --fill-hover: oklch(0 0 0 / 4.5%);
     --fill-pressed: oklch(0 0 0 / 8%);
-    --fill-selected: color-mix(in oklch, var(--brand) 12%, transparent);
+    --fill-selected: oklch(0 0 0 / 10%);
     --destructive: oklch(0.577 0.245 27.325);
     --dt-ok: oklch(0.55 0.14 152);
     --dt-ok-surface: color-mix(in oklch, var(--dt-ok) 12%, transparent);
@@ -274,7 +272,7 @@
     --line-strong: oklch(0 0 0 / 12%);
     --border: var(--line);
     --input: var(--line-strong);
-    --ring: var(--brand);
+    --ring: oklch(0.49 0 0);
     --highlight: oklch(0.88 0.16 92);
     --radius: 0.625rem;
 }
@@ -303,7 +301,7 @@
     --accent-foreground: oklch(0.95 0 0);
     --fill-hover: oklch(1 0 0 / 6%);
     --fill-pressed: oklch(1 0 0 / 10%);
-    --fill-selected: color-mix(in oklch, var(--brand) 16%, transparent);
+    --fill-selected: oklch(1 0 0 / 13%);
     --destructive: oklch(0.704 0.191 22.216);
     --dt-ok: oklch(0.72 0.13 152);
     --dt-ok-surface: color-mix(in oklch, var(--dt-ok) 18%, transparent);
@@ -312,7 +310,7 @@
     --line-strong: oklch(1 0 0 / 13%);
     --border: var(--line);
     --input: var(--line-strong);
-    --ring: var(--brand);
+    --ring: oklch(0.70 0 0);
     --highlight: oklch(0.48 0.13 88);
 }
 
@@ -321,15 +319,22 @@
  * tooltips with content) and a panel (dialogs, sheets, docked panels) are
  * each one utility, so every one of them has the same edge, fill and lift.
  */
-/* Scrolled text softens into the title bar; the tint uses the writing surface on an empty canvas. */
+/* A soft edge for moving content, with a separate tint to keep the title readable. */
 @utility editor-title-fade {
+  &::before,
   &::after {
     content: '';
     position: absolute;
     inset: 0;
+  }
+  &::before {
+    backdrop-filter: blur(4px);
+    mask-image: linear-gradient(black 45%, rgb(0 0 0 / .75) 67%, rgb(0 0 0 / .2) 87%, transparent);
+  }
+  &::after {
     backdrop-filter: blur(14px);
-    background: color-mix(in oklab, var(--title-fade-surface) 88%, transparent);
-    mask-image: linear-gradient(black 48%, transparent 95%);
+    background: var(--title-fade-surface);
+    mask-image: linear-gradient(rgb(0 0 0 / .97) 20%, rgb(0 0 0 / .86) 50%, rgb(0 0 0 / .38) 73%, transparent 96%);
   }
 }
 
@@ -360,7 +365,7 @@
 }
 @utility ui-composer {
   @apply rounded-xl bg-card p-1 shadow-sm ring-1 ring-line-strong transition-shadow duration-150;
-  &:focus-within { @apply ring-brand/60; }
+  &:focus-within { @apply ring-ring/60; }
   @media (prefers-reduced-motion: reduce) { transition: none; }
 }
 @utility ui-swatch {
@@ -399,10 +404,7 @@ html.os-win .surface-floating {
   border-radius: var(--radius-2xl);
   box-shadow: 0 0 0 0.5px var(--line-strong), var(--elevation-xl);
 }
-/* A menu drawn as the system draws one (the slash menu). macOS: the menu's translucent
-   material, 13px rows 24px tall, 5px inset, a rounded highlight in the person's accent
-   color with white text, thin separators between groups. Windows 11 (html.os-win):
-   8px corners, taller rows and a quiet gray highlight, as its context menus have. */
+/* The slash menu uses a neutral highlight, with taller rows on Windows. */
 @utility native-menu {
   padding: 5px;
   @apply surface-overlay;
@@ -410,9 +412,8 @@ html.os-win .surface-floating {
   font-size: var(--text-ui);
   line-height: 16px;
   letter-spacing: 0;
-  /* The app's accent (Settings > General), a shade deeper so white text reads on it in light and dark. */
-  --menu-highlight: var(--brand-solid);
-  --menu-highlight-ink: white;
+  --menu-highlight: color-mix(in oklab, var(--popover-foreground) 13%, var(--popover));
+  --menu-highlight-ink: var(--popover-foreground);
 }
 @utility native-menu-row {
   min-height: 24px;
@@ -458,8 +459,6 @@ html.os-win .native-menu {
   backdrop-filter: none;
   font-size: 14px;
   line-height: 20px;
-  --menu-highlight: var(--fill-hover);
-  --menu-highlight-ink: var(--popover-foreground);
 }
 html.os-win .native-menu .native-menu-row {
   min-height: 30px;
@@ -766,10 +765,11 @@ html.dark .native-toolbar [role="radiogroup"] > button[aria-checked="true"] {
 }
 
 @media (prefers-reduced-transparency: reduce) {
+  .editor-title-fade::before { display: none; }
   .editor-title-fade::after {
     background: var(--title-fade-surface);
-    mask-image: none;
     backdrop-filter: none;
+    mask-image: linear-gradient(black var(--title-bar-height), transparent);
   }
   .native-toolbar, .native-menu, .surface-overlay, .surface-floating, .surface-panel {
     background-color: var(--popover) !important;
@@ -918,7 +918,7 @@ html.ul-print .ul-print-page:last-child { break-after: auto; }
    page of its own, outside its clip, and leave the printed page blank. */
 html.ul-print .ul-print-page * { break-before: auto !important; break-after: auto !important; page: auto !important; }
 /* Nor may Chromium move anything inside a page's box to keep it together: print still fragments the copy, and a
-   code block, theorem, table row or figure with `break-inside: avoid` (or a line kept by orphans and widows) that
+   code block, table row or figure with `break-inside: avoid` (or a line kept by orphans and widows) that
    crossed a page's foot in the copy was pushed below the box's clip and never printed (GitHub issue 137). The page
    view has already decided where everything goes. */
 html.ul-print .ul-print-page * { break-inside: auto !important; orphans: 1 !important; widows: 1 !important; }
@@ -1003,13 +1003,13 @@ html.os-win.has-os-highlight[data-accent="system"] ::selection {
   inset: 0;
   z-index: 1;
   pointer-events: none;
-  background-color: color-mix(in oklab, var(--brand) 13%, transparent);
+  background-color: var(--fill-selected);
   mask-image: var(--pv-gap-mask, none);
   transition: opacity 150ms;
 }
 .slate-blockWrapper[data-block-selected="dragging"]::after { opacity: 0; }
 
 @media screen {
-  ::highlight(underleaf-held-selection) { background-color: color-mix(in srgb, var(--brand) 25%, transparent); }
+  ::highlight(underleaf-held-selection) { background-color: color-mix(in srgb, var(--foreground) 18%, transparent); }
   ::highlight(underleaf-comment) { background-color: color-mix(in srgb, var(--brand) 18%, transparent); }
 }

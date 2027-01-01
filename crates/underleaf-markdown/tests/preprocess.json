@@ -248,21 +248,21 @@
     }
   },
   {
-    "source": "::: {.theorem #thm-a title=\"Main\"}\nBody with {#inner}\n:::",
+    "source": "::: {.callout #tip-a title=\"Main\"}\nBody with {#inner}\n:::",
     "chat": false,
     "result": {
       "source": "\n0\n",
       "fences": [
         {
           "kind": "div",
-          "info": ".theorem #thm-a title=\"Main\"",
+          "info": ".callout #tip-a title=\"Main\"",
           "body": "Body with {#inner}"
         }
       ],
       "citations": [],
       "declaredIds": [
         "inner",
-        "thm-a"
+        "tip-a"
       ]
     }
   },

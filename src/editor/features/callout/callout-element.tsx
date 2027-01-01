@@ -18,6 +18,7 @@ import {
   type CalloutVariant,
 } from '@underleaf/document-export/callout-colors';
 import { cn } from '@/lib/utils';
+import { holdCaretUntilPainted } from '@/components/editor/hold-caret';
 
 
 export function CalloutElement({
@@ -68,6 +69,8 @@ export function CalloutElement({
           style={{ width: '1.15em', minWidth: 0, height: 'calc(var(--ul-leading, 1.4) * 1em)', color: `var(--ul-callout-${activeVariant}-accent, ${activePalette.accent})` }}
           aria-label="Change callout style or icon"
           contentEditable={false}
+          data-plate-prevent-deselect
+          data-plate-prevent-unselect
         >
           <IconComponent size="1.15em" />
         </Button>
@@ -129,6 +132,18 @@ export function CalloutElement({
       attributes={{
         ...attributes,
         'data-plate-open-context-menu': true,
+        onClick: (event: React.MouseEvent<HTMLElement>) => {
+          if (event.button !== 0 || event.shiftKey || event.metaKey || event.ctrlKey || editorRef.api.isReadOnly()) return;
+          const target = event.target;
+          if (!(target instanceof Element) || !event.currentTarget.contains(target)) return;
+          if (target.closest('button, [data-callout-body]')) return;
+          const path = editorRef.api.findPath(element);
+          const start = path && editorRef.api.start(path);
+          if (!start) return;
+          editorRef.tf.select(start);
+          editorRef.tf.focus();
+          holdCaretUntilPainted(editorRef);
+        },
       }}
       {...props}
     >
@@ -144,7 +159,7 @@ export function CalloutElement({
               <span>{title}</span>
             </div>
           ) : null}
-          {children}
+          <div data-callout-body>{children}</div>
         </div>
       </div>
     </PlateElement>

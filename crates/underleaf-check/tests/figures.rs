@@ -60,9 +60,6 @@ fn content_that_prints_wrongly_is_named() {
     let column = |w: &str| json!({ "type": "column", "id": format!("c{w}"), "width": w, "children": [p("x")] });
     let group = json!({ "type": "column_group", "id": "g", "children": [column("50%"), column("50%"), column("33%")] });
     assert!(codes(json!([group]), None).contains(&"columns-width".into()));
-    let inner = json!({ "type": "theorem", "id": "in", "kind": "lemma", "children": [p("x")] });
-    let outer = json!({ "type": "theorem", "id": "out", "kind": "theorem", "children": [inner] });
-    assert!(codes(json!([outer]), None).contains(&"theorem-nested".into()));
     let publishing = json!({ "header": true, "headerText": "{title} {section} {nope}" });
     assert!(codes(json!([p("x")]), Some(publishing)).contains(&"header-token-unknown".into()));
 }
@@ -92,7 +89,6 @@ fn round_two_traps_are_reported() {
         { "type": "h2", "id": "sec-a", "children": [t("Intro")] },
         { "type": "p", "id": "p1", "children": [t("See "), { "type": "ref", "target": "sec-a", "form": "number", "children": [t("")] }, { "text": "x", "bold": "yes" }] },
         { "type": "entry", "id": "tl", "kind": "timeline", "milestones": [], "children": [t("")] },
-        { "type": "entry", "id": "st", "kind": "stats", "figures": [{ "value": "1" }], "children": [t("")] },
         { "type": "terminal", "id": "term", "source": " ", "children": [t("")] },
         { "type": "p", "id": "deep-list", "listStyleType": "disc", "indent": 12, "children": [t("deep")] },
         quotes,
@@ -105,7 +101,18 @@ fn round_two_traps_are_reported() {
     for code in ["reference-number-missing", "mark-invalid", "entry-empty", "terminal-empty", "nesting-deep", "columns-nested", "footnote-unused", "bibliography-misplaced", "front-matter-reference"] {
         assert!(found.iter().any(|c| c == code), "{code} missing from {found:?}");
     }
-    assert_eq!(found.iter().filter(|c| *c == "entry-empty").count(), 2, "{found:?}");
+    assert_eq!(found.iter().filter(|c| *c == "entry-empty").count(), 1, "{found:?}");
+}
+
+#[test]
+fn removed_blocks_and_entry_kinds_are_refused() {
+    let p = |text: &str| json!({ "type": "p", "id": "p", "children": [{ "text": text }] });
+    let theorem = json!([{ "type": "theorem", "id": "th", "kind": "lemma", "children": [p("x")] }]);
+    let found = check_document(&theorem, None);
+    assert!(found.iter().any(|d| d.code == "schema-invalid" && d.message.starts_with("Invalid option: expected one of")), "{found:?}");
+    let stats = json!([{ "type": "entry", "id": "st", "kind": "stats", "figures": [], "children": [{ "text": "" }] }]);
+    let found = check_document(&stats, None);
+    assert!(found.iter().any(|d| d.code == "schema-invalid" && d.message == "Invalid option: expected one of \"timeline\"|\"signature\"|\"cover\""), "{found:?}");
 }
 
 #[test]

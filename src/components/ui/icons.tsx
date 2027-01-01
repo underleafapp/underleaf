@@ -10,7 +10,6 @@ export {
   ArrowElbowDownLeftIcon as CornerDownLeftIcon,
   ChartBarIcon as BarChart3,
   FunctionIcon as FunctionGraph,
-  SigmaIcon,
   BracketsCurlyIcon as BracesIcon,
   BookBookmarkIcon,
   TextBolderIcon as BoldIcon,
@@ -66,13 +65,8 @@ export {
   TextUnderlineIcon as UnderlineIcon,
   LinkBreak as Unlink,
   XIcon,
-  ExamIcon,
-  EnvelopeSimpleIcon,
   PathIcon,
   SignatureIcon,
-  TrendUpIcon,
-  ReadCvLogoIcon,
-  ReceiptIcon,
   RowsIcon,
 } from "@underleaf/document-export/product-icons"
 

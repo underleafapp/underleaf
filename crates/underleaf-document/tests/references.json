@@ -541,11 +541,10 @@
     "content": [
       {
         "id": "tm",
-        "type": "theorem",
-        "kind": "proof",
+        "type": "callout",
         "children": [
           {
-            "text": ""
+            "text": "x"
           }
         ]
       },
@@ -569,7 +568,7 @@
       {
         "code": "reference-unsupported-target",
         "severity": "error",
-        "message": "Reference points at a proof node; only headings, equations, figures (images, diagrams, drawings), tables and numbered theorem-like blocks (not proofs) can be referenced.",
+        "message": "Reference points at a callout node; only headings, equations, figures (images, diagrams, drawings) and tables can be referenced.",
         "blockId": "r1"
       }
     ]
@@ -578,8 +577,8 @@
     "content": [
       {
         "id": "tm",
-        "type": "theorem",
-        "kind": "lemma",
+        "type": "terminal",
+        "source": "$ echo hi\\nhi",
         "children": [
           {
             "text": ""
@@ -635,7 +634,7 @@
       {
         "code": "reference-unsupported-target",
         "severity": "error",
-        "message": "Reference points at a p node; only headings, equations, figures (images, diagrams, drawings), tables and numbered theorem-like blocks (not proofs) can be referenced.",
+        "message": "Reference points at a p node; only headings, equations, figures (images, diagrams, drawings) and tables can be referenced.",
         "blockId": "r1"
       }
     ]

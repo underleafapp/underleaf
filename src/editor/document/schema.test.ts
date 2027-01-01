@@ -67,6 +67,18 @@ describe("UNDERLEAF_DOCUMENT_SCHEMA", () => {
     expect(UNDERLEAF_DOCUMENT_SCHEMA.safeParse(nested).success).toBe(false)
   })
 
+  it.each([
+    { type: "theorem", kind: "lemma" },
+    ...["problem", "resume", "invoice", "memo", "stats"].map((kind) => ({ type: "entry", kind })),
+  ])("rejects the retired $kind block at the top level and when nested", (retired) => {
+    const node = { id: "retired", ...retired, children: [{ text: "" }] }
+    expect(UNDERLEAF_DOCUMENT_SCHEMA.safeParse({ ...validDocument, content: [node] }).success).toBe(false)
+    expect(UNDERLEAF_DOCUMENT_SCHEMA.safeParse({
+      ...validDocument,
+      content: [{ id: "wrapped", type: "callout", children: [node] }],
+    }).success).toBe(false)
+  })
+
   it("rejects malformed descendants and duplicate nested identities", () => {
     expect(UNDERLEAF_DOCUMENT_SCHEMA.safeParse({
       ...validDocument,

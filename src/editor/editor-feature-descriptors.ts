@@ -47,7 +47,6 @@ export const EDITOR_FEATURE_DESCRIPTORS = Object.freeze([
   { id: "trailing-block", interactiveOnly: true },
   { id: "footnote" },
   { id: "references" },
-  { id: "theorem" },
   { id: "entry" },
   { id: "floating-toolbar", interactiveOnly: true },
   // Find in document: the matches drawn on the page (features/find).

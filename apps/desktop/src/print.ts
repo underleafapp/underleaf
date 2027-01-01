@@ -133,17 +133,6 @@ async function capturePage(window: BrowserWindow, layout: Layout, page: number, 
 
 const picturePage = async (window: BrowserWindow, layout: Layout, page: number, width: number) => (await capturePage(window, layout, page, width)).toDataURL()
 
-/** The first page alone as a JPEG, for the home screen's cards (pictures.ts). */
-export async function firstPage(request: PrintRequest, width: number): Promise<Buffer> {
-  const token = randomUUID()
-  jobs.set(token, { request })
-  try {
-    return await withPages(token, request, async (window, layout) => (await capturePage(window, layout, 1, width)).toJPEG(88))
-  } finally {
-    jobs.delete(token)
-  }
-}
-
 /** One page of a rendered PDF as a PNG data URL (`render` with `keepPages`). */
 export async function page(token: string, number: number): Promise<string> {
   const job = jobs.get(token)

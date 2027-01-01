@@ -34,7 +34,7 @@ fn offers_every_starter_template_with_a_preview() {
     let dir = tempfile::tempdir().unwrap();
     let templates = Library::new(dir.path()).templates();
     let list = templates["templates"].as_array().unwrap();
-    assert_eq!(list.iter().filter(|t| t["source"] == "bundled").count(), 7);
+    assert_eq!(list.iter().filter(|t| t["source"] == "bundled").count(), 6);
     assert!(list.iter().all(|t| !t["blocks"].as_array().unwrap().is_empty()));
 }
 
@@ -44,7 +44,9 @@ fn decision_memo_starter_has_editable_numbers_and_a_comparison() {
     let path = Library::new(dir.path()).create("Pilot", Some("decision-memo")).unwrap();
     let doc = read(dir.path(), &path);
     assert_eq!(doc["publishing"]["frontMatter"]["title"], "Pilot");
-    assert_eq!(doc["content"][1]["kind"], "stats");
+    let numbers = &doc["content"][1];
+    assert_eq!(numbers["type"], "p");
+    assert!(underleaf_document::node_text(numbers).contains("50 hours"));
     let columns = &doc["content"][2]["children"];
     assert_eq!(columns[0]["children"][1]["type"], "table");
     assert_eq!(columns[1]["children"][1]["chartType"], "horizontalBar");
@@ -118,14 +120,16 @@ fn the_vit_assignment_prints_a_cover_a_contents_page_and_its_section() {
 }
 
 #[test]
-fn the_resume_template_makes_a_valid_resume_block_in_latin_modern() {
+fn every_starter_template_creates_a_valid_document() {
     let dir = tempfile::tempdir().unwrap();
     let library = Library::new(dir.path());
-    let path = library.create("", Some("resume")).unwrap();
-    let document: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.path().join(path)).unwrap()).unwrap();
-    assert_eq!(document["publishing"]["theme"], "classic");
-    assert_eq!(document["content"][0]["type"], "entry");
-    assert_eq!(document["content"][0]["kind"], "resume");
+    let templates = library.templates();
+    for template in templates["templates"].as_array().unwrap().iter().filter(|t| t["source"] == "bundled") {
+        let id = template["id"].as_str().unwrap();
+        let path = library.create("", Some(id)).unwrap();
+        let document = read(dir.path(), &path);
+        assert!(document["content"].as_array().is_some_and(|content| !content.is_empty()), "{id}");
+    }
 }
 
 /// Every marketplace template has to become a valid document.

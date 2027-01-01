@@ -42,7 +42,7 @@ type S = {
 }
 
 const PROMPT = "Add a Results section with a plot of cost against noise"
-const PARAGRAPH = "Comparisons per key grow slowly until p nears ½, then climb sharply, as Theorem 1 predicts. Figure 2 plots both regimes."
+const PARAGRAPH = "Comparisons per key grow slowly until p nears ½, then climb sharply, as the analysis predicts. Figure 2 plots both regimes."
 const WORDS = PARAGRAPH.split(" ").length
 const REPLY = "Added section 3 with Figure 2. Every reference resolves."
 const REPLY_WORDS = REPLY.split(" ").length
@@ -301,7 +301,7 @@ function Paper({ s, compact, live }: { s: S; compact: boolean; live: Live | null
 
       <div className="uh-h" {...edit}>2&ensp;Method</div>
       <p className="uh-p" {...edit}>
-        We sort <i>n</i> keys whose comparisons fail with probability <i>p</i>. The expected cost is bounded in Theorem 1.
+        We sort <i>n</i> keys whose comparisons fail with probability <i>p</i>. Repeating each comparison drives the error toward zero.
       </p>
       <div className="uh-lines">
         <Bar w="94%" h={6} r={3} tone={2} />

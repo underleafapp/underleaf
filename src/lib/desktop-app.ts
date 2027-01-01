@@ -56,6 +56,8 @@ export interface DesktopApp {
   closeWindow?(): Promise<void>
   /** Brings the home screen forward (the app). */
   showHome?(): Promise<void>
+  showNewDocument?(): Promise<void>
+  pickDocument?(): Promise<void>
   /** Saves a download where the person chooses; false when they cancel (the app). */
   saveFile?(name: string, bytes: ArrayBuffer): Promise<boolean>
   platform?: string
@@ -123,9 +125,6 @@ export interface DesktopApp {
     list(trashed?: boolean): Promise<import("@/features/local/local-home-client").LocalDocumentList>
     preview(path: string): Promise<{ blocks: import("@/features/local/local-home-client").LocalPreviewBlock[] }>
     templates(): Promise<{ templates: import("@/features/local/local-home-client").LocalTemplate[] }>
-    /** The first page as it prints, as a data URL; null when there is no picture of it. */
-    picture?(path: string): Promise<string | null>
-    templatePicture?(template: string): Promise<string | null>
     /** The publishing settings new blank documents start with. */
     defaults?(): Promise<{ publishing: Record<string, unknown> }>
     /** Replaces them (only settings about the look are kept) and resolves what was kept. */

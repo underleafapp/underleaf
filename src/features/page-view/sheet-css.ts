@@ -131,7 +131,7 @@ li::marker, .ul-list-item::marker { color: var(--ul-muted); }
    take the app's font and none of the page's type settings. Only what prints keeps the page font. */
 [data-underleaf-ui] { font-family: var(--font-sans); font-size: 13px; line-height: 1.4; font-weight: 400; font-style: normal; letter-spacing: normal; word-spacing: normal; text-transform: none; text-align: left; text-indent: 0; hyphens: manual; font-variant: normal; font-feature-settings: normal; }
 [data-underleaf-ui] :is(code, pre, kbd, textarea.font-mono, .font-mono) { font-family: var(--font-mono, ui-monospace, monospace); }
-/* Text edited in place on the page (cover, resume, invoice): it is document text, so it keeps the
+/* Text edited in place in document blocks: it is document text, so it keeps the
    page font; an empty field shows what goes there, and the field shows itself on hover and focus. */
 [data-edit-field] { outline: none; border-radius: 2px; min-width: 1ch; transition: background-color 120ms; cursor: text; }
 [data-edit-field]:hover { background: color-mix(in srgb, var(--ul-accent) 7%, transparent); }
@@ -145,7 +145,7 @@ li::marker, .ul-list-item::marker { color: var(--ul-muted); }
    which print leaves out, appear only while a field in it has focus. */
 [data-entry-kind="title-block"]:not(:focus-within) :is([data-empty-part], [data-edit-control]) { display: none; }
 [data-entry-kind="title-block"]:focus-within [data-edit-control] { opacity: 1; }
-/* Record blocks (resume, invoice, key figures, memo, signatures) take print's room too: their empty
+/* Record blocks take print's room too: their empty
    optional parts and add rows appear only while a field in the block has focus. */
 [data-entry-kind]:not(:focus-within) :is([data-empty-part], [data-edit-row]) { display: none; }
 /* The cover leaves out empty fields as print does, and shows them to be typed into while it is pointed at or edited. */
@@ -158,13 +158,6 @@ li::marker, .ul-list-item::marker { color: var(--ul-muted); }
 .slate-callout > div { gap: 0.6em; }
 .slate-callout > div > button { height: calc(var(--ul-leading) * 1em); }
 .slate-callout .slate-p:last-child { margin-bottom: 0; }
-/* Theorems: the label runs into the first line, as in print. */
-.slate-theorem { margin: 0.9em 0; position: relative; }
-.slate-theorem > [data-theorem-header] { float: left; margin: 0 0.35em 0 0; height: calc(var(--ul-leading) * 1em); }
-/* The title field and kind picker are a small toolbar just above the block's top right, off the text. */
-.slate-theorem > [data-theorem-header] > [data-theorem-controls] { position: absolute; bottom: 100%; right: 0; }
-/* A proof ends with print's square on the last line. */
-.slate-theorem > [data-theorem-qed] { margin-top: calc(var(--ul-leading) * -1em - var(--ul-space)); }
 /* Side by side: the print layout, with a faint outline per column while the pointer is over the row. */
 .slate-column_group { margin: 0; }
 /* The first and last block of a column sit flush with it, as in print; the editor wraps each block
@@ -184,14 +177,8 @@ li::marker, .ul-list-item::marker { color: var(--ul-muted); }
    Read-only tables have no such column and sit on the text column, as in print. The negative margin alone widens
    the block by that column, so the cells keep exactly the text column's width (widening the table again by the
    same amount made every row wrap differently from the PDF). */
-[data-slate-editor][contenteditable="true"] .slate-table { margin-left: -0.5rem; }
-/* A content-sized table (no stored column widths) is exactly as wide as the block. */
-.slate-table > div.w-full { width: 100%; }
+.slate-table[data-table-controls="true"] { margin-left: -8px; }
 .slate-table .slate-p { margin: 0; }
-/* Print's cell inset is 0.4em above and below; the editing padding is taller, which made every row taller than the PDF's. */
-.slate-table :is(th, td) > div { padding-block: 0.11rem; }
-.slate-table [data-prose-columns] :is(th, td) > div { padding-inline: 0.4em; }
-.slate-table [data-prose-columns] .slate-p { text-wrap: pretty; }
 /* The bibliography's title field is set as print sets its <h2>. */
 .slate-bibliography input[aria-label="Bibliography title"] { height: auto; color: var(--ul-heading); font-family: var(--ul-heading-font); font-weight: var(--ul-heading-weight); font-size: var(--ul-h2); line-height: 1.22; }
 /* Its title row stands where print's <h2> does, with the heading's margins. */
@@ -208,10 +195,10 @@ li::marker, .ul-list-item::marker { color: var(--ul-muted); }
 
 /* The continuous view (no pages): one column of text, and a page break is a marked gap rather than the end of a sheet. */
 &.ul-continuous .ul-body { columns: auto; }
-/* On a phone a wide table scrolls sideways rather than breaking its words letter by letter. */
+/* On a phone keep narrow tracks readable; the table can scroll as a unit. */
 @media (max-width: 640px) {
-  &.ul-continuous .slate-table { overflow-x: auto; }
-  &.ul-continuous :is(th, td) { overflow-wrap: break-word; }
+  &.ul-continuous .slate-table[data-wide-table] { overflow-x: auto; padding-block: 1.25rem; }
+  &.ul-continuous .slate-table[data-wide-table] > div { min-width: var(--table-readable-width); }
 }
 &.ul-continuous .slate-pagebreak { height: 1.5rem; }
 /* No pages, so no page numbers: a table of contents is a list of links without dotted leaders. */
@@ -227,7 +214,7 @@ li::marker, .ul-list-item::marker { color: var(--ul-muted); }
 [data-pv-split] { display: flow-root; }
 /* A table's header row drawn again at the top of each page the table runs on to (block-geometry.ts applyRowGaps). */
 td[data-pv-head], th[data-pv-head] { position: relative; }
-td[data-pv-head]::before, th[data-pv-head]::before { content: attr(data-pv-head); position: absolute; left: 0; right: 0; top: var(--pv-head-top); height: var(--pv-head-h); box-sizing: border-box; padding: 0.32em 0.6em; font-weight: 700; overflow: hidden; border-bottom: inherit; pointer-events: none; }
+td[data-pv-head]::before, th[data-pv-head]::before { content: attr(data-pv-head); position: absolute; left: 0; right: 0; top: var(--pv-head-top); height: var(--pv-head-h); box-sizing: border-box; padding: 0.28em 0.5em; font-weight: 700; overflow: hidden; border-bottom: inherit; pointer-events: none; }
 [data-pv-split="top"]::before { content: ""; display: block; float: none; width: auto; height: var(--pv-float-height); shape-outside: none; }
 [data-pv-split]:not([data-pv-split="top"])::before { content: ""; float: left; width: 100%; height: var(--pv-float-height); shape-outside: var(--pv-float-shape); pointer-events: none; }
 `

@@ -62,7 +62,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "What is Underleaf?",
         content: [
-          { type: "p", text: "Underleaf is a free, open source document editor for Mac, Windows and Linux. You write on the page as it will print: papers, reports, resumes, invoices and anything else that has to look finished. Your own AI (Claude, Codex, Antigravity or OpenCode) can write and edit the document with you, and every page comes out ready to print as a PDF." },
+          { type: "p", text: "Underleaf is a free, open source document editor for Mac, Windows and Linux. You write on the page as it will print: papers, reports, letters and anything else that has to look finished. Your own AI (Claude, Codex, Antigravity or OpenCode) can write and edit the document with you, and every page comes out ready to print as a PDF." },
           { type: "badges", items: ["The page is the PDF", "Your own AI agent", "Files on your computer", "Version history", "No account to write", "Free and open source"] },
         ],
       },
@@ -200,7 +200,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Underleaf Markdown",
         content: [
-          { type: "p", text: "Agents read and write documents as Underleaf Markdown, and the editor accepts the same Markdown when you paste. It is GitHub Markdown plus: YAML front matter for the title block (title, subtitle, author, date, abstract, keywords), $inline$ and $$display$$ math, {#id} labels and bare @id cross-references, [@key] citations with a ```bibtex fence, ::: {.callout}, {.theorem}, {.lemma}, {.proof} and {.columns} divs, and ```chart, ```plot, ```mermaid, ```drawing and ```terminal fences. Any other block travels as a ```underleaf fence holding its JSON." },
+          { type: "p", text: "Agents read and write documents as Underleaf Markdown, and the editor accepts the same Markdown when you paste. It is GitHub Markdown plus: YAML front matter for the title block (title, subtitle, author, date, abstract, keywords), $inline$ and $$display$$ math, {#id} labels and bare @id cross-references, [@key] citations with a ```bibtex fence, ::: {.callout} and {.columns} divs, and ```chart, ```plot, ```mermaid, ```drawing and ```terminal fences. Any other block travels as a ```underleaf fence holding its JSON." },
         ],
       },
     ],
@@ -259,10 +259,10 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         ],
       },
       {
-        heading: "Academic writing",
+        heading: "Equations and references",
         content: [
-          { type: "p", text: "Display and inline equations, theorems, lemmas, definitions and proofs, footnotes, a table of contents, cross-references to headings, figures, tables and equations, and citations backed by a BibTeX bibliography in your choice of style. A cover page and a title block with authors, affiliations, abstract and keywords. Headings can be numbered (1, 1.1, 1.1.1) or left plain from the Format tab." },
-          { type: "badges", items: ["Equation", "Theorem", "Footnote", "Table of contents", "Cross-reference", "Citation", "Bibliography", "Cover page", "Title block"] },
+          { type: "p", text: "Display and inline equations, footnotes, a table of contents, cross-references to headings, figures, tables and equations, and citations backed by a BibTeX bibliography in your choice of style. A title block can include authors, affiliations, an abstract and keywords. Headings can be numbered (1, 1.1, 1.1.1) or left plain from the Format tab." },
+          { type: "badges", items: ["Equation", "Footnote", "Table of contents", "Cross-reference", "Citation", "Bibliography", "Title block"] },
         ],
       },
       {
@@ -275,8 +275,8 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Page blocks",
         content: [
-          { type: "p", text: "Whole-page and record blocks for documents that are not essays: a resume, an invoice with totals worked out, key figures, a timeline, a memo header and signature lines. Click their text to edit it on the page; their layout and options are in the Format tab." },
-          { type: "badges", items: ["Resume", "Invoice", "Key figures", "Timeline", "Memo", "Signatures"] },
+          { type: "p", text: "Blocks that give a report or letter its shape: a timeline, signature lines and a cover page. Click the text to edit it on the page; their layout and options are in the Format tab." },
+          { type: "badges", items: ["Timeline", "Signatures", "Cover page"] },
         ],
       },
       {

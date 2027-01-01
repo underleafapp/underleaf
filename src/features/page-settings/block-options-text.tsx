@@ -7,20 +7,18 @@ import { COLUMN_LAYOUTS, matchColumnLayout } from '@underleaf/document-export/co
 import { mediaCaptionText } from '@underleaf/document-export/media-caption';
 import { CITATION_STYLES } from '@underleaf/document-core/references';
 import { ENTRY_KIND_DEFINITIONS, entryKindOf } from '@underleaf/document-core/entry';
-import { THEOREM_KINDS, THEOREM_NAMES, theoremKindOf } from '@underleaf/document-core/theorem';
 
 import { CITATION_STYLE_LABELS } from '@/components/ui/bibliography-node';
 import { codeBlockLanguages } from '@/components/ui/code-block-languages';
 import { Segmented } from '@/components/ui/segmented';
 import { TOC_DEFAULT_TITLE, TOC_STYLES, tocMaxLevel, tocStyle } from '@underleaf/document-export/print/toc';
 import { CALLOUT_ICON_OPTIONS, resolveCalloutId } from '@underleaf/document-export/callout-icons';
-import { CALLOUT_VARIANT_ICONS, CALLOUT_VARIANT_OPTIONS, CALLOUT_VARIANTS, calloutIconOf, calloutVariantOf, type CalloutVariant } from '@underleaf/document-export/callout-colors';
+import { CALLOUT_VARIANT_ICONS, CALLOUT_VARIANT_OPTIONS, calloutIconOf, calloutVariantOf, type CalloutVariant } from '@underleaf/document-export/callout-colors';
 import { useDocumentStore } from '@/editor/document/store';
 import { CellBordersMenu, CellFillMenu } from '@/features/table/table-cell-look';
 import { setHeaderRow } from '@/features/table/table-handles';
 import { cn } from '@/lib/utils';
 import { ChoiceField, text, TextField, useBlockSetter, type Fields } from './block-fields';
-import { Button } from '@/components/ui/button';
 import { PanelField, PanelRow, PanelSection } from '@/components/ui/inspector';
 import { SwitchRow } from './page-settings-controls';
 
@@ -51,7 +49,6 @@ export function CalloutOptions({ block }: { block: TElement }) {
   const node = block as TElement & Fields;
   const iconId = resolveCalloutId(calloutIconOf(node));
   const variant = calloutVariantOf(node, iconId);
-  const fill = typeof node.backgroundColor === 'string' ? node.backgroundColor : undefined;
   return (
     <PanelSection title="Callout">
       <ChoiceField
@@ -84,20 +81,6 @@ export function CalloutOptions({ block }: { block: TElement }) {
         </div>
       </PanelField>
       <TextField label="Title" value={text(node.title)} placeholder="None" onCommit={(title) => set({ title })} />
-      <PanelRow label="Fill">
-        <span className="flex items-center gap-2">
-          {fill && <Button variant="ghost" size="xs" onClick={() => set({ backgroundColor: undefined })}>Reset</Button>}
-          <label title="Fill color" className="ui-swatch relative size-5 cursor-default overflow-hidden rounded-full focus-within:outline-2 focus-within:outline-ring" style={{ backgroundColor: fill ?? CALLOUT_VARIANTS[variant].fill }}>
-            <input
-              type="color"
-              aria-label="Callout fill color"
-              value={/^#[0-9a-f]{6}$/i.test(fill ?? '') ? fill : CALLOUT_VARIANTS[variant].fill}
-              onChange={(event) => set({ backgroundColor: event.target.value })}
-              className="absolute inset-0 cursor-pointer opacity-0"
-            />
-          </label>
-        </span>
-      </PanelRow>
     </PanelSection>
   );
 }
@@ -173,18 +156,6 @@ export function EquationOptions({ block }: { block: TElement }) {
   );
 }
 
-export function TheoremOptions({ block }: { block: TElement }) {
-  const set = useBlockSetter(block);
-  const node = block as TElement & Fields;
-  const kind = theoremKindOf({ kind: node.kind });
-  return (
-    <PanelSection title={THEOREM_NAMES[kind]}>
-      <ChoiceField label="Kind" value={kind} options={THEOREM_KINDS.map((value) => ({ value, label: THEOREM_NAMES[value] }))} onChange={(next) => set({ kind: next })} />
-      <TextField label="Title" value={text(node.title)} placeholder={kind === 'proof' ? 'Proof' : 'None'} onCommit={(title) => set({ title })} />
-    </PanelSection>
-  );
-}
-
 export function ColumnsOptions({ block }: { block: TElement }) {
   const editor = useEditorRef();
   const current = matchColumnLayout(block.children.map((column) => (column as Fields).width));
@@ -206,7 +177,7 @@ export function ColumnsOptions({ block }: { block: TElement }) {
 }
 
 /** What a caption starts with when switched on, by record kind. */
-const ENTRY_CAPTION_START: Partial<Record<string, string>> = { stats: 'Key figures', timeline: 'Timeline', signature: 'Agreed and accepted' };
+const ENTRY_CAPTION_START: Partial<Record<string, string>> = { timeline: 'Timeline', signature: 'Agreed and accepted' };
 
 /**
  * A record block's settings: its layout, its caption, its switches and the optional parts it can add. They sit here
@@ -217,7 +188,6 @@ export function EntryOptions({ block }: { block: TElement }) {
   const node = block as TElement & Fields;
   const kind = entryKindOf(node);
   const definition = ENTRY_KIND_DEFINITIONS[kind];
-  if (definition.page && kind !== 'cover') return null;
   const variant = text(node.variant) || definition.variants[0]!;
   const captionStart = ENTRY_CAPTION_START[kind];
   const toggles = definition.fields.filter((field) => field.input === 'toggle');
@@ -234,8 +204,6 @@ export function EntryOptions({ block }: { block: TElement }) {
         </PanelField>
       )}
       {captionStart && <SwitchRow id={`entry-caption-${node.id}`} label="Caption" checked={!!text(node.title)} onChange={(on) => set({ title: on ? captionStart : undefined })} />}
-      {kind === 'problem' && <SwitchRow id={`entry-title-${node.id}`} label="Title" checked={!!text(node.title)} onChange={(on) => set({ title: on ? 'Title' : undefined })} />}
-      {kind === 'problem' && <SwitchRow id={`entry-solution-${node.id}`} label="Solution" checked={!!text(node.solution)} onChange={(on) => set({ solution: on ? 'Solution' : undefined })} />}
       {toggles.map((field) => (
         <SwitchRow key={field.key} id={`entry-${field.key}-${node.id}`} label={field.label} checked={node[field.key] === true} onChange={(on) => set({ [field.key]: on || undefined })} />
       ))}

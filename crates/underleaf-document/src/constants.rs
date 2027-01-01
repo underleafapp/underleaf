@@ -34,7 +34,6 @@ pub struct ModelConstants {
     pub entry_kinds: &'static [&'static str],
     pub citation_styles: &'static [&'static str],
     pub bibliography_entry_types: &'static [&'static str],
-    pub theorem_kinds: &'static [&'static str],
     pub callout_variants: &'static [&'static str],
     pub paper_sizes: &'static [&'static str],
     pub element_types: &'static [&'static str],
@@ -127,7 +126,6 @@ fn load() -> ModelConstants {
         entry_kinds: leak_strings(&raw["entryKinds"]),
         citation_styles: leak_strings(&raw["citationStyles"]),
         bibliography_entry_types: leak_strings(&raw["bibliographyEntryTypes"]),
-        theorem_kinds: leak_strings(&raw["theoremKinds"]),
         callout_variants: leak_strings(&raw["calloutVariants"]),
         paper_sizes,
         element_types: leak_strings(&raw["elementTypes"]),
@@ -151,7 +149,6 @@ pub fn chart_types() -> &'static [&'static str] { CONSTANTS.chart_types }
 pub fn entry_kinds() -> &'static [&'static str] { CONSTANTS.entry_kinds }
 pub fn citation_styles() -> &'static [&'static str] { CONSTANTS.citation_styles }
 pub fn bibliography_entry_types() -> &'static [&'static str] { CONSTANTS.bibliography_entry_types }
-pub fn theorem_kinds() -> &'static [&'static str] { CONSTANTS.theorem_kinds }
 pub fn callout_variants() -> &'static [&'static str] { CONSTANTS.callout_variants }
 pub fn paper_sizes() -> &'static [&'static str] { CONSTANTS.paper_sizes }
 pub fn element_types() -> &'static [&'static str] { CONSTANTS.element_types }

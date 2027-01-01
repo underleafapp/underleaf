@@ -1112,46 +1112,6 @@
  {
   "node": {
    "id": "n1",
-   "type": "theorem",
-   "children": [
-    {
-     "text": ""
-    }
-   ],
-   "kind": "lemma"
-  },
-  "issue": null
- },
- {
-  "node": {
-   "id": "n1",
-   "type": "theorem",
-   "children": [
-    {
-     "text": ""
-    }
-   ],
-   "kind": "claim"
-  },
-  "issue": "Invalid option: expected one of \"theorem\"|\"lemma\"|\"proposition\"|\"corollary\"|\"definition\"|\"remark\"|\"example\"|\"proof\""
- },
- {
-  "node": {
-   "id": "n1",
-   "type": "theorem",
-   "children": [
-    {
-     "text": ""
-    }
-   ],
-   "kind": "proof",
-   "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-  },
-  "issue": "Too big: expected string to have <=300 characters"
- },
- {
-  "node": {
-   "id": "n1",
    "type": "bibliography",
    "children": [
     {
@@ -1594,7 +1554,7 @@
      "text": ""
     }
    ],
-   "kind": "problem"
+   "kind": "timeline"
   },
   "issue": null
  },
@@ -1609,7 +1569,7 @@
    ],
    "kind": "nope"
   },
-  "issue": "Invalid option: expected one of \"problem\"|\"stats\"|\"timeline\"|\"memo\"|\"signature\"|\"resume\"|\"invoice\"|\"cover\""
+  "issue": "Invalid option: expected one of \"timeline\"|\"signature\"|\"cover\""
  },
  {
   "node": {

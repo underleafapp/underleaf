@@ -22,12 +22,6 @@ fn target_kind(kind: &str) -> Option<&'static str> {
     crate::constants::reference_target_kind(kind)
 }
 
-/// The type a ref sees for a node: a proof is unnumbered, so it reads as "proof".
-pub fn reference_type_of(node: &Map<String, Value>) -> Option<&str> {
-    let kind = node.get("type")?.as_str()?;
-    Some(if kind == "theorem" && node.get("kind").and_then(Value::as_str) == Some("proof") { "proof" } else { kind })
-}
-
 struct Visit<'a> {
     node: &'a Map<String, Value>,
     top_id: Option<&'a str>,
@@ -52,7 +46,7 @@ fn walk(content: &[Value]) -> Vec<Visit<'_>> {
 
 /// A key written like a block ID (`fig-plot`, `tbl:results`, `sec-intro`) rather than a bibliography key.
 fn looks_like_block_id(key: &str) -> bool {
-    ["fig", "tbl", "tab", "table", "eq", "sec", "thm", "lem", "def", "lst", "chart", "plot"].iter().any(|p| key.strip_prefix(p).is_some_and(|rest| rest.starts_with('-') || rest.starts_with(':')))
+    ["fig", "tbl", "tab", "table", "eq", "sec", "lst", "chart", "plot"].iter().any(|p| key.strip_prefix(p).is_some_and(|rest| rest.starts_with('-') || rest.starts_with(':')))
 }
 
 /// Static integrity problems agents can fix before rendering.
@@ -61,7 +55,7 @@ pub fn reference_issues(content: &[Value]) -> Vec<ReferenceIssue> {
     let mut types: HashMap<&str, &str> = HashMap::new();
     for v in &visits {
         if let (Some(id), Some(kind)) = (v.node.get("id").and_then(Value::as_str), v.node.get("type").and_then(Value::as_str)) {
-            types.insert(id, reference_type_of(v.node).unwrap_or(kind));
+            types.insert(id, kind);
         }
     }
     let bibliographies: Vec<&Visit> = visits.iter().filter(|v| v.node.get("type").and_then(Value::as_str) == Some("bibliography")).collect();
@@ -97,7 +91,7 @@ pub fn reference_issues(content: &[Value]) -> Vec<ReferenceIssue> {
                     Some(kind) if target_kind(kind).is_none() => issues.push(ReferenceIssue {
                         code: "reference-unsupported-target",
                         severity: "error",
-                        message: format!("Reference points at a {kind} node; only headings, equations, figures (images, diagrams, drawings), tables and numbered theorem-like blocks (not proofs) can be referenced."),
+                        message: format!("Reference points at a {kind} node; only headings, equations, figures (images, diagrams, drawings) and tables can be referenced."),
                         block_id,
                     }),
                     Some(_) => {}

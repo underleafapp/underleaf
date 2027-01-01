@@ -32,7 +32,6 @@ pub struct ReplaceTextArgs {
 static ID_ANNOTATION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[ \t]*\{#[^\s{}]+\}|[ \t]+#[^\s{}]+").unwrap());
 static DIV_NAME_BEFORE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\{\.[A-Za-z][A-Za-z0-9_-]*$").unwrap());
 static SUPPLEMENT_BEFORE_REF: LazyLock<Fancy> = LazyLock::new(|| Fancy::new(&format!(r"(?i)(^|[\s(]){SUPPLEMENT_WORDS}[ \t\u{{00a0}}~]+(?=@[A-Za-z])")).unwrap());
-static TYPED_QED: LazyLock<Fancy> = LazyLock::new(|| Fancy::new(r"[ \t]*(?:∎|□|■|◻|◼|\(QED\)|Q\.E\.D\.|QED\.?)[ \t]*(?=\n|$)").unwrap());
 static KEEP_IDS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\{#|\{\.[A-Za-z][A-Za-z0-9_-]*[^}\n]*#").unwrap());
 // The names a write is made of rather than what it says: a fence's language, a div's class and variant,
 // the `Table:` before a caption and the key in `@key`.
@@ -98,7 +97,6 @@ pub fn find_in_markdown(source: &str, find: &str) -> Vec<MarkdownMatch> {
     }
     let find = PANDOC_INFO_ATTRIBUTES.replace_all(find, |c: &regex::Captures| format!("{{#{}}} {}", &c[1], js_trim(&c[2]))).into_owned();
     let find = SUPPLEMENT_BEFORE_REF.replace_all(&find, "$1").into_owned();
-    let find = TYPED_QED.replace_all(&find, "").into_owned();
     let keep_ids = KEEP_IDS.is_match(&find);
     let mut stripped = String::new();
     let mut origin: Vec<usize> = Vec::new();

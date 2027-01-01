@@ -103,6 +103,7 @@ export function TableAppendControls() {
         aria-label="Add row"
         title="Add row"
         contentEditable={false}
+        data-underleaf-ui
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => append('row')}
         className={cn(barClassName, 'top-[calc(100%+4px)] right-0 left-2 h-4 cursor-pointer')}
@@ -114,6 +115,7 @@ export function TableAppendControls() {
         aria-label="Add column"
         title="Add column"
         contentEditable={false}
+        data-underleaf-ui
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => append('column')}
         className={cn(barClassName, 'top-0 bottom-0 left-[calc(100%+4px)] w-4 cursor-pointer')}
@@ -126,18 +128,21 @@ export function TableAppendControls() {
 
 export const TableCellResizeControls = React.memo(function TableCellResizeControls({
   colIndex,
+  firstColumn,
   rowIndex,
 }: {
   colIndex: number;
+  firstColumn: boolean;
   rowIndex: number;
 }) {
   const {
     clearResizePreview,
+    columnCount,
     disableMarginLeft,
     setResizePreview,
     startResize,
   } = useTableResizeContext();
-  const isLeftHandle = colIndex === 0 && !disableMarginLeft;
+  const isLeftHandle = firstColumn && !disableMarginLeft;
   const handleProps = (direction: 'right' | 'bottom' | 'left') => {
     const handle = { colIndex, direction, handleKey: `${direction}:${rowIndex}:${colIndex}`, rowIndex };
     return {
@@ -152,13 +157,16 @@ export const TableCellResizeControls = React.memo(function TableCellResizeContro
       className="group/resize pointer-events-none absolute inset-0 z-30 select-none"
       contentEditable={false}
       suppressContentEditableWarning={true}
+      data-underleaf-ui
     >
+      {colIndex < columnCount - 1 && (
+        <div
+          className="-right-1 pointer-events-auto absolute inset-y-0 z-40 w-2 cursor-col-resize touch-none"
+          {...handleProps('right')}
+        />
+      )}
       <div
-        className="-top-2 -right-1 pointer-events-auto absolute z-40 h-[calc(100%_+_8px)] w-2 cursor-col-resize touch-none"
-        {...handleProps('right')}
-      />
-      <div
-        className="-bottom-1 pointer-events-auto absolute left-0 z-40 h-2 w-full cursor-row-resize touch-none"
+        className="-bottom-1 pointer-events-auto absolute inset-x-1 z-40 h-2 cursor-row-resize touch-none"
         {...handleProps('bottom')}
       />
       {isLeftHandle && (

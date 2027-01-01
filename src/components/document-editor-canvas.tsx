@@ -199,7 +199,7 @@ export function DocumentEditorCanvas({
     <div
       ref={setCanvasRef}
       {...{ [UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE]: editor.meta.uid ?? 'underleaf-editor' }}
-      className={PRINT_MODE ? 'ul-print-canvas' : cn('group/canvas absolute inset-y-0 select-text overflow-x-auto overflow-y-auto bg-transparent selection:bg-brand/25 motion-reduce:scroll-auto', gliding && SIDEBAR_EASE)}
+      className={PRINT_MODE ? 'ul-print-canvas' : cn('group/canvas absolute inset-y-0 select-text overflow-x-auto overflow-y-auto bg-transparent selection:bg-foreground/18 motion-reduce:scroll-auto', gliding && SIDEBAR_EASE)}
       // The canvas spans the whole window, under the side panel too, as a document view does in Preview: a page
       // zoomed wider than the room beside the panel goes on behind it (blurred by the panel) and scrolls.
       style={PRINT_MODE ? undefined : { left: 0, right: 0 }}
@@ -267,7 +267,8 @@ export function DocumentEditorCanvas({
         style={{
           left: panelSide === 'left' ? panelPx : 0,
           right: panelSide === 'right' ? panelPx : 0,
-          height: HEADER_PX + 16,
+          height: HEADER_PX + 28,
+          '--title-bar-height': `${HEADER_PX}px`,
           '--title-fade-surface': continuous && darkPaper === appDark ? pageColor : 'var(--desk)',
         } as CSSProperties}
       />

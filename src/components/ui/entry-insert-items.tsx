@@ -1,41 +1,25 @@
 import type * as React from 'react';
 import { BookOpenIcon } from '@underleaf/document-export/product-icons';
 import type { EntryKind } from '@underleaf/document-core/entry';
-import {
-  EnvelopeSimpleIcon,
-  ExamIcon,
-  PathIcon,
-  ReadCvLogoIcon,
-  ReceiptIcon,
-  SignatureIcon,
-  TrendUpIcon,
-} from '@/components/ui/icons';
+import { PathIcon, SignatureIcon } from '@/components/ui/icons';
+
+/** Blocks that fit into any report, letter or paper. */
+export const ENTRY_COMPONENT_ORDER = ['timeline', 'signature'] as const satisfies readonly EntryKind[];
+
+/** Whole pages, edited in place. */
+export const ENTRY_PAGE_ORDER = ['cover'] as const satisfies readonly EntryKind[];
+
+type InsertEntryKind = (typeof ENTRY_COMPONENT_ORDER)[number] | (typeof ENTRY_PAGE_ORDER)[number];
 
 /** Icon and search words for each record block, shared by the slash menu, the dock's Insert picker. */
-export const ENTRY_INSERT_ICONS: Record<EntryKind, React.ReactNode> = {
-  problem: <ExamIcon className="size-4" />,
-  stats: <TrendUpIcon className="size-4" />,
+export const ENTRY_INSERT_ICONS: Record<InsertEntryKind, React.ReactNode> = {
   timeline: <PathIcon className="size-4" />,
-  memo: <EnvelopeSimpleIcon className="size-4" />,
   signature: <SignatureIcon className="size-4" />,
-  resume: <ReadCvLogoIcon className="size-4" />,
-  invoice: <ReceiptIcon className="size-4" />,
   cover: <BookOpenIcon className="size-4" />,
 };
 
-export const ENTRY_INSERT_KEYWORDS: Record<EntryKind, string[]> = {
-  problem: ['problem', 'exercise', 'question', 'solution', 'homework', 'assignment'],
-  stats: ['stats', 'figures', 'numbers', 'metrics', 'kpi', 'key figures', 'highlights', 'report'],
+export const ENTRY_INSERT_KEYWORDS: Record<InsertEntryKind, string[]> = {
   timeline: ['timeline', 'milestones', 'roadmap', 'schedule', 'history', 'dates'],
-  memo: ['memo', 'letter', 'to', 'from', 'subject', 'header', 'memorandum'],
   signature: ['signature', 'sign', 'signatures', 'contract', 'agreement', 'approval'],
-  resume: ['resume', 'cv', 'curriculum vitae', 'jobs', 'experience', 'education', 'page'],
   cover: ['cover', 'cover page', 'title page', 'front page'],
-  invoice: ['invoice', 'bill', 'receipt', 'quote', 'estimate', 'payment', 'page'],
 };
-
-/** Blocks that fit into any report, letter or paper. */
-export const ENTRY_COMPONENT_ORDER: readonly EntryKind[] = ['stats', 'timeline', 'memo', 'signature', 'problem'];
-
-/** Whole pages, edited in place. */
-export const ENTRY_PAGE_ORDER: readonly EntryKind[] = ['cover', 'resume', 'invoice'];

@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
-use underleaf_editor::library::{template_document, Library};
+use underleaf_editor::library::Library;
 use underleaf_editor::new_documents;
 
 use crate::editor::Sessions;
@@ -56,12 +56,6 @@ pub fn create(title: String, template: Option<String>) -> Result<Value, String> 
     let library = library()?;
     let path = library.create_with(&title.chars().take(200).collect::<String>(), template.as_deref(), &crate::marketplace::known_catalog(), new_document_publishing())?;
     Ok(json!({ "path": path, "url": editor_url(&library.file(&path)?) }))
-}
-
-/// A template as the document it makes, for the picture of its first page: `{ title, document }`.
-pub fn template(id: String) -> Result<Value, String> {
-    let document = template_document("", &id, &crate::marketplace::known_catalog())?;
-    Ok(json!({ "title": document.title, "document": document }))
 }
 
 /// Apply the preset only at creation. Older files without a theme keep Classic.

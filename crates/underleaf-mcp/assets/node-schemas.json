@@ -1766,33 +1766,23 @@
         ]
       }
     },
-    "theorem": {
-      "description": "In Underleaf Markdown: ::: {.theorem title=\"Optional title\"} blocks ::: ; kinds theorem, lemma, proposition, corollary, definition, remark, example, proof.",
-      "example": {
-        "id": "node-id",
-        "type": "theorem",
-        "kind": "theorem",
-        "title": "Monotone convergence",
-        "children": [
-          {
-            "type": "p",
-            "children": [
-              {
-                "text": "Every bounded monotone sequence converges."
-              }
-            ]
-          }
-        ]
-      }
-    },
     "entry": {
       "description": "In Underleaf Markdown: an ```entry fence of JSON, \"kind\" first.",
       "example": {
         "id": "node-id",
         "type": "entry",
-        "kind": "problem",
-        "question": "Show that $x^2 \\ge 0$ for every real $x$.",
-        "solution": "Either $x \\ge 0$ or $x < 0$; in both cases the product of two numbers of the same sign is non-negative.",
+        "kind": "timeline",
+        "title": "Launch plan",
+        "milestones": [
+          {
+            "date": "May",
+            "event": "Research and design"
+          },
+          {
+            "date": "June",
+            "event": "Pilot launch"
+          }
+        ],
         "children": [
           {
             "text": ""

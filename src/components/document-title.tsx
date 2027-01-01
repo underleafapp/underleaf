@@ -46,7 +46,7 @@ export function DocumentTitle({ className, editable, style }: { className?: stri
           if (event.key === 'Enter') { event.preventDefault(); commit(true); }
           else if (event.key === 'Escape') { event.preventDefault(); refocus.current = true; setDraft(null); }
         }}
-        className={cn(className, 'rounded-md bg-background text-center outline-none ring-1 ring-line-strong focus-visible:ring-brand [-webkit-app-region:no-drag]')}
+        className={cn(className, 'rounded-md bg-background text-center outline-none ring-1 ring-line-strong focus-visible:ring-ring [-webkit-app-region:no-drag]')}
       />
     );
   }

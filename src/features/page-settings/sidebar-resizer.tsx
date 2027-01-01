@@ -43,7 +43,7 @@ export function SidebarResizer({ side, width, onResizing }: { side: SidebarSide;
         event.preventDefault();
       }}
     >
-      <span aria-hidden className="pointer-events-none mx-auto block h-full w-px bg-transparent transition-colors group-hover:bg-line-strong group-focus-visible:bg-brand" />
+      <span aria-hidden className="pointer-events-none mx-auto block h-full w-px bg-transparent transition-colors group-hover:bg-line-strong group-focus-visible:bg-ring" />
     </div>
   );
 }

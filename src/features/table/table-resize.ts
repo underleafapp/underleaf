@@ -1,12 +1,9 @@
 import * as React from 'react'
-import { getTableColumnCount, setTableRowSize } from '@platejs/table'
-import { TablePlugin, useOverrideColSize, useOverrideMarginLeft, useOverrideRowSize, useTableColSizes } from '@platejs/table/react'
+import { setTableRowSize } from '@platejs/table'
+import { TablePlugin, useOverrideColSize, useOverrideMarginLeft, useOverrideRowSize } from '@platejs/table/react'
 import { useEditorPlugin } from 'platejs/react'
 import type { TTableElement } from 'platejs'
-import {
-  calculateAdjacentColumnResize, calculateMarginResize, columnBoundaryOffset,
-  resolveTableColumnSizes, roundTableSizeToStep,
-} from './table-layout'
+import { calculateAdjacentColumnResize, calculateMarginResize } from './table-layout'
 
 type Handle = {
   colIndex: number
@@ -16,6 +13,7 @@ type Handle = {
 }
 type Pointer = React.PointerEvent<HTMLDivElement>
 type ResizeController = {
+  columnCount: number
   disableMarginLeft: boolean
   clearResizePreview(key: string): void
   setResizePreview(event: Pointer, handle: Handle): void
@@ -30,31 +28,31 @@ export function useTableResizeContext() {
 }
 
 interface Options {
+  columnCount: number
   deferColumnResize: boolean
   dragIndicatorRef: React.RefObject<HTMLDivElement | null>
   hoverIndicatorRef: React.RefObject<HTMLDivElement | null>
   marginLeft: number
-  controlColumnWidth: number
   tablePath: number[]
   tableRef: React.RefObject<HTMLTableElement | null>
   wrapperRef: React.RefObject<HTMLDivElement | null>
 }
 
-function indicator(element: HTMLElement | null, offset?: number) {
+function indicator(element: HTMLElement | null, axis?: 'x' | 'y', offset = 0) {
   if (!element) return
-  element.style.display = offset === undefined ? 'none' : 'block'
-  element.style.left = offset === undefined ? '' : `${offset}px`
+  element.style.display = axis ? 'block' : 'none'
+  if (axis) element.dataset.axis = axis
+  element.style.left = axis === 'x' ? `${offset}px` : ''
+  element.style.top = axis === 'y' ? `${offset}px` : ''
 }
 
-// Stored sizes are proportions. Keep the rendered pixels local until pointerup.
-function renderedWidths(table: HTMLTableElement, fallback: number[]) {
-  for (const row of Array.from(table.rows)) {
-    const cells = Array.from(row.cells).filter(cell => cell.getAttribute('role') !== 'presentation')
-    if (cells.length !== fallback.length || cells.some(cell => cell.colSpan !== 1)) continue
-    const widths = cells.map(cell => cell.offsetWidth)
-    if (widths.every(width => width > 0)) return widths
-  }
-  return fallback
+function handleGeometry(wrapper: HTMLElement, target: HTMLElement, direction: Handle['direction']) {
+  const frame = wrapper.getBoundingClientRect()
+  const rect = target.getBoundingClientRect()
+  const scale = frame.width / wrapper.offsetWidth || 1
+  const axis = direction === 'bottom' ? 'y' : 'x'
+  const boundary = axis === 'y' ? rect.top + rect.height / 2 - frame.top : rect.left + rect.width / 2 - frame.left
+  return { axis, offset: boundary / scale, scale } as const
 }
 
 export function trackResize(pointerId: number, move: (event: PointerEvent, commit: boolean) => void, cleanup: () => void) {
@@ -76,6 +74,12 @@ export function trackResize(pointerId: number, move: (event: PointerEvent, commi
     if (event.pointerId === pointerId) cancel()
   }, { signal })
   window.addEventListener('blur', cancel, { signal })
+  window.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return
+    event.preventDefault()
+    event.stopPropagation()
+    cancel()
+  }, { capture: true, signal })
   return cancel
 }
 
@@ -83,11 +87,10 @@ type Session = { kind: 'hover'; key: string } | { kind: 'drag'; cancel: () => vo
 
 export function useTableResizeController({
   tableRef, wrapperRef, hoverIndicatorRef, dragIndicatorRef, deferColumnResize,
-  tablePath, controlColumnWidth, marginLeft,
+  tablePath, columnCount, marginLeft,
 }: Options): ResizeController {
   const { editor, getOptions } = useEditorPlugin(TablePlugin)
   const { disableMarginLeft = false, minColumnWidth = 0 } = getOptions()
-  const sizes = useTableColSizes({ disableOverrides: true })
   const overrideCol = useOverrideColSize()
   const overrideRow = useOverrideRowSize()
   const overrideMargin = useOverrideMarginLeft()
@@ -98,75 +101,76 @@ export function useTableResizeController({
 
   function startResize(event: Pointer, { colIndex, rowIndex, direction }: Handle) {
     const table = tableRef.current
+    const wrapper = wrapperRef.current
     const node = editor.api.node(tablePath)?.[0] as TTableElement | undefined
-    if (!table || !node || session.current?.kind === 'drag') return
+    if (!table || !wrapper || !node || event.button !== 0 || session.current?.kind === 'drag') return
     event.preventDefault()
     event.stopPropagation()
-    const row = table.rows.item(rowIndex)
+    const row = table.tBodies[0]?.rows.item(rowIndex)
     const vertical = direction === 'bottom'
-    const startX = event.clientX
-    const startY = event.clientY
-    const height = row?.getBoundingClientRect().height ?? 0
-    const widths = vertical ? [] : renderedWidths(table, resolveTableColumnSizes(sizes, Math.max(colIndex + 1, getTableColumnCount(node))))
-    const frozen = vertical || deferColumnResize ? [] : Array.from(table.rows, tr => tr.getBoundingClientRect().height)
+    const { axis, offset, scale } = handleGeometry(wrapper, event.currentTarget, direction)
+    const start = vertical ? event.clientY : event.clientX
+    const height = (row?.getBoundingClientRect().height ?? 0) / scale
+    const index = direction === 'left' ? 0 : colIndex
+    // Read actual column tracks, including in tables with no unmerged row.
+    const widths = vertical ? [] : Array.from(table.querySelectorAll(':scope > colgroup > [data-table-column]'), col => col.getBoundingClientRect().width / scale)
+    if (vertical ? !row : !widths[index] || (direction === 'right' && !widths[index + 1])) return
+    const frozen = vertical || deferColumnResize ? [] : Array.from(table.tBodies[0]?.rows ?? [], tr => tr.getBoundingClientRect().height / scale)
     const hover = hoverIndicatorRef.current
     const drag = dragIndicatorRef.current
-    const guide = deferColumnResize ? drag : hover
     indicator(hover)
     if (row) row.dataset.tableResizing = 'true'
     frozen.forEach((h, index) => { if (h) overrideRow(index, h) })
-    if (!vertical) {
-      indicator(guide, direction === 'left' ? controlColumnWidth : columnBoundaryOffset(controlColumnWidth, widths, colIndex, widths[colIndex]!))
-      if (!deferColumnResize) widths.forEach((width, i) => overrideCol(i, width))
-    }
+    indicator(drag, axis, offset)
 
     function update(pointer: PointerEvent, commit: boolean) {
       // An outside edit may have replaced or moved the table during the drag.
       if (commit && editor.api.node(tablePath)?.[0] !== node) return
+      const distance = (vertical ? pointer.clientY : pointer.clientX) - start
+      if (commit && Math.abs(distance) < 1) return
+      const delta = distance / scale
       if (vertical) {
-        const next = roundTableSizeToStep(height + pointer.clientY - startY, undefined)
+        const next = Math.max(0, height + delta)
         if (commit) setTableRowSize(editor, { rowIndex, height: next }, { at: tablePath })
-        else overrideRow(rowIndex, next)
+        else {
+          indicator(drag, axis, offset + next - height)
+          overrideRow(rowIndex, next)
+        }
         return
       }
-      const delta = pointer.clientX - startX
-      const initial = widths[colIndex]!
+      const initial = widths[index]!
+      const colSizes = widths.slice()
       if (direction === 'left') {
         const next = calculateMarginResize({ initialColumnWidth: initial, initialMarginLeft: marginLeft, delta, minColumnWidth })
+        colSizes[index] = next.columnWidth
         if (commit) {
-          const colSizes = widths.slice()
-          colSizes[colIndex] = next.columnWidth
-          editor.tf.setNodes({ colSizes, marginLeft: next.marginLeft }, { at: tablePath })
+          if (next.marginLeft !== marginLeft) editor.tf.setNodes({ colSizes, marginLeft: next.marginLeft }, { at: tablePath })
         } else {
-          indicator(guide, controlColumnWidth + next.marginLeft - marginLeft)
+          indicator(drag, axis, offset + (deferColumnResize ? next.marginLeft - marginLeft : 0))
           if (!deferColumnResize) {
             overrideMargin(next.marginLeft)
-            overrideCol(colIndex, next.columnWidth)
+            colSizes.forEach((width, i) => overrideCol(i, width))
           }
         }
         return
       }
       const { currentWidth, nextWidth } = calculateAdjacentColumnResize({
-        currentInitial: initial, nextInitial: widths[colIndex + 1], delta, minColumnWidth,
+        currentInitial: initial, nextInitial: widths[index + 1], delta, minColumnWidth,
       })
+      colSizes[index] = currentWidth
+      if (nextWidth !== undefined) colSizes[index + 1] = nextWidth
       if (commit) {
-        const colSizes = widths.slice()
-        colSizes[colIndex] = currentWidth
-        if (nextWidth !== undefined) colSizes[colIndex + 1] = nextWidth
-        editor.tf.setNodes({ colSizes }, { at: tablePath })
+        if (currentWidth !== initial) editor.tf.setNodes({ colSizes }, { at: tablePath })
       } else {
-        indicator(guide, columnBoundaryOffset(controlColumnWidth, widths, colIndex, currentWidth))
-        if (!deferColumnResize) {
-          overrideCol(colIndex, currentWidth)
-          if (nextWidth !== undefined) overrideCol(colIndex + 1, nextWidth)
-        }
+        indicator(drag, axis, offset + currentWidth - initial)
+        if (!deferColumnResize) colSizes.forEach((width, i) => overrideCol(i, width))
       }
     }
 
     const cancel = trackResize(event.pointerId, update, () => {
       session.current = null
       if (row) delete row.dataset.tableResizing
-      indicator(guide)
+      indicator(drag)
       if (vertical) overrideRow(rowIndex, null)
       if (direction === 'left') overrideMargin(null)
       if (!deferColumnResize) widths.forEach((_, i) => overrideCol(i, null))
@@ -176,13 +180,13 @@ export function useTableResizeController({
   }
 
   return {
-    disableMarginLeft, startResize,
+    columnCount, disableMarginLeft, startResize,
     setResizePreview(event, handle) {
       const wrapper = wrapperRef.current
-      if (!wrapper || session.current?.kind === 'drag' || handle.direction === 'bottom') return
+      if (!wrapper || session.current?.kind === 'drag') return
       session.current = { kind: 'hover', key: handle.handleKey }
-      const rect = event.currentTarget.getBoundingClientRect()
-      indicator(hoverIndicatorRef.current, rect.left - wrapper.getBoundingClientRect().left + rect.width / 2)
+      const { axis, offset } = handleGeometry(wrapper, event.currentTarget, handle.direction)
+      indicator(hoverIndicatorRef.current, axis, offset)
     },
     clearResizePreview(key) {
       if (session.current?.kind !== 'hover' || session.current.key !== key) return

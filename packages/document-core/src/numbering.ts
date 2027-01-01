@@ -9,7 +9,6 @@ import {
   type ReferenceTargetKind,
 } from "./references"
 import { splitEquationTag } from "./equation-tag"
-import { THEOREM_COUNTERS, THEOREM_NAMES, theoremKindOf, type TheoremCounter } from "./theorem"
 import type { CitationFormatter, CitationGroup, CitationOutput } from "./citation-format"
 
 /**
@@ -30,9 +29,6 @@ import type { CitationFormatter, CitationGroup, CitationOutput } from "./citatio
  *   heading yet are dropped, so an h2 with no h1 above it is `1`, not `0.1`
  *   (the renderer's `underleaf-heading-numbering`). Without heading
  *   numbering a ref names the heading: Section “Title”.
- * - Theorem-like blocks follow amsthm: theorem, lemma, proposition and
- *   corollary share one counter; definition, remark and example have their
- *   own; proofs are unnumbered and cannot be referenced.
  * - CSL determines citation and bibliography formatting from document order.
  */
 
@@ -142,7 +138,7 @@ export function formatHeadingNumber(pattern: string, rawCounters: readonly numbe
 
 const HEADING_PATTERNS = new Set(["1", "1.1", "1.1.1", "I", "I.1", "a", "a.1"])
 
-interface Counters { image: number; table: number; equation: number; theorem: Record<TheoremCounter, number> }
+interface Counters { image: number; table: number; equation: number }
 
 function imageRenders(node: Rec): boolean {
   const url = typeof node.url === "string" ? node.url : typeof node.imageUrl === "string" ? node.imageUrl : ""
@@ -170,7 +166,7 @@ export function computeReferenceNumbering(content: unknown, options: NumberingOp
   const equationsNumbered = options.equationNumbering !== false
   const targets: ReferenceTarget[] = []
   const byId = new Map<string, ReferenceTarget>()
-  const counters: Counters = { image: 0, table: 0, equation: 0, theorem: { theorem: 0, definition: 0, remark: 0, example: 0 } }
+  const counters: Counters = { image: 0, table: 0, equation: 0 }
   const headingCounter: number[] = []
   const headingNumbers = new Map<object, string>()
   const citationKeys = new Set<string>()
@@ -266,16 +262,6 @@ export function computeReferenceNumbering(content: unknown, options: NumberingOp
         if (id) add({ id, type, kind, detail: tex.replace(/\s+/g, " ").trim().slice(0, 80), provisional, label: `Equation ${value}`, numberLabel: value })
       } else if (id) {
         add({ id, type, kind, detail: tex.replace(/\s+/g, " ").trim().slice(0, 80), provisional: false })
-      }
-    } else if (kind === "theorem") {
-      // amsthm: theorem, lemma, proposition and corollary share a counter; proofs are unnumbered.
-      const theoremKind = theoremKindOf(node)
-      if (theoremKind !== "proof") {
-        const counter = THEOREM_COUNTERS[theoremKind]
-        counters.theorem[counter] += 1
-        const number = counters.theorem[counter]
-        const title = typeof node.title === "string" ? node.title.trim() : ""
-        if (id) add({ id, type, kind, detail: title, provisional: false, label: `${THEOREM_NAMES[theoremKind]} ${number}`, numberLabel: String(number) })
       }
     } else if (type === "bibliography" && !bibliography) {
       bibliography = node

@@ -9,7 +9,6 @@ import { OPEN_SHARE_EVENT } from '@/features/share/open-share';
 import { confirmTurnOff } from '@/features/share/shared-links';
 import { desktopApp, type AccountStatus, type ShareStatus } from '@/lib/desktop-app';
 import { errorText } from '@/lib/error-text';
-import { cn } from '@/lib/utils';
 
 type Busy = null | 'signing-in' | 'publishing' | 'removing';
 
@@ -89,12 +88,11 @@ export function ShareButton({ documentPath, saveNow, className }: { documentPath
             title="Share a link to this document"
             aria-label="Share"
             aria-pressed={open}
-            className={cn(className, 'lg:w-auto lg:gap-1.5 lg:px-2')}
+            className={className}
           />
         }
       >
         <ShareNetworkIcon className="size-4" />
-        <span className="hidden lg:inline">Share</span>
       </PopoverTrigger>
       <PopoverContent align="end" sideOffset={6} className="w-80 space-y-3 text-ui">
         <div className="space-y-1">

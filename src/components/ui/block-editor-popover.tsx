@@ -7,7 +7,7 @@ import { Popover, PopoverContent, PopoverTrigger } from './popover';
 /**
  * The one way a block's own data is edited when it cannot be edited in place
  * on the page (a graph's functions, a diagram's source, a chart's numbers, a
- * resume entry's fields): a card that floats beside the block, anchored to
+ * a structured block's fields): a card that floats beside the block, anchored to
  * it, so the page never moves while it is open. Escape or a click outside
  * closes it.
  *

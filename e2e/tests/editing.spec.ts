@@ -190,7 +190,6 @@ const TEXT_BLOCKS: Array<[string, Node]> = [
   ["callout", { type: "callout", variant: "info", children: [p("text")] }],
   ["code block", { type: "code_block", lang: "python", children: [{ type: "code_line", children: [{ text: "text" }] }] }],
   ["table cell", { type: "table", children: [{ type: "tr", children: [{ type: "td", children: [p("a")] }, { type: "td", children: [p("text")] }] }] }],
-  ["theorem", { type: "theorem", kind: "theorem", children: [p("text")] }],
   ["column", { type: "column_group", children: [{ type: "column", width: "50%", children: [p("left")] }, { type: "column", width: "50%", children: [p("text")] }] }],
 ]
 

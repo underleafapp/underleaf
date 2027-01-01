@@ -1,7 +1,7 @@
 import type { PlateElementProps } from 'platejs/react';
-import { PlateElement, useEditorSelector, useReadOnly } from 'platejs/react';
+import { PlateElement, useReadOnly } from 'platejs/react';
 import { entryKindOf } from '@underleaf/document-core/entry';
-import { EntryPreview, problemNumberOf } from '@underleaf/document-export/entry-element-static';
+import { EntryPreview } from '@underleaf/document-export/entry-element-static';
 import { createEditKit } from '@/components/ui/edit-in-place';
 import { cn } from '@/lib/utils';
 
@@ -19,7 +19,6 @@ export function EntryElement(props: PlateElementProps) {
   const readOnly = useReadOnly();
   const kind = entryKindOf(element);
   const id = typeof element.id === 'string' ? element.id : '';
-  const problemNumber = useEditorSelector((current) => (kind === 'problem' ? problemNumberOf(current.children, id) : undefined), [id, kind]);
   const at = () => editor.api.findPath(props.element);
   const write = (key: string, value: unknown) => {
     const path = at();
@@ -46,7 +45,7 @@ export function EntryElement(props: PlateElementProps) {
       attributes={{ ...props.attributes, 'data-entry-kind': kind } as typeof props.attributes}
     >
       <div contentEditable={false}>
-        <EntryPreview entry={element} problemNumber={problemNumber} edit={kit} />
+        <EntryPreview entry={element} edit={kit} />
       </div>
       {props.children}
     </PlateElement>

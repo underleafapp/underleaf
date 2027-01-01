@@ -2,8 +2,8 @@ import { useSyncExternalStore } from "react"
 import { readStorage, writeStorage } from "./storage"
 
 /**
- * The app's accent: the caret, selection, focus rings, the highlighted row of a menu and the main
- * button. Chosen in Settings > General and kept in `localStorage` (`underleaf-accent`), which every
+ * The app's accent for primary actions and branding. Chosen in Settings > General and kept in
+ * `localStorage` (`underleaf-accent`), which every
  * window of the app shares; `index.html` applies it before the first paint. The colors themselves
  * are `html[data-accent=…]` rules in `src/index.css`. A document's own accent is a separate setting.
  */

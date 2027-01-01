@@ -10,7 +10,6 @@
     "./references": "./src/references.ts",
     "./front-matter": "./src/front-matter.ts",
     "./opener": "./src/opener.ts",
-    "./theorem": "./src/theorem.ts",
     "./callout": "./src/callout.ts",
     "./entry": "./src/entry.ts",
     "./code-language": "./src/code-language.ts",

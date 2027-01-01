@@ -37,17 +37,20 @@ import {
   setBlockType,
 } from '@/components/editor/transforms'
 import { copyText } from '@/lib/clipboard'
+import { resolveCalloutId } from '@underleaf/document-export/callout-icons'
 import {
   CALLOUT_VARIANTS,
   CALLOUT_VARIANT_OPTIONS,
-  normalizeCalloutVariant,
+  CALLOUT_VARIANT_ICONS,
+  calloutIconOf,
+  calloutVariantOf,
   type CalloutVariant,
 } from '@underleaf/document-export/callout-colors'
 import { MERMAID_THEME_OPTIONS, type MermaidTheme } from '@/lib/mermaid'
 import { cn } from '@/lib/utils'
 import { EDITOR_ACTIONS } from '@/editor/action-registry'
 import { hasNativeMenus, showNativeMenu } from '@/lib/native-ui'
-import { alignmentActions, nativeBlockMenu, openColorPicker, typeActions, type MenuAction } from './block-menu-native'
+import { alignmentActions, nativeBlockMenu, typeActions, type MenuAction } from './block-menu-native'
 
 function BlockMenuItem({
   action,
@@ -130,26 +133,11 @@ export function BlockMenu() {
   const selectedCalloutEntries = React.useMemo(() => blocksOfType(KEYS.callout, selectedIds), [editor, selectedIds])
   const selectedMermaidEntries = React.useMemo(() => blocksOfType('mermaid', selectedIds), [editor, selectedIds])
 
-  const firstSelectedCallout = selectedCalloutEntries[0]?.[0]
-  const firstCalloutVariant = normalizeCalloutVariant(firstSelectedCallout?.variant)
-  const firstCalloutBackground = firstSelectedCallout?.backgroundColor
-  const calloutColorInputValue = typeof firstCalloutBackground === 'string' && /^#[\da-f]{6}$/i.test(firstCalloutBackground)
-    ? firstCalloutBackground
-    : CALLOUT_VARIANTS[firstCalloutVariant].fill
-
   const applyCalloutVariant = (variant: CalloutVariant) => {
     const entries = blocksOfType(KEYS.callout, selectedIds)
     for (const [, path] of entries) {
-      editor.tf.setNodes({ variant }, { at: path })
+      editor.tf.setNodes({ variant, icon: CALLOUT_VARIANT_ICONS[variant] }, { at: path })
       editor.tf.unsetNodes('backgroundColor', { at: path })
-    }
-    close()
-  }
-
-  const applyCustomCalloutColor = (backgroundColor: string, forIds: string[] = selectedIds) => {
-    const entries = blocksOfType(KEYS.callout, forIds)
-    for (const [, path] of entries) {
-      editor.tf.setNodes({ backgroundColor }, { at: path })
     }
     close()
   }
@@ -171,7 +159,7 @@ export function BlockMenu() {
     run(() => editor.getTransforms(BlockSelectionPlugin).blockSelection.setNodes({ align: value }))
 
   const isCalloutVariantSelected = (id: CalloutVariant) => selectedCalloutEntries.every(([node]) =>
-    normalizeCalloutVariant(node.variant) === id &&
+    calloutVariantOf(node, resolveCalloutId(calloutIconOf(node))) === id &&
     !(typeof node.backgroundColor === 'string' && node.backgroundColor.trim()),
   )
   const isMermaidThemeSelected = (id: MermaidTheme) =>
@@ -252,8 +240,6 @@ export function BlockMenu() {
 
   // In the app the same actions open as a system menu; the page menu stays for the website.
   const native = hasNativeMenus()
-  const calloutColorRef = React.useRef<HTMLInputElement>(null)
-  const calloutColorIdsRef = React.useRef<string[]>([])
   const buildNativeMenu = () => nativeBlockMenu({
     rows: { primary: primaryActions, format: formatActions, move: moveActions, remove: deleteAction },
     turnInto: (type) => run(() => setBlockType(editor, type)),
@@ -261,10 +247,6 @@ export function BlockMenu() {
     callouts: selectedCalloutEntries.length === 0 ? null : {
       isSelected: isCalloutVariantSelected,
       apply: applyCalloutVariant,
-      custom: () => {
-        calloutColorIdsRef.current = selectedIds
-        openColorPicker(calloutColorRef.current, calloutColorInputValue)
-      },
     },
     diagrams: selectedMermaidEntries.length === 0 ? null : {
       isSelected: isMermaidThemeSelected,
@@ -281,19 +263,7 @@ export function BlockMenu() {
     void showNativeMenu(entries, position)
   }, [native, isOpen, position, close])
 
-  if (native) {
-    return (
-      <input
-        ref={calloutColorRef}
-        type="color"
-        aria-hidden="true"
-        tabIndex={-1}
-        defaultValue="#000000"
-        onChange={(event) => applyCustomCalloutColor(event.currentTarget.value, calloutColorIdsRef.current)}
-        className="pointer-events-none fixed -left-[10000px] size-px opacity-0"
-      />
-    )
-  }
+  if (native) return null
 
   return (
     <DropdownMenu
@@ -382,7 +352,7 @@ export function BlockMenu() {
                 className="gap-2 px-2 py-1.5 text-ui"
               >
                 <PaletteIcon className="size-4 shrink-0 text-muted-foreground" />
-                <span>Callout color</span>
+                <span>Callout style</span>
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent className="w-48 min-w-48 p-1.5">
                 {CALLOUT_VARIANT_OPTIONS.map(({ id, label }) => {
@@ -406,19 +376,6 @@ export function BlockMenu() {
                     </DropdownMenuItem>
                   )
                 })}
-                <div className="mt-1 flex items-center justify-between border-t border-border/60 px-2 pt-2 text-xs">
-                  <label htmlFor="block-menu-callout-color" className="cursor-pointer">Custom color</label>
-                  <input
-                    id="block-menu-callout-color"
-                    type="color"
-                    aria-label="Custom callout background"
-                    value={calloutColorInputValue}
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onClick={(event) => event.stopPropagation()}
-                    onChange={(event) => applyCustomCalloutColor(event.currentTarget.value)}
-                    className="size-6 cursor-pointer rounded border-0 bg-transparent p-0"
-                  />
-                </div>
               </DropdownMenuSubContent>
             </DropdownMenuSub>
             <DropdownMenuSeparator />

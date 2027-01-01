@@ -112,4 +112,4 @@ pub fn code_block_of(body: &str, lang: &str) -> Json {
 }
 
 /// The words before a cross-reference that only repeat its kind ("Figure @fig-x").
-pub const SUPPLEMENT_WORDS: &str = r"(?:figures?|figs?\.|tables?|tabs?\.|sections?|secs?\.|§|equations?|eqs?\.|eqns?\.|theorems?|thms?\.|lemmas?|definitions?|defs?\.|corollar(?:y|ies)|propositions?|props?\.|remarks?|examples?|appendix|appendices|algorithms?|alg\.)";
+pub const SUPPLEMENT_WORDS: &str = r"(?:figures?|figs?\.|tables?|tabs?\.|sections?|secs?\.|§|equations?|eqs?\.|eqns?\.|appendix|appendices|algorithms?|alg\.)";

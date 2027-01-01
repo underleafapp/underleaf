@@ -26,3 +26,13 @@ it('commits only the initiating pointer once', () => {
   expect(update).toHaveBeenCalledExactlyOnceWith(expect.any(Event), true)
   expect(cleanup).toHaveBeenCalledOnce()
 })
+
+it('Escape drops the preview and keeps the saved sizes', () => {
+  const update = vi.fn(), cleanup = vi.fn()
+  trackResize(1, update, cleanup)
+  pointer('pointermove')
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
+  pointer('pointerup')
+  expect(update).toHaveBeenCalledExactlyOnceWith(expect.any(Event), false)
+  expect(cleanup).toHaveBeenCalledOnce()
+})

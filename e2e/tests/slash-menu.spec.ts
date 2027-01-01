@@ -22,10 +22,6 @@ const ITEMS: Item[] = [
   { label: "Callout", type: "callout", kind: "text" },
   { label: "Code block", type: "code_block", kind: "text" },
   { label: "Table", type: "table", kind: "text" },
-  { label: "Theorem", type: "theorem", kind: "text", check: (b) => expect(b.kind).toBe("theorem") },
-  { label: "Lemma", type: "theorem", kind: "text", check: (b) => expect(b.kind).toBe("lemma") },
-  { label: "Proof", type: "theorem", kind: "text", check: (b) => expect(b.kind).toBe("proof") },
-  { label: "Definition", type: "theorem", kind: "text", check: (b) => expect(b.kind).toBe("definition") },
   { label: "Side by side", type: "column_group", kind: "text" },
   { label: "Divider", type: "hr", kind: "void" },
   { label: "Image", type: "placeholder", kind: "void" },
@@ -34,11 +30,8 @@ const ITEMS: Item[] = [
   { label: "Graph", type: "plot", kind: "void" },
   { label: "Terminal output", type: "terminal", kind: "void" },
   { label: "Drawing", type: "drawing", kind: "void" },
-  { label: "Problem", type: "entry", kind: "void" },
-  { label: "Key figures", type: "entry", kind: "void" },
-  { label: "Timeline", type: "entry", kind: "void" },
-  { label: "Memo header", type: "entry", kind: "void" },
-  { label: "Signatures", type: "entry", kind: "void" },
+  { label: "Timeline", type: "entry", kind: "void", check: (b) => expect(b.kind).toBe("timeline") },
+  { label: "Signatures", type: "entry", kind: "void", check: (b) => expect(b.kind).toBe("signature") },
   { label: "Bibliography", type: "bibliography", kind: "void" },
   { label: "Table of contents", type: "toc", kind: "void" },
   { label: "New page", type: "pagebreak", kind: "void" },
@@ -108,6 +101,22 @@ for (const item of ITEMS) {
     expect(redone.content.map((b) => b.type), "redo brings the block back").toEqual(after.content.map((b) => b.type))
   })
 }
+
+test("slash menu no longer offers retired blocks", async ({ app, page }) => {
+  await app.open([p("")])
+  const [first] = (await app.saved()).content
+  await app.clickEndOf(first.id)
+  await page.keyboard.type("/")
+  const search = page.getByRole("combobox", { name: "Search blocks to insert" })
+  for (const retired of ["Theorem", "Lemma", "Proof", "Definition", "Problem", "Exercise", "Memo", "Resume", "Invoice"]) {
+    await search.fill(retired)
+    await expect(page.getByText("No matching blocks", { exact: true }), retired).toBeVisible()
+  }
+  // An unmatched query with a space is treated as ordinary text.
+  await search.fill("Key figures")
+  await expect(search).toHaveCount(0)
+  expect(textOf((await app.saved()).content[0])).toBe("/Key figures")
+})
 
 test("slash menu filters, scrolls with arrows and closes with Escape leaving the text", async ({ app, page }) => {
   await app.open([p("Hello ")])
@@ -216,6 +225,7 @@ test("a slash menu that scrolls ends on a whole row", async ({ app, page }) => {
   await page.keyboard.type("/")
   const menu = page.getByRole("listbox")
   await expect(page.getByRole("option").first()).toBeVisible()
+  await expect(menu.getByRole("status")).toHaveJSProperty("offsetHeight", 0)
   const cut = async () => menu.evaluate((list) => {
     const popup = list.closest(".native-menu") as HTMLElement
     if (popup.scrollHeight <= popup.clientHeight) return "does not scroll"

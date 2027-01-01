@@ -24,13 +24,11 @@ import {
   QuoteIcon,
   RadicalIcon,
   ScissorsIcon,
-  SigmaIcon,
   SuperscriptIcon,
   TableIcon,
   TableOfContentsIcon,
 } from "@/components/ui/icons";
 import { KEYS } from 'platejs';
-import { THEOREM_KINDS, THEOREM_NAMES } from '@underleaf/document-core/theorem';
 import { type PlateEditor } from 'platejs/react';
 
 import {
@@ -197,11 +195,6 @@ export const insertGroups: Group[] = [
         label: 'Bibliography',
         value: 'bibliography',
       },
-      ...THEOREM_KINDS.map((kind) => ({
-        icon: <SigmaIcon />,
-        label: THEOREM_NAMES[kind],
-        value: `theorem:${kind}`,
-      })),
     ].map((item) => ({ ...item, onSelect: insert })),
   },
   ...([['Components', ENTRY_COMPONENT_ORDER], ['Pages', ENTRY_PAGE_ORDER]] as const).map(([group, kinds]) => ({

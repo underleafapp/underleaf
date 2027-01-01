@@ -5,7 +5,6 @@ import { DOCUMENT_POLICY } from "@underleaf/contracts/config/policy"
 import { documentIntegrityIssues } from "@underleaf/contracts/document-integrity"
 import { FRONT_MATTER_SCHEMA } from "./front-matter"
 import { STYLE_OVERRIDES_SCHEMA, STYLE_REF_SCHEMA, THEME_ID_SCHEMA } from "./theme"
-import { THEOREM_NODE_DATA_SCHEMA } from "./theorem"
 import { ENTRY_NODE_DATA_SCHEMA } from "./entry"
 import { BIBLIOGRAPHY_NODE_DATA_SCHEMA, CITE_NODE_DATA_SCHEMA, REF_NODE_DATA_SCHEMA } from "./references"
 
@@ -100,7 +99,7 @@ export type ElementType =
   | "callout" | "toc" | "img" | "video" | "audio" | "file" | "media_embed" | "placeholder"
   | "mermaid" | "drawing" | "barchart" | "plot" | "terminal" | "toggle" | "column_group" | "column"
   | "footnoteDefinition" | "footnoteReference" | "footnoteInput" | "footnote" | "li" | "lic" | "a" | "date"
-  | "ref" | "cite" | "bibliography" | "theorem" | "entry"
+  | "ref" | "cite" | "bibliography" | "entry"
 export const CANONICAL_ELEMENT_TYPES = modelConstants.elementTypes as unknown as readonly [ElementType, ...ElementType[]]
 export const ELEMENT_TYPE_SCHEMA = z.enum(CANONICAL_ELEMENT_TYPES)
 
@@ -184,7 +183,6 @@ export const NODE_SPECIFIC_SCHEMAS: Record<string, z.ZodType<unknown>> = {
   ref: REF_NODE_DATA_SCHEMA,
   cite: CITE_NODE_DATA_SCHEMA,
   bibliography: BIBLIOGRAPHY_NODE_DATA_SCHEMA,
-  theorem: THEOREM_NODE_DATA_SCHEMA,
   entry: ENTRY_NODE_DATA_SCHEMA,
 }
 

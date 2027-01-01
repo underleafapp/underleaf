@@ -26,6 +26,7 @@ function Waiting({ waited }: { waited: RefObject<boolean> }) {
 /** Keep Slate's element and text descendants mounted while optional UI loads. */
 export function lazyEditorElement<T extends TElement>(
   load: () => Promise<{ default: FunctionComponent<PlateElementProps<T>> }>,
+  { keepCaret = true }: { keepCaret?: boolean } = {},
 ): FunctionComponent<PlateElementProps<T>> {
   const Component = lazy(load)
   return function LazyEditorElement(props) {
@@ -42,7 +43,7 @@ export function lazyEditorElement<T extends TElement>(
         </PlateElement>
       }>
         <Component {...props} />
-        <KeepCaret editor={props.editor} element={props.element} waited={waited} />
+        {keepCaret && <KeepCaret editor={props.editor} element={props.element} waited={waited} />}
       </Suspense>
     )
   }

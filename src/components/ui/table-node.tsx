@@ -3,6 +3,7 @@ import { TableResizeContext, useTableResizeController } from '@/features/table/t
 import { TableColumnHandle, TableRowHandle } from '@/features/table/table-handles';
 import { TableCaption } from './table-caption';
 import { cellBorderStyles } from '@underleaf/document-export/html-node-properties';
+import { tableColumnFractions } from '@underleaf/document-export/table-widths';
 import * as React from 'react';
 import { useTableSelectionDom } from '@/components/ui/table-selection';
 
@@ -19,12 +20,10 @@ import {
   TableProvider,
   useCellIndices,
   useTableCellBorders,
-  useTableColSizes,
   useTableElement,
   useTableValue,
 } from '@platejs/table/react';
 import {
-  NodeApi,
   type TElement,
   type TTableCellElement,
   type TTableElement,
@@ -49,17 +48,8 @@ import { cn } from '@/lib/utils';
 import {
   TABLE_CONTROL_COLUMN_WIDTH,
   TABLE_DEFERRED_COLUMN_RESIZE_CELL_COUNT,
-  fitColumnsToWords,
-  fitTableColumnSizes,
-  isAutoTableLayout,
-  isProseTable,
-  resolveTableColumnSizes,
   shouldDeferTableColumnResize,
-  tableColumnVariables,
-  tableWidth,
 } from '@/features/table/table-layout';
-
-import { useLongestWords } from '@/features/table/longest-words';
 
 import { blockSelectionVariants } from './block-selection';
 
@@ -76,12 +66,14 @@ export const TableElement = withHOC(
     );
     const hasControls = !readOnly && !isSelectionAreaVisible;
     const { marginLeft, props: tableProps } = useTableElement();
-    const colSizes = useTableColSizes();
+    const columnCount = React.useMemo(() => getTableColumnCount(props.element), [props.element]);
+    const overrides = useTableValue('colSizeOverrides');
+    const colSizes = Array.from({ length: columnCount }, (_, index) => overrides.get?.(index) ?? props.element.colSizes?.[index]);
     const controlColumnWidth = hasControls ? TABLE_CONTROL_COLUMN_WIDTH : 0;
     const dragIndicatorRef = React.useRef<HTMLDivElement>(null);
     const hoverIndicatorRef = React.useRef<HTMLDivElement>(null);
     const deferColumnResize = shouldDeferTableColumnResize(
-      colSizes.length,
+      columnCount,
       props.element.children.length,
       TABLE_DEFERRED_COLUMN_RESIZE_CELL_COUNT
     );
@@ -92,7 +84,7 @@ export const TableElement = withHOC(
     const wrapperRef = React.useRef<HTMLDivElement>(null);
     useTableSelectionDom(tableRef);
     const resizeController = useTableResizeController({
-      controlColumnWidth,
+      columnCount,
       deferColumnResize,
       dragIndicatorRef,
       hoverIndicatorRef,
@@ -101,48 +93,11 @@ export const TableElement = withHOC(
       tableRef,
       wrapperRef,
     });
-    // The table fills the text width, as it does in print: stored sizes
-    // set the proportions, and with none stored the content sets them.
-    const isAutoLayout = isAutoTableLayout(colSizes);
-    const prose = React.useMemo(
-      () => isAutoLayout && isProseTable(props.element.children as TTableRowElement[], NodeApi.string),
-      [isAutoLayout, props.element.children]
-    );
-    const availableWidth = useAvailableTableWidth(
-      wrapperRef,
-      controlColumnWidth + marginLeft
-    );
-    const longestWords = useLongestWords(tableRef, props.element, isAutoLayout);
-    const resolvedColSizes = React.useMemo(
-      () =>
-        isAutoLayout
-          ? []
-          : fitColumnsToWords(
-              fitTableColumnSizes(
-                resolveTableColumnSizes(
-                  colSizes,
-                  getTableColumnCount(props.element)
-                ),
-                availableWidth
-              ),
-              longestWords.widths,
-              longestWords.mayScroll
-            ),
-      [availableWidth, colSizes, isAutoLayout, longestWords, props.element]
-    );
-    const tableVariableStyle = React.useMemo(() => {
-      if (isAutoLayout) {
-        return {
-          '--table-col-max': 'none',
-          '--table-col-min': '0px',
-        } as React.CSSProperties;
-      }
-
-      return tableColumnVariables(resolvedColSizes) as React.CSSProperties;
-    }, [isAutoLayout, resolvedColSizes]);
-    const width = isAutoLayout
-      ? '100%'
-      : `${tableWidth(resolvedColSizes, controlColumnWidth)}px`;
+    // Let the browser size automatic columns from their contents. Once a
+    // divider is dragged, the saved proportions take over at every page width.
+    const fractions = tableColumnFractions(colSizes, columnCount);
+    const isAutoLayout = fractions.length === 0;
+    const availableWidth = useAvailableTableWidth(wrapperRef, controlColumnWidth);
 
     // A table with hand-set cell borders keeps them instead of the theme's rules, as print does.
     const styled = React.useMemo(() => JSON.stringify(props.element.children ?? []).includes('"borders"'), [props.element.children]);
@@ -157,29 +112,32 @@ export const TableElement = withHOC(
           'overflow-x-auto py-5',
           hasControls && '-ml-2 *:data-[slot=block-selection]:left-2'
         )}
+        attributes={{ ...props.attributes, 'data-table-controls': hasControls || undefined, 'data-wide-table': columnCount > 3 ? '' : undefined }}
         style={{ paddingLeft: marginLeft }}
       >
         <TableResizeContext.Provider value={resizeController}>
           <div
             ref={wrapperRef}
-            className={cn('group/table relative', isAutoLayout ? 'w-full' : 'w-fit')}
+            className="group/table relative w-full"
             data-table-active={isActive || undefined}
-            style={tableVariableStyle}
+            style={{ '--table-readable-width': `${columnCount * 4.75}rem` } as React.CSSProperties}
           >
             <div
               ref={dragIndicatorRef}
-              className="-translate-x-[1.5px] pointer-events-none absolute inset-y-0 z-36 hidden w-[3px] bg-ring/70"
+              className="pointer-events-none absolute z-36 hidden bg-ring data-[axis=x]:inset-y-0 data-[axis=x]:w-px data-[axis=y]:inset-x-0 data-[axis=y]:h-px"
               contentEditable={false}
+              data-underleaf-ui
             />
             <div
               ref={hoverIndicatorRef}
-              className="-translate-x-[1.5px] pointer-events-none absolute inset-y-0 z-35 hidden w-[3px] bg-ring/80"
+              className="pointer-events-none absolute z-35 hidden bg-ring/60 data-[axis=x]:inset-y-0 data-[axis=x]:w-px data-[axis=y]:inset-x-0 data-[axis=y]:h-px"
               contentEditable={false}
+              data-underleaf-ui
             />
             <table
               ref={tableRef}
               className={cn(
-                'mr-0 ml-px table h-px border-collapse',
+                'table h-px w-full border-collapse',
                 isAutoLayout ? 'table-auto' : 'table-fixed',
                 'data-[table-selecting=true]:[&_*::selection]:!bg-transparent',
                 'data-[table-selecting=true]:[&_*::selection]:!text-inherit',
@@ -187,25 +145,15 @@ export const TableElement = withHOC(
                 'data-[table-selecting=true]:[&_*::-moz-selection]:!text-inherit',
                 'data-[table-selecting=true]:[&_*]:!caret-transparent'
               )}
-              style={{ width }}
               {...tableProps}
-              data-prose-columns={prose || undefined}
               {...(styled ? { 'data-styled': '' } : {})}
             >
               <TableCaption readOnly={readOnly} />
-              {resolvedColSizes.length > 0 && (
-                <colgroup>
-                  {hasControls && (
-                    <col
-                      style={{ width: controlColumnWidth, minWidth: controlColumnWidth, maxWidth: controlColumnWidth }}
-                    />
-                  )}
-                  {resolvedColSizes.map((colSize, index) => (
-                    <col key={index} style={{ maxWidth: colSize, minWidth: colSize, width: colSize }} />
-                  ))}
-                </colgroup>
-              )}
-              <tbody className="min-w-full">{children}</tbody>
+              <colgroup>
+                {hasControls && <col style={{ width: controlColumnWidth }} />}
+                {colSizes.map((_, index) => <col key={index} data-table-column="" style={isAutoLayout ? undefined : { width: fractions[index]! * availableWidth }} />)}
+              </colgroup>
+              <tbody>{children}</tbody>
             </table>
 
             {hasControls && <TableAppendControls />}
@@ -230,26 +178,25 @@ export const TableElement = withHOC(
   }
 );
 
-/** How wide the table may be: the block's width less the row handles and any left margin. */
+/** How wide the data tracks may be, after accounting for the row-handle gutter. */
 function useAvailableTableWidth(
   wrapperRef: React.RefObject<HTMLDivElement | null>,
-  reserved: number
+  controlColumnWidth: number
 ): number {
   const [width, setWidth] = React.useState(0);
 
   React.useLayoutEffect(() => {
-    const block = wrapperRef.current?.parentElement;
-    if (!block || typeof ResizeObserver === 'undefined') return;
+    const wrapper = wrapperRef.current;
+    if (!wrapper || typeof ResizeObserver === 'undefined') return;
     const read = () => {
-      // One pixel is the table's own left offset (`ml-px`).
-      const next = Math.max(0, block.clientWidth - reserved - 1);
+      const next = Math.max(0, wrapper.clientWidth - controlColumnWidth);
       setWidth((current) => (Math.abs(current - next) < 0.5 ? current : next));
     };
     read();
     const observer = new ResizeObserver(read);
-    observer.observe(block);
+    observer.observe(wrapper);
     return () => observer.disconnect();
-  }, [reserved, wrapperRef]);
+  }, [controlColumnWidth, wrapperRef]);
 
   return width;
 }
@@ -302,7 +249,7 @@ export function TableRowElement({
       {...props}
       ref={useComposedRef(props.ref, previewRef, nodeRef)}
       as="tr"
-      className={cn('group/row', isDragging && 'opacity-50')}
+      className={cn('group/row relative', isDragging && 'opacity-50')}
       style={
         {
           ...props.style,
@@ -313,7 +260,7 @@ export function TableRowElement({
       {hasControls && (
         <td
           role="presentation"
-          className="w-2 min-w-2 max-w-2 select-none p-0"
+          className="w-2 select-none p-0"
           contentEditable={false}
         >
           <TableRowHandle dragRef={handleRef} />
@@ -333,23 +280,10 @@ function useTableCellPresentation(element: TTableCellElement) {
 
   const colSpan = api.table.getColSpan(element);
   const rowSpan = api.table.getRowSpan(element);
-  const widthFor = (fallback: string) => {
-    const terms = Array.from(
-      { length: colSpan },
-      (_, offset) => `var(--table-col-${col + offset}, var(${fallback}, 120px))`
-    );
-
-    return terms.length === 1 ? terms[0]! : `calc(${terms.join(' + ')})`;
-  };
-  // A content-sized table sets the fallbacks to "no limit" (see TableElement).
-  const maxWidth = widthFor('--table-col-max');
-  const minWidth = widthFor('--table-col-min');
-
   return {
-    maxWidth,
-    minWidth,
     borders,
     colIndex: col + colSpan - 1,
+    firstColumn: col === 0,
     colSpan,
     rowIndex: row + rowSpan - 1,
     rowSpan,
@@ -393,11 +327,8 @@ export function TableCellElement({
     'isSelectionAreaVisible'
   );
 
-  const { borders, colIndex, colSpan, maxWidth, minWidth, rowIndex, rowSpan } =
+  const { borders, colIndex, colSpan, firstColumn, rowIndex, rowSpan } =
     useTableCellPresentation(element);
-  const cellText = NodeApi.string(element);
-  const shortNumber = element.children.length === 1 && cellText.length <= 18 &&
-    /^[+−-]?[$€£¥]?\d+(?:[.,]\d+)*%?$/.test(cellText.trim());
 
   return (
     <PlateElement
@@ -407,11 +338,11 @@ export function TableCellElement({
         'relative h-full overflow-visible border-none p-0',
         // Cells take the page's own background so tables sit flat in both themes.
         element.background ? 'bg-(--cellBackground)' : 'bg-transparent',
-        isHeader && 'text-left font-medium *:m-0',
+        isHeader && 'text-left *:m-0',
         'before:size-full',
         'data-[table-cell-selected=true]:before:z-10',
-        'data-[table-cell-selected=true]:before:bg-brand/5',
-        "before:absolute before:box-border before:select-none before:content-['']",
+        'data-[table-cell-selected=true]:before:bg-fill-selected',
+        "before:pointer-events-none before:absolute before:box-border before:select-none before:content-['']",
         borders.bottom?.size && 'before:border-b before:border-b-border',
         borders.right?.size && 'before:border-r before:border-r-border',
         borders.left?.size && 'before:border-l before:border-l-border',
@@ -424,8 +355,6 @@ export function TableCellElement({
           // Inline, as in print: a cell's own colour wins over the theme's table fills.
           backgroundColor: element.background,
           '--cellBackground': element.background,
-          maxWidth,
-          minWidth,
         } as React.CSSProperties
       }
       attributes={{
@@ -439,15 +368,13 @@ export function TableCellElement({
         className="relative z-20 box-border h-full px-2.5 py-1 [&>*]:my-0"
         style={{
           minHeight: rowSpan === 1 ? 'var(--tableRowMinHeight, 0px)' : undefined,
-          minWidth: cellText === '' ? '3rem' : shortNumber ? 'min-content' : undefined,
-          overflowWrap: shortNumber ? 'normal' : undefined,
         }}
       >
         {props.children}
       </div>
 
       {!readOnly && !isSelectionAreaVisible && (
-        <TableCellResizeControls colIndex={colIndex} rowIndex={rowIndex} />
+        <TableCellResizeControls colIndex={colIndex} firstColumn={firstColumn} rowIndex={rowIndex} />
       )}
 
       {isSelectingRow && (

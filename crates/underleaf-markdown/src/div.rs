@@ -1,22 +1,18 @@
 //! Pandoc fenced divs:
 //!
 //! ```text
-//! ::: {.theorem #thm-main title="Main result"}
+//! ::: {.callout #note-main variant="tip" title="A note"}
 //! Body blocks…
 //! :::
 //! ```
 //!
-//! The class names the block: a theorem kind, `.callout`, `.columns` or `.column`.
+//! The class names the block: `.callout`, `.columns` or `.column`.
 //! `#id` names it and `key="…"` values are JSON strings. Anything else inside the
 //! braces leaves the line as ordinary text.
 
 use std::sync::LazyLock;
 
 use regex::Regex;
-
-pub fn theorem_kinds() -> &'static [&'static str] {
-    underleaf_document::constants::theorem_kinds()
-}
 
 pub fn callout_variants() -> &'static [&'static str] {
     underleaf_document::constants::callout_variants()
@@ -39,7 +35,7 @@ pub struct DivAttributes {
 }
 
 fn is_div_class(value: &str) -> bool {
-    matches!(value, "callout" | "columns" | "column") || theorem_kinds().contains(&value)
+    matches!(value, "callout" | "columns" | "column")
 }
 
 pub fn parse_div_attributes(text: &str) -> Option<DivAttributes> {
@@ -80,7 +76,7 @@ pub fn parse_div_attributes(text: &str) -> Option<DivAttributes> {
         "callout" => &["variant", "icon", "title"],
         "columns" => &[],
         "column" => &["width"],
-        _ => &["title"],
+        _ => return None,
     };
     if values.iter().any(|(k, _)| !allowed.contains(&k.as_str())) {
         return None;

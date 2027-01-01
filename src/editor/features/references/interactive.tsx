@@ -10,7 +10,11 @@ import { REFERENCE_INPUT } from '@/components/editor/reference-transforms'
 const RefElement = lazyEditorElement(async () => ({ default: (await import('@/components/ui/reference-nodes')).RefElement }))
 const CiteElement = lazyEditorElement(async () => ({ default: (await import('@/components/ui/reference-nodes')).CiteElement }))
 const BibliographyElement = lazyEditorElement(async () => ({ default: (await import('@/components/ui/bibliography-node')).BibliographyElement }))
-const ReferencePickerElement = lazyEditorElement(async () => ({ default: (await import('@/components/ui/reference-picker-node')).ReferencePickerElement }))
+// The picker focuses its own search field when it loads.
+const ReferencePickerElement = lazyEditorElement(
+  async () => ({ default: (await import('@/components/ui/reference-picker-node')).ReferencePickerElement }),
+  { keepCaret: false },
+)
 
 export const RefPlugin = createPlatePlugin({
   key: 'ref',

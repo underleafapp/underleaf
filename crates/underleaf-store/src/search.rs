@@ -77,7 +77,6 @@ fn text_of(file: &Path, modified: &str, size: u64) -> Option<Arc<str>> {
 /// The words a reader sees: text, captions, and the source of code, equations and diagrams.
 fn gather(node: &Value, out: &mut String) {
     match node {
-        // A bullet of a résumé entry.
         Value::String(text) => {
             out.push_str(text);
             out.push('\n');
@@ -102,8 +101,7 @@ fn gather(node: &Value, out: &mut String) {
             if let Some(children) = map.get("children") {
                 gather(children, out);
             }
-            // A résumé's or record's own fields.
-            for key in ["sections", "entries", "bullets", "rows"] {
+            for key in ["entries", "rows"] {
                 if let Some(value @ Value::Array(_)) = map.get(key) {
                     gather(value, out);
                 }

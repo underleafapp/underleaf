@@ -1,6 +1,5 @@
 /** Shared document-outline extraction and browser navigation primitives. */
 
-import { THEOREM_NAMES, theoremKindOf } from "@underleaf/document-core/theorem"
 import { mediaCaptionText } from "@underleaf/document-export/media-caption"
 import {
   documentNodeText,
@@ -68,13 +67,6 @@ function outlineTitle(record: DocumentNodeRecord): string | null {
     }
     case "table":
       return prefixedLabel("Table", captionOf(record) ?? firstRowWords(record), "Table")
-    case "theorem": {
-      const kind = THEOREM_NAMES[theoremKindOf(record)]
-      const title = firstNodeString(record, ["title"])
-      // Its paragraphs are joined with a space, not run together.
-      const words = nodeChildren(record).map((child) => documentNodeText(child).trim()).filter(Boolean).join(" ")
-      return prefixedLabel(kind, title || (kind === "Proof" ? undefined : words), kind, 24)
-    }
     case "math":
     case "equation":
       // TeX source reads as noise in a list of labels.
@@ -116,7 +108,7 @@ export interface StructuredOutlineItem {
 
 const PREVIEW_TYPES = new Set(["img", "image", "mermaid", "chart", "barchart", "plot", "terminal", "drawing", "equation", "math"])
 
-const OUTLINE_OBJECT_TYPES = new Set(["table", "code_block", "code", "equation", "math", "mermaid", "chart", "barchart", "plot", "terminal", "drawing", "img", "image", "theorem", "bibliography", "toc"])
+const OUTLINE_OBJECT_TYPES = new Set(["table", "code_block", "code", "equation", "math", "mermaid", "chart", "barchart", "plot", "terminal", "drawing", "img", "image", "bibliography", "toc"])
 
 /**
  * The document's structure for the outline beside the page: its headings,

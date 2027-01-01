@@ -133,16 +133,8 @@ fn quote_depth(node: &Value) -> usize {
 fn empty_entry(node: &Value) -> Option<String> {
     let kind = node.get("kind").and_then(Value::as_str)?;
     let rows = |field: &str| node.get(field).and_then(Value::as_array).map_or(0, Vec::len);
-    let text = |field: &str| node.get(field).and_then(Value::as_str).is_some_and(|s| !s.trim().is_empty());
     match kind {
         "timeline" if rows("milestones") == 0 => Some("This timeline has no milestones, so it prints nothing. Give it milestones ([{\"date\": \"2026\", \"event\": \"…\"}]) or remove it.".into()),
-        "stats" if rows("figures") == 0 => Some("This key figures block has no figures, so it prints nothing. Give it figures ([{\"value\": \"42%\", \"label\": \"…\"}]) or remove it.".into()),
-        "stats" => {
-            let unlabeled = node.get("figures").and_then(Value::as_array).into_iter().flatten().filter(|f| f.get("label").and_then(Value::as_str).is_none_or(|s| s.trim().is_empty())).count();
-            (unlabeled > 0).then(|| format!("{unlabeled} of this block's key figures {} no label, so the number prints alone. Give each figure a label.", if unlabeled == 1 { "has" } else { "have" }))
-        }
-        "memo" if !["to", "from", "cc", "date", "subject", "title"].iter().any(|f| text(f)) => Some("This memo header is empty, so it prints nothing. Fill in to, from, date and subject, or remove it.".into()),
-        "problem" if !text("question") => Some("This problem has no question, so it prints an empty box. Give it a question or remove it.".into()),
         _ => None,
     }
 }
@@ -271,12 +263,6 @@ pub fn content_issues(nodes: &[(&Value, Option<&str>)], publishing: Option<&Map<
                     }
                 }
             }
-            "theorem" => {
-                let nested = node.get("children").and_then(Value::as_array).is_some_and(|kids| kids.iter().any(|k| k.get("type").and_then(Value::as_str) == Some("theorem")));
-                if nested {
-                    out.push(issue("theorem-nested", "warning", "A theorem holds another theorem, which prints as one box inside another with both numbered. Put the inner one after it.".into(), id));
-                }
-            }
             "ref" if node.get("form").and_then(Value::as_str) == Some("number") => {
                 let target = node.get("target").and_then(Value::as_str).unwrap_or_default();
                 if let Some(level) = heading_levels.get(target).filter(|level| **level > numbered_levels) {
@@ -343,7 +329,7 @@ pub fn content_issues(nodes: &[(&Value, Option<&str>)], publishing: Option<&Map<
             continue;
         }
         if leaves.lines().any(|l| l.trim_start().starts_with(":::")) {
-            out.push(issue("markdown-literal", "error", "This text holds `:::` markup, which prints as typed: a callout, theorem or column block that was not read. Rewrite it as a valid fenced div (see underleaf_read reference with topic quick) or remove the colons.".into(), id));
+            out.push(issue("markdown-literal", "error", "This text holds `:::` markup, which prints as typed: a callout or column block that was not read. Rewrite it as a valid fenced div (see underleaf_read reference with topic quick) or remove the colons.".into(), id));
         }
         if let Some(mark) = literal_footnote(&leaves).filter(|mark| nested.contains(&mark[2..mark.len() - 1])) {
             out.push(issue("footnote-nested", "warning", format!("The footnote mark {mark} is inside another footnote; footnotes can't have notes of their own, so {mark} prints as typed and its note is left out of the PDF. Put that note's text in this footnote instead."), id));

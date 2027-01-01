@@ -427,17 +427,13 @@ pub fn plot_node() -> S {
 /// Every field an entry kind may use (`ENTRY_FIELD_SCHEMAS`), in order.
 pub fn entry_field(key: &str) -> Option<S> {
     let short = || string_max(500);
-    let long = || string_max(20000);
     let opt_short = |k: &'static str| (k, string_max(500), true);
     Some(match key {
         "kind" => S::Enum(crate::constants::entry_kinds()),
         "variant" => string_max(40),
-        "name" | "title" | "cc" | "date" | "subject" | "to" | "number" | "issued" | "due" | "author" | "college" | "registrationNumber" => short(),
-        "links" => array_max(strict_object(vec![("label", string_max(200), false), ("url", string_max(2000), true)]), 20),
-        "question" | "solution" | "billTo" | "notes" => long(),
-        "from" => string_max(2000),
-        "figures" => array_max(strict_object(vec![opt_short("value"), opt_short("label")]), 12),
+        "title" | "date" | "subject" | "author" | "college" | "registrationNumber" => short(),
         "milestones" => array_max(strict_object(vec![opt_short("date"), ("event", string_max(2000), true)]), 60),
+        "logo" => S::Str { min: None, max: Some(SIGNATURE_IMAGE_MAX), pattern: Some((&SIGNATURE_IMAGE_RE, "A cover logo must be a PNG, JPEG, WebP, GIF or SVG data URL")) },
         "signers" => array_max(
             strict_object(vec![
                 opt_short("name"),
@@ -446,39 +442,13 @@ pub fn entry_field(key: &str) -> Option<S> {
             ]),
             8,
         ),
-        "logo" => S::Str { min: None, max: Some(SIGNATURE_IMAGE_MAX), pattern: Some((&SIGNATURE_IMAGE_RE, "A cover logo must be a PNG, JPEG, WebP, GIF or SVG data URL")) },
         "dateLine" => S::Bool,
-        "sections" => array_max(
-            strict_object(vec![
-                opt_short("title"),
-                (
-                    "entries",
-                    array_max(
-                        strict_object(vec![
-                            opt_short("title"),
-                            opt_short("tags"),
-                            opt_short("titleRight"),
-                            opt_short("subtitle"),
-                            opt_short("subtitleRight"),
-                            ("bullets", array_max(string_max(2000), 100), true),
-                        ]),
-                        40,
-                    ),
-                    true,
-                ),
-                ("lines", array_max(strict_object(vec![opt_short("label"), ("value", string_max(2000), true)]), 40), true),
-            ]),
-            20,
-        ),
-        "currency" => string_max(8),
-        "taxRate" => string_max(12),
-        "items" => array_max(strict_object(vec![("description", string_max(2000), true), ("quantity", string_max(40), true), ("price", string_max(40), true)]), 200),
         _ => return None,
     })
 }
 
 const ENTRY_KEYS: &[&str] = &[
-    "kind", "variant", "name", "links", "title", "question", "solution", "figures", "milestones", "author", "college", "registrationNumber", "logo", "to", "from", "cc", "date", "subject", "signers", "dateLine", "sections", "number", "issued", "due", "billTo", "notes", "currency", "taxRate", "items",
+    "kind", "variant", "title", "milestones", "author", "college", "registrationNumber", "logo", "date", "subject", "signers", "dateLine",
 ];
 
 /// `ENTRY_NODE_DATA_SCHEMA`.

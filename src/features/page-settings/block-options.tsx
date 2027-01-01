@@ -21,14 +21,13 @@ import {
   EntryOptions,
   EquationOptions,
   TableOptions,
-  TheoremOptions,
   TocOptions,
 } from './block-options-text';
 import { PanelField, PanelSection } from '@/components/ui/inspector';
 
 /** Blocks with settings of their own. The innermost one at the caret wins, so a table inside a callout shows the table. */
 const WITH_OPTIONS = new Set<string>([
-  ...Object.keys(FIGURES), KEYS.codeBlock, KEYS.table, KEYS.equation, KEYS.callout, KEYS.columnGroup, KEYS.toc, KEYS.hr, 'theorem', 'entry', 'bibliography',
+  ...Object.keys(FIGURES), KEYS.codeBlock, KEYS.table, KEYS.equation, KEYS.callout, KEYS.columnGroup, KEYS.toc, KEYS.hr, 'entry', 'bibliography',
 ]);
 
 /** The innermost block at the caret that has settings of its own, if any. */
@@ -56,7 +55,6 @@ export function BlockOptions({ block }: { block: TElement }) {
     case KEYS.columnGroup: return <ColumnsOptions block={block} />;
     case KEYS.toc: return <TocOptions block={block} />;
     case KEYS.hr: return <DividerOptions block={block} />;
-    case 'theorem': return <TheoremOptions block={block} />;
     case 'entry': return <EntryOptions block={block} />;
     case 'bibliography': return <BibliographyOptions block={block} />;
     default: return null;

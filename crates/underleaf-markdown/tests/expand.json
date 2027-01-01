@@ -2297,7 +2297,7 @@
   }
  },
  {
-  "name": "proof qed",
+  "name": "retired proof div is rejected as literal text",
   "state": {
    "title": "Notes",
    "content": [
@@ -2400,17 +2400,10 @@
      "args": {
       "nodes": [
        {
-        "type": "theorem",
-        "kind": "proof",
+        "type": "p",
         "children": [
          {
-          "type": "p",
-          "children": [
-           {
-            "text": "Trivial."
-           }
-          ],
-          "id": "md-62338aaf-2"
+          "text": "::: {.proof}\nTrivial. ∎\n:::"
          }
         ],
         "id": "md-62338aaf-1"
@@ -2421,12 +2414,9 @@
    ],
    "diagnostics": [
     {
-     "code": "proof-qed-removed",
-     "severity": "info",
-     "message": "Removed a typed QED mark from a proof: ::: {.proof} prints its own.",
-     "path": [
-      "md-62338aaf-1"
-     ]
+     "code": "markdown-div-unknown",
+     "severity": "error",
+     "message": "Line 1: \"::: {.proof}\" is not an Underleaf block (.proof), so it prints as literal text. Divs are callout, columns, column, figure; timeline, signature and cover use an ```entry fence; figures use ```chart, ```plot, ```mermaid, ```terminal or ```drawing fences."
     }
    ],
    "sourceIndexes": [
@@ -2712,7 +2702,7 @@
     {
      "code": "front-matter-title-repeated",
      "severity": "warning",
-     "message": "The front matter's title \"Hello\" prints a title block, and the first heading prints it again. Keep one: for a resume or letter, drop title/author from the front matter; for a paper, drop the heading.",
+     "message": "The front matter's title \"Hello\" prints a title block, and the first heading prints it again. Keep one: for a document or letter, drop title/author from the front matter; for a paper, drop the heading.",
      "path": [
       "md-62338aaf-1"
      ]

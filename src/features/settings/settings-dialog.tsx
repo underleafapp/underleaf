@@ -59,7 +59,7 @@ function IconPicker({ icon, onChange }: { icon: AppIcon; onChange: (icon: AppIco
     <div role="radiogroup" aria-label="App icon" className="flex items-start justify-end gap-3">
       {(["light", "dark"] as const).map((option) => (
         <button key={option} type="button" role="radio" aria-checked={icon === option} onClick={() => onChange(option)} className="group flex cursor-default flex-col items-center gap-1 ui-focus">
-          <span className={cn("rounded-xl p-0.5 ring-2 transition-colors", icon === option ? "ring-brand" : "ring-transparent group-hover:ring-line-strong")}>
+          <span className={cn("rounded-xl p-0.5 ring-1 transition-colors", icon === option ? "ring-ring" : "ring-transparent group-hover:ring-line-strong")}>
             <img src={appIconImage(option)} alt="" draggable={false} className="size-10" />
           </span>
           <span className={cn("text-2xs", icon === option ? "text-foreground" : "text-muted-foreground")}>{option === "light" ? "Light" : "Dark"}</span>

@@ -15,36 +15,193 @@
    "id": "md-2a2e3668-2",
    "children": [
     {
-     "text": "The heart is a muscular, four-chambered pump that drives blood through two circuits at once. Each side works in step with the other, so the lungs and the body are served by every beat. The numbers below summarize what it does in a resting adult."
+     "text": "The heart is a muscular, four-chambered pump that drives blood through two circuits at once. Each side works in step with the other, so the lungs and the body are served by every beat. The table below summarizes typical resting values."
     }
    ]
   },
   {
-   "type": "entry",
-   "kind": "stats",
-   "variant": "cards",
-   "figures": [
-    {
-     "value": "4",
-     "label": "Chambers"
-    },
-    {
-     "value": "4",
-     "label": "Valves"
-    },
-    {
-     "value": "60-100",
-     "label": "Resting bpm"
-    },
-    {
-     "value": "5 L/min",
-     "label": "Cardiac output"
-    }
-   ],
-   "id": "md-2a2e3668-3",
+   "type": "table",
+   "id": "heart-resting-values",
    "children": [
     {
-     "text": ""
+     "type": "tr",
+     "id": "heart-resting-head",
+     "children": [
+      {
+       "type": "th",
+       "id": "heart-resting-head-cell-0",
+       "children": [
+        {
+         "type": "p",
+         "id": "heart-resting-head-p-0",
+         "children": [
+          {
+           "text": "Measure"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "th",
+       "id": "heart-resting-head-cell-1",
+       "children": [
+        {
+         "type": "p",
+         "id": "heart-resting-head-p-1",
+         "children": [
+          {
+           "text": "Typical resting value"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "tr",
+     "id": "heart-resting-chambers",
+     "children": [
+      {
+       "type": "td",
+       "id": "heart-resting-chambers-cell-0",
+       "children": [
+        {
+         "type": "p",
+         "id": "heart-resting-chambers-p-0",
+         "children": [
+          {
+           "text": "Chambers"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "td",
+       "id": "heart-resting-chambers-cell-1",
+       "children": [
+        {
+         "type": "p",
+         "id": "heart-resting-chambers-p-1",
+         "children": [
+          {
+           "text": "4"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "tr",
+     "id": "heart-resting-valves",
+     "children": [
+      {
+       "type": "td",
+       "id": "heart-resting-valves-cell-0",
+       "children": [
+        {
+         "type": "p",
+         "id": "heart-resting-valves-p-0",
+         "children": [
+          {
+           "text": "Valves"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "td",
+       "id": "heart-resting-valves-cell-1",
+       "children": [
+        {
+         "type": "p",
+         "id": "heart-resting-valves-p-1",
+         "children": [
+          {
+           "text": "4"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "tr",
+     "id": "heart-resting-rate",
+     "children": [
+      {
+       "type": "td",
+       "id": "heart-resting-rate-cell-0",
+       "children": [
+        {
+         "type": "p",
+         "id": "heart-resting-rate-p-0",
+         "children": [
+          {
+           "text": "Heart rate"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "td",
+       "id": "heart-resting-rate-cell-1",
+       "children": [
+        {
+         "type": "p",
+         "id": "heart-resting-rate-p-1",
+         "children": [
+          {
+           "text": "60–100 beats per minute"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "tr",
+     "id": "heart-resting-output",
+     "children": [
+      {
+       "type": "td",
+       "id": "heart-resting-output-cell-0",
+       "children": [
+        {
+         "type": "p",
+         "id": "heart-resting-output-p-0",
+         "children": [
+          {
+           "text": "Cardiac output"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "td",
+       "id": "heart-resting-output-cell-1",
+       "children": [
+        {
+         "type": "p",
+         "id": "heart-resting-output-p-1",
+         "children": [
+          {
+           "text": "5 L/min"
+          }
+         ]
+        }
+       ]
+      }
+     ]
     }
    ]
   },

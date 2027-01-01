@@ -6,6 +6,7 @@ const mac = process.platform === "darwin"
 
 export interface MenuActions {
   newDocument(): void
+  openDocument(): void
   importDocument(): void
   showLauncher(): void
   takeTour(): void
@@ -57,8 +58,8 @@ export function buildMenu(state: MenuState, a: MenuActions): Menu {
     : { label: state.updateLabel ?? (state.checking ? "Checking for Updates…" : "Check for Updates…"), enabled: !state.checking, click: a.checkForUpdates }
 
   const file: MenuItemConstructorOptions[] = [
-    item("New Document", a.newDocument, "CmdOrCtrl+N"),
-    item("Open…", a.showLauncher, "CmdOrCtrl+O"),
+    item("New Document…", a.newDocument, "CmdOrCtrl+N"),
+    item("Open…", a.openDocument, "CmdOrCtrl+O"),
     mac
       ? { label: "Open Recent", submenu: recent }
       : { label: "Open Recent", submenu: [...recent, { type: "separator" }, item("All Documents", a.showLauncher, "CmdOrCtrl+Shift+D")] },

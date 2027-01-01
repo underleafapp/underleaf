@@ -1,10 +1,13 @@
 # Overview and Key Metrics
 
-The heart is a muscular, four-chambered pump that drives blood through two circuits at once. Each side works in step with the other, so the lungs and the body are served by every beat. The numbers below summarize what it does in a resting adult.
+The heart is a muscular, four-chambered pump that drives blood through two circuits at once. Each side works in step with the other, so the lungs and the body are served by every beat. The table below summarizes typical resting values.
 
-```entry
-{"kind":"stats","variant":"cards","figures":[{"value":"4","label":"Chambers"},{"value":"4","label":"Valves"},{"value":"60-100","label":"Resting bpm"},{"value":"5 L/min","label":"Cardiac output"}]}
-```
+| Measure | Typical resting value |
+| --- | --- |
+| Chambers | 4 |
+| Valves | 4 |
+| Heart rate | 60–100 beats per minute |
+| Cardiac output | 5 L/min |
 
 The right side receives deoxygenated blood and sends it to the lungs; the left side receives oxygenated blood and sends it to the body. This split is called the dual circulation, and it is what lets the heart keep high pressure in the body while protecting the lungs.
 

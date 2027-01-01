@@ -123,10 +123,7 @@ impl Library {
                 let cover_title = template["publishing"]["coverPage"]["enabled"].as_bool().filter(|on| *on).and(template["name"].as_str());
                 let mut blocks: Vec<Value> = front_title.or(cover_title).map(|t| vec![json!({ "kind": "heading", "text": t })]).unwrap_or_default();
                 for node in &parsed.content {
-                    match resume_preview(node) {
-                        Some(parts) => blocks.extend(parts),
-                        None => blocks.extend(preview_block(node).and_then(|b| serde_json::to_value(b).ok())),
-                    }
+                    blocks.extend(preview_block(node).and_then(|b| serde_json::to_value(b).ok()));
                 }
                 blocks.truncate(MAX_PREVIEW_BLOCKS);
                 let category = template["category"].as_str().unwrap_or(STARTERS);
@@ -217,48 +214,6 @@ pub fn template_document(title: &str, id: &str, catalog: &Value) -> Result<Under
     let value = serde_json::to_value(&document).map_err(|e| e.to_string())?;
     UnderleafDocument::parse(value).map_err(|m| format!("The {name} template is not a valid document: {m}"))?;
     Ok(document)
-}
-
-/// A resume block has no text children, so its card is built from its own data: the name, the
-/// contact line, then each section's title with its first entry.
-fn resume_preview(node: &Value) -> Option<Vec<Value>> {
-    if node["type"] != "entry" || node["kind"] != "resume" {
-        return None;
-    }
-    let text = |value: &Value, key: &str| value.get(key).and_then(Value::as_str).unwrap_or_default().to_string();
-    let mut blocks = vec![json!({ "kind": "heading", "text": text(node, "name") })];
-    let links: Vec<String> = node["links"].as_array().into_iter().flatten().map(|l| text(l, "label")).filter(|l| !l.is_empty()).collect();
-    if !links.is_empty() {
-        blocks.push(json!({ "kind": "body", "text": links.join(" · ") }));
-    }
-    for section in node["sections"].as_array().into_iter().flatten() {
-        blocks.push(json!({ "kind": "heading", "text": text(section, "title") }));
-        if let Some(first) = section["entries"].as_array().and_then(|e| e.first()) {
-            let line = [text(first, "title"), text(first, "titleRight")].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
-            if !line.is_empty() {
-                blocks.push(json!({ "kind": "body", "text": line }));
-            }
-        }
-    }
-    Some(blocks)
-}
-
-#[cfg(test)]
-mod resume_template_tests {
-    use super::*;
-
-    #[test]
-    fn resume_template_is_a_resume_block_in_latin_modern_with_a_preview() {
-        let template = TEMPLATES.iter().find(|t| t["id"] == "resume").unwrap();
-        assert_eq!(template["publishing"]["theme"], "classic");
-        let parsed = parse_underleaf_markdown(template["markdown"].as_str().unwrap(), &ParseContext::default());
-        assert_eq!(parsed.content.len(), 1);
-        assert_eq!(parsed.content[0]["type"], "entry");
-        assert_eq!(parsed.content[0]["kind"], "resume");
-        let preview = resume_preview(&parsed.content[0]).unwrap();
-        assert_eq!(preview[0]["text"], "Your Name");
-        assert!(preview.iter().any(|b| b["text"] == "Experience"));
-    }
 }
 
 #[cfg(test)]

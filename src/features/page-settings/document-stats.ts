@@ -14,7 +14,7 @@ const FIGURE_TYPES = new Set(['img', 'barchart', 'plot', 'mermaid', 'drawing', '
 const NON_PROSE_TYPES = new Set(['code_block', 'bibliography']);
 
 /** A record block's fields that are not words on the page. */
-const ENTRY_SETTINGS = new Set(['type', 'id', 'kind', 'variant', 'children', 'align', 'width', 'currency']);
+const ENTRY_SETTINGS = new Set(['type', 'id', 'kind', 'variant', 'children']);
 
 interface NodeLike {
   type?: unknown;
@@ -77,7 +77,7 @@ function blockStats(root: NodeLike): DocumentStats {
     else if (type && FIGURE_TYPES.has(type)) stats.figures += 1;
 
     if (type && NON_PROSE_TYPES.has(type)) return;
-    // A record block (résumé, invoice, cover…) keeps what it prints in fields, not in its children.
+    // A record block keeps what it prints in fields, not in its children.
     if (type === 'entry') {
       for (const [key, value] of Object.entries(node)) if (!ENTRY_SETTINGS.has(key)) count(value);
       return;

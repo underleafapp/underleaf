@@ -79,15 +79,20 @@ export function TableColumnHandle({ tableRef }: { tableRef: React.RefObject<HTML
       const cell = element.querySelector<HTMLElement>(`[data-table-cell-id="${CSS.escape(cellId)}"]`);
       const body = element.tBodies[0];
       if (!cell || !body) return setBox(undefined);
-      // Offsets, not screen boxes: the page may be drawn scaled.
-      const next = { left: element.offsetLeft + cell.offsetLeft, width: cell.offsetWidth, top: element.offsetTop + body.offsetTop, height: body.offsetHeight };
+      const wrapper = element.parentElement;
+      if (!wrapper) return;
+      const frame = wrapper.getBoundingClientRect();
+      const scale = frame.width / wrapper.offsetWidth || 1;
+      const rect = cell.getBoundingClientRect();
+      const rows = body.getBoundingClientRect();
+      const next = { left: (rect.left - frame.left) / scale, width: rect.width / scale, top: (rows.top - frame.top) / scale, height: rows.height / scale };
       setBox((last) => last && last.left === next.left && last.width === next.width && last.top === next.top && last.height === next.height ? last : next);
     };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);
     observer.observe(element);
-    for (const cell of element.rows[0]?.cells ?? []) observer.observe(cell);
+    for (const col of element.querySelectorAll(':scope > colgroup > col')) observer.observe(col);
     return () => observer.disconnect();
   }, [cellId, table, tableRef]);
 
@@ -122,7 +127,7 @@ export function TableColumnHandle({ tableRef }: { tableRef: React.RefObject<HTML
         <div
           aria-hidden
           contentEditable={false}
-          className="pointer-events-none absolute z-30 bg-brand/10 print:hidden"
+          className="pointer-events-none absolute z-30 bg-fill-selected print:hidden"
           style={box}
         />
       )}
@@ -137,7 +142,7 @@ export function TableColumnHandle({ tableRef }: { tableRef: React.RefObject<HTML
             onMouseDown={(event) => event.preventDefault()}
             className={cn(
               'ui-focus absolute z-40 flex h-3.5 cursor-default items-center justify-center rounded-md bg-muted/70 text-muted-foreground transition-colors duration-100 hover:bg-accent hover:text-foreground print:hidden',
-              open && 'bg-brand text-background hover:bg-brand hover:text-background',
+              open && 'bg-fill-selected text-foreground',
             )}
             style={{ left: box.left + 1, width: Math.max(16, box.width - 2), top: box.top - 17 }}
           >
@@ -202,9 +207,9 @@ export function TableRowHandle({ dragRef }: { dragRef: React.Ref<HTMLButtonEleme
         data-underleaf-ui
         className={cn(
           'ui-focus absolute top-1/2 left-0 z-51 flex h-6 w-3.5 -translate-y-1/2 cursor-grab items-center justify-center rounded-md bg-background text-muted-foreground border border-border hover:text-foreground active:cursor-grabbing print:hidden',
-          'opacity-0 transition-opacity duration-100 group-hover/row:opacity-100 group-data-[table-resizing=true]/row:opacity-0',
+          'opacity-0 transition-opacity duration-100 group-hover/row:opacity-100 focus-visible:opacity-100 group-data-[table-resizing=true]/row:opacity-0',
           active && 'opacity-100',
-          open && 'bg-brand text-background opacity-100 hover:text-background',
+          open && 'bg-fill-selected text-foreground opacity-100',
         )}
         onClick={() => setOpen((shown) => !shown)}
       >

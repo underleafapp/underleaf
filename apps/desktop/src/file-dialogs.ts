@@ -4,6 +4,16 @@ import path from "node:path"
 import { app, type BrowserWindow, dialog } from "electron"
 import { engine } from "./engine"
 
+export async function pickDocumentFile(owner: BrowserWindow | null, title: string): Promise<string | undefined> {
+  const options = {
+    title,
+    properties: ["openFile" as const],
+    filters: [{ name: "Underleaf, Markdown and Word documents", extensions: ["uleaf", "underleaf", "md", "markdown", "docx"] }],
+  }
+  const chosen = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options)
+  return chosen.canceled ? undefined : chosen.filePaths[0]
+}
+
 /** Chipi's attach button: files chosen in the system's Open panel, saved beside the document like pasted ones. */
 export async function pickAttachments(window: BrowserWindow | null, documentPath: string): Promise<unknown[]> {
   const options = {

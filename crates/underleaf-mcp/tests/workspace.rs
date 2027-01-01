@@ -298,7 +298,7 @@ fn every_quick_example_compiles_into_its_advertised_block() {
     let created = call(&rt, "underleaf_document", json!({"action":"create","markdown":parts.join("\n\n")}));
     let doc = rt.capture(created["target"]["path"].as_str().unwrap()).unwrap().document;
     let kinds = doc.content.iter().map(|b| b["type"].as_str().unwrap()).collect::<Vec<_>>();
-    assert_eq!(kinds, ["h1","p","barchart","plot","mermaid","drawing","terminal","entry","callout","column_group","theorem"], "{created}");
+    assert_eq!(kinds, ["h1","p","barchart","plot","mermaid","drawing","terminal","entry","callout","column_group"], "{created}");
     assert!(created["diagnostics"].as_array().unwrap().iter().all(|d| d["severity"] != "error"), "{created}");
 }
 
