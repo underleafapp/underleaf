@@ -7,8 +7,10 @@ export function TerminalElementStatic({ children, className, element, ...props }
   const caption = typeof element.caption === 'string' ? element.caption : ''
   return (
     <SlateElement className={cn('my-4', className)} element={element} {...props}>
-      <TerminalPreview element={element} />
-      {caption && <p className="mt-2 text-center text-xs text-muted-foreground italic">{caption}</p>}
+      <figure className="ul-chart m-0">
+        <TerminalPreview element={element} />
+        {caption && <figcaption className="mt-2 text-center text-xs text-muted-foreground italic">{caption}</figcaption>}
+      </figure>
       {children}
     </SlateElement>
   )

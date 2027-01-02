@@ -1,6 +1,5 @@
 import type { Value } from "platejs"
 import type { UnderleafDocument } from "@underleaf/document-core/schema"
-import { resolveThemeTokens } from "@underleaf/document-core/theme"
 
 export type ExportJobFormat = "markdown" | "underleaf" | "html" | "text" | "docx"
 
@@ -54,19 +53,37 @@ export async function createExportJob(request: ExportJobRequest): Promise<Export
       const content = [prefix, fragmentToText(value)].filter(Boolean).join("\n\n")
       return textFile(content, `${stem}.txt`, "text/plain;charset=utf-8")
     }
-    case "html":
+    case "html": {
+      const { embedExportImages } = await import("./export-images")
+      const { embedDocumentFonts } = await import("./export-fonts")
+      const { exportFrontParts, resolveExportValue } = await import("./editable-html")
+      const { plateToHtml, wrapHtmlDocument } = await import("./html")
+      const resolved = resolveExportValue(documentContent(request.value), request.publishing, request.variables)
+      const [embeddedValue, fontCss] = await Promise.all([
+        embedExportImages(resolved),
+        embedDocumentFonts(resolved, request.publishing),
+      ])
+      const front = exportFrontParts(request.title, request.publishing)
+      const body = await plateToHtml(embeddedValue, { includeNodeMetadata: false, publishing: request.publishing })
+      const html = wrapHtmlDocument(body, {
+        title: request.title,
+        publishing: request.publishing,
+        frontHtml: front.html,
+        hasCover: front.hasCover,
+        hasFrontMatter: front.hasFrontMatter,
+        author: front.author,
+        description: front.description,
+        fontCss,
+      })
+      return textFile(html, `${stem}.html`, "text/html;charset=utf-8")
+    }
     case "docx": {
       const { embedExportImages } = await import("./export-images")
       const { editableHtml, resolveExportValue } = await import("./editable-html")
       const value = resolveExportValue(documentContent(request.value), request.publishing, request.variables)
       const body = await editableHtml(request.title, await embedExportImages(value), request.publishing)
-      if (request.format === "docx") {
-        const { exportDocx } = await import("./docx")
-        return { blob: await exportDocx(body, request.title, request.publishing), filename: `${stem}.docx` }
-      }
-      const { wrapHtmlDocument } = await import("./html")
-      const { tokens } = resolveThemeTokens(request.publishing)
-      return textFile(wrapHtmlDocument(body, { title: request.title, fontFamily: tokens.bodyFont }), `${stem}.html`, "text/html;charset=utf-8")
+      const { exportDocx } = await import("./docx")
+      return { blob: await exportDocx(body, request.title, request.publishing), filename: `${stem}.docx` }
     }
     case "underleaf": {
       const doc: UnderleafDocument = {

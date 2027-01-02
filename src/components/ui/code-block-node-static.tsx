@@ -18,13 +18,12 @@ export function CodeBlockElementStatic(props: SlateElementProps<TCodeBlockElemen
       {...props}
       attributes={{ ...props.attributes, ...((props.element as { highlight?: unknown }).highlight === false ? { 'data-highlight': 'off' } : {}) }}
     >
-      <div className="relative rounded-md bg-muted/50">
+      <div className="ul-code-wrap relative rounded-md bg-muted/50">
         {languageLabel && (
-          <div
-            className="absolute top-1 right-1 z-10 flex h-6 select-none items-center px-2 text-muted-foreground text-xs"
-            contentEditable={false}
-          >
-            {languageLabel}
+          <div className="ul-code-header" contentEditable={false}>
+            <div className="ul-code-lang absolute top-1 right-1 z-10 flex h-6 select-none items-center px-2 text-muted-foreground text-xs">
+              {languageLabel}
+            </div>
           </div>
         )}
 

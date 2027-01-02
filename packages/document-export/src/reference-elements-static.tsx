@@ -42,16 +42,22 @@ export function BibliographyElementStatic(props: SlateElementProps) {
   const parsed = BIBLIOGRAPHY_NODE_DATA_SCHEMA.safeParse(props.element)
   const document = numbering(props.editor.children)
   const entries = document.index.bibliographyId === props.element.id ? document.bibliography : []
+  const numeric = isNumericCitationStyle(document.citationStyle)
   const title = parsed.success ? parsed.data.title ?? (document.index.bibliographyHeaded ? "" : "References") : "References"
   return (
     <SlateElement {...props}>
       <section>
-        {entries.length && title ? <h2>{title}</h2> : null}
+        {entries.length && title ? <h2 className="ul-bibliography-title">{title}</h2> : null}
         {entries.length > 0 && (
-          <ol style={{ listStyle: "none", paddingLeft: isNumericCitationStyle(document.citationStyle) ? 0 : undefined }}>
+          <ol className={`ul-bib ${numeric ? "ul-bib-numeric" : "ul-bib-hanging"}`} style={{ listStyle: "none", paddingLeft: numeric ? 0 : undefined }}>
             {entries.map(({ key, html }) => {
               const { label, body } = bibliographyContent(html)
-              return <li key={key} id={`ref-${key}`}>{label && `${label} `}{body}</li>
+              return (
+                <li key={key} id={`ref-${key}`} className="ul-bib-item">
+                  {label ? <span className="ul-bib-label">{label} </span> : null}
+                  <span>{body}</span>
+                </li>
+              )
             })}
           </ol>
         )}

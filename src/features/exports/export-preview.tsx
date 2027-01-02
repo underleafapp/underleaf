@@ -87,9 +87,9 @@ const NOTES: Record<ExportJobFormat, { about: string; keeps: string[]; loses: st
     loses: ['Fonts, colors and page layout'],
   },
   html: {
-    about: 'A web page in one file that opens in any browser.',
-    keeps: ['Headings, lists, tables, links and equations', 'Pictures, inside the file', 'The body font, where it is installed'],
-    loses: ['Pages, headers and footers', 'The document’s colors and heading styles'],
+    about: 'A self-contained web page that opens offline in any browser and prints cleanly.',
+    keeps: ['Theme, colors, typography and embedded fonts', 'Cover page, title block and table of contents', 'Headings, lists, tables, callouts, links and equations', 'Charts, plots, Mermaid diagrams, terminal blocks and pictures'],
+    loses: ['Running headers and footers on screen (included when printing)'],
   },
   text: {
     about: 'Only the words.',

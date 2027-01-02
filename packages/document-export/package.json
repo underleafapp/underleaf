@@ -15,6 +15,7 @@
     "./node-utils": "./src/node-utils.ts",
     "./markdown-paste-heuristics": "./src/markdown-paste-heuristics.ts",
     "./html": "./src/html.ts",
+    "./html-document": "./src/html-document.ts",
     "./variables": "./src/variables.ts",
     "./product-icons": "./src/product-icons.tsx",
     "./callout-icons": "./src/callout-icons.ts",

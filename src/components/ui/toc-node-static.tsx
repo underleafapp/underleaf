@@ -1,24 +1,42 @@
-
 import type { SlateElementProps } from 'platejs/static';
 
-import type { Heading } from '@platejs/toc';
-import { tocEntries } from '@underleaf/document-export/print/toc';
-import type { SlateEditor } from 'platejs';
+import { tocDepth, tocEntries, tocMaxLevel, tocStyle, tocTitle, tocVisible } from '@underleaf/document-export/print/toc';
 import { SlateElement } from 'platejs/static';
+import { numberingFor } from '@/editor/features/references/numbering';
+import { useViewPublishing } from '@/features/page-view/view-publishing';
 
 export function TocElementStatic(props: SlateElementProps) {
-  const { editor } = props;
-  const headingList = getHeadingList(editor);
+  const { editor, element } = props;
+  const publishing = useViewPublishing();
+  const record = element as Record<string, unknown>;
+  const style = tocStyle(record);
+  const title = tocTitle(record);
+  const hasExplicitDepth = typeof record.depth === 'number' || style === 'compact';
+  const maxLevel = hasExplicitDepth ? tocMaxLevel(record) : 6;
+  const numbering = editor ? numberingFor(editor.children, publishing) : undefined;
+  const allEntries = editor ? tocEntries(editor.children, numbering) : [];
+  const entries = tocVisible(allEntries, maxLevel);
 
   return (
-    <SlateElement {...props} className="mb-1 p-0">
+    <SlateElement {...props} as="nav" className={`ul-toc ul-toc-style-${style} mb-1 p-0`}>
       <div>
-        {headingList.length > 0 ? (
-          headingList.map((item: Heading) => (
-            <a key={item.id} href={`#block-${item.id}`} style={{ display: 'block', paddingLeft: (item.depth - 1) * 24, margin: '6px 0' }}>
-              {item.title}
-            </a>
-          ))
+        {title && entries.length > 0 ? <h2 className="ul-toc-title">{title}</h2> : null}
+        {entries.length > 0 ? (
+          <ol className="ul-toc-list">
+            {entries.map((entry) => (
+              <li key={entry.id} className={`ul-toc-entry ul-toc-level-${tocDepth(entry, entries)}`}>
+                <a
+                  href={`#block-${entry.id}`}
+                  style={{ display: 'flex', paddingLeft: (entry.level - 1) * 24, margin: '6px 0' }}
+                >
+                  {entry.number !== undefined ? <span className="ul-toc-number">{entry.number}</span> : null}
+                  <span className="ul-toc-text">{entry.title}</span>
+                  <span className="ul-toc-leader" aria-hidden="true" />
+                  <span className="ul-page" />
+                </a>
+              </li>
+            ))}
+          </ol>
         ) : (
           <div className="text-muted-foreground text-sm">
             Create a heading to display the table of contents.
@@ -29,7 +47,3 @@ export function TocElementStatic(props: SlateElementProps) {
     </SlateElement>
   );
 }
-
-/** The same headings as the PDF's table of contents (none from inside tables). */
-const getHeadingList = (editor?: SlateEditor): Heading[] =>
-  editor ? tocEntries(editor.children, undefined).map((entry) => ({ id: entry.id, depth: entry.level, path: [], title: entry.title, type: `h${entry.level}` })) : [];

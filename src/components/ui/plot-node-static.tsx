@@ -13,12 +13,14 @@ export function PlotElementStatic({
 
   return (
     <SlateElement className={cn('my-4', className)} element={element} {...props}>
-      <div className="rounded-xl border border-border/80 bg-card p-4 shadow-xs">
-        <PlotPreview element={element} />
+      <figure className="ul-chart m-0">
+        <div className="ul-chart-frame rounded-xl border border-border/80 bg-card p-4 shadow-xs">
+          <PlotPreview element={element} />
+        </div>
         {caption && (
-          <p className="mt-2 text-center text-xs text-muted-foreground italic">{caption}</p>
+          <figcaption className="mt-2 text-center text-xs text-muted-foreground italic">{caption}</figcaption>
         )}
-      </div>
+      </figure>
       {children}
     </SlateElement>
   );

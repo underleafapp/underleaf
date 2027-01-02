@@ -22,10 +22,10 @@ export function EquationElementStatic(
   const html = katex.renderToString(texExpression, { ...equationRenderOptions(true), output: 'mathml' });
 
   return (
-    <SlateElement className="my-1" {...props}>
+    <SlateElement className="ul-equation my-1" {...props}>
       <div
         className={cn(
-          'group flex select-none items-center justify-center rounded-sm hover:bg-primary/10 data-[selected=true]:bg-primary/10',
+          'ul-equation-body group flex select-none items-center justify-center rounded-sm hover:bg-primary/10 data-[selected=true]:bg-primary/10',
           texExpression.length === 0 ? 'bg-muted p-3 pr-9' : 'px-2 py-1'
         )}
       >
@@ -42,7 +42,7 @@ export function EquationElementStatic(
           </div>
         )}
       </div>
-      {captionText && <div className="text-center text-xs text-muted-foreground italic">{captionText}</div>}
+      {captionText && <div className="ul-equation-caption text-center text-xs text-muted-foreground italic">{captionText}</div>}
       {props.children}
     </SlateElement>
   );
@@ -61,7 +61,7 @@ export function InlineEquationElementStatic(
     <SlateElement
       {...props}
       as="span"
-      className="inline-block select-none rounded-sm [&_.katex-display]:my-0"
+      className="ul-inline-equation inline-block select-none rounded-sm [&_.katex-display]:my-0"
     >
       <span
         className={cn(

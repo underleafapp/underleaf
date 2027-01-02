@@ -1,16 +1,18 @@
-import escapeHtml from "escape-html"
 import type { AnyPluginConfig, Value } from "platejs"
 
 import { deserializeHtml } from "@platejs/core"
 import { createStaticEditor, PlateStatic } from "platejs/static"
-import { createElement } from 'react'
+import { createElement, type ReactNode } from 'react'
 
 import { freshenFragmentIds, isNodeRecord, nodeId, nodeType } from "./node-utils"
 import { ensureContentIds } from "@underleaf/document-core/identity"
 import { canonicalizeForCodec } from "./document-ir"
-import { DEFAULT_FONT_FAMILY, resolveFontFamily } from "./fonts"
+import { resolveFontFamily } from "./fonts"
 import { applyVariablesToValue } from "./variables"
 import { addHtmlNodeMetadata, readHtmlNodeMetadata } from "./html-node-metadata"
+import { wrapHtmlDocument, type PlateToHtmlDocumentOptions } from "./html-document"
+
+export { wrapHtmlDocument, type PlateToHtmlDocumentOptions }
 
 interface ClipboardMathMarker {
   token: string
@@ -179,6 +181,8 @@ function restoreClipboardMath(value: Value, markers: Map<string, ClipboardMathMa
 export interface PlateToHtmlOptions {
   variables?: Array<{ key: string; value: string }>
   includeNodeMetadata?: boolean
+  /** Optional React wrapper around `<PlateStatic>` (used to supply theme context during export). */
+  wrapper?: (element: ReactNode) => ReactNode
 }
 
 /** Plate value → HTML via the static renderer for the kit's plugins.
@@ -198,71 +202,13 @@ export async function plateToHtml(value: Value, options: PlateToHtmlOptions | un
   // Plate's serializer globally decodes React's escaped markup. That turns
   // literal source into HTML and breaks quoted attributes before stripping.
   const { renderStaticHtml } = await import('./react-server')
-  const html = renderStaticHtml(createElement(PlateStatic, { editor }))
+  const staticTree = createElement(PlateStatic, { editor })
+  const html = renderStaticHtml(options?.wrapper ? options.wrapper(staticTree) : staticTree)
   const markup = html.replace(/ class="([^"]*)"/g, (_, value: string) => {
-    const classes = value.split(/\s+/).filter(name => /^(?:slate-|hljs-)/.test(name))
+    const classes = value.split(/\s+/).filter(name => /^(?:slate-|hljs-|ul-)/.test(name))
     return classes.length ? ` class="${classes.join(' ')}"` : ''
   }).replace(/<([a-z][\w-]*)([^>]*\sdata-block-id="([^"]*)"[^>]*)>/gi, (tag, name, attrs, id) => /\sid=/.test(attrs) ? tag : `<${name} id="block-${id}"${attrs}>`).replace(/ data-(?:slate-[a-z-]+|testid)="[^"]*"/g, '')
   return options?.includeNodeMetadata === false ? markup : addHtmlNodeMetadata(markup, canonical)
-}
-
-export interface PlateToHtmlDocumentOptions {
-  title?: string
-  fontFamily?: string
-  fontCss?: string
-}
-
-/** Wraps a body HTML fragment into a complete standalone HTML document with typography & styling. */
-export function wrapHtmlDocument(bodyHtml: string, options: PlateToHtmlDocumentOptions = {}): string {
-  const title = options.title || "Document"
-  // Persisted font values are untrusted document data. Only emit a family
-  // from the bundled catalog; never interpolate arbitrary CSS into <style>.
-  const font = resolveFontFamily(options.fontFamily) ?? DEFAULT_FONT_FAMILY
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data: https: http:; media-src data: https: http:; base-uri 'none'; form-action 'none'">
-  <meta name="referrer" content="no-referrer">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${escapeHtml(title)}</title>
-  <style>
-    ${options.fontCss ?? ""}
-    body {
-      font-family: "${escapeHtml(font)}";
-      line-height: 1.6;
-      color: #1e293b;
-      max-width: 800px;
-      margin: 2rem auto;
-      padding: 0 1.5rem;
-    }
-    h1, h2, h3, h4, h5, h6 { color: #0f172a; margin-top: 1.5em; margin-bottom: 0.5em; font-weight: 600; }
-    p { margin: 0.75em 0; }
-    .slate-p, h1, h2, h3, h4, h5, h6 { white-space: pre-wrap; }
-    .slate-video video, .slate-audio audio, .slate-media_embed iframe { width: 100%; max-width: 100%; }
-    blockquote { border-left: 3px solid #3b82f6; padding-left: 1rem; margin: 1rem 0; color: #475569; background: #f8fafc; padding: 0.75rem 1rem; border-radius: 0 4px 4px 0; }
-    code { font-family: ui-monospace, monospace; background: #f1f5f9; padding: 0.2em 0.4em; border-radius: 4px; font-size: 0.9em; }
-    pre code { background: none; padding: 0; }
-    pre { background: #0f172a; color: #f8fafc; padding: 1rem; border-radius: 6px; overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
-    th, td { border: 1px solid #e2e8f0; padding: 0.5rem 0.75rem; text-align: left; }
-    th { background: #f8fafc; font-weight: 600; }
-    img { max-width: 100%; height: auto; border-radius: 4px; }
-    svg { max-width: 100%; height: auto; }
-    figcaption { white-space: pre-wrap; }
-    .hljs-keyword, .hljs-selector-tag, .hljs-built_in { color: #c792ea; }
-    .hljs-string, .hljs-attr { color: #c3e88d; }
-    .hljs-number, .hljs-literal { color: #f78c6c; }
-    .hljs-comment { color: #90a4ae; }
-    .hljs-title { color: #82aaff; }
-    hr { border: none; border-top: 1px solid #e2e8f0; margin: 2rem 0; }
-    a { color: #2563eb; text-decoration: underline; }
-  </style>
-</head>
-<body>
-${bodyHtml}
-</body>
-</html>`
 }
 
 /** HTML → Plate value, deserialized against the kit's plugin configuration. */

@@ -13,7 +13,7 @@ export function MediaEmbedElementStatic(props: SlateElementProps) {
       <figure className="m-0 max-w-full">
         {url && <iframe className="w-full border-0" src={url} title="Embedded media" />}
         {url && (
-          <p>
+          <p className="ul-embed-link">
             <a href={url} rel="noopener noreferrer" target="_blank">Open embedded media</a>
             {": "}{url}
           </p>

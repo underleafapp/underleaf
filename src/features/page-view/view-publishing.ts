@@ -10,6 +10,9 @@ import type { PublishingSettings } from '@underleaf/document-core/schema';
  */
 export const ViewPublishingContext = createContext<PublishingSettings | null>(null);
 
+/** True during static HTML/DOCX export so renderers use the exported document's own palette. */
+export const StaticExportContext = createContext<boolean>(false);
+
 /** The settings to draw a block with: the canvas's view of the document, or the document's own. */
 export function useViewPublishing(): PublishingSettings {
   const own = useDocumentStore((state) => state.publishing);
@@ -28,8 +31,9 @@ function lift(color: string, bg: string, ink: string): string {
 /** Chart series on the screen's dark page: all lifted as the accent (the first series) is, or one stands out. */
 export function useViewChartPalette(publishing: PublishingSettings): readonly string[] {
   const own = useDocumentStore((state) => state.publishing);
+  const isExport = useContext(StaticExportContext);
   const theme = resolveTheme(publishing);
-  if (!theme.dark || resolveTheme(own).dark) return theme.chart;
+  if (isExport || !theme.dark || resolveTheme(own).dark) return theme.chart;
   return theme.chart.map((color) => lift(color, theme.bg, theme.ink));
 }
 

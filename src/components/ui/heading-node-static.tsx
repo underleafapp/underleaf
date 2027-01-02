@@ -4,6 +4,8 @@ import type { SlateElementProps } from 'platejs/static';
 
 import { type VariantProps, cva } from 'class-variance-authority';
 import { SlateElement } from 'platejs/static';
+import { numberingFor } from '@/editor/features/references/numbering';
+import { useViewPublishing } from '@/features/page-view/view-publishing';
 
 const headingVariants = cva('relative mb-1', {
   variants: {
@@ -23,6 +25,11 @@ export function HeadingElementStatic({
   ...props
 }: SlateElementProps & VariantProps<typeof headingVariants>) {
   const id = props.element.id as string | undefined;
+  const publishing = useViewPublishing();
+  const depth = publishing.headingNumbering ? publishing.headingNumbering.split('.').length : 0;
+  const number = depth > 0 && Number(variant!.slice(1)) <= depth && props.editor
+    ? numberingFor(props.editor.children, publishing).headingNumbers.get(props.element)
+    : undefined;
 
   return (
     <SlateElement
@@ -33,6 +40,7 @@ export function HeadingElementStatic({
     >
       {/* Bookmark anchor for DOCX TOC internal links */}
       {id && <span id={id} />}
+      {number && <span className="ul-heading-number">{number}</span>}
       {props.children}
     </SlateElement>
   );

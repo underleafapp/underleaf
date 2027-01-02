@@ -355,10 +355,114 @@ describe('Browser audit HTML regressions', () => {
   });
 });
 
-it('B44: syntax token colors are retained in standalone HTML', async () => {
-  const html = wrapHtmlDocument(await plateToHtml([{ id: 'code', type: 'code_block', lang: 'js', children: [{ type: 'code_line', children: [{ text: 'const answer = 42;' }] }] }] as any));
-  expect(html).toContain('hljs-keyword');
-  expect(html).toContain('.hljs-keyword, .hljs-selector-tag, .hljs-built_in { color: #c792ea; }');
+it('B44: syntax token colors adapt to light and dark themes in standalone HTML', async () => {
+  const codeHtml = await plateToHtml([{ id: 'code', type: 'code_block', lang: 'js', children: [{ type: 'code_line', children: [{ text: 'const answer = 42;' }] }] }] as any)
+  expect(codeHtml).toContain('hljs-keyword')
+  expect(codeHtml).toContain('ul-code-wrap')
+  expect(codeHtml).toContain('ul-code-lang')
+  const light = wrapHtmlDocument(codeHtml)
+  expect(light).toContain('.hljs-keyword')
+  expect(light).toContain('color: #cf222e')
+  expect(light).toContain('.hljs-addition')
+  expect(light).toContain('.hljs-deletion')
+  const dark = wrapHtmlDocument(codeHtml, { publishing: { style: { surface: 'charcoal' } } })
+  expect(dark).toContain('data-theme="dark"')
+  expect(dark).toContain('color: #ff7b72')
+});
+
+describe('HTML export visual fidelity', () => {
+  it('renders Mermaid diagrams as themed inline SVGs and falls back to source on invalid syntax', async () => {
+    const html = await plateToHtml([
+      { id: 'diag', type: 'mermaid', source: 'graph TD\n  A[Start] --> B[End]', caption: 'Flow', children: [{ text: '' }] },
+      { id: 'bad', type: 'mermaid', source: 'not valid mermaid {{{', children: [{ text: '' }] },
+    ] as any, { publishing: { theme: 'report', style: { accent: '#0f766e' } } })
+    const doc = new DOMParser().parseFromString(html, 'text/html')
+    const diagram = doc.querySelector('[data-block-id="diag"]')!
+    expect(diagram.querySelector('figure.ul-diagram svg')).not.toBeNull()
+    expect(diagram.querySelector('figcaption')?.textContent).toBe('Flow')
+    expect(diagram.querySelector('svg')?.outerHTML).toContain('#0f766e')
+    const fallback = doc.querySelector('[data-block-id="bad"]')!
+    expect(fallback.querySelector('pre')?.textContent).toContain('not valid mermaid')
+  })
+
+  it('preserves callout border, variant, and dark-mode overrides without breaking custom backgrounds', async () => {
+    const html = await plateToHtml([
+      { id: 'c1', type: 'callout', variant: 'warning', children: [{ type: 'p', children: [{ text: 'Careful' }] }] },
+      { id: 'c2', type: 'callout', backgroundColor: '#112233', children: [{ type: 'p', children: [{ text: 'Custom' }] }] },
+    ] as any)
+    const doc = new DOMParser().parseFromString(html, 'text/html')
+    const c1 = doc.querySelector('[data-block-id="c1"]')!
+    expect(c1.getAttribute('role')).toBe('note')
+    expect(c1.getAttribute('data-callout-variant')).toBe('warning')
+    expect(c1.getAttribute('style')).toContain('border-left')
+    expect(c1.hasAttribute('data-custom-bg')).toBe(false)
+    const c2 = doc.querySelector('[data-block-id="c2"]')!
+    expect(c2.getAttribute('data-custom-bg')).toBe('true')
+    const dark = wrapHtmlDocument(html, { publishing: { style: { surface: 'midnight' } } })
+    expect(dark).toContain('[data-callout-variant="warning"]:not([data-custom-bg])')
+  })
+
+  it('aligns top-level todo items cleanly without negative margin clipping', async () => {
+    const html = await plateToHtml([
+      { id: 't0', type: 'p', listStyleType: 'todo', indent: 0, checked: false, children: [{ text: 'Zero indent' }] },
+      { id: 't1', type: 'p', listStyleType: 'todo', checked: true, children: [{ text: 'Default indent' }] },
+    ] as any)
+    const doc = new DOMParser().parseFromString(html, 'text/html')
+    const [zeroCheck, defaultCheck] = Array.from(doc.querySelectorAll('.ul-todo-check')) as HTMLElement[]
+    expect(zeroCheck?.style.marginLeft).toBe('')
+    expect(defaultCheck?.style.marginLeft).toBe('-24px')
+  })
+
+  it('numbers headings and styles TOC and bibliography from publishing settings', async () => {
+    const html = await plateToHtml([
+      { id: 'toc', type: 'toc', title: 'Contents', style: 'minimal', children: [{ text: '' }] },
+      { id: 'h1', type: 'h1', children: [{ text: 'Intro' }] },
+      { id: 'p', type: 'p', children: [{ text: 'See ' }, { id: 'cite', type: 'cite', keys: ['k1'], children: [{ text: '' }] }] },
+      { id: 'bib', type: 'bibliography', style: 'ieee', entries: [{ key: 'k1', type: 'book', title: 'Design', authors: ['Lee, Kim'], year: 2024 }], children: [{ text: '' }] },
+    ] as any, { publishing: { headingNumbering: '1.1' } })
+    const doc = new DOMParser().parseFromString(html, 'text/html')
+    expect(doc.querySelector('[data-block-id="h1"] .ul-heading-number')?.textContent).toBe('1')
+    expect(doc.querySelector('.ul-toc.ul-toc-style-minimal .ul-toc-title')?.textContent).toBe('Contents')
+    expect(doc.querySelector('.ul-toc-number')?.textContent).toBe('1')
+    expect(doc.querySelector('.ul-bibliography-title')?.textContent).toBe('References')
+    expect(doc.querySelector('.ul-bib.ul-bib-numeric .ul-bib-item')).not.toBeNull()
+  })
+
+  it('marks hand-styled tables with data-styled and leaves plain tables themeable', async () => {
+    const html = await plateToHtml([
+      { id: 'plain', type: 'table', children: [{ id: 'r1', type: 'tr', children: [{ id: 'c1', type: 'td', children: [{ type: 'p', children: [{ text: 'A' }] }] }] }] },
+      { id: 'styled', type: 'table', children: [{ id: 'r2', type: 'tr', children: [{ id: 'c2', type: 'td', background: '#fef3c7', children: [{ type: 'p', children: [{ text: 'B' }] }] }] }] },
+    ] as any)
+    const doc = new DOMParser().parseFromString(html, 'text/html')
+    expect(doc.querySelector('[data-block-id="plain"] table')?.hasAttribute('data-styled')).toBe(false)
+    expect(doc.querySelector('[data-block-id="styled"] table')?.getAttribute('data-styled')).toBe('true')
+  })
+
+  it('emits full-bleed cover print CSS, inherits cover title color, and keeps strict zero-JS CSP', () => {
+    const html = wrapHtmlDocument('<p>Body</p>', {
+      title: 'Deck',
+      author: 'Grace <Hopper>',
+      description: 'Notes & findings',
+      publishing: {
+        coverPage: { enabled: true },
+        coverFullBleed: true,
+        coverBackground: '#16181d',
+        pageSize: 'A4',
+        header: true,
+        footer: true,
+        footerText: 'Confidential',
+      },
+      hasCover: true,
+    })
+    expect(html).toContain("default-src 'none'; style-src 'unsafe-inline'; font-src data:")
+    expect(html).not.toContain('<script')
+    expect(html).toContain('@page cover { margin: 0; }')
+    expect(html).toContain('.ul-cover .ul-cover-title { color: inherit; }')
+    expect(html).toContain('content: "Confidential"')
+    expect(html).toContain('Grace &lt;Hopper&gt;')
+    expect(html).toContain('Notes &amp; findings')
+    expect(html).toContain('.ul-toc-level-2, .ul-toc-level-3, .ul-toc-level-4, .ul-toc-level-5, .ul-toc-level-6 { padding-left: 0; }')
+  })
 });
 
 describe('second browser audit HTML regressions', () => {

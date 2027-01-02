@@ -63,6 +63,7 @@ describe("createExportJob", () => {
     const fetchImage = vi.spyOn(globalThis, "fetch").mockResolvedValue({
       ok: true,
       blob: async () => new Blob([bytes], { type: "image/png" }),
+      arrayBuffer: async () => bytes.buffer,
     } as Response)
     try {
       const result = await createExportJob({
@@ -77,13 +78,65 @@ describe("createExportJob", () => {
       expect(parsed.querySelector("h1")?.textContent).toBe("Quarterly report")
       expect(parsed.querySelector("strong")?.textContent).toBe("bold café")
       expect(parsed.querySelector("img")?.getAttribute("src")).toBe(`data:image/png;base64,${png}`)
-      expect(fetchImage).toHaveBeenCalledTimes(1)
+      // Non-font bytes returned for /fonts/* must never be embedded as @font-face.
+      expect(html).not.toContain("data:font/")
+      const imageCalls = fetchImage.mock.calls.filter(([url]) => String(url).includes("Report.assets/chart.png"))
+      expect(imageCalls).toHaveLength(1)
     } finally {
       fetchImage.mockRestore()
     }
   }, 15_000)
 
-  it("produces an Office Open XML package for Word and Google Docs", async () => {
+  it("embeds only the document's valid font files, theme tokens, cover, and metadata in HTML", async () => {
+    const otfBytes = new Uint8Array([0x4f, 0x54, 0x54, 0x4f, 0x00, 0x01]) // "OTTO" magic header
+    const fetchAsset = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const target = String(url)
+      if (target.startsWith("/fonts/")) {
+        return { ok: true, arrayBuffer: async () => otfBytes.buffer.slice(0) } as Response
+      }
+      throw new Error(`Unexpected fetch: ${target}`)
+    })
+    try {
+      const result = await createExportJob({
+        format: "html",
+        title: "Annual Review",
+        value: [
+          { id: "h", type: "h1", children: [{ text: "Overview" }] },
+          { id: "eq", type: "equation", texExpression: "E=mc^2", children: [{ text: "" }] },
+        ],
+        publishing: {
+          theme: "report",
+          style: { surface: "charcoal", accent: "#38bdf8" },
+          columns: 2,
+          coverPage: { enabled: true, title: "Annual Review", author: "Ada Lovelace", subject: "Summary" },
+          frontMatter: { abstract: "Executive summary text." },
+          watermark: "DRAFT",
+        },
+      })
+      const html = await readBlob(result.blob)
+      const parsed = new DOMParser().parseFromString(html, "text/html")
+      expect(parsed.documentElement.getAttribute("data-theme")).toBe("dark")
+      expect(parsed.querySelector('meta[name="color-scheme"]')?.getAttribute("content")).toBe("dark")
+      expect(parsed.querySelector('meta[name="author"]')?.getAttribute("content")).toBe("Ada Lovelace")
+      expect(parsed.querySelector('meta[name="description"]')?.getAttribute("content")).toBe("Executive summary text.")
+      expect(html).toContain("font-src data:")
+      expect(html).toContain("data:font/otf;base64,")
+      expect(html).toContain("Latin Modern Math")
+      expect(html).toContain("ul-watermark")
+      // Cover page stays outside .ul-body so two-column flow never wraps it.
+      const cover = parsed.querySelector(".ul-cover")
+      expect(cover).not.toBeNull()
+      expect(cover?.closest(".ul-body")).toBeNull()
+      const fetchedPaths = fetchAsset.mock.calls.map(([url]) => String(url))
+      expect(fetchedPaths.some((p) => p.includes("latinmodern-math.otf"))).toBe(true)
+      // No code/terminal/kbd nodes in the document, so no mono font is embedded.
+      expect(fetchedPaths.some((p) => p.includes("mono"))).toBe(false)
+    } finally {
+      fetchAsset.mockRestore()
+    }
+  }, 15_000)
+
+    it("produces an Office Open XML package for Word and Google Docs", async () => {
     const result = await createExportJob({
       format: "docx",
       title: "Report",
