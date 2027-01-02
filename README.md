@@ -18,7 +18,7 @@ Underleaf is a document editor for macOS, Windows and Linux. You write in it lik
 - **Your own agent.** Run Claude, Codex, Antigravity or OpenCode in the side panel under your own account, or connect any agent that speaks MCP. Its changes are marked on the page for you to keep or undo.
 - **Local files.** Writing needs no account. When a file changes outside the editor, the changes are merged block by block.
 - **Share links.** Publish a read-only copy that anyone can open in a browser. This is the only part that asks you to sign in.
-- **Exports.** PDF, Word, Markdown, HTML and plain text, or a portable `.uleaf` file with its images.
+- **Exports.** PDF, Markdown, HTML and plain text, or a portable `.uleaf` file with its images.
 
 ## Install
 

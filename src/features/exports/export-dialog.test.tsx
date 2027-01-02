@@ -84,8 +84,8 @@ describe('ExportDialog', () => {
 
   it('says what another format keeps and leaves out', async () => {
     renderDialog()
-    await userEvent.setup().click(screen.getByRole('radio', { name: 'Word (.docx)' }))
-    expect(screen.getByText('Equations become LaTeX text')).toBeInTheDocument()
+    await userEvent.setup().click(screen.getByRole('radio', { name: 'Markdown' }))
+    expect(screen.getByText('Fonts, colors and page layout')).toBeInTheDocument()
   })
 
   it('saves the PDF once the preview is ready', async () => {
@@ -112,7 +112,7 @@ describe('ExportDialog', () => {
   it('offers PDF, editable downloads and the Underleaf file', () => {
     renderDialog()
     expect(screen.getAllByRole('radio').map((radio) => (radio as HTMLInputElement).value))
-      .toEqual(['pdf', 'docx', 'markdown', 'html', 'text', 'underleaf'])
+      .toEqual(['pdf', 'markdown', 'html', 'text', 'underleaf'])
   })
 
   it('downloads the current editor content when plain text is selected', async () => {

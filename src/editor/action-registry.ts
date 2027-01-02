@@ -36,7 +36,7 @@ export const EDITOR_ACTIONS = {
     id: 'editor.export',
     label: 'Export document',
     description: 'Download a copy in another format',
-    keywords: ['export', 'download', 'pdf', 'word', 'docx', 'google docs', 'markdown', 'html', 'plain text', 'print', 'save'],
+    keywords: ['export', 'download', 'pdf', 'markdown', 'html', 'plain text', 'print', 'save'],
   },
   focusEditor: {
     id: 'editor.focus',

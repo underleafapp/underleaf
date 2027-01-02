@@ -1,7 +1,6 @@
 import {
   BracketsCurlyIcon,
   FileCodeIcon,
-  FileTextIcon,
   TextTIcon,
   BooksIcon,
   FilePdfIcon,
@@ -15,7 +14,6 @@ import { cn } from "@/lib/utils"
 
 const INPUTS = [
   { icon: FileCodeIcon, label: "Markdown" },
-  { icon: FileTextIcon, label: "Word" },
   { icon: UploadSimpleIcon, label: "Images" },
   { icon: BooksIcon, label: "BibTeX" },
   { icon: LeafIcon, label: "Underleaf file" },
@@ -23,7 +21,6 @@ const INPUTS = [
 
 const OUTPUTS = [
   { icon: FilePdfIcon, label: "PDF" },
-  { icon: FileTextIcon, label: "Word" },
   { icon: FileCodeIcon, label: "Markdown" },
   { icon: BracketsCurlyIcon, label: "HTML" },
   { icon: TextTIcon, label: "Plain text" },

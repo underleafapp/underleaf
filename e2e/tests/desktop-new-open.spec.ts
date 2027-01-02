@@ -79,7 +79,7 @@ test("File > New opens the launcher chooser over an existing launcher, and Open 
     }).__openDialogCall)
     expect(call?.ownerUrl).toContain("/live/")
     expect(call?.title).toBe("Open a document")
-    expect(call?.extensions).toEqual(["uleaf", "underleaf", "md", "markdown", "docx"])
+    expect(call?.extensions).toEqual(["uleaf", "underleaf", "md", "markdown"])
   } finally {
     await electron.app.evaluate(() => (globalThis as unknown as { __restoreOpenDialog?: () => void }).__restoreOpenDialog?.())
     if (opened && !opened.isClosed()) await opened.close()

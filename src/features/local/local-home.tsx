@@ -18,7 +18,7 @@ import { confirmAction } from "@/lib/native-ui"
 
 /**
  * The app's home screen: every document in the library, newest first, plus
- * the trash. Underleaf, Markdown and Word files come in; documents go out as `.uleaf`.
+ * the trash. Underleaf and Markdown files come in; documents go out as `.uleaf`.
  */
 export function LocalHome() {
   const navigate = useNavigate()
@@ -104,7 +104,7 @@ export function LocalHome() {
   const open = (document: LocalDocument) => run(document.path, async () => go((await openLocalDocument(document.path)).url))
   const importFiles = (files: FileList | File[]) => run("import", async () => {
     const chosen = [...files].filter((candidate) => isImportable(candidate.name))
-    if (chosen.length === 0) { toast.error("Choose an Underleaf, Markdown or Word (.docx) file."); return }
+    if (chosen.length === 0) { toast.error("Choose an Underleaf or Markdown file."); return }
     let last: string | undefined
     const failed: string[] = []
     // One file that can't be read doesn't stop the rest.

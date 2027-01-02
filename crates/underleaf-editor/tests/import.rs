@@ -63,6 +63,7 @@ fn item(list: u8, level: u8, words: &str) -> String {
 }
 
 #[test]
+#[ignore = "Word (.docx) import is temporarily disabled"]
 fn a_word_document_keeps_its_structure() {
     let dir = tempfile::tempdir().unwrap();
     let body = [
@@ -115,6 +116,7 @@ fn a_word_document_keeps_its_structure() {
 }
 
 #[test]
+#[ignore = "Word (.docx) import is temporarily disabled"]
 fn a_word_table_keeps_its_header_and_merged_cells() {
     let dir = tempfile::tempdir().unwrap();
     let cell = |properties: &str, words: &str| format!("<w:tc><w:tcPr>{properties}</w:tcPr><w:p><w:r><w:t>{words}</w:t></w:r></w:p></w:tc>");
@@ -147,7 +149,8 @@ fn a_file_that_is_not_what_it_says_is_refused_and_nothing_is_written() {
     for (bytes, name) in [(&b"plain text"[..], "x.docx"), (b"PK\x03\x04 broken", "x.docx"), (b"\xff\xfe\x00", "x.md"), (b"anything", "x.doc"), (b"text", "x.uleaf")] {
         assert!(library.import(bytes, name, None).is_err(), "{name}");
     }
-    assert!(library.import(&docx("<w:p><w:r></w:p>", &[]), "x.docx", None).unwrap_err().contains("damaged"));
+    assert!(library.import(&docx("<w:p><w:r></w:p>", &[]), "x.docx", None).unwrap_err().contains("temporarily disabled"));
+    assert!(library.import(&docx("<w:p><w:r><w:t>Hello</w:t></w:r></w:p>", &[]), "unnamed", None).unwrap_err().contains("temporarily disabled"));
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
 }
 
@@ -175,6 +178,7 @@ fn markdown_comes_in_with_the_pictures_beside_it() {
 }
 
 #[test]
+#[ignore = "Word (.docx) import is temporarily disabled"]
 fn a_linked_picture_or_equation_is_kept() {
     let dir = tempfile::tempdir().unwrap();
     let body = r#"<w:p><w:hyperlink r:id="rId1"><w:r><w:t xml:space="preserve">see </w:t></w:r><m:oMath><m:r><m:t>x</m:t></m:r></m:oMath><w:r><w:t> here</w:t></w:r></w:hyperlink></w:p><w:p><w:hyperlink r:id="rId1"><w:r><w:drawing><wp:inline><a:blip r:embed="rId2"/></wp:inline></w:drawing></w:r></w:hyperlink></w:p>"#;

@@ -1,7 +1,7 @@
 import type { Value } from "platejs"
 import type { UnderleafDocument } from "@underleaf/document-core/schema"
 
-export type ExportJobFormat = "markdown" | "underleaf" | "html" | "text" | "docx"
+export type ExportJobFormat = "markdown" | "underleaf" | "html" | "text"
 
 export interface ExportJobRequest {
   format: ExportJobFormat
@@ -76,14 +76,6 @@ export async function createExportJob(request: ExportJobRequest): Promise<Export
         fontCss,
       })
       return textFile(html, `${stem}.html`, "text/html;charset=utf-8")
-    }
-    case "docx": {
-      const { embedExportImages } = await import("./export-images")
-      const { editableHtml, resolveExportValue } = await import("./editable-html")
-      const value = resolveExportValue(documentContent(request.value), request.publishing, request.variables)
-      const body = await editableHtml(request.title, await embedExportImages(value), request.publishing)
-      const { exportDocx } = await import("./docx")
-      return { blob: await exportDocx(body, request.title, request.publishing), filename: `${stem}.docx` }
     }
     case "underleaf": {
       const doc: UnderleafDocument = {

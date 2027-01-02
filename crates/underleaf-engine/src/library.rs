@@ -118,7 +118,7 @@ pub fn delete(sessions: &Sessions, path: String) -> Result<Value, String> {
     library()?.delete(&path).map(|()| json!({ "deleted": true }))
 }
 
-/// Adds a copy of a document (Underleaf, Markdown or Word, told by `name`) to the library.
+/// Adds a copy of a document (Underleaf or Markdown, told by `name`) to the library.
 pub fn import(bytes: Vec<u8>, name: &str, folder: Option<&Path>) -> Result<Value, String> {
     let library = library()?;
     let path = library.import(&bytes, name, folder)?;

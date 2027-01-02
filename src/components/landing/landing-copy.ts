@@ -32,13 +32,13 @@ export const FAQ_ITEMS: ReadonlyArray<{ value: string; question: string; answer:
     value: "export",
     question: "What formats can I export?",
     answer:
-      "A PDF that matches the page, Word, Markdown, HTML and plain text. Or the Underleaf file itself, images included, to open on another computer.",
+      "A PDF that matches the page, Markdown, HTML and plain text. Or the Underleaf file itself, images included, to open on another computer.",
   },
   {
     value: "import",
     question: "Can I bring in what I’ve already written?",
     answer:
-      "Yes. Import a Word or Markdown file and it becomes an Underleaf document, or paste Markdown straight onto the page. You can also drop in images, a BibTeX library, or an Underleaf file from another computer.",
+      "Yes. Import a Markdown file and it becomes an Underleaf document, or paste Markdown straight onto the page. You can also drop in images, a BibTeX library, or an Underleaf file from another computer.",
   },
   {
     value: "platforms",
@@ -83,7 +83,7 @@ export const FEATURES = {
   history: { label: "History", title: "Go back to earlier versions.", body: "Open History to see what changed and restore a saved version." },
   look: { label: "Look", title: "Change the whole look at once.", body: "Pick a typeface, a color and a layout in the side panel, and every page follows." },
   pdf: { label: "PDF", title: "The page on screen is the PDF.", body: "The editor and the PDF come from the same layout, so what you see is exactly what prints." },
-  files: { label: "Files", title: "Bring it in, take it out.", body: "Import Word and Markdown, drop in images, add a BibTeX library. Take out a PDF, Word, Markdown, HTML or plain text, or the file itself with its images." },
+  files: { label: "Files", title: "Bring it in, take it out.", body: "Import Markdown, drop in images, add a BibTeX library. Take out a PDF, Markdown, HTML or plain text, or the file itself with its images." },
 } as const
 
 /** The desktop app section: where every document lives. */

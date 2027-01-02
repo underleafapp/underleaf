@@ -216,7 +216,7 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
             <EmptyState icon={trashView ? <TrashIcon className="size-7 text-muted-foreground" /> : searching ? <MagnifyingGlassIcon className="size-7 text-muted-foreground" /> : <FileTextIcon className="size-7 text-muted-foreground" />} title={trashView && !searching ? "The trash is empty" : searching ? "No documents match" : "No documents yet"}>
               {!trashView && !searching ? (
                 <>
-                  <p className="mt-1 text-ui text-muted-foreground">Make your first one, or drop a Markdown or Word file here.</p>
+                  <p className="mt-1 text-ui text-muted-foreground">Make your first one, or drop a Markdown file here.</p>
                   <Button variant="brand" size="sm" className="mt-4" disabled={!idle} onClick={onCreate}><PlusIcon className="size-4" />New Document</Button>
                 </>
               ) : null}

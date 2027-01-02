@@ -8,7 +8,7 @@ export async function pickDocumentFile(owner: BrowserWindow | null, title: strin
   const options = {
     title,
     properties: ["openFile" as const],
-    filters: [{ name: "Underleaf, Markdown and Word documents", extensions: ["uleaf", "underleaf", "md", "markdown", "docx"] }],
+    filters: [{ name: "Underleaf and Markdown documents", extensions: ["uleaf", "underleaf", "md", "markdown"] }],
   }
   const chosen = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options)
   return chosen.canceled ? undefined : chosen.filePaths[0]

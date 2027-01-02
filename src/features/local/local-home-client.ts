@@ -70,8 +70,8 @@ export const trashLocalDocument = async (path: string): Promise<{ trashed: boole
 export const restoreLocalDocument = async (path: string): Promise<{ restored: boolean }> => library().restore(path)
 export const deleteLocalDocument = async (path: string): Promise<{ deleted: boolean }> => library().delete(path)
 
-/** The files Import takes: Underleaf's own, Markdown and Word. */
-export const IMPORTABLE = [".uleaf", ".underleaf", ".md", ".markdown", ".docx"]
+/** The files Import takes: Underleaf's own and Markdown. */
+export const IMPORTABLE = [".uleaf", ".underleaf", ".md", ".markdown"]
 
 export function isImportable(name: string): boolean {
   return IMPORTABLE.some((extension) => name.toLowerCase().endsWith(extension))

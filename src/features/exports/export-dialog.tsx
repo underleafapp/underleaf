@@ -41,7 +41,6 @@ export type ExportFormat = 'pdf' | ExportJobFormat;
 
 const FORMATS = [
   { value: 'pdf', label: 'PDF', action: 'Export PDF…' },
-  { value: 'docx', label: 'Word (.docx)', action: 'Export Word File' },
   { value: 'markdown', label: 'Markdown', action: 'Export Markdown' },
   { value: 'html', label: 'HTML', action: 'Export HTML' },
   { value: 'text', label: 'Plain text', action: 'Export Text' },

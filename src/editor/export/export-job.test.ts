@@ -136,22 +136,6 @@ describe("createExportJob", () => {
     }
   }, 15_000)
 
-    it("produces an Office Open XML package for Word and Google Docs", async () => {
-    const result = await createExportJob({
-      format: "docx",
-      title: "Report",
-      value: [...value, { id: "picture", type: "img", url: `data:image/png;base64,${png}`, children: [{ text: "" }] }],
-    })
-
-    expect(result.filename).toBe("Report.docx")
-    expect(result.blob.type).toBe("application/vnd.openxmlformats-officedocument.wordprocessingml.document")
-    const contents = await readBlob(result.blob)
-    expect(contents.startsWith("PK")).toBe(true)
-    expect(contents).toContain("word/document.xml")
-    expect(contents).toContain("word/media/")
-    expect(contents).toContain("Quarterly report")
-  }, 15_000)
-
   it("serializes a canonical V2 Underleaf document without React", async () => {
     const result = await createExportJob({
       format: "underleaf",

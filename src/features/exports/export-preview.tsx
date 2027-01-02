@@ -76,11 +76,6 @@ export function PdfPages({ rendered, loading }: { rendered: RenderedPdf | null; 
 }
 
 const NOTES: Record<ExportJobFormat, { about: string; keeps: string[]; loses: string[] }> = {
-  docx: {
-    about: 'Opens and edits in Microsoft Word, Pages and Google Docs.',
-    keeps: ['Headings, lists, tables, links and pictures', 'The body font, paper size and margins', 'Page breaks you added'],
-    loses: ['Charts and diagrams become pictures', 'Equations become LaTeX text', 'Headers, footers and the watermark'],
-  },
   markdown: {
     about: 'Text and structure, for agents and Markdown editors.',
     keeps: ['Headings, lists, tables, links and equations', 'Citations and references', 'Charts and diagrams, as their data', 'Pictures, inside the file'],
@@ -110,7 +105,7 @@ export function ExportNotes({ id, format }: { id: string; format: ExportJobForma
     <div id={id} className="flex flex-col gap-5 overflow-y-auto p-6 text-ui">
       <p>{about}</p>
       <NoteList title="Keeps" notes={keeps} />
-      <NoteList title={format === 'docx' ? 'Changes or loses' : 'Leaves out'} notes={loses} />
+      <NoteList title="Leaves out" notes={loses} />
     </div>
   );
 }

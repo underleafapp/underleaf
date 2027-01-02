@@ -223,15 +223,15 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Exporting a document",
         content: [
-          { type: "p", text: "Choose Word (.docx) in Export to download an editable file for Microsoft Word or Google Docs. You can also download Markdown, HTML or plain text." },
+          { type: "p", text: "Export also downloads Markdown, HTML or plain text." },
           { type: "p", text: "Export prints the document as a PDF on your computer. The editor lays out the pages exactly as print does, so the PDF matches the screen: page breaks, headers and footers, numbering and all. Cmd+Shift+E opens the export too. Cmd+P opens your computer's print dialog with the same pages." },
           { type: "p", text: "Agents make the same PDF without the editor: underleaf export paper.underleaf on the command line, or the MCP tool underleaf_document with the action export_pdf. Neither opens a window, and the app can stay open meanwhile." },
         ],
       },
       {
-        heading: "Importing Word and Markdown",
+        heading: "Importing Markdown",
         content: [
-          { type: "p", text: "Choose Import on the home screen or in the File menu, or drop a file on the home screen. A Word document (.docx) keeps its headings, lists, tables, pictures, links, footnotes and equations; its fonts and colors give way to the document's own look. A Markdown file brings the pictures beside it. Import makes a copy, so the original file is not changed." },
+          { type: "p", text: "Choose Import on the home screen or in the File menu, or drop a file on the home screen. A Markdown file brings the pictures beside it. Import makes a copy, so the original file is not changed." },
         ],
       },
       {
@@ -243,7 +243,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Moving to another computer",
         content: [
-          { type: "p", text: "Export can also save a .uleaf file: the document with its images in one file. Open it in Underleaf on another computer, or import it from the home screen, which also takes Word (.docx) and Markdown files. To move the original, copy the .underleaf file and its .assets folder together. Copy the hidden history folder too if you want to keep its versions." },
+          { type: "p", text: "Export can also save a .uleaf file: the document with its images in one file. Open it in Underleaf on another computer, or import it from the home screen, which also takes Markdown files. To move the original, copy the .underleaf file and its .assets folder together. Copy the hidden history folder too if you want to keep its versions." },
         ],
       },
     ],

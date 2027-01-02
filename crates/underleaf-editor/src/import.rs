@@ -1,4 +1,5 @@
-//! Bringing documents into the library: Underleaf's own files, Markdown and Word (`.docx`).
+//! Bringing documents into the library: Underleaf's own files and Markdown.
+//! Word (`.docx`) import is temporarily disabled.
 
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
@@ -13,11 +14,13 @@ use underleaf_store::history::iso;
 use underleaf_store::library::{import_document, write_unique};
 use underleaf_store::uleaf::{write_imported_document, Imported, MAX_IMAGE_BYTES};
 
-use crate::docx::{is_docx, picture_extension, read_docx};
+use crate::docx::{is_docx, picture_extension};
 use crate::library::sane_markdown;
 
 /// What a person can choose to import, by file extension.
-pub const IMPORTABLE: [&str; 5] = ["underleaf", "uleaf", "md", "markdown", "docx"];
+pub const IMPORTABLE: [&str; 4] = ["underleaf", "uleaf", "md", "markdown"];
+
+const DOCX_DISABLED: &str = "Word (.docx) import is temporarily disabled.";
 
 /// A copy of a file as a new document in `root`. `name` is the file's name: it says what kind of file this is and
 /// titles a document that names itself nowhere. Pictures a Markdown file refers to are read from `folder`.
@@ -27,10 +30,10 @@ pub fn import_file(root: &Path, bytes: &[u8], name: &str, folder: Option<&Path>)
     let stem = file.file_stem().map(|s| s.to_string_lossy().trim().to_string()).filter(|s| !s.is_empty()).unwrap_or_else(|| "Untitled".into());
     let imported = match extension.as_str() {
         "md" | "markdown" => from_markdown(bytes, &stem, folder)?,
-        "docx" => from_word(bytes, &stem)?,
-        "doc" => return Err("Older .doc files can't be imported. Save it as .docx in Word first.".into()),
+        "docx" => return Err(DOCX_DISABLED.into()),
+        "doc" => return Err("Older .doc files can't be imported.".into()),
         // No name, or one that says nothing: the bytes tell.
-        _ if is_docx(bytes) => from_word(bytes, &stem)?,
+        _ if is_docx(bytes) => return Err(DOCX_DISABLED.into()),
         _ => return import_document(root, bytes).map_err(|e| e.to_string()),
     };
     write_unique(root, "", &imported.document.title.clone(), |file| write_imported_document(file, &imported)).map_err(|e| e.to_string())
@@ -125,10 +128,4 @@ fn picture_beside(folder: &Path, url: &str) -> Option<PathBuf> {
         (file.starts_with(folder) && file.is_file()).then_some(file)
     };
     plain(url).or_else(|| plain(&underleaf_document::percent_decode(url)))
-}
-
-fn from_word(bytes: &[u8], stem: &str) -> Result<Imported, String> {
-    let read = read_docx(bytes)?;
-    let title = read.title.unwrap_or_else(|| stem.to_string());
-    Ok(Imported { document: document(&title, read.content, Map::new())?, assets: read.assets, chats: None })
 }
