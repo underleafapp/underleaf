@@ -137,6 +137,19 @@ describe("CommandMenu", () => {
     })
   })
 
+  it("toggles the palette when Ctrl+Shift+k is pressed inside the search input", async () => {
+    render(
+      <TestWrapper>
+        <div>Content</div>
+      </TestWrapper>,
+    )
+    const input = await openMenu()
+    fireEvent.keyDown(input, { key: "k", ctrlKey: true, shiftKey: true })
+    await waitFor(() => {
+      expect(screen.queryByPlaceholderText(/search/i)).toBeNull()
+    })
+  })
+
   it("removes registered commands when they are unregistered", async () => {
     const { rerender } = render(
       <TestWrapper>

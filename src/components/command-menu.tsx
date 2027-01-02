@@ -254,6 +254,7 @@ function CommandMenu({
       onOpenChange={setOpen}
       className="max-w-2xl overflow-hidden"
       filter={matchCommand}
+      vimBindings={false}
     >
       <div className="border-b border-border/70 bg-muted/20 px-1">
         <CommandInput ref={inputRef} value={query} onValueChange={setQuery} placeholder={searches.size > 0 ? "Search actions and this document…" : "Search actions…"} />
