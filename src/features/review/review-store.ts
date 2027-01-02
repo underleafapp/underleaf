@@ -23,12 +23,10 @@ interface ReviewState {
   /** The person put the review bar away to write; the changes stay marked. */
   hidden: boolean;
   busy: boolean;
-  /** Scrolls to each change as it is made. */
-  follow: boolean;
 }
 
 /** The one review of what agents changed: the marks on the page and the bar that keeps or undoes them. */
-export const useReviewStore = create<ReviewState>(() => ({ groups: [], originals: {}, items: [], at: 0, hidden: false, busy: false, follow: false }));
+export const useReviewStore = create<ReviewState>(() => ({ groups: [], originals: {}, items: [], at: 0, hidden: false, busy: false }));
 
 const { getState, setState } = useReviewStore;
 

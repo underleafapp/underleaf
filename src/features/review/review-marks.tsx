@@ -1,11 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useEditorRef, useEditorSelector } from 'platejs/react';
 
-import { jumpToBlock } from '@/features/block-jump/block-jump';
-import { onOutsideChange } from '@/features/desktop-editor/apply-outside';
 import { editorBridge, setDocumentBridge } from '@/features/local-agent/document-bridge';
 import { useLocalAgentStore } from '@/features/local-agent/local-agent-store';
-import { diffBlocks, type BlockNode } from '@/features/local-agent/turn-changes';
+import type { BlockNode } from '@/features/local-agent/turn-changes';
 import { changeStyles, showChanges } from './change-marks-kit';
 import { reviewItems } from './review-items';
 import { setReviewItems, useReviewStore } from './review-store';
@@ -44,12 +42,6 @@ export function ReviewMarks() {
     showChanges(editor, undefined);
     useReviewStore.setState({ groups: [], originals: {}, items: [], at: 0, hidden: false, submit: undefined });
   }, [editor]);
-
-  useEffect(() => onOutsideChange((change) => {
-    if (!useReviewStore.getState().follow) return;
-    const first = diffBlocks(change.before as readonly BlockNode[], change.after as readonly BlockNode[]).find((item) => item.kind !== 'removed');
-    if (first) requestAnimationFrame(() => jumpToBlock(first.id));
-  }), []);
 
   if (!blocks || before.size === 0) return null;
   const present = new Set(blocks.map((node) => node.id));

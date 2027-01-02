@@ -33,7 +33,6 @@ import { AgentMarkdown } from './agent-markdown';
 import { agentStepFailure, agentStepKind, agentStepLabel, unrecoveredFailures, type AgentStepKind } from './agent-step-label';
 import type { AgentStep, AgentTurn } from './local-agent-store';
 import { TurnReviewRow } from './turn-review';
-import { useReviewStore } from '@/features/review/review-store';
 
 const STEP_ICONS: Readonly<Record<AgentStepKind, Icon>> = {
   read: BookOpenTextIcon,
@@ -132,7 +131,7 @@ export function Reply({ turn, isLatest = false }: { turn: AgentTurn; isLatest?: 
   const lost = new Set(running ? [] : unrecoveredFailures(turn.items.flatMap((item) => (item.kind === 'step' ? [item.step] : []))));
   return (
     <Message align="start">
-      <MessageContent className="gap-2.5 px-0.5">
+      <MessageContent className="gap-2.5 p-0.5">
         {earlier > 0 && (
           <Button size="xs" variant="ghost"
             type="button"
@@ -326,7 +325,6 @@ function WorkingLine({ turn }: { turn: AgentTurn }) {
     return (
       <div className="-mt-1 flex items-center gap-1 pl-7 text-xs text-muted-foreground">
         <RollingText text={formatSeconds(elapsed)} />
-        <FollowButton />
       </div>
     );
   }
@@ -338,18 +336,7 @@ function WorkingLine({ turn }: { turn: AgentTurn }) {
       <span className="text-2xs text-ink-faint">
         <RollingText text={formatSeconds(elapsed)} />
       </span>
-      <FollowButton />
     </div>
-  );
-}
-
-/** Scrolls the page to each edit as Chipi makes it, while it is on. */
-function FollowButton() {
-  const follow = useReviewStore((state) => state.follow);
-  return (
-    <Button size="xs" variant="ghost" className="ml-auto" aria-pressed={follow} title="Scroll to each change as it is made" onClick={() => useReviewStore.setState({ follow: !follow })}>
-      Follow
-    </Button>
   );
 }
 
