@@ -205,7 +205,7 @@ export function InsertToolbarButton() {
                   e.currentTarget.closest('[data-insert-picker]')?.querySelector('button')?.click();
                 }
               }}
-              className="min-w-0 flex-1 bg-transparent text-ui ui-focus"
+              className="min-w-0 flex-1 bg-transparent text-ui outline-none"
             />
           </div>
           <div key={search} className="min-h-0 overflow-y-auto overscroll-contain pb-2">

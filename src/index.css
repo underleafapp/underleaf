@@ -347,12 +347,13 @@
   }
 }
 @utility ui-field {
-  @apply ui-focus;
+  outline: none;
   border-radius: var(--radius-md);
   background-color: var(--secondary);
   color: var(--foreground);
   transition: background-color 120ms ease-out;
   &:hover:not(:disabled), &:focus, &[aria-expanded="true"] { background-color: var(--fill-pressed); }
+  &:focus-visible { outline: 1px solid color-mix(in oklab, var(--ring) 50%, transparent); outline-offset: 0; }
   &:disabled { cursor: default; opacity: .4; }
   &[aria-invalid="true"] { outline: 1px solid var(--destructive); }
   @media (prefers-reduced-motion: reduce) { transition: none; }

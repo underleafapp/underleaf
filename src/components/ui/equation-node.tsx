@@ -222,7 +222,7 @@ const EquationPopoverContent = ({
     >
       <div className="flex gap-2">
         <EquationInput
-          className={cn('max-h-[50vh] grow resize-none p-2 text-sm', className)}
+          className={cn('ui-field max-h-[50vh] grow resize-none p-2 text-sm', className)}
           state={{ isInline, open, onClose }}
           autoFocus
           {...props}

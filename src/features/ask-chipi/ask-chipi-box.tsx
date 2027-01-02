@@ -61,7 +61,7 @@ export function AskChipiBox({ label = 'Ask Chipi', placeholder, sendLabel = 'Sen
             event.preventDefault();
             send();
           }}
-          className="field-sizing-content max-h-40 min-h-7 min-w-0 flex-1 resize-none bg-transparent py-1 text-sm leading-5 text-foreground ui-focus placeholder:text-muted-foreground"
+          className="field-sizing-content max-h-40 min-h-7 min-w-0 flex-1 resize-none bg-transparent py-1 text-sm leading-5 text-foreground outline-none placeholder:text-muted-foreground"
         />
         <Button
           type="submit"

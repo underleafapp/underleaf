@@ -97,7 +97,7 @@ export function FontSizeRow({ className }: { className?: string }) {
         </button>
         <input
           aria-label="Font size in points"
-          className="h-6 w-12 bg-transparent text-center tabular-nums ui-focus focus:bg-background"
+          className="h-6 w-12 bg-transparent text-center tabular-nums outline-none focus:bg-background"
           data-plate-focus="true"
           inputMode="decimal"
           type="text"

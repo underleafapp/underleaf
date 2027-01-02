@@ -98,7 +98,7 @@ export function QueueList({
                 value={text}
                 maxLength={LOCAL_AGENT_PROMPT_MAX}
                 aria-label="Edit the waiting request"
-                className="min-w-0 flex-1 bg-transparent text-xs text-foreground ui-focus"
+                className="min-w-0 flex-1 bg-transparent text-xs text-foreground outline-none"
                 onChange={(event) => setText(event.target.value)}
                 onBlur={() => commit(item.id)}
                 onKeyDown={(event) => {
