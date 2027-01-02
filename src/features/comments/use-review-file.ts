@@ -43,7 +43,7 @@ export function useReviewFile(path: string): { threads: Thread[]; error: string;
           if (!('unchanged' in data)) {
             stamp = data.version;
             setThreads(data.threads);
-            const originals = await readOriginals(data.groups, (request) => review(path, request));
+            const originals = await readOriginals(path, data.groups, (request) => review(path, request));
             if (stopped) return;
             useReviewStore.setState({ groups: data.groups, originals });
           }
@@ -92,15 +92,20 @@ export function useReviewFile(path: string): { threads: Thread[]; error: string;
 }
 
 /** How each group's blocks were before it, asked for once per write of the group. */
+const MAX_KNOWN = 200;
 const known = new Map<string, GroupOriginals>();
-async function readOriginals(groups: readonly Group[], ask: (request: Record<string, unknown>) => Promise<unknown>): Promise<Record<string, GroupOriginals>> {
+async function readOriginals(path: string, groups: readonly Group[], ask: (request: Record<string, unknown>) => Promise<unknown>): Promise<Record<string, GroupOriginals>> {
   const out: Record<string, GroupOriginals> = {};
   for (const group of groups) {
-    const key = `${group.reviewId}:${group.commits ?? 0}`;
+    const key = `${path}\0${group.reviewId}:${group.commits ?? 0}`;
     let blocks = known.get(key);
     if (!blocks) {
       const answer = await ask({ action: 'review_originals', reviewId: group.reviewId }) as { blocks?: GroupOriginals } | null;
       blocks = answer?.blocks ?? {};
+      if (known.size >= MAX_KNOWN) {
+        const oldest = known.keys().next().value;
+        if (oldest !== undefined) known.delete(oldest);
+      }
       known.set(key, blocks);
     }
     out[group.reviewId] = blocks;

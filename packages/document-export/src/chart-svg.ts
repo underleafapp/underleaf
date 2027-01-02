@@ -134,7 +134,7 @@ export class Svg {
   bar(x: number, y: number, w: number, h: number, fill: string, radius: number, end: "top" | "bottom" | "right" | "left" | "none"): void {
     if (w <= 0 || h <= 0) return
     const r = Math.max(0, Math.min(radius, w / 2, h / 2))
-    if (!r || end === "none") { this.rect(x, y, w, h, fill, r); return }
+    if (!r || end === "none") { this.rect(x, y, w, h, fill, 0); return }
     const [x2, y2] = [x + w, y + h]
     const d = end === "top"
       ? `M${n(x)} ${n(y2)} V${n(y + r)} Q${n(x)} ${n(y)} ${n(x + r)} ${n(y)} H${n(x2 - r)} Q${n(x2)} ${n(y)} ${n(x2)} ${n(y + r)} V${n(y2)} Z`
@@ -296,7 +296,7 @@ function barChart(svg: Svg, model: ChartModel, frame: Frame, colors: string[], h
       if (horizontal) svg.bar(Math.min(a, b), bandStart + offset, Math.abs(b - a), thickness, colors[series]!, radius, !outer ? "none" : value >= 0 ? "right" : "left")
       else svg.bar(bandStart + offset, Math.min(a, b), thickness, Math.abs(b - a), colors[series]!, radius, !outer ? "none" : value >= 0 ? "top" : "bottom")
       if (model.showValues && value !== 0) {
-        if (horizontal) svg.text(Math.max(a, b) + 5, bandStart + offset + thickness / 2 + 3.5, formatChartNumber(value), { size: 10, fill: INK(), weight: "500" })
+        if (horizontal) svg.text(value >= 0 ? Math.max(a, b) + 5 : Math.min(a, b) - 5, bandStart + offset + thickness / 2 + 3.5, formatChartNumber(value), { size: 10, anchor: value >= 0 ? "start" : "end", fill: INK(), weight: "500" })
         else svg.text(bandStart + offset + thickness / 2, value >= 0 ? Math.min(a, b) - 5 : Math.max(a, b) + 12, formatChartNumber(value), { size: 10, anchor: "middle", fill: INK(), weight: "500" })
       }
     })
@@ -455,9 +455,11 @@ export function renderChartSvg(element: Record<string, unknown>, options: ChartS
   } else if (!chartHasData(model)) {
     svg.text(width / 2, height / 2, "Add categories and a series to display this chart.", { size: 12, anchor: "middle" })
   } else {
-    const legend = pie
-      ? model.labels.map((label, index) => ({ label, color: pieColor(model, index) }))
-      : model.showLegend ? model.datasets.map((dataset, index) => ({ label: dataset.label ?? "Series", color: colors[index]! })) : []
+    const legend = !model.showLegend
+      ? []
+      : pie
+        ? model.labels.map((label, index) => ({ label, color: pieColor(model, index) }))
+        : model.datasets.map((dataset, index) => ({ label: dataset.label ?? "Series", color: colors[index]! }))
     const legendTop = model.title ? 50 : 20
     const rows = drawLegend(svg, legend, legendTop)
     height += Math.max(0, rows - LEGEND_ROWS) * 20

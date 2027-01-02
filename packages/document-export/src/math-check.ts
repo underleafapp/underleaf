@@ -1,5 +1,6 @@
 import katex from "katex"
 import { splitEquationTag } from "@underleaf/document-core/equation-tag"
+import { KATEX_MACROS } from "./print/math-source"
 
 /**
  * Why a LaTeX expression won't typeset, or undefined when KaTeX accepts it.
@@ -8,7 +9,7 @@ import { splitEquationTag } from "@underleaf/document-core/equation-tag"
  */
 export function latexMathError(tex: string, display: boolean): string | undefined {
   try {
-    katex.renderToString(tex, { displayMode: display, throwOnError: true, strict: "ignore", trust: false, output: "mathml" })
+    katex.renderToString(tex, { displayMode: display, throwOnError: true, strict: "ignore", trust: false, output: "mathml", macros: { ...KATEX_MACROS } })
     return undefined
   } catch (error) {
     if (error instanceof katex.ParseError) return error.rawMessage || error.message

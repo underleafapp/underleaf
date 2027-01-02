@@ -93,3 +93,18 @@ export class Engine {
 }
 
 export const engine = new Engine()
+
+const pendingEditorWrites = new Map<string, Promise<unknown>>()
+
+/** A final save sent during pagehide must reach the engine before the session closes. */
+export async function orderedEditorWrite(cmd: "editor_save_delta" | "editor_close", args: Record<string, unknown>): Promise<unknown> {
+  const file = String(args.path ?? "")
+  const write = (pendingEditorWrites.get(file) ?? Promise.resolve()).catch(() => undefined)
+    .then(() => engine.call(cmd, args))
+  pendingEditorWrites.set(file, write)
+  try {
+    return await write
+  } finally {
+    if (pendingEditorWrites.get(file) === write) pendingEditorWrites.delete(file)
+  }
+}

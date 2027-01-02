@@ -40,7 +40,7 @@ export function frontMatterHasContent(frontMatter: FrontMatter | undefined): boo
   if (!frontMatter) return false
   return Boolean(
     frontMatter.title?.trim() || frontMatter.subtitle?.trim() || frontMatter.authors?.length
-    || frontMatter.abstract?.trim() || frontMatter.keywords?.length || frontMatter.date?.trim(),
+    || frontMatter.affiliations?.length || frontMatter.abstract?.trim() || frontMatter.keywords?.length || frontMatter.date?.trim(),
   )
 }
 

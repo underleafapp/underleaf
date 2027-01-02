@@ -1,4 +1,5 @@
 import { useEffect, useMemo, type Dispatch, type SetStateAction } from "react"
+import { KEYS } from "platejs"
 import type { PlateEditor } from "platejs/react"
 import { BlockSelectionPlugin } from "@platejs/selection/react"
 import { isDocumentEditingLocked, useDocumentStore } from "@/editor/document/store"
@@ -62,7 +63,7 @@ export function useEditorPlatformCommands({ editor, saveNow, setExportOpen, setV
       }),
       commandBus.register({ id: PLATFORM_COMMAND_IDS.versionHistory, execute: () => { setVersionHistoryOpen(true); return true; } }),
       commandBus.register({ id: EDITOR_ACTIONS.focusEditor.id, execute: () => { editor.tf.focus(); return true; } }),
-      commandBus.register({ id: EDITOR_ACTIONS.togglePageSettings.id, execute: () => { if (isLocked() || !setPageSettingsOpen) return false; setPageSettingsOpen((current) => !current); return true; } }),
+      commandBus.register({ id: EDITOR_ACTIONS.togglePageSettings.id, execute: () => { if (!setPageSettingsOpen) return false; setPageSettingsOpen((current) => !current); return true; } }),
       commandBus.register({
         id: EDITOR_ACTIONS.duplicateBlocks.id,
         execute: () => {
@@ -115,7 +116,8 @@ export function useEditorPlatformCommands({ editor, saveNow, setExportOpen, setV
       run: (id) => commandBus.execute(id),
       mark: (key) => {
         if (isDocumentEditingLocked(useDocumentStore.getState())) return false;
-        editor.tf.toggleMark(key);
+        const remove = key === KEYS.sub ? KEYS.sup : key === KEYS.sup ? KEYS.sub : undefined;
+        editor.tf.toggleMark(key, remove ? { remove } : undefined);
         editor.tf.focus();
         return true;
       },
@@ -130,8 +132,6 @@ export function useEditorPlatformCommands({ editor, saveNow, setExportOpen, setV
     { id: 'editor.find-next', key: 'g', mod: true, alt: false, shift: false },
     { id: 'editor.find-previous', key: 'g', mod: true, alt: false, shift: true },
     { id: EDITOR_ACTIONS.duplicateBlocks.id, key: 'd', mod: true, alt: false, shift: false },
-    { id: EDITOR_ACTIONS.moveBlockUp.id, key: 'ArrowUp', mod: true, alt: false, shift: true },
-    { id: EDITOR_ACTIONS.moveBlockDown.id, key: 'ArrowDown', mod: true, alt: false, shift: true },
     { id: EDITOR_ACTIONS.moveBlockUp.id, key: 'ArrowUp', mod: false, alt: true, shift: true },
     { id: EDITOR_ACTIONS.moveBlockDown.id, key: 'ArrowDown', mod: false, alt: true, shift: true },
     { id: EDITOR_ACTIONS.moveBlockUp.id, key: 'ArrowUp', mod: true, alt: true, shift: true },
@@ -216,7 +216,8 @@ function installDocumentUndoShortcut(bus: ReturnType<typeof createCommandBus>): 
   const handleFieldUndo = (event: KeyboardEvent) => {
     if (event.altKey || !(event.metaKey || event.ctrlKey)) return
     const key = event.key.toLowerCase()
-    if (key !== "z" && !(key === "y" && event.ctrlKey)) return
+    const redo = (key === "z" && event.shiftKey) || (key === "y" && event.ctrlKey && !event.shiftKey)
+    if (redo || key !== "z") return
     const input = field(event.target)
     if (!input || input.closest("[data-slate-editor]")) return
     if (input.value === (original.get(input) ?? input.value)) event.preventDefault()

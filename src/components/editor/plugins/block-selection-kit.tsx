@@ -1,10 +1,10 @@
 import { LinkPlugin } from '@platejs/link/react'
 import { BlockSelectionPlugin } from '@platejs/selection/react'
-import { KEYS, PathApi, RangeApi, type Path, type Point, type SlateEditor, type TElement, type TRange } from 'platejs'
+import { KEYS, RangeApi, type Path, type Point, type SlateEditor, type TElement, type TRange } from 'platejs'
 import { useEffect } from 'react'
 import { createPlatePlugin, useEditorRef, type PlateEditor } from 'platejs/react'
 
-import { holdCaretUntilPainted } from '@/components/editor/hold-caret'
+import { caretAtGap, removeSelected, selectedEntries } from '@/components/editor/block-selection-transforms'
 import { BlockMenu } from '@/components/ui/block-menu'
 
 /**
@@ -23,41 +23,6 @@ const UNSELECTABLE_TYPES = new Set<string>([KEYS.column, KEYS.codeLine, KEYS.td]
 
 function isSelectableBlock(element: TElement): boolean {
   return !UNSELECTABLE_TYPES.has(element.type)
-}
-
-function selectedEntries(editor: SlateEditor) {
-  const ids = editor.getOption(BlockSelectionPlugin, 'selectedIds') as Set<string> | undefined
-  if (!ids?.size) return []
-  return [...editor.api.nodes<TElement>({ at: [], match: (node) => ids.has((node as TElement).id as string) })]
-}
-
-/**
- * After selected blocks are removed the caret goes where they were: the end of the block before, or the start of the
- * one after when the one before has no text of its own. Plate left the focus on the window's body (the next keys went
- * to the top of the document), or selected the block before, which the next key replaced.
- */
-function caretAtGap(editor: PlateEditor, gap: Path): void {
-  const before = gap.at(-1)! > 0 ? PathApi.previous(gap) : undefined
-  const after = editor.api.node(gap) ? gap : undefined
-  const hasText = (path: Path | undefined) => path !== undefined && !editor.api.isVoid(editor.api.node<TElement>(path)![0])
-  const at = hasText(before) ? editor.api.end(before!)
-    : hasText(after) ? editor.api.start(after!)
-      : before ? editor.api.end(before) : editor.api.start(after ?? [])
-  if (!at) return
-  editor.tf.select(at)
-  editor.meta._forceFocus = true
-  try { editor.tf.focus() } finally { editor.meta._forceFocus = undefined }
-  holdCaretUntilPainted(editor)
-}
-
-function removeSelected(editor: PlateEditor): void {
-  const entries = selectedEntries(editor)
-  if (entries.length === 0) return
-  editor.tf.withoutNormalizing(() => {
-    for (const [, path] of [...entries].reverse()) editor.tf.removeNodes({ at: path })
-  })
-  editor.getApi(BlockSelectionPlugin).blockSelection.deselect()
-  caretAtGap(editor, entries[0]![1])
 }
 
 /**

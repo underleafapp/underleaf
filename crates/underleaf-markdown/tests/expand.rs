@@ -81,3 +81,22 @@ fn update_publishing_refuses_unknown_settings_inside_a_publishing_wrapper() {
     let op = OpRequest::new("updatePublishing", json!({ "publishing": { "fontsize": 12 } }));
     assert!(matches!(expand_markdown_operations(&state, &[op], "op"), Expanded::Err { .. }));
 }
+
+#[test]
+fn replace_text_can_add_formatting_inside_a_nested_paragraph() {
+    let content = json!([{ "id": "quote", "type": "blockquote", "children": [
+        { "id": "inner", "type": "p", "children": [{ "text": "café" }] },
+        { "id": "neighbor", "type": "p", "children": [{ "text": "café" }] }
+    ] }]);
+    let state: DocumentState = serde_json::from_value(json!({ "title": "T", "publishing": {}, "variables": [], "content": content })).unwrap();
+    let op = OpRequest::new("replaceText", json!({ "nodeId": "inner", "find": "café", "replace": "**café**" }));
+    match expand_markdown_operations(&state, &[op], "op") {
+        Expanded::Ok { operations, .. } => {
+            let [replacement] = operations.as_slice() else { panic!("{operations:?}") };
+            assert_eq!(replacement.name, "replaceElement");
+            assert_eq!(replacement.args["nodeId"], "inner");
+            assert_eq!(replacement.args["node"]["children"][0]["bold"], true);
+        }
+        Expanded::Err { error, .. } => panic!("{error}"),
+    }
+}

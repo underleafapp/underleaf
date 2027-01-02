@@ -2,6 +2,7 @@ import type { SlateElementProps } from 'platejs/static';
 import { SlateElement } from 'platejs/static';
 import { cn } from '@/lib/utils';
 import { PlotPreview } from './plot-preview';
+import { staticFigureStyle } from './static-figure-style';
 
 export function PlotElementStatic({
   children,
@@ -13,7 +14,7 @@ export function PlotElementStatic({
 
   return (
     <SlateElement className={cn('my-4', className)} element={element} {...props}>
-      <figure className="ul-chart m-0">
+      <figure className="ul-chart m-0" style={staticFigureStyle(element)}>
         <div className="ul-chart-frame rounded-xl border border-border/80 bg-card p-4 shadow-xs">
           <PlotPreview element={element} />
         </div>

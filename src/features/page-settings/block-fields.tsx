@@ -42,6 +42,7 @@ export function TextField({ label, value, placeholder, onCommit, wide }: {
   const commit = () => {
     const next = draft.trim();
     if (next !== value.trim()) onCommit(next || undefined);
+    else if (draft !== value) setDraft(value);
   };
   const input = (
     <Input

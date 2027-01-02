@@ -110,11 +110,10 @@ pub fn command(path: &Path, input: &Value, agent: bool) -> Result<Value, String>
     // An idle tab checks only file metadata. Re-read the document and notes when
     // either file changes, including after an external write detaches a quote.
     let stamp = |p: &Path| {
-        std::fs::metadata(p)
-            .ok()
-            .and_then(|m| m.modified().ok())
-            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-            .map(|t| t.as_nanos().to_string())
+        std::fs::metadata(p).ok().map(|m| {
+            let nanos = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|t| t.as_nanos()).unwrap_or(0);
+            format!("{nanos}:{}", m.len())
+        })
     };
     let version = json!([stamp(&path), stamp(&file)]);
     if !agent && action == "comment_list" && input["version"] == version {

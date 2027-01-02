@@ -225,7 +225,7 @@ const DRAWING_TOOL_SELECTOR = '.sd, [class*="Toolbar_"], [class*="ToolMenu_"], [
 // Drawesome paints both the live canvas and the preview as filled paths. The
 // shape compiler draws backgrounds as bands in the shape's fill color. Scope
 // their palette to this drawing so the same color can be ink in another.
-function DrawingFillStyles({ shapes }: { shapes: unknown }) {
+export function DrawingFillStyles({ shapes }: { shapes: unknown }) {
   if (!Array.isArray(shapes)) return null;
   const fills = new Set<string>();
   for (const shape of shapes) {

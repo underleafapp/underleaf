@@ -39,6 +39,23 @@ describe("what a copy gives other apps", () => {
   it("never writes an unsafe link", () => {
     expect(fragmentToHtml([{ type: "p", children: [{ type: "a", url: "javascript:alert(1)", children: [{ text: "x" }] }] }])).not.toContain("javascript")
   })
+
+  it("keeps an ordered list restart in both clipboard formats", () => {
+    const list = ["first", "restart", "next"].map((text, index) => ({
+      type: "p", listStyleType: "decimal", ...(index === 1 ? { listRestart: 7 } : {}), children: [{ text }],
+    }))
+    expect(fragmentToText(list)).toBe("1. first\n7. restart\n8. next")
+    expect(fragmentToHtml(list)).toContain('<ol><li>first</li><li value="7">restart</li><li>next</li></ol>')
+  })
+
+  it("uses the editor's normalized numbering when a polite restart was ignored", () => {
+    const list = [1, 2, 3].map((listStart) => ({
+      type: "p", listStyleType: "decimal", listStart, ...(listStart === 2 ? { listRestartPolite: 7 } : {}),
+      children: [{ text: "item" }],
+    }))
+    expect(fragmentToText(list)).toBe("1. item\n2. item\n3. item")
+    expect(fragmentToHtml(list)).not.toContain('value="7"')
+  })
 })
 
 describe("record blocks as text", () => {

@@ -168,6 +168,7 @@ export async function print(request: PrintRequest): Promise<boolean> {
 
 async function buildContactSheet(window: BrowserWindow, layout: Layout, pages?: number[]): Promise<string> {
   const selected = pages ?? Array.from({ length: Math.min(layout.pageCount, 24) }, (_, i) => i + 1)
+  if (selected.length === 0) throw new Error("No pages to render.")
   const maxPages = selected.length
   const cols = Math.min(4, maxPages)
   const rows = Math.ceil(maxPages / cols)

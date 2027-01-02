@@ -141,7 +141,7 @@ pub fn export(sessions: &Sessions, path: String) -> Result<Value, String> {
     // The open editor's file may be anywhere; a library document is named relative to the library.
     let (bytes, name) = if file.is_absolute() {
         // Only an Underleaf document, never any file the page names (a planted path, a system file).
-        let is_document = file.extension().is_some_and(|e| e == "underleaf")
+        let is_document = file.extension().is_some_and(|e| e.eq_ignore_ascii_case("underleaf"))
             && std::fs::symlink_metadata(file).is_ok_and(|m| m.file_type().is_file())
             && sessions.open_paths().iter().any(|open| same_file(open, file));
         if !is_document {

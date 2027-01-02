@@ -24,8 +24,8 @@ import type { TResizableProps, TVideoElement } from 'platejs';
 import type { PlateElementProps } from 'platejs/react';
 
 import { useDraggable } from '@platejs/dnd';
-import { parseTwitterUrl, parseVideoUrl } from '@platejs/media';
-import { useMediaState } from '@platejs/media/react';
+import { parseVideoUrl } from '@platejs/media';
+import { useMediaState, VideoPlugin } from '@platejs/media/react';
 import { ResizableProvider, useResizableValue } from '@platejs/resizable';
 import { PlateElement, useEditorMounted, withHOC } from 'platejs/react';
 
@@ -34,6 +34,7 @@ import { safeMediaUrl } from '@/lib/media-policy';
 
 import { Caption, CaptionTextarea } from './caption';
 import { LITE_YOUTUBE_WRAPPER_CLASS } from './lite-youtube-class';
+import { MediaToolbar } from './media-toolbar';
 import {
   mediaResizeHandleVariants,
   Resizable,
@@ -54,7 +55,7 @@ export const VideoElement = withHOC(
       readOnly,
       unsafeUrl,
     } = useMediaState({
-      urlParsers: [parseTwitterUrl, parseVideoUrl],
+      urlParsers: [parseVideoUrl],
     });
     const width = useResizableValue('width');
     const safeUrl = safeMediaUrl(unsafeUrl);
@@ -64,25 +65,24 @@ export const VideoElement = withHOC(
       isEditorMounted && !isUpload && !isYoutube && isVideo;
     const shouldRenderFileVideo = isEditorMounted && (isUpload || !isVideo);
 
-    const isTweet = Boolean(embed?.provider === 'twitter' || (unsafeUrl && parseTwitterUrl(unsafeUrl)));
-
     const { isDragging, handleRef } = useDraggable({
       element: props.element,
     });
 
     return (
-      <PlateElement className="py-2.5" {...props}>
-        <figure className="relative m-0 cursor-default" contentEditable={false}>
-          <Resizable
-            className={cn(isDragging && 'opacity-50')}
-            align={align}
-            options={{
-              align,
-              maxWidth: isTweet ? 550 : '100%',
-              minWidth: isTweet ? 300 : 100,
-              readOnly,
-            }}
-          >
+      <MediaToolbar plugin={VideoPlugin}>
+        <PlateElement className="py-2.5" {...props}>
+          <figure className="relative m-0 cursor-default" contentEditable={false}>
+            <Resizable
+              className={cn(isDragging && 'opacity-50')}
+              align={align}
+              options={{
+                align,
+                maxWidth: '100%',
+                minWidth: 100,
+                readOnly,
+              }}
+            >
             <div className="group/media">
               <ResizeHandle
                 className={mediaResizeHandleVariants({ direction: 'left' })}
@@ -143,6 +143,7 @@ export const VideoElement = withHOC(
         </figure>
         {props.children}
       </PlateElement>
+      </MediaToolbar>
     );
   }
 );

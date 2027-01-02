@@ -4,7 +4,7 @@ import { ChartNumberInput } from '@/components/ui/chart-number-input';
 import { PlusIcon, XIcon } from '@/components/ui/icons';
 import type { ChartDataset } from '@underleaf/document-export/chart-model';
 import { cn } from '@/lib/utils';
-import { addCategory, parseCells, pasteCells, removeCategory } from './chart-cells';
+import { addCategory, parseCells, pasteCells, removeCategory, writeChartValue } from './chart-cells';
 
 const CELL = 'h-7 w-full min-w-0 bg-transparent px-2 text-ui text-foreground outline-none placeholder:text-muted-foreground focus:relative focus:z-10 focus:outline-solid focus:outline-2 focus:-outline-offset-2 focus:outline-ring';
 const BORDER = 'border border-line p-0';
@@ -15,15 +15,16 @@ const REMOVE = 'absolute top-1/2 right-1 z-20 flex size-5 -translate-y-1/2 items
  * below and starts a new row under the last one, the arrows move between rows, and cells copied from a spreadsheet
  * fill the sheet from the cell they are pasted in.
  */
-export function ChartDataSheet({ labels, datasets, onChange }: {
+export function ChartDataSheet({ labels, datasets, scatter, onChange }: {
   labels: string[];
   datasets: ChartDataset[];
+  scatter?: boolean;
   onChange: (labels: string[], datasets: ChartDataset[]) => void;
 }) {
   const table = useRef<HTMLTableElement>(null);
   const [newCategory, setNewCategory] = useState('');
   const change = (next: { labels: string[]; datasets: ChartDataset[] }) => onChange(next.labels, next.datasets);
-  const chart = { labels, datasets };
+  const chart = { labels, datasets, scatter };
 
   const focusCell = (row: number, column: number) => {
     const input = table.current?.querySelector<HTMLInputElement>(`[data-cell="${row}:${column}"]`);
@@ -121,10 +122,14 @@ export function ChartDataSheet({ labels, datasets, onChange }: {
                   <ChartNumberInput
                     data-cell={`${row}:${column}`}
                     value={series.data[row] ?? 0}
+                    disabled={scatter && Array.isArray(series.points) && row > series.points.length}
                     aria-label={`${series.label || `Series ${column + 1}`}, ${label}`}
-                    onValueChange={(value) => onChange(labels, datasets.map((other, index) => index === column
-                      ? { ...other, data: labels.map((_, at) => at === row ? value : other.data[at] ?? 0) }
-                      : other))}
+                    onValueChange={(value) => {
+                      const points = scatter && Array.isArray(series.points) ? { points: [...series.points] } : {};
+                      const edited = { ...series, ...points, data: labels.map((_, index) => series.data[index] ?? 0) };
+                      writeChartValue(edited, labels, row, value, scatter);
+                      onChange(labels, datasets.map((other, index) => index === column ? edited : other));
+                    }}
                     className={cn(CELL, 'tabular-nums')}
                   />
                 </td>

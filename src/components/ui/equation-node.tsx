@@ -33,63 +33,73 @@ import {
 import { cn } from '@/lib/utils';
 
 export function EquationElement(props: PlateElementProps<TEquationElement>) {
+  const readOnly = useReadOnly();
   const selected = useSelected();
-  const [open, setOpen] = React.useState(selected);
-  const katexRef = React.useRef<HTMLDivElement | null>(null);
+  const [open, setOpen] = React.useState(selected && !readOnly);
   const texExpression =
     typeof props.element.texExpression === 'string'
       ? props.element.texExpression
       : '';
 
-  useEquationPreview(katexRef, texExpression, true);
   const number = useEquationNumber(typeof props.element.id === 'string' ? props.element.id : undefined);
   const caption = mediaCaptionText((props.element as { caption?: unknown }).caption);
 
+  const equationBody = (
+    <div
+      className={cn(
+        'group flex select-none items-center justify-center rounded-sm',
+        !readOnly && 'cursor-pointer hover:bg-primary/10 data-[selected=true]:bg-primary/10',
+        texExpression.length === 0
+          ? 'bg-muted p-3 pr-9'
+          : 'p-0'
+      )}
+      data-selected={selected}
+      contentEditable={false}
+      role={readOnly ? undefined : 'button'}
+    >
+      {texExpression.length > 0 ? (
+        <>
+          {/* The number sits at the right margin, as in the PDF; a hidden twin on the left keeps the math centered. */}
+          {number && <span aria-hidden="true" className="ul-equation-number invisible">{number}</span>}
+          <EquationPreview expression={texExpression} display />
+          {number && <span className="ul-equation-number">{number}</span>}
+        </>
+      ) : (
+        <div data-underleaf-ui data-underleaf-hint className="flex h-7 w-full items-center gap-2 whitespace-nowrap text-muted-foreground text-sm">
+          <RadicalIcon className="size-6 text-muted-foreground/80" />
+          <div>Add a TeX equation</div>
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <PlateElement className="my-1" {...props}>
-      <Popover open={open} onOpenChange={setOpen} modal={false}>
-        <PopoverTrigger asChild>
-          <div
-            className={cn(
-              'group flex cursor-pointer select-none items-center justify-center rounded-sm hover:bg-primary/10 data-[selected=true]:bg-primary/10',
-              texExpression.length === 0
-                ? 'bg-muted p-3 pr-9'
-                : 'p-0'
-            )}
-            data-selected={selected}
-            contentEditable={false}
-            role="button"
-          >
-            {texExpression.length > 0 ? (
-              <>
-                {/* The number sits at the right margin, as in the PDF; a hidden twin on the left keeps the math centered. */}
-                {number && <span aria-hidden="true" className="ul-equation-number invisible">{number}</span>}
-                <span ref={katexRef} className="ul-equation-body block min-w-0 flex-1 [&_.katex-display]:w-full" />
-                {number && <span className="ul-equation-number">{number}</span>}
-              </>
-            ) : (
-              <div data-underleaf-ui data-underleaf-hint className="flex h-7 w-full items-center gap-2 whitespace-nowrap text-muted-foreground text-sm">
-                <RadicalIcon className="size-6 text-muted-foreground/80" />
-                <div>Add a TeX equation</div>
-              </div>
-            )}
-          </div>
-        </PopoverTrigger>
+      {readOnly ? equationBody : (
+        <Popover open={open} onOpenChange={setOpen} modal={false}>
+          <PopoverTrigger asChild>{equationBody}</PopoverTrigger>
 
-        <EquationPopoverContent
-          open={open}
-          placeholder={
-            'f(x) = \\begin{cases}\n  x^2, &\\quad x > 0 \\\\\n  0, &\\quad x = 0 \\\\\n  -x^2, &\\quad x < 0\n\\end{cases}'
-          }
-          isInline={false}
-          setOpen={setOpen}
-        />
-      </Popover>
+          <EquationPopoverContent
+            open={open}
+            placeholder={
+              'f(x) = \\begin{cases}\n  x^2, &\\quad x > 0 \\\\\n  0, &\\quad x = 0 \\\\\n  -x^2, &\\quad x < 0\n\\end{cases}'
+            }
+            isInline={false}
+            setOpen={setOpen}
+          />
+        </Popover>
+      )}
       {caption && <div contentEditable={false} className="ul-equation-caption select-none">{caption}</div>}
 
       {props.children}
     </PlateElement>
   );
+}
+
+function EquationPreview({ expression, display = false }: { expression: string; display?: boolean }) {
+  const target = React.useRef<HTMLSpanElement>(null);
+  useEquationPreview(target, expression, display);
+  return <span ref={target} className={display ? 'ul-equation-body block min-w-0 flex-1 [&_.katex-display]:w-full' : undefined} />;
 }
 
 /** "(3)", as print numbers this display equation; nothing while unnumbered. */
@@ -116,15 +126,34 @@ function OpenWhenCaretEnters({ onOpen }: { onOpen: () => void }) {
 export function InlineEquationElement(
   props: PlateElementProps<TEquationElement>
 ) {
+  const readOnly = useReadOnly();
   const texExpression =
     typeof props.element.texExpression === 'string'
       ? props.element.texExpression
       : '';
-  const katexRef = React.useRef<HTMLDivElement | null>(null);
   const selected = useSelected();
   const [open, setOpen] = React.useState(false);
 
-  useEquationPreview(katexRef, texExpression, false);
+  const inlineBody = (
+    <span
+      className={cn(
+        'after:-top-0.5 after:-left-1 after:absolute after:inset-0 after:z-1 after:h-[calc(100%+4px)] after:w-[calc(100%+8px)] after:rounded-sm after:content-[""]',
+        texExpression.length === 0 && 'h-6',
+        ((texExpression.length > 0 && open) || selected) &&
+          'after:bg-brand/15',
+        texExpression.length === 0 &&
+          'text-muted-foreground after:bg-fill-pressed'
+      )}
+      contentEditable={false}
+    >
+      {texExpression ? <EquationPreview expression={texExpression} /> : (
+        <span>
+          <RadicalIcon className="mr-1 inline-block h-[19px] w-4 py-[1.5px] align-text-bottom" />
+          New equation
+        </span>
+      )}
+    </span>
+  );
 
   return (
     <PlateElement
@@ -134,41 +163,20 @@ export function InlineEquationElement(
         'inline-block select-none rounded-sm [&_.katex-display]:my-0!'
       )}
     >
-      {selected && <OpenWhenCaretEnters onOpen={() => setOpen(true)} />}
-      <Popover open={open} onOpenChange={setOpen} modal={false}>
-        <PopoverTrigger asChild>
-          <span
-            className={cn(
-              'after:-top-0.5 after:-left-1 after:absolute after:inset-0 after:z-1 after:h-[calc(100%)+4px] after:w-[calc(100%+8px)] after:rounded-sm after:content-[""]',
-              texExpression.length === 0 && 'h-6',
-              ((texExpression.length > 0 && open) || selected) &&
-                'after:bg-brand/15',
-              texExpression.length === 0 &&
-                'text-muted-foreground after:bg-fill-pressed'
-            )}
-            contentEditable={false}
-          >
-            <span
-              ref={katexRef}
-              className={texExpression.length === 0 ? 'hidden' : undefined}
-            />
-            {texExpression.length === 0 && (
-              <span>
-                <RadicalIcon className="mr-1 inline-block h-[19px] w-4 py-[1.5px] align-text-bottom" />
-                New equation
-              </span>
-            )}
-          </span>
-        </PopoverTrigger>
+      {!readOnly && selected && <OpenWhenCaretEnters onOpen={() => setOpen(true)} />}
+      {readOnly ? inlineBody : (
+        <Popover open={open} onOpenChange={setOpen} modal={false}>
+          <PopoverTrigger asChild>{inlineBody}</PopoverTrigger>
 
-        <EquationPopoverContent
-          className="my-auto"
-          open={open}
-          placeholder="E = mc^2"
-          setOpen={setOpen}
-          isInline
-        />
-      </Popover>
+          <EquationPopoverContent
+            className="my-auto"
+            open={open}
+            placeholder="E = mc^2"
+            setOpen={setOpen}
+            isInline
+          />
+        </Popover>
+      )}
 
       {props.children}
     </PlateElement>

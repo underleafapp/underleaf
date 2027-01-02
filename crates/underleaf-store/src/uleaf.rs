@@ -12,7 +12,7 @@ use serde_json::Value;
 use underleaf_document::UnderleafDocument;
 use zip::write::SimpleFileOptions;
 
-use crate::io::{WriteOptions, read_bounded, write_atomic, DEFAULT_FILE_LIMIT};
+use crate::io::{FileLock, WriteOptions, publish_under_lock, read_bounded, write_atomic, DEFAULT_FILE_LIMIT};
 use crate::{Result, StoreError};
 
 pub const ULEAF_EXTENSION: &str = ".uleaf";
@@ -102,16 +102,24 @@ fn looks_like(extension: &str, bytes: &[u8]) -> bool {
     }
 }
 
-/// Every string in the document that starts with `from/` now starts with `to/`.
-fn rewrite_asset_paths(value: &mut Value, from: &str, to: &str) {
+/// Every asset URL field (`url`, `imageUrl`, `logo`, `image`) that starts with `from/` now starts with `to/`.
+pub(crate) fn rewrite_asset_paths(value: &mut Value, from: &str, to: &str) {
+    let prefix = format!("{from}/");
     match value {
-        Value::String(s) => {
-            if let Some(rest) = s.strip_prefix(&format!("{from}/")) {
-                *s = format!("{to}/{rest}");
+        Value::Array(items) => items.iter_mut().for_each(|v| rewrite_asset_paths(v, from, to)),
+        Value::Object(map) => {
+            for (key, v) in map.iter_mut() {
+                if matches!(key.as_str(), "url" | "imageUrl" | "logo" | "image") {
+                    if let Value::String(s) = v {
+                        if let Some(rest) = s.strip_prefix(&prefix) {
+                            *s = format!("{to}/{rest}");
+                        }
+                        continue;
+                    }
+                }
+                rewrite_asset_paths(v, from, to);
             }
         }
-        Value::Array(items) => items.iter_mut().for_each(|v| rewrite_asset_paths(v, from, to)),
-        Value::Object(map) => map.values_mut().for_each(|v| rewrite_asset_paths(v, from, to)),
         _ => {}
     }
 }
@@ -228,20 +236,50 @@ pub fn write_imported_document(file: &Path, imported: &Imported) -> Result<()> {
     let directory = asset_directory(file);
     let mut value = serde_json::to_value(&imported.document).map_err(zip_error)?;
     rewrite_asset_paths(&mut value, PACKAGE_ASSETS, &directory);
-    if !imported.assets.is_empty() {
-        let assets = file.with_file_name(&directory);
-        std::fs::create_dir_all(&assets)?;
-        for (name, data) in &imported.assets {
-            write_atomic(&assets.join(name), data, &WriteOptions { overwrite: true, ..Default::default() })?;
-        }
-    }
     let mut text = serde_json::to_string_pretty(&value).map_err(zip_error)?;
     text.push('\n');
-    write_atomic(file, text.as_bytes(), &WriteOptions::default())?;
-    if let Some(chats) = &imported.chats {
-        crate::chats::write_chats(file, chats)?;
+
+    let _lock = FileLock::acquire(file)?;
+    if file.symlink_metadata().is_ok() {
+        return Err(StoreError::Conflict(format!("{} already exists.", file.display())));
     }
-    Ok(())
+    let assets = file.with_file_name(&directory);
+    if !imported.assets.is_empty() {
+        match std::fs::create_dir(&assets) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                return Err(StoreError::Conflict(format!("{} already exists.", assets.display())));
+            }
+            Err(error) => return Err(error.into()),
+        }
+    }
+    let options = WriteOptions::default();
+    let mut written_assets = Vec::new();
+    let mut written_chats = false;
+    let result = (|| {
+        for (name, data) in &imported.assets {
+            let path = assets.join(name);
+            write_atomic(&path, data, &options)?;
+            written_assets.push(path);
+        }
+        if let Some(chats) = &imported.chats {
+            crate::chats::write_chats_with_options(file, chats, &options)?;
+            written_chats = true;
+        }
+        publish_under_lock(file, text.as_bytes(), &options).map(|_| ())
+    })();
+    if result.is_err() {
+        if written_chats {
+            let _ = std::fs::remove_file(crate::chats::chats_file(file));
+        }
+        for path in written_assets {
+            let _ = std::fs::remove_file(path);
+        }
+        if !imported.assets.is_empty() {
+            let _ = std::fs::remove_dir(assets);
+        }
+    }
+    result
 }
 
 /// A shared `.uleaf` says nothing about the computer it came from: the chats' source folders go, and paths in the
@@ -286,6 +324,34 @@ mod tests {
             "content": [{"id": "i", "type": "img", "url": "Guide.assets/pic.png", "children": [{"text": ""}]}],
             "variables": [], "publishing": {}, "createdAt": "2026-01-01T00:00:00.000Z", "updatedAt": "2026-01-01T00:00:00.000Z"
         })
+    }
+
+    #[test]
+    fn concurrent_imports_keep_the_winning_documents_images() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("Guide.underleaf");
+        let gate = std::sync::Barrier::new(2);
+        let import = |marker: u8| {
+            let mut value = document();
+            value["content"][0]["url"] = json!("assets/pic.png");
+            value["title"] = json!(marker.to_string());
+            let imported = Imported {
+                document: UnderleafDocument::parse(value).unwrap(),
+                assets: BTreeMap::from([("pic.png".into(), vec![marker])]),
+                chats: None,
+            };
+            gate.wait();
+            write_imported_document(&file, &imported)
+        };
+        let (first, second) = std::thread::scope(|scope| {
+            let first = scope.spawn(|| import(1));
+            let second = import(2);
+            (first.join().unwrap(), second)
+        });
+        assert_ne!(first.is_ok(), second.is_ok());
+        let saved: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        let marker = saved["title"].as_str().unwrap().parse::<u8>().unwrap();
+        assert_eq!(std::fs::read(dir.path().join("Guide.assets/pic.png")).unwrap(), [marker]);
     }
 
     #[test]

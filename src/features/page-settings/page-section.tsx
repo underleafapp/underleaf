@@ -9,8 +9,10 @@ import { patch, SwitchRow, TextSetting, type SetPublishing } from './page-settin
 import { PaperSelect } from './paper-select';
 import { useEditorRef } from 'platejs/react';
 import { addTitleBlock } from '@/components/editor/opener-transforms';
+import { isCoverBlock } from '@underleaf/document-core/opener';
 import { hasTitleBlock } from '@/features/front-matter/title-block-sheet';
 import { usePageViewMode } from '@/features/page-view/view-mode-store';
+import { confirmAction } from '@/lib/native-ui';
 
 const FrontMatterDialog = lazy(() => import('@/features/front-matter/front-matter-dialog').then((module) => ({ default: module.FrontMatterDialog })));
 
@@ -64,7 +66,22 @@ export function HeaderFooterSection() {
         variant="ghost"
         onClick={() => {
           // A document has a cover or a title block: adding the title block here takes the cover's place.
-          if (!hasTitleBlock(publishing.frontMatter)) addTitleBlock(editor, documentTitle);
+          if (!hasTitleBlock(publishing.frontMatter)) {
+            const hasCover = editor.children.some(isCoverBlock) || (publishing.coverPage as { enabled?: boolean } | undefined)?.enabled === true;
+            if (hasCover) {
+              void confirmAction({
+                title: 'Replace cover page?',
+                message: 'A document can open with either a cover page or a title block. Continuing replaces the cover page with a title block.',
+                confirm: 'Replace',
+              }).then((ok) => {
+                if (!ok) return;
+                addTitleBlock(editor, documentTitle);
+                setFrontMatterOpen(true);
+              });
+              return;
+            }
+            addTitleBlock(editor, documentTitle);
+          }
           setFrontMatterOpen(true);
         }}
         className="h-auto min-h-8 w-full justify-between gap-3 px-1 py-0 text-left font-normal"

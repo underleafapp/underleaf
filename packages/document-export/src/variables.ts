@@ -94,12 +94,16 @@ function resolveSingleVariable(name: string, formatArg: string | undefined, cont
   if (name === "currentMonth") return context.builtIn.currentMonth
   if (name === "currentDay") return context.builtIn.currentDay
 
-  if (context.cover && name in context.cover) {
-    return context.cover[name] ?? ""
+  if (context.cover && Object.hasOwn(context.cover, name) && context.cover[name]) {
+    return context.cover[name]!
   }
 
   if (context.userVariables.has(name)) {
     return context.userVariables.get(name)!
+  }
+
+  if (context.cover && Object.hasOwn(context.cover, name)) {
+    return context.cover[name] ?? ""
   }
 
   return null

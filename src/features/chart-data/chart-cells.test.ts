@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { addCategory, cellNumber, parseCells, pasteCells, removeCategory } from "./chart-cells"
+import { normalizeChartData } from "@underleaf/document-export/chart-model"
 
 const chart = { labels: ["A", "B"], datasets: [{ label: "Sales", data: [1, 2] }] }
 
@@ -28,5 +29,16 @@ describe("chart cells", () => {
   it("keeps every series as long as the categories", () => {
     expect(addCategory(chart, "C")).toEqual({ labels: ["A", "B", "C"], datasets: [{ label: "Sales", data: [1, 2, 0] }] })
     expect(removeCategory(chart, 0)).toEqual({ labels: ["B"], datasets: [{ label: "Sales", data: [2] }] })
+  })
+
+  it("keeps an explicit scatter series empty when its last point is removed", () => {
+    const scatter = {
+      scatter: true,
+      labels: ["1", "2"],
+      datasets: [{ data: [4], points: [[1, 4]] }, { data: [5, 6], points: [[1, 5], [2, 6]] }],
+    }
+    const edited = removeCategory(scatter, 0)
+    const model = normalizeChartData({ ...edited, chartType: "scatter" })
+    expect(model.datasets.map((series) => series.points)).toEqual([[], [[2, 6]]])
   })
 })

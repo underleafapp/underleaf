@@ -16,8 +16,9 @@ use underleaf_document::schema::{barchart_node, check, entry_node, plot_node};
 
 use crate::shared::{Diagnostic, Json, WRITABLE_ID, js_trim};
 
-static ID_IN_INFO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\{#([^\s{}\\]{1,256})\}").unwrap());
-static ATTRIBUTE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"([A-Za-z][A-Za-z0-9]*)=("(?:[^"\\]|\\.)*"|[^\s"{}]+)"#).unwrap());
+static INFO_TOKEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(
+    r#"\{#(?P<id>[^\s{}\\]{1,256})\}|(?P<name>[A-Za-z][A-Za-z0-9]*)=(?P<value>"(?:[^"\\]|\\.)*"|[^\s"{}]+)|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'"#
+).unwrap());
 
 pub struct VisualFence {
     pub node: Json,
@@ -25,15 +26,18 @@ pub struct VisualFence {
     pub diagnostics: Vec<Diagnostic>,
 }
 
-fn parse_attributes(info: &str) -> Json {
+fn parse_info(info: &str) -> (Option<String>, Json) {
+    let mut id = None;
     let mut attributes = Json::new();
-    let cleaned = ID_IN_INFO.replace_all(info, "");
-    for m in ATTRIBUTE.captures_iter(&cleaned) {
-        let raw = &m[2];
-        let value = serde_json::from_str::<Value>(raw).unwrap_or_else(|_| Value::String(raw.to_string()));
-        attributes.insert(m[1].to_string(), value);
+    for token in INFO_TOKEN.captures_iter(info) {
+        if let Some(value) = token.name("id") {
+            id.get_or_insert_with(|| value.as_str().to_string());
+        } else if let (Some(name), Some(raw)) = (token.name("name"), token.name("value")) {
+            let value = serde_json::from_str::<Value>(raw.as_str()).unwrap_or_else(|_| Value::String(raw.as_str().to_string()));
+            attributes.insert(name.as_str().to_string(), value);
+        }
     }
-    attributes
+    (id, attributes)
 }
 
 fn mermaid_issue(node: &Json) -> Option<String> {
@@ -52,8 +56,14 @@ fn mermaid_issue(node: &Json) -> Option<String> {
         }
     }
     if terminal {
+        if node.get("source").and_then(Value::as_str).is_some_and(|s| s.chars().count() > 100_000) {
+            return Some("Too big: expected string to have <=100000 characters".into());
+        }
         if !is_str(node.get("title")) {
             return Some("Invalid input: expected string".into());
+        }
+        if node.get("title").and_then(Value::as_str).is_some_and(|s| s.chars().count() > 200) {
+            return Some("Too big: expected string to have <=200 characters".into());
         }
         if let Some(chrome) = node.get("chrome") {
             if !matches!(chrome.as_str(), Some("mac" | "plain" | "none")) {
@@ -334,7 +344,7 @@ fn invalid_message(kind: &str, issue: &underleaf_document::schema::Issue) -> Str
 
 /// Parses a ```mermaid, ```chart, ```plot or ```entry fence into its node.
 pub fn parse_visual_fence(kind: &str, fence: &CapturedFence) -> VisualFence {
-    let mut id = ID_IN_INFO.captures(&fence.info).map(|c| c[1].to_string());
+    let (mut id, attributes) = parse_info(&fence.info);
     // A refused figure keeps its id on the code block it becomes, so references to it still resolve
     // and the agent can fix the fence in place.
     let kept_id = id.clone();
@@ -343,7 +353,6 @@ pub fn parse_visual_fence(kind: &str, fence: &CapturedFence) -> VisualFence {
         id: kept_id.clone(),
         diagnostics: vec![Diagnostic::new("markdown-fence-invalid", "error", message)],
     };
-    let attributes = parse_attributes(&fence.info);
     let defaults: Json = if kind == "mermaid" || kind == "terminal" || kind == "entry" {
         Json::new()
     } else {

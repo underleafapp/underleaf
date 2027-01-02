@@ -17,14 +17,72 @@ export function sameDraft(a: DraftState, b: DraftState): boolean {
   return a.title === b.title && same(a.publishing, b.publishing) && same(a.variables, b.variables) && sameContent(a.content, b.content)
 }
 
-/**
- * Two tabs' versions of one draft as one: `base` is what both started from. Each block, and the title and settings,
- * comes from the tab that changed it; a block changed in both keeps this tab's words, and a block one tab deleted
- * stays when the other one wrote in it.
- */
+type Settings = Record<string, unknown>
+const settingsObject = (value: unknown): Settings | undefined =>
+  value !== null && typeof value === "object" && !Array.isArray(value) ? value as Settings : undefined
+
+function mergeSettingsFields(base: Settings, mine: Settings, theirs: Settings): Settings {
+  const keys = new Set([...Object.keys(mine), ...Object.keys(theirs)])
+  return Object.fromEntries([...keys].map((key) => [key, same(mine[key], base[key]) ? theirs[key] : mine[key]])
+    .filter(([, value]) => value !== undefined))
+}
+
+function mergePublishing(base: DraftState["publishing"], mine: DraftState["publishing"], theirs: DraftState["publishing"]): DraftState["publishing"] {
+  if (same(mine, base)) return theirs
+  if (same(theirs, base)) return mine
+  const previous: Settings = base ?? {}
+  const local: Settings = mine ?? {}
+  const remote: Settings = theirs ?? {}
+  const out = mergeSettingsFields(previous, local, remote)
+  for (const key of ["frontMatter", "coverPage"]) {
+    const m = settingsObject(local[key])
+    const t = settingsObject(remote[key])
+    if (m && t) out[key] = mergeSettingsFields(settingsObject(previous[key]) ?? {}, m, t)
+  }
+  // Overrides from a different theme cannot be carried onto the theme that won.
+  if (local.theme === remote.theme) {
+    const style = mergeSettingsFields(settingsObject(previous.style) ?? {}, settingsObject(local.style) ?? {}, settingsObject(remote.style) ?? {})
+    if (Object.keys(style).length > 0) out.style = style
+    else delete out.style
+  } else {
+    const themed = local.theme === previous.theme ? remote : local
+    for (const key of ["style", "styleRef"]) {
+      if (themed[key] === undefined) delete out[key]
+      else out[key] = themed[key]
+    }
+  }
+  return out as DraftState["publishing"]
+}
+
+function mergeVariables(base: DraftState["variables"], mine: DraftState["variables"], theirs: DraftState["variables"]): DraftState["variables"] {
+  if (same(mine, base)) return theirs
+  if (same(theirs, base)) return mine
+  const byKey = (list: DraftState["variables"]) => new Map((list ?? []).map((v) => [v.key, v]))
+  const bMap = byKey(base)
+  const mMap = byKey(mine)
+  const tMap = byKey(theirs)
+  if (bMap.size !== base.length || mMap.size !== mine.length || tMap.size !== theirs.length) return mine
+  const keys = new Set([...mMap.keys(), ...tMap.keys()])
+  const out: DraftState["variables"] = []
+  for (const key of keys) {
+    const b = bMap.get(key)
+    const m = mMap.get(key)
+    const t = tMap.get(key)
+    const chosen = same(m, b) ? t : m
+    if (chosen) out.push(chosen)
+  }
+  return out
+}
+
+/** Keep independent edits from both tabs, preferring this tab when the same field or block changed twice. */
 export function mergeDrafts(base: DraftState, mine: DraftState, theirs: DraftState): DraftState {
-  const pick = <K extends "title" | "publishing" | "variables">(key: K): DraftState[K] => same(mine[key], base[key]) ? theirs[key] : mine[key]
-  return { title: pick("title"), publishing: pick("publishing"), variables: pick("variables"), content: mergeContent(base.content, mine.content, theirs.content) }
+  const title = same(mine.title, base.title) ? theirs.title : mine.title
+  return {
+    title,
+    publishing: mergePublishing(base.publishing, mine.publishing, theirs.publishing),
+    variables: mergeVariables(base.variables, mine.variables, theirs.variables),
+    content: mergeContent(base.content, mine.content, theirs.content),
+  }
 }
 
 /** Whether blocks of the base stand in another order here (blocks added or deleted do not count). */

@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import { jumpToBlock } from '@/features/block-jump/block-jump';
 import { onOutsideChange } from '@/features/desktop-editor/apply-outside';
 import { useLocalAgentStore } from '@/features/local-agent/local-agent-store';
+import { openChanges } from '@/features/local-agent/turn-decisions';
 import { SETTINGS_CHANGE } from '@/features/local-agent/turn-changes';
 import { newestFirst, type Group, type GroupOriginals, type ReviewItem } from './review-items';
 
@@ -78,7 +79,8 @@ export async function decideChanges(undo: boolean, only?: ReviewItem): Promise<v
   setState({ busy: true });
   try {
     const agent = useLocalAgentStore.getState();
-    const groups: string[] = [];
+    const groups = new Map<string, Group>();
+    const turns = new Set<string>();
     let arrived: Promise<void> | undefined;
     for (const source of newestFirst(agent.turns, getState().groups)) {
       // A turn is taken back on the page and a group in the file, so each waits for the one before to show in both.
@@ -87,31 +89,49 @@ export async function decideChanges(undo: boolean, only?: ReviewItem): Promise<v
       if ('turn' in source) {
         const { id } = source.turn;
         if (!chosen.some((item) => item.turns.includes(id))) continue;
+        const previousNote = useLocalAgentStore.getState().turns.find((turn) => turn.id === id)?.reviewNote;
         if (!only) { if (undo) agent.undoTurn(id); else agent.acceptTurn(id); }
         else agent.decideChange(id, only.id, undo);
+        turns.add(id);
         const note = undo ? useLocalAgentStore.getState().turns.find((turn) => turn.id === id)?.reviewNote : undefined;
-        if (note) toast.info(note);
+        if (note && note !== previousNote) toast.info(note);
+        if (undo) {
+          const current = useLocalAgentStore.getState().turns.find((turn) => turn.id === id);
+          if (current && openChanges(current).some((change) => !only || change === only.id)) break;
+        }
         continue;
       }
       const { reviewId } = source.group;
       if (!chosen.some((item) => item.groups.includes(reviewId))) continue;
       const whole = !only || only.kind === 'rest';
       if (undo) arrived = nextOutsideChange();
-      if (!await submit?.({ action, reviewId, ...(whole ? {} : { blockId: only.kind === 'settings' ? SETTINGS_CHANGE : only.id }) })) return;
-      groups.push(reviewId);
+      if (!await submit?.({ action, reviewId, ...(whole ? {} : { blockId: only.kind === 'settings' ? SETTINGS_CHANGE : only.id }) })) break;
+      groups.set(reviewId, source.group);
     }
-    // Decided here at once; the next read of the file's reviews says the same.
-    const done = new Set(chosen);
-    const rest = getState().items.filter((item) => !done.has(item));
+    const current = getState();
+    // A new write to the same group can arrive while the decision is in flight.
+    const decidedGroups = new Set([...groups.keys()]);
+    const leftGroups = current.groups.flatMap((group) => {
+      const decided = groups.get(group.reviewId);
+      if (!decided) return [group];
+      if (group.commits !== decided.commits || group.at !== decided.at) {
+        decidedGroups.delete(group.reviewId);
+        return [group];
+      }
+      if (!only || only.kind === 'rest') return [];
+      const left = { ...group, changes: group.changes.filter((change) => change.id !== only.id), settings: group.settings && only.kind !== 'settings' };
+      return left.changes.length > 0 || left.settings || left.truncated ? [left] : [];
+    });
+    const pendingTurns = new Map(useLocalAgentStore.getState().turns.map((turn) => [turn.id, new Set(openChanges(turn))]));
+    const rest = current.items.flatMap((item) => {
+      const leftTurns = item.turns.filter((id) => !turns.has(id) || pendingTurns.get(id)?.has(item.id));
+      const leftSources = item.groups.filter((id) => !decidedGroups.has(id) || (only && only.kind !== 'rest' && item.id !== only.id));
+      return leftTurns.length || leftSources.length ? [{ ...item, turns: leftTurns, groups: leftSources }] : [];
+    });
     setState({
       items: rest,
-      groups: getState().groups.flatMap((group) => {
-        if (!groups.includes(group.reviewId)) return [group];
-        if (!only || only.kind === 'rest') return [];
-        const left = { ...group, changes: group.changes.filter((change) => change.id !== only.id), settings: group.settings && only.kind !== 'settings' };
-        return left.changes.length > 0 || left.settings || left.truncated ? [left] : [];
-      }),
-      at: Math.min(getState().at, Math.max(0, rest.length - 1)),
+      groups: leftGroups,
+      at: Math.min(current.at, Math.max(0, rest.length - 1)),
     });
     if (only) jump(getState().items[getState().at]);
   } finally {

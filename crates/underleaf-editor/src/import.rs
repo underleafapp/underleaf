@@ -73,7 +73,17 @@ fn from_markdown(bytes: &[u8], stem: &str, folder: Option<&Path>) -> Result<Impo
         parsed.content.insert(0, json!({ "type": "code_block", "id": uuid::Uuid::new_v4().to_string(), "lang": "yaml", "children": lines }));
     }
     let mut publishing = Map::new();
-    if let Some(front) = parsed.front_matter {
+    if let Some(parsed_pub) = parsed.publishing {
+        publishing.extend(parsed_pub);
+    }
+    if parsed.number_sections == Some(true) && !publishing.contains_key("headingNumbering") {
+        publishing.insert("headingNumbering".into(), "1".into());
+    }
+    if let Some(Some(max_pages)) = parsed.max_pages {
+        publishing.insert("maxPages".into(), json!(max_pages));
+    }
+    publishing.retain(|_, value| !value.is_null());
+    if let Some(front) = parsed.front_matter.filter(|front| !front.is_empty()) {
         publishing.insert("frontMatter".into(), Value::Object(front));
     }
     if let Some(cover) = parsed.cover {

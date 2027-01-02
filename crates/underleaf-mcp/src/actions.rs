@@ -559,7 +559,6 @@ fn create_fields() -> Vec<Field> {
         opt("outputPath", Ty::Str { min: 1, max: 1024 }),
         opt("fileName", Ty::Str { min: 1, max: 200 }),
         opt("markdown", Ty::Str { min: 0, max: 2_000_000 }),
-        opt("expectedRevision", Ty::Obj),
     ]
 }
 

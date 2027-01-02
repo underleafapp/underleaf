@@ -123,6 +123,8 @@ export interface ThemePreset {
   tokens: StyleTokens
   /** Six chart colors that sit well on the surface; the accent replaces the first when overridden. */
   chart: readonly [string, string, string, string, string, string]
+  fontSize: number
+  lineSpacing: number
 }
 
 export const THEME_PRESETS = modelConstants.presets as unknown as readonly ThemePreset[]

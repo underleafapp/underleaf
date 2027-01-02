@@ -277,6 +277,13 @@ const setBlockMap: Record<
     editor.tf.select(editor.api.range(path)!);
     toggleCodeBlock(editor);
   },
+  [KEYS.hr]: (editor, _type, [, path]) => {
+    editor.tf.removeNodes({ at: path });
+    editor.tf.insertNodes({ ...editor.api.create.block({ type: KEYS.hr }), id: crypto.randomUUID() }, { at: path, select: true });
+  },
+  [KEYS.callout]: (editor, _type, [, path]) => {
+    editor.tf.wrapNodes({ type: KEYS.callout, variant: 'info', icon: '💡', children: [] } as TElement, { at: path });
+  },
 };
 
 export const setBlockType = (
@@ -289,9 +296,13 @@ export const setBlockType = (
     const selectedEntries = at ? [] : (selectionApi?.getNodes({ sort: true }) ?? []);
 
     if (type === KEYS.blockquote) {
+      const stripList = (path: Path) => {
+        editor.tf.unsetNodes([KEYS.listType, 'indent', 'listStart', 'listRestart', 'listRestartPolite', 'checked'], { at: path });
+      };
       if (selectedEntries.length > 1) {
         if (selectedEntries.some(([node]) => node.type === type)) return;
 
+        for (const [, path] of selectedEntries) stripList(path);
         editor.tf.select(editor.api.nodesRange(selectedEntries));
         editor.tf.toggleBlock(type, { wrap: true });
         selectionApi?.set(entryIds(selectedEntries));
@@ -305,11 +316,20 @@ export const setBlockType = (
         return;
       }
 
+      if (at ?? selectedPath) stripList((at ?? selectedPath)!);
+      else for (const [, path] of editor.api.blocks({ at: target, mode: 'lowest' })) stripList(path);
       editor.tf.toggleBlock(type, {
         ...((at ?? selectedPath) ? { at: at ?? selectedPath } : {}),
         wrap: true,
       });
 
+      return;
+    }
+
+    if (type === KEYS.codeBlock && selectedEntries.length > 1) {
+      editor.tf.select(editor.api.nodesRange(selectedEntries));
+      toggleCodeBlock(editor);
+      selectionApi?.set(entryIds(selectedEntries));
       return;
     }
 
@@ -329,6 +349,13 @@ export const setBlockType = (
       const setBlock = actionFor(setBlockMap, type);
       if (setBlock) {
         return setBlock(editor, type, entry);
+      }
+      if (type === KEYS.p) {
+        const quote = editor.api.above({ at: path, match: { type: KEYS.blockquote } });
+        if (quote) {
+          editor.tf.unwrapNodes({ at: path, match: { type: KEYS.blockquote } });
+          return;
+        }
       }
       if (node.type !== type) {
         editor.tf.setNodes({ type }, { at: path });
@@ -353,7 +380,15 @@ export const setBlockType = (
       ? selectedEntries
       : editor.api.blocks({ mode: 'lowest' });
 
-    entries.forEach(setEntry);
+    const paths = entries.map(([, path]) => editor.api.pathRef(path));
+    try {
+      for (const ref of paths) {
+        const entry = ref.current && editor.api.node<TElement>(ref.current);
+        if (entry) setEntry(entry);
+      }
+    } finally {
+      for (const ref of paths) ref.unref();
+    }
   });
 };
 

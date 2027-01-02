@@ -489,18 +489,40 @@ impl<'a> Lifecycle<'a> {
             return Err(AgentError::new("STALE_REVISION", "The source document changed before duplication."));
         }
         let clone_id = |id: &str| format!("copy-{suffix}-{}", &file_digest(id.as_bytes())[..24]);
-        fn clone_ids(value: &Value, clone_id: &dyn Fn(&str) -> String) -> Value {
+        fn collect_ids(value: &Value, ids: &mut std::collections::HashSet<String>) {
             match value {
-                Value::Array(items) => Value::Array(items.iter().map(|v| clone_ids(v, clone_id)).collect()),
-                Value::Object(map) => Value::Object(map.iter().map(|(k, v)| (k.clone(), match (k.as_str(), v) { ("id", Value::String(id)) => Value::String(clone_id(id)), _ => clone_ids(v, clone_id) })).collect()),
+                Value::Array(items) => items.iter().for_each(|v| collect_ids(v, ids)),
+                Value::Object(map) => {
+                    if let Some(Value::String(id)) = map.get("id") {
+                        ids.insert(id.clone());
+                    }
+                    map.values().for_each(|v| collect_ids(v, ids));
+                }
+                _ => {}
+            }
+        }
+        fn clone_ids(value: &Value, known: &std::collections::HashSet<String>, clone_id: &dyn Fn(&str) -> String) -> Value {
+            match value {
+                Value::Array(items) => Value::Array(items.iter().map(|v| clone_ids(v, known, clone_id)).collect()),
+                Value::Object(map) => {
+                    let is_ref = map.get("type").and_then(Value::as_str) == Some("ref");
+                    Value::Object(map.iter().map(|(k, v)| (k.clone(), match (k.as_str(), v) {
+                        ("id", Value::String(id)) => Value::String(clone_id(id)),
+                        ("target", Value::String(id)) if is_ref && known.contains(id) => Value::String(clone_id(id)),
+                        ("ref", Value::String(id)) if known.contains(id) => Value::String(clone_id(id)),
+                        _ => clone_ids(v, known, clone_id),
+                    })).collect())
+                }
                 other => other.clone(),
             }
         }
         let source = &snapshot.document;
+        let mut known_ids = std::collections::HashSet::new();
+        source.content.iter().for_each(|node| collect_ids(node, &mut known_ids));
         let mut document = source.clone();
         document.id = clone_id(&source.id);
         document.title = format!("{} (copy)", source.title).chars().take(MAX_TITLE).collect();
-        document.content = source.content.iter().map(|node| clone_ids(node, &clone_id)).collect();
+        document.content = source.content.iter().map(|node| clone_ids(node, &known_ids, &clone_id)).collect();
         let document = UnderleafDocument::parse(serde_json::to_value(&document).unwrap_or_default()).map_err(|issue| invalid(label, issue))?;
         Ok(self.create_at(&copy.to_string_lossy(), &document, &operation_id, Some(hash))?.result)
     }

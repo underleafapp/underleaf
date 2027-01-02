@@ -1,6 +1,6 @@
 import type { PublishingSettings } from "@underleaf/document-core/schema"
 import { CALLOUT_VARIANTS } from "../callout-colors"
-import { resolveTheme, themeCssDeclarations, type ResolvedTheme } from "@underleaf/document-core/theme"
+import { resolveTheme, themeCssDeclarations, themePreset, type ResolvedTheme } from "@underleaf/document-core/theme"
 import { printPageGeometry } from "../page-geometry"
 
 /**
@@ -81,10 +81,11 @@ export function buildPrintCssParts(publishing: PublishingSettings, options: Prin
   const { heightMm, marginMm } = printPageGeometry(publishing)
   // Colors, fonts and spacing come only from the theme tokens (theme.ts); there is no raw CSS input.
   const theme = resolveTheme(publishing)
-  const fontSize = positiveNumber(publishing.fontSize, 11, 72)
+  const preset = themePreset(theme.id)
+  const fontSize = positiveNumber(publishing.fontSize, preset.fontSize ?? 11, 72)
   // lineSpacing is the gap between lines (as Typst's `leading` was); CSS line-height is the whole line box.
   const shortMemo = theme.id === "memo" && publishing.maxPages === 1 && !publishing.frontMatter
-  const leading = 0.8 + positiveNumber(publishing.lineSpacing, shortMemo ? 0.8 : 0.65, 4)
+  const leading = 0.8 + positiveNumber(publishing.lineSpacing, shortMemo ? 0.8 : (preset.lineSpacing ?? 0.65), 4)
   const twoColumns = publishing.columns === 2
   const coverBg = coverFullBleedColor(publishing, options.hasCover)
   const variables = `${themeCssDeclarations(theme)}
@@ -207,9 +208,9 @@ aside[role="note"] > :last-child { margin-bottom: 0; }
 
 /* Cover page and front matter. */
 .ul-cover { overflow-wrap: anywhere; page: cover; break-after: page; display: flex; flex-direction: column; ${coverBg ? `box-sizing: border-box; padding: ${marginMm}mm; min-height: ${heightMm - 1}mm; color: ${coverTextOn(coverBg)};` : `min-height: ${heightMm - 2 * marginMm - 2}mm;`} }
-${coverBg ? `.ul-cover .ul-cover-subject, .ul-cover .ul-cover-meta { color: inherit; opacity: 0.75; } .ul-cover .ul-cover-rule { border-top-color: currentColor; }` : ""}
+${coverBg ? `.ul-cover .ul-cover-title { color: inherit; } .ul-cover .ul-cover-subject, .ul-cover .ul-cover-meta { color: inherit; opacity: 0.75; } .ul-cover .ul-cover-rule { border-top-color: currentColor; }` : ""}
 .ul-cover-centered { align-items: center; text-align: center; }
-.ul-cover-title { font-family: var(--ul-heading-font); color: var(--ul-heading); font-size: 2.6em; font-weight: var(--ul-heading-weight); line-height: 1.12; margin: 0; }
+.ul-cover-title { font-family: var(--ul-heading-font); color: var(--ul-heading); font-size: 2.6em; font-weight: var(--ul-heading-weight); line-height: 1.12; margin: 0; border: 0; padding: 0; break-before: auto; string-set: none; }
 .ul-cover-subject { font-size: 1.15em; color: var(--ul-muted); margin-top: 0.6em; }
 .ul-cover-college { font-size: 1.2em; font-weight: 600; }
 .ul-cover-meta { color: var(--ul-muted); }
@@ -219,7 +220,7 @@ ${coverBg ? `.ul-cover .ul-cover-subject, .ul-cover .ul-cover-meta { color: inhe
 .ul-cover-centered .ul-cover-rule { margin-left: auto; margin-right: auto; width: 60%; }
 
 .ul-front { margin-bottom: 1.6em; column-span: all; }
-.ul-front-title { font-family: var(--ul-heading-font); color: var(--ul-heading); font-size: 1.75em; font-weight: var(--ul-heading-weight); line-height: 1.15; margin: 0 0 0.3em; }
+.ul-front-title { font-family: var(--ul-heading-font); color: var(--ul-heading); font-size: 1.75em; font-weight: var(--ul-heading-weight); line-height: 1.15; margin: 0 0 0.3em; border: 0; padding: 0; break-before: auto; string-set: none; }
 .ul-front-subtitle { font-size: 1.18em; color: var(--ul-muted); margin: 0 0 0.6em; }
 .ul-front-authors { margin: 0.3em 0 0.15em; }
 .ul-front-affiliations, .ul-front-date, .ul-front-contact { font-size: 0.9em; color: var(--ul-muted); }

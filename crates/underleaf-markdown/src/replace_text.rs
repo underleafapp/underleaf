@@ -7,6 +7,7 @@
 
 use underleaf_document::extended::find_node;
 use crate::shared::{SUPPLEMENT_WORDS, plain_text};
+use std::ops::Range;
 use std::sync::LazyLock;
 
 use fancy_regex::Regex as Fancy;
@@ -51,7 +52,7 @@ const ESCAPABLE: &str = "\\`*_{}[]()#+-.!|<>~$@^";
 pub struct MarkdownMatch {
     pub start: usize,
     pub end: usize,
-    pub ids: Vec<(usize, String)>,
+    ids: Vec<Range<usize>>,
 }
 
 fn is_word(c: char) -> bool {
@@ -100,7 +101,7 @@ pub fn find_in_markdown(source: &str, find: &str) -> Vec<MarkdownMatch> {
     let keep_ids = KEEP_IDS.is_match(&find);
     let mut stripped = String::new();
     let mut origin: Vec<usize> = Vec::new();
-    let mut removed: Vec<(usize, String)> = Vec::new();
+    let mut removed: Vec<(usize, Range<usize>)> = Vec::new();
     let mut cursor = 0;
     let annotations: Vec<regex::Match> = if keep_ids {
         vec![]
@@ -115,7 +116,7 @@ pub fn find_in_markdown(source: &str, find: &str) -> Vec<MarkdownMatch> {
             origin.push(i);
         }
         stripped.push_str(&source[cursor..m.start()]);
-        removed.push((stripped.len(), js_trim(m.as_str()).to_string()));
+        removed.push((stripped.len(), m.range()));
         cursor = m.end();
     }
     for i in cursor..source.len() {
@@ -131,10 +132,11 @@ pub fn find_in_markdown(source: &str, find: &str) -> Vec<MarkdownMatch> {
             continue;
         }
         let (from, to) = (m.start(), m.end());
+        let start = origin[from];
         matches.push(MarkdownMatch {
-            start: origin[from],
+            start,
             end: origin[to - 1] + 1,
-            ids: removed.iter().filter(|(at, _)| *at > from && *at < to).map(|(at, text)| (at - from, text.clone())).collect(),
+            ids: removed.iter().filter(|(at, _)| *at > from && *at < to).map(|(_, range)| range.start - start..range.end - start).collect(),
         });
     }
     matches
@@ -145,16 +147,21 @@ fn squash(text: &str) -> String {
 }
 
 /// The replacement with each skipped `{#id}` put back after the unchanged text that preceded it.
-pub fn with_kept_ids(matched: &str, replace: &str, ids: &[(usize, String)]) -> String {
+fn with_kept_ids(matched: &str, replace: &str, ids: &[Range<usize>]) -> String {
     if ids.is_empty() {
         return replace.to_string();
     }
-    let stripped_match = ID_ANNOTATION.replace_all(matched, "").into_owned();
+    let mut stripped_match = String::new();
+    let mut cursor = 0;
+    let mut offsets = Vec::new();
+    for range in ids {
+        stripped_match.push_str(&matched[cursor..range.start]);
+        offsets.push((stripped_match.len(), js_trim(&matched[range.clone()])));
+        cursor = range.end;
+    }
     let mut result = replace.to_string();
-    let mut sorted: Vec<&(usize, String)> = ids.iter().collect();
-    sorted.sort_by(|a, b| b.0.cmp(&a.0));
-    for (offset, text) in sorted {
-        let before: Vec<char> = squash(&stripped_match[..(*offset).min(stripped_match.len())]).chars().collect();
+    for (offset, text) in offsets.into_iter().rev() {
+        let before: Vec<char> = squash(&stripped_match[..offset]).chars().collect();
         let chars: Vec<(usize, char)> = result.char_indices().collect();
         let mut consumed = 0;
         let mut at: Option<usize> = None;
@@ -176,7 +183,7 @@ pub fn with_kept_ids(matched: &str, replace: &str, ids: &[(usize, String)]) -> S
             index += 1;
         }
         if let Some(at) = at {
-            if !result.contains(text.as_str()) {
+            if !result.contains(text) {
                 let head = result[..at].trim_end_matches([' ', '\t']).to_string();
                 result = format!("{head} {text}{}", &result[at..]);
             }
@@ -297,8 +304,8 @@ struct Found {
     m: MarkdownMatch,
 }
 
-fn markdown_matches(state: &DocumentState, find: &str, node_id: Option<&str>) -> (String, Vec<Span>, Vec<Found>) {
-    let blocks = serialize_blocks(&state.content, &SerializeOptions::default());
+fn markdown_matches(scope: &[Value], find: &str) -> (String, Vec<Span>, Vec<Found>) {
+    let blocks = serialize_blocks(scope, &SerializeOptions::default());
     let mut source = String::new();
     let mut spans = Vec::new();
     for (index, block) in blocks.iter().enumerate() {
@@ -316,11 +323,6 @@ fn markdown_matches(state: &DocumentState, find: &str, node_id: Option<&str>) ->
         while last + 1 < spans.len() && spans[last].end < m.end {
             last += 1;
         }
-        if let Some(id) = node_id {
-            if !spans[first..=last].iter().any(|s| s.id.as_deref() == Some(id)) {
-                continue;
-            }
-        }
         found.push(Found { first, last, m });
     }
     // "Replace every chart with graph" renames the words, not the ```chart fence: a match wholly inside
@@ -335,8 +337,8 @@ fn markdown_matches(state: &DocumentState, find: &str, node_id: Option<&str>) ->
     (source, spans, found)
 }
 
-fn markdown_replacement(state: &DocumentState, args: &ReplaceTextArgs) -> Result<Option<(Vec<OpRequest>, usize)>, String> {
-    let (source, spans, matches) = markdown_matches(state, &args.find, args.node_id.as_deref());
+fn markdown_replacement(scope: &[Value], args: &ReplaceTextArgs) -> Result<Option<(Vec<OpRequest>, usize)>, String> {
+    let (source, spans, matches) = markdown_matches(scope, &args.find);
     if matches.is_empty() {
         return Ok(None);
     }
@@ -460,7 +462,7 @@ pub fn expand_replace_text(state: &DocumentState, args: &ReplaceTextArgs) -> Res
     let total = leaf_total + front.map_or(0, |f| front_fields.iter().filter_map(|k| f.get(*k)?.as_str()).map(|s| count_of(s, find)).sum());
 
     let writes_markdown = adds_markdown(find, replace);
-    if let Some((operations, count)) = markdown_replacement(state, args)? {
+    if let Some((operations, count)) = markdown_replacement(&scope, args)? {
         if count > leaf_total || (writes_markdown && count == leaf_total) {
             if !front_fields.is_empty() && !args.all {
                 return Err(format!("\"{find}\" matches in the document and in the front matter; add surrounding text so it matches once, or set all: true."));

@@ -3,6 +3,7 @@ import type { Value } from "platejs"
 import type { PlateEditor } from "platejs/react"
 
 import { resetDocumentStore, useDocumentStore } from "@/editor/document/store"
+import { toDocumentContent } from "@/editor/document/document-persistence-utils"
 import { CURRENT_DOCUMENT_SCHEMA_REVISION, CURRENT_DOCUMENT_VERSION, type UnderleafDocument } from "@underleaf/document-core/schema"
 import { logger } from "@/lib/client-logger"
 import { applyOutsideDocument } from "@/features/desktop-editor/apply-outside"
@@ -59,7 +60,7 @@ export function useBrowserAutosave(editor: PlateEditor, enabled: boolean): () =>
   /** This tab's draft as it is on the page now. */
   const current = useCallback((): DraftState => {
     const { title, publishing, variables } = useDocumentStore.getState()
-    return { title, publishing, variables, content: editor.children as unknown as DraftState["content"] }
+    return { title, publishing, variables, content: toDocumentContent(editor.children) as unknown as DraftState["content"] }
   }, [editor])
 
   /** Takes in what another tab wrote, keeping what this one has not saved yet. */

@@ -101,7 +101,7 @@ fn inline_children<'a>(parent: &'a AstNode<'a>, deco: &Deco) -> Vec<Value> {
             other => {
                 flush(&mut out, &mut buffer, &mut strip_leading_newline);
                 match other {
-                    NodeValue::LineBreak => out.push(json!({ "text": "\n" })),
+                    NodeValue::LineBreak => out.push(leaf("\n", deco)),
                     NodeValue::Code(code) => {
                         let mut d = deco.clone();
                         d.insert("code".into(), Value::Bool(true));
@@ -140,7 +140,7 @@ fn inline_children<'a>(parent: &'a AstNode<'a>, deco: &Deco) -> Vec<Value> {
                     }
                     NodeValue::Math(math) => out.push(json!({ "children": [{ "text": "" }], "texExpression": unwrap_tex_delimiters(&math.literal), "type": "inline_equation" })),
                     NodeValue::FootnoteReference(r) => out.push(json!({ "children": [{ "text": "" }], "identifier": r.name.to_lowercase(), "type": "footnoteReference" })),
-                    NodeValue::HtmlInline(html) => push_leaf(&mut out, json!({ "text": break_tags(&html) })),
+                    NodeValue::HtmlInline(html) => push_leaf(&mut out, leaf(&break_tags(&html), deco)),
                     _ => out.extend(inline_children(child, deco)),
                 }
             }
@@ -400,9 +400,10 @@ fn split_footnote_definitions(markdown: &str) -> (Vec<Definition>, Vec<Segment>)
             let run = trimmed.chars().take_while(|c| *c == '`' || *c == '~').count();
             let marker = trimmed.chars().next();
             if run >= 3 && let Some(marker) = marker && matches!(marker, '`' | '~') {
+                let info = &trimmed[run..];
                 match fence {
-                    Some((ch, len)) if marker == ch && run >= len && trimmed[run..].trim().is_empty() => fence = None,
-                    None => fence = Some((marker, run)),
+                    Some((ch, len)) if marker == ch && run >= len && info.trim().is_empty() => fence = None,
+                    None if marker == '~' || !info.contains('`') => fence = Some((marker, run)),
                     _ => {}
                 }
             }
@@ -471,7 +472,7 @@ pub fn deserialize(markdown: &str) -> Vec<Value> {
                 Segment::Text(_) => {}
                 Segment::Definition(i) => {
                     let d = &definitions[*i];
-                    out.push(footnote_definition(parse_blocks(&d.body), &d.label));
+                    out.push(footnote_definition(parse_blocks(&format!("{}\n\n{appended}", d.body)), &d.label));
                 }
             }
         }

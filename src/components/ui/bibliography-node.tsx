@@ -70,7 +70,7 @@ export function BibliographyElement(props: PlateElementProps) {
     [publishing, format],
   );
   const printedTitle = parsed.success ? (parsed.data.title === undefined ? (headed ? '' : 'References') : parsed.data.title) : '';
-  const showsTitle = printed.length > 0 && printedTitle !== '';
+  const showsTitle = primary && printed.length > 0 && printedTitle !== '';
   const numeric = isNumericCitationStyle(style);
 
   const commit = (data: { entries?: BibliographyEntry[]; style?: string; title?: string }) => {

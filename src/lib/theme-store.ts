@@ -59,3 +59,19 @@ if (mediaQuery) {
     }
   })
 }
+
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (event) => {
+    if (event.key !== "theme" || !event.newValue) return
+    try {
+      const parsed = JSON.parse(event.newValue) as { state?: { theme?: unknown } }
+      const raw = parsed?.state?.theme
+      if (raw !== "light" && raw !== "dark" && raw !== "system") return
+      const resolvedTheme = raw === "system" ? getSystemTheme() : raw
+      applyTheme(resolvedTheme)
+      useThemeStore.setState({ theme: raw, resolvedTheme })
+    } catch {
+      // Ignore malformed storage entries.
+    }
+  })
+}

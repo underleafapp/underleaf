@@ -308,11 +308,11 @@ function clearOpened(sheet: HTMLElement): void {
     const inner = innerElement(outer)
     clearRowGaps(inner)
     unmaskCodeBox(inner)
+    wrapperOf(inner)?.style.removeProperty("--pv-gap-mask")
     if (inner.hasAttribute("data-pv-split")) {
       inner.removeAttribute("data-pv-split")
       inner.style.removeProperty("--pv-float-height")
       inner.style.removeProperty("--pv-float-shape")
-      wrapperOf(inner)?.style.removeProperty("--pv-gap-mask")
     }
     if (inner.dataset.slateType === "pagebreak" || inner.classList.contains("slate-pagebreak")) inner.style.height = ""
   }

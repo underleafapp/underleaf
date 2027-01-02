@@ -4,6 +4,7 @@ import { resolveTheme } from '@underleaf/document-core/theme';
 import { mermaidLookOf, renderMermaidSvg } from '@underleaf/document-export/mermaid-svg';
 import { useViewPublishing } from '@/features/page-view/view-publishing';
 import { isNarrowDiagram } from './mermaid-size';
+import { staticFigureStyle } from './static-figure-style';
 import { cn } from '@/lib/utils';
 
 export function MermaidElementStatic({
@@ -33,7 +34,7 @@ export function MermaidElementStatic({
 
   return (
     <SlateElement className={cn('my-4', className)} element={element} {...props}>
-      <figure className="ul-diagram m-0">
+      <figure className="ul-diagram m-0" style={staticFigureStyle(element)}>
         {svgHtml ? (
           <div
             className="ul-diagram-frame rounded-xl border border-border/80 bg-card p-4 overflow-x-auto shadow-xs"

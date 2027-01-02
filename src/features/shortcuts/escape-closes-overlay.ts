@@ -34,7 +34,11 @@ function openOverlays(): HTMLElement[] {
 function triggerFor(overlay: HTMLElement): HTMLElement | null {
   const id = overlay.id
   const candidates = Array.from(document.querySelectorAll<HTMLElement>('[aria-expanded="true"][aria-haspopup], [aria-expanded="true"][data-popup-open], [data-popup-open]'))
-  return candidates.find((node) => (id && node.getAttribute("aria-controls") === id) || node.hasAttribute("data-popup-open")) ?? null
+  if (id) {
+    const owned = candidates.find((node) => node.getAttribute("aria-controls") === id)
+    if (owned) return owned
+  }
+  return candidates.find((node) => node.hasAttribute("data-popup-open")) ?? null
 }
 
 /** Closes the top overlay as a click would; false when none is open. */

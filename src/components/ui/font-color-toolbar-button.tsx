@@ -68,6 +68,15 @@ export function FontColorToolbarButton({ children, nodeType, clears = nodeType, 
     [nodeType]
   );
 
+  const hasClearable = useEditorSelector(
+    (editor) => {
+      if (editor.api.mark(nodeType)) return true;
+      const list = Array.isArray(clears) ? clears : clears ? [clears] : [];
+      return list.some((mark) => Boolean(editor.api.mark(mark as never)));
+    },
+    [nodeType, clears]
+  );
+
   const [selectedColor, setSelectedColor] = React.useState<string>();
   const [updatedColor, setUpdatedColor] = React.useState<string>();
   const [open, setOpen] = React.useState(false);
@@ -176,6 +185,7 @@ export function FontColorToolbarButton({ children, nodeType, clears = nodeType, 
         <ColorPicker
           clearColor={clearColor}
           color={selectedColor || color}
+          hasClearable={hasClearable}
           colors={DEFAULT_COLORS}
           colorsQueue={colorsQueue}
           customColors={DEFAULT_CUSTOM_COLORS}
@@ -193,6 +203,7 @@ function ColorPicker({
   className,
   clearColor,
   color,
+  hasClearable,
   colors,
   colorsQueue,
   customColors,
@@ -206,6 +217,7 @@ function ColorPicker({
   colorsQueue: string[];
   customColors: TColor[];
   clearColor: () => void;
+  hasClearable?: boolean;
   recordColorUsage: (color: string) => void;
   updateColor: (color: string) => void;
   updateCustomColor: (color: string) => void;
@@ -235,7 +247,7 @@ function ColorPicker({
           updateColor={updateColor}
         />
       </ToolbarMenuGroup>
-      {color && (
+      {(hasClearable ?? Boolean(color)) && (
         <ToolbarMenuGroup>
           <DropdownMenuItem className="p-2" onClick={clearColor}>
             <EraserIcon />
@@ -332,15 +344,27 @@ function ColorCustom({
   );
 
   const updateCustomColorTimer = React.useRef<ReturnType<typeof setTimeout>>(undefined);
+  const pendingCustomColor = React.useRef<string | undefined>(undefined);
   const updateCustomColorDebounced = React.useCallback(
     (value: string) => {
+      pendingCustomColor.current = value;
       clearTimeout(updateCustomColorTimer.current);
-      updateCustomColorTimer.current = setTimeout(() => updateCustomColor(value), 100);
+      updateCustomColorTimer.current = setTimeout(() => {
+        pendingCustomColor.current = undefined;
+        updateCustomColor(value);
+      }, 100);
     },
     [updateCustomColor]
   );
 
-  React.useEffect(() => () => clearTimeout(updateCustomColorTimer.current), []);
+  React.useEffect(() => () => {
+    clearTimeout(updateCustomColorTimer.current);
+    if (pendingCustomColor.current !== undefined) {
+      const value = pendingCustomColor.current;
+      pendingCustomColor.current = undefined;
+      updateCustomColor(value);
+    }
+  }, [updateCustomColor]);
 
   return (
     <div className={cn('flex flex-col gap-4', className)} {...props}>

@@ -26,7 +26,7 @@ export interface Pending {
  * `data:` one over the limit is left out, the rest keep an id so they can be copied to the document's assets folder
  * once inserted (PDFs are printed offline, and a document should not reach the network when it opens).
  */
-export function takeDataImages(fragment: Descendant[], pending: Pending[], dropped: { count: number }): Descendant[] {
+export function takeDataImages(fragment: Descendant[], pending: Pending[], dropped: { count: number }, existingIds?: ReadonlySet<string>): Descendant[] {
   const out: Descendant[] = [];
   for (const node of fragment) {
     if (!node || typeof node !== 'object' || !('children' in node)) {
@@ -39,12 +39,13 @@ export function takeDataImages(fragment: Descendant[], pending: Pending[], dropp
         dropped.count += 1;
         continue;
       }
-      const id = typeof element.id === 'string' && element.id ? element.id : crypto.randomUUID();
+      const candidate = typeof element.id === 'string' && element.id ? element.id : '';
+      const id = candidate && !existingIds?.has(candidate) ? candidate : crypto.randomUUID();
       pending.push({ id, url: element.url });
       out.push({ ...element, id } as Descendant);
       continue;
     }
-    out.push({ ...element, children: takeDataImages(element.children as Descendant[], pending, dropped) } as Descendant);
+    out.push({ ...element, children: takeDataImages(element.children as Descendant[], pending, dropped, existingIds) } as Descendant);
   }
   return out;
 }
@@ -61,7 +62,17 @@ export const DataImagesPlugin = createPlatePlugin({ key: 'dataImages' }).overrid
       if (isBrowserEditor()) return insertFragment(fragment, options);
       const pending: Pending[] = [];
       const dropped = { count: 0 };
-      const kept = takeDataImages(fragment, pending, dropped);
+      const existingIds = new Set<string>();
+      const collect = (nodes: readonly unknown[]) => {
+        for (const node of nodes) {
+          if (!node || typeof node !== 'object') continue;
+          const record = node as { id?: unknown; children?: unknown[] };
+          if (typeof record.id === 'string') existingIds.add(record.id);
+          if (Array.isArray(record.children)) collect(record.children);
+        }
+      };
+      collect(editor.children);
+      const kept = takeDataImages(fragment, pending, dropped, existingIds);
       if (dropped.count > 0) toast.error(`${dropped.count === 1 ? 'A pasted picture is' : `${dropped.count} pasted pictures are`} larger than 25 MB and ${dropped.count === 1 ? 'was' : 'were'} left out.`);
       insertFragment(kept, options);
       // Storing them (and the decoding it needs) loads on the first such paste.

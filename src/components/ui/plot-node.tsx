@@ -59,6 +59,7 @@ function BoundInput({ value, onValueChange, label }: { value: number | undefined
         if (next.trim() === '') onValueChange(undefined);
         else if (/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(next.trim()) && Number.isFinite(Number(next))) onValueChange(Number(next));
       }}
+      onBlur={() => setText(value === undefined ? '' : String(value))}
       className={cn(FIELD, 'w-16')}
     />
   );

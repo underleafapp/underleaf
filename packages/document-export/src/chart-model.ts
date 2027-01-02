@@ -53,31 +53,34 @@ function readPoints(value: unknown): Array<[number, number]> {
 /** One normalized chart model is shared by the editor preview and PDF export. */
 export function normalizeChartData(element: Record<string, unknown>): ChartModel {
   const labels = Array.isArray(element.labels) ? element.labels.map((label) => String(label ?? "")) : []
+  const chartType = chartTypeOf(element)
   const invalidColorIndexes: number[] = []
   const datasets = (Array.isArray(element.datasets) ? element.datasets : []).map((value, datasetIndex) => {
     const record = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {}
     const rawData = Array.isArray(record.data) ? record.data : []
     const color = normalizeColor(typeof record.color === "string" ? record.color : undefined)
     if (typeof record.color === "string" && !color) invalidColorIndexes.push(datasetIndex)
+    const data = labels.map((_, index) => {
+      const number = Number(rawData[index] ?? 0)
+      return Number.isFinite(number) ? number : 0
+    })
+    // A missing point array means the categories supply x values; an empty array is an empty explicit series.
+    const points = chartType === "scatter" && !Array.isArray(record.points)
+      ? data.map((value, index): [number, number] => {
+        const raw = labels[index]?.trim()
+        const x = raw ? Number(raw) : NaN
+        return [Number.isFinite(x) ? x : index + 1, value]
+      })
+      : readPoints(record.points)
     const normalized: NormalizedChartDataset = {
       ...record,
       label: typeof record.label === "string" ? record.label : "Series",
-      data: labels.map((_, index) => {
-        const number = Number(rawData[index] ?? 0)
-        return Number.isFinite(number) ? number : 0
-      }),
-      points: readPoints(record.points),
+      data,
+      points,
     }
     if (color) normalized.color = color
     return normalized
   })
-  const chartType = chartTypeOf(element)
-  // Scatter series without explicit points plot their values against the category index.
-  if (chartType === "scatter") {
-    for (const dataset of datasets) {
-      if (!dataset.points.length) dataset.points = dataset.data.map((value, index) => [Number(labels[index]) || index + 1, value])
-    }
-  }
   const pie = chartType === "pie" || chartType === "donut"
   // Two widely separated trends can look flat on a shared axis. Label short,
   // well separated series directly, while keeping their common scale.
@@ -96,7 +99,7 @@ export function normalizeChartData(element: Record<string, unknown>): ChartModel
     xAxisLabel: typeof element.xAxisLabel === "string" ? element.xAxisLabel : "",
     yAxisLabel: typeof element.yAxisLabel === "string" ? element.yAxisLabel : "",
     showValues: flag(element.showValues ?? element.showValueLabels, pie || separated),
-    showLegend: flag(element.showLegend, datasets.length > 1),
+    showLegend: flag(element.showLegend, pie || datasets.length > 1),
     showGrid: flag(element.showGrid, true),
     beginAtZero: flag(element.beginAtZero, false),
     barRadius: radius,

@@ -12,7 +12,7 @@ use time::OffsetDateTime;
 use underleaf_document::create_blank_document;
 
 use crate::history::iso;
-use crate::io::{file_digest, DEFAULT_FILE_LIMIT, WriteOptions, read_bounded, write_atomic};
+use crate::io::{file_digest, DEFAULT_FILE_LIMIT, FileLock, WriteOptions, publish_under_lock, read_bounded, write_atomic};
 use crate::paths::resolve_project_path;
 use crate::uleaf::{Imported, asset_directory, unpack_uleaf, write_imported_document};
 use crate::{Result, StoreError};
@@ -235,6 +235,7 @@ pub fn write_unique(root: &Path, directory: &str, title: &str, write: impl Fn(&P
         }
         match write(&file) {
             Ok(()) => return Ok(file),
+            Err(StoreError::Conflict(_)) => continue,
             Err(_) if file.exists() => continue,
             Err(e) => return Err(e),
         }
@@ -314,10 +315,10 @@ fn read_document_value(file: &Path) -> Result<Map<String, Value>> {
     }
 }
 
-fn write_value(file: &Path, map: Map<String, Value>, options: &WriteOptions) -> Result<()> {
-    let mut text = serde_json::to_string_pretty(&Value::Object(map)).map_err(|e| StoreError::Storage(e.to_string()))?;
-    text.push('\n');
-    write_atomic(file, text.as_bytes(), options).map(|_| ())
+fn document_bytes(value: &Value) -> Result<Vec<u8>> {
+    let mut bytes = serde_json::to_vec_pretty(value).map_err(|e| StoreError::Storage(e.to_string()))?;
+    bytes.push(b'\n');
+    Ok(bytes)
 }
 
 /// Another document in the same folder already called `title` (ignoring case), if any.
@@ -340,7 +341,6 @@ fn title_taken_by(file: &Path, title: &str) -> Option<PathBuf> {
 
 /// Moves a document and what lives beside it to `target`.
 fn move_document_files(file: &Path, target: &Path) -> Result<()> {
-    let from = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     rename_no_clobber(file, target)?;
     let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
     for (source, destination) in companions(file).into_iter().zip(companions(target)) {
@@ -365,7 +365,6 @@ fn move_document_files(file: &Path, target: &Path) -> Result<()> {
         }
         moved.push((source, destination));
     }
-    let _ = fs::remove_file(file.with_file_name(format!(".{from}.lock")));
     Ok(())
 }
 
@@ -400,7 +399,8 @@ fn rename_no_clobber(from: &Path, to: &Path) -> Result<()> {
 /// title too. Returns the document's path afterwards.
 pub fn rename_document(file: &Path, title: &str, rename_file: bool) -> Result<PathBuf> {
     let _serial = RENAME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    // A save landing between this read and the write is refused rather than written over.
+    let _source = FileLock::acquire(file)?;
+    // The digest also guards against changes from programs that do not take the lock.
     let read = file_digest(&read_bounded(file, DEFAULT_FILE_LIMIT)?);
     let mut document = read_document_value(file)?;
     let next = if title.trim().is_empty() { "Untitled" } else { title.trim() };
@@ -409,38 +409,49 @@ pub fn rename_document(file: &Path, title: &str, rename_file: bool) -> Result<Pa
     }
     document.insert("title".into(), Value::String(next.into()));
     document.insert("updatedAt".into(), Value::String(iso(OffsetDateTime::now_utc())));
-    write_value(file, document, &WriteOptions { expected_digest: Some(read), ..Default::default() })?;
-    if !rename_file {
-        return Ok(file.to_path_buf());
-    }
     let base = file_name_for_title(next);
-    if stem(file) == base {
-        return Ok(file.to_path_buf());
+    let options = WriteOptions { expected_digest: Some(read), ..Default::default() };
+    let document = Value::Object(document);
+    if rename_file && stem(file) != base {
+        let old_assets = asset_directory(file);
+        for attempt in 1..=100 {
+            let name = if attempt == 1 { format!("{base}.underleaf") } else { format!("{base} {attempt}.underleaf") };
+            let target = file.with_file_name(name);
+            if target == file {
+                break;
+            }
+            if target.symlink_metadata().is_ok() {
+                continue;
+            }
+            let _destination = FileLock::acquire(&target)?;
+            let mut copy = document.clone();
+            crate::uleaf::rewrite_asset_paths(&mut copy, &old_assets, &asset_directory(&target));
+            let bytes = document_bytes(&copy)?;
+            match move_document_files(file, &target) {
+                Ok(()) => {
+                    if let Err(error) = publish_under_lock(&target, &bytes, &options) {
+                        if let Err(rollback) = move_document_files(&target, file) {
+                            return Err(StoreError::Storage(format!("The document moved to {} but could not be updated ({error}) or moved back ({rollback}).", target.display())));
+                        }
+                        return Err(error);
+                    }
+                    return Ok(target);
+                }
+                Err(StoreError::Conflict(_)) => continue,
+                Err(e) => return Err(e),
+            }
+        }
     }
-    for attempt in 1..=100 {
-        let name = if attempt == 1 { format!("{base}.underleaf") } else { format!("{base} {attempt}.underleaf") };
-        let target = file.with_file_name(name);
-        if target == file {
-            return Ok(target);
-        }
-        if target.exists() {
-            continue;
-        }
-        match move_document_files(file, &target) {
-            Ok(()) => return Ok(target),
-            // Taken between the check and the move (another program): try the next name.
-            Err(StoreError::Conflict(_)) => continue,
-            Err(e) => return Err(e),
-        }
-    }
+    publish_under_lock(file, &document_bytes(&document)?, &options)?;
     Ok(file.to_path_buf())
 }
 
 fn copy_dir(from: &Path, to: &Path) -> Result<()> {
-    fs::create_dir_all(to)?;
-    for entry in fs::read_dir(from)?.flatten() {
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
         let target = to.join(entry.file_name());
         if entry.file_type()?.is_dir() {
+            fs::create_dir(&target)?;
             copy_dir(&entry.path(), &target)?;
         } else {
             fs::copy(entry.path(), target)?;
@@ -451,6 +462,7 @@ fn copy_dir(from: &Path, to: &Path) -> Result<()> {
 
 /// Copies a document (with its images) beside the original as "<title> copy".
 pub fn duplicate_document(root: &Path, file: &Path) -> Result<PathBuf> {
+    let _source = FileLock::acquire(file)?;
     let mut document = read_document_value(file)?;
     let current = document.get("title").and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty()).map(str::to_string).unwrap_or_else(|| stem(file));
     let title = format!("{current} copy");
@@ -460,15 +472,51 @@ pub fn duplicate_document(root: &Path, file: &Path) -> Result<PathBuf> {
     document.insert("createdAt".into(), Value::String(now.clone()));
     document.insert("updatedAt".into(), Value::String(now));
     let relative_dir = file.parent().and_then(|p| p.strip_prefix(dunce::canonicalize(root).unwrap_or_else(|_| root.to_path_buf())).ok()).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_default();
-    let created = write_unique(root, &relative_dir, &title, |target| write_value(target, document.clone(), &WriteOptions::default()))?;
-    let assets = file.with_file_name(asset_directory(file));
-    if assets.is_dir() {
-        copy_dir(&assets, &created.with_file_name(asset_directory(&created)))?;
-    }
-    if let Some(chats) = crate::chats::read_chats(file) {
-        crate::chats::write_chats(&created, &chats)?;
-    }
-    Ok(created)
+    let old_assets = asset_directory(file);
+    let source_assets = file.with_file_name(&old_assets);
+    let chats = crate::chats::read_chats(file);
+    write_unique(root, &relative_dir, &title, |target| {
+        let mut copy = Value::Object(document.clone());
+        let new_assets = asset_directory(target);
+        crate::uleaf::rewrite_asset_paths(&mut copy, &old_assets, &new_assets);
+        let bytes = document_bytes(&copy)?;
+        let _destination = FileLock::acquire(target)?;
+        if target.symlink_metadata().is_ok() {
+            return Err(StoreError::Conflict(format!("{} already exists.", target.display())));
+        }
+        let assets = target.with_file_name(new_assets);
+        let copy_assets = source_assets.is_dir();
+        if copy_assets {
+            match fs::create_dir(&assets) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                    return Err(StoreError::Conflict(format!("{} already exists.", assets.display())));
+                }
+                Err(error) => return Err(error.into()),
+            }
+        }
+        let options = WriteOptions::default();
+        let mut copied_chats = false;
+        let result = (|| {
+            if copy_assets {
+                copy_dir(&source_assets, &assets)?;
+            }
+            if let Some(chats) = &chats {
+                crate::chats::write_chats_with_options(target, chats, &options)?;
+                copied_chats = true;
+            }
+            publish_under_lock(target, &bytes, &options).map(|_| ())
+        })();
+        if result.is_err() {
+            if copied_chats {
+                let _ = fs::remove_file(crate::chats::chats_file(target));
+            }
+            if copy_assets {
+                let _ = fs::remove_dir_all(assets);
+            }
+        }
+        result
+    })
 }
 
 /// The first blocks of a document, as plain text, for the home screen's cards.

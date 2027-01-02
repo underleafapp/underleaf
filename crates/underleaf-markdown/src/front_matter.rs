@@ -219,7 +219,7 @@ fn to_front_matter(yaml: &[(String, Yaml)]) -> Json {
                 if let Some(orcid) = text(get(m, "orcid")) {
                     author.insert("orcid".into(), orcid.into());
                 }
-                if matches!(text(get(m, "corresponding")).as_deref(), Some("true" | "yes")) {
+                if matches!(text(get(m, "corresponding")).as_deref().map(|s| is_true(s)), Some(true)) {
                     author.insert("corresponding".into(), true.into());
                 }
                 authors.push(Value::Object(author));
@@ -277,7 +277,7 @@ fn to_cover(value: &Yaml) -> Result<Json, String> {
             for (key, item) in items {
                 if key == "enabled" {
                     let on = match item {
-                        Yaml::Str(s) => !matches!(s.to_lowercase().as_str(), "false" | "no" | "off"),
+                        Yaml::Str(s) => !matches!(js_trim(s).to_lowercase().as_str(), "false" | "no" | "off" | ""),
                         _ => true,
                     };
                     cover.insert("enabled".into(), on.into());

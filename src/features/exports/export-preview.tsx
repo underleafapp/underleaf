@@ -24,7 +24,8 @@ export function PdfPages({ rendered, loading }: { rendered: RenderedPdf | null; 
   const pages = pictures.token === token ? pictures.pages : {};
   const picture = shown === 1 ? rendered?.preview : pages[shown];
   // A PDF made by another program than this window's app (a page served to a browser) has a picture of page 1 only.
-  const [onlyFirst, setOnlyFirst] = useState(false);
+  const [onlyFirstFor, setOnlyFirstFor] = useState<string | undefined>(undefined);
+  const onlyFirst = Boolean(token && onlyFirstFor === token);
 
   useEffect(() => {
     if (!token) return;
@@ -35,7 +36,7 @@ export function PdfPages({ rendered, loading }: { rendered: RenderedPdf | null; 
         if (stale || wanted < 2 || wanted > count || pages[wanted]) continue;
         const url = await pdfPage(token, wanted).catch(() => undefined);
         if (stale) return;
-        if (!url) { setOnlyFirst(true); return; }
+        if (!url) { setOnlyFirstFor(token); return; }
         setPictures((current) => ({ token, pages: { ...(current.token === token ? current.pages : {}), [wanted]: url } }));
       }
     })();

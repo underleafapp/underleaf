@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 
+import { modDisplay } from '@/lib/platform';
 import { BoldIcon, HighlighterIcon, ItalicIcon, UnderlineIcon } from '@/components/ui/icons';
 import { KEYS } from 'platejs';
 import { useEditorReadOnly, useEditorSelector } from 'platejs/react';
@@ -34,13 +35,13 @@ export function EditorToolbarButtons() {
         <AskChipiButton />
       </ToolbarGroup>
       <ToolbarGroup>
-        <MarkToolbarButton nodeType={KEYS.bold} tooltip="Bold (Mod+B)">
+        <MarkToolbarButton nodeType={KEYS.bold} tooltip={`Bold (${modDisplay('Cmd+B')})`}>
           <BoldIcon />
         </MarkToolbarButton>
-        <MarkToolbarButton nodeType={KEYS.italic} tooltip="Italic (Mod+I)">
+        <MarkToolbarButton nodeType={KEYS.italic} tooltip={`Italic (${modDisplay('Cmd+I')})`}>
           <ItalicIcon />
         </MarkToolbarButton>
-        <MarkToolbarButton nodeType={KEYS.underline} tooltip="Underline (Mod+U)">
+        <MarkToolbarButton nodeType={KEYS.underline} tooltip={`Underline (${modDisplay('Cmd+U')})`}>
           <UnderlineIcon />
         </MarkToolbarButton>
         <LinkToolbarButton />
@@ -79,7 +80,7 @@ function TextColorGlyph() {
 
 /** The highlighter over a bar of the color behind the text. */
 function HighlightGlyph() {
-  const color = useEditorSelector((editor) => colorAt(editor, KEYS.backgroundColor), []);
+  const color = useEditorSelector((editor) => colorAt(editor, KEYS.backgroundColor) ?? (editor.api.mark(KEYS.highlight as never) ? '#facc15' : undefined), []);
   return (
     <span aria-hidden className="flex w-4 flex-col items-center gap-px">
       <HighlighterIcon className="size-3.5" />

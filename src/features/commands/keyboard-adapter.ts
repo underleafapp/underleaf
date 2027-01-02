@@ -16,13 +16,15 @@ export interface KeyboardCommandTarget {
 export type KeyboardPlatform = "mac" | "other"
 
 export function matchesKeyboardBinding(
-  event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">,
+  event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey"> & { code?: string },
   binding: KeyboardCommandBinding,
   platform: KeyboardPlatform = detectKeyboardPlatform(),
 ): boolean {
   const platformModifier = platform === "mac" ? event.metaKey : event.ctrlKey
+  const keyMatches = event.key.toLowerCase() === binding.key.toLowerCase()
+    || Boolean(binding.alt && /^[a-z]$/i.test(binding.key) && event.code === `Key${binding.key.toUpperCase()}`)
 
-  return event.key.toLowerCase() === binding.key.toLowerCase()
+  return keyMatches
     && (binding.mod === undefined || platformModifier === binding.mod)
     && (binding.alt === undefined || event.altKey === binding.alt)
     && (binding.shift === undefined || event.shiftKey === binding.shift)

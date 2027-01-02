@@ -6,9 +6,9 @@
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 use underleaf_document::canonical::canonical_json;
-use underleaf_document::DocumentState;
+use underleaf_document::{DocumentState, state::Variable};
 
 pub struct Merged {
     pub state: DocumentState,
@@ -30,6 +30,66 @@ fn table(blocks: &[Value]) -> FxHashMap<&str, &Value> {
 
 fn pick<T: Clone + PartialEq>(base: &T, theirs: &T, mine: &T) -> T {
     if mine != base { mine.clone() } else { theirs.clone() }
+}
+
+fn merge_fields(base: &Map<String, Value>, theirs: &Map<String, Value>, mine: &Map<String, Value>) -> Map<String, Value> {
+    mine.keys().chain(theirs.keys()).collect::<std::collections::BTreeSet<_>>().into_iter()
+        .filter_map(|key| pick(&base.get(key), &theirs.get(key), &mine.get(key)).map(|value| (key.clone(), value.clone())))
+        .collect()
+}
+
+fn merge_publishing(base: &Map<String, Value>, theirs: &Map<String, Value>, mine: &Map<String, Value>) -> Map<String, Value> {
+    if mine == base || theirs == base {
+        return pick(base, theirs, mine);
+    }
+    let mut merged = merge_fields(base, theirs, mine);
+    let empty = Map::new();
+    for key in ["frontMatter", "coverPage"] {
+        if let (Some(mine), Some(theirs)) = (mine.get(key).and_then(Value::as_object), theirs.get(key).and_then(Value::as_object)) {
+            let base = base.get(key).and_then(Value::as_object).unwrap_or(&empty);
+            merged.insert(key.into(), Value::Object(merge_fields(base, theirs, mine)));
+        }
+    }
+    // Overrides from a different theme cannot be carried onto the theme that won.
+    if mine.get("theme") == theirs.get("theme") {
+        let [base, theirs, mine] = [base, theirs, mine].map(|p| p.get("style").and_then(Value::as_object).unwrap_or(&empty));
+        let style = merge_fields(base, theirs, mine);
+        if style.is_empty() {
+            merged.shift_remove("style");
+        } else {
+            merged.insert("style".into(), Value::Object(style));
+        }
+    } else {
+        let themed = if mine.get("theme") == base.get("theme") { theirs } else { mine };
+        for key in ["style", "styleRef"] {
+            if let Some(value) = themed.get(key) {
+                merged.insert(key.into(), value.clone());
+            } else {
+                merged.shift_remove(key);
+            }
+        }
+    }
+    merged
+}
+
+fn merge_variables(base: &[Variable], theirs: &[Variable], mine: &[Variable]) -> Vec<Variable> {
+    if mine == base {
+        return theirs.to_vec();
+    }
+    if theirs == base {
+        return mine.to_vec();
+    }
+    fn by_key(variables: &[Variable]) -> FxHashMap<&str, &Variable> {
+        variables.iter().map(|variable| (variable.key.as_str(), variable)).collect()
+    }
+    let (b, t, m) = (by_key(base), by_key(theirs), by_key(mine));
+    if b.len() != base.len() || t.len() != theirs.len() || m.len() != mine.len() {
+        return mine.to_vec();
+    }
+    let mut seen = FxHashSet::default();
+    mine.iter().chain(theirs).map(|v| v.key.as_str()).filter(|key| seen.insert(*key))
+        .filter_map(|key| pick(&b.get(key), &t.get(key), &m.get(key)).map(|v| (*v).clone()))
+        .collect()
 }
 
 /// The block with every text leaf emptied: two blocks with the same shape differ only in their text.
@@ -178,8 +238,8 @@ pub fn merge(base: &DocumentState, theirs: &DocumentState, mine: &DocumentState)
     let state = DocumentState {
         content: result,
         title: pick(&base.title, &theirs.title, &mine.title),
-        publishing: if mine.publishing != base.publishing { mine.publishing.clone() } else { theirs.publishing.clone() },
-        variables: if mine.variables != base.variables { mine.variables.clone() } else { theirs.variables.clone() },
+        publishing: merge_publishing(&base.publishing, &theirs.publishing, &mine.publishing),
+        variables: merge_variables(&base.variables, &theirs.variables, &mine.variables),
     };
     Merged { state, kept_editor_blocks: kept }
 }

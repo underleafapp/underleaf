@@ -5,6 +5,7 @@ import type { ChartDataset } from "@underleaf/document-export/chart-model"
 export interface ChartCells {
   labels: string[]
   datasets: ChartDataset[]
+  scatter?: boolean
 }
 
 /** Cells copied from Excel, Numbers or Google Sheets (tabs), or from a CSV file. Nothing for plain text, which is typed as it is. */
@@ -29,6 +30,19 @@ export function cellNumber(cell: string): number | undefined {
   return Number.isFinite(value) ? (negative ? -value : value) : undefined
 }
 
+export function writeChartValue(series: ChartDataset, labels: string[], row: number, value: number, scatter?: boolean): void {
+  const points = series.points
+  if (scatter && Array.isArray(points)) {
+    // Explicit series have their own x coordinates; editing a y cell must not move them.
+    if (row > points.length) return
+    const label = labels[row]?.trim()
+    const category = label ? Number(label) : NaN
+    const x = points[row]?.[0] ?? (Number.isFinite(category) ? category : row + 1)
+    points[row] = [x, value]
+  }
+  series.data[row] = value
+}
+
 /**
  * Puts pasted cells into the sheet with their first cell at `row` and `column`: row -1 is the series names and
  * column -1 the categories. Rows and series that do not exist yet are added. A cell that is not a number leaves the
@@ -45,7 +59,8 @@ export function pasteCells(chart: ChartCells, cells: string[][], row: number, co
   const labels = Array.from({ length: rows }, (_, index) => chart.labels[index] ?? `Category ${index + 1}`)
   const datasets = Array.from({ length: columns }, (_, index) => {
     const known = chart.datasets[index]
-    return { ...known, label: known?.label ?? `Series ${index + 1}`, data: Array.from({ length: rows }, (_, at) => known?.data[at] ?? 0) }
+    const points = Array.isArray(known?.points) ? { points: [...known.points] } : {}
+    return { ...known, ...points, label: known?.label ?? `Series ${index + 1}`, data: Array.from({ length: rows }, (_, at) => known?.data[at] ?? 0) }
   })
   cells.forEach((line, lineIndex) => line.forEach((cell, cellIndex) => {
     const atRow = top + lineIndex
@@ -55,7 +70,7 @@ export function pasteCells(chart: ChartCells, cells: string[][], row: number, co
     else if (atColumn < 0) { if (cell) labels[atRow] = cell }
     else {
       const value = cellNumber(cell)
-      if (value !== undefined) datasets[atColumn]!.data[atRow] = value
+      if (value !== undefined) writeChartValue(datasets[atColumn]!, labels, atRow, value, chart.scatter)
     }
   }))
   return { labels, datasets }
@@ -65,9 +80,13 @@ export function addCategory({ labels, datasets }: ChartCells, label = `Category 
   return { labels: [...labels, label], datasets: datasets.map((series) => ({ ...series, data: [...series.data, 0] })) }
 }
 
-export function removeCategory({ labels, datasets }: ChartCells, at: number): ChartCells {
+export function removeCategory({ labels, datasets, scatter }: ChartCells, at: number): ChartCells {
   return {
     labels: labels.filter((_, index) => index !== at),
-    datasets: datasets.map((series) => ({ ...series, data: series.data.filter((_, index) => index !== at) })),
+    datasets: datasets.map((series) => ({
+      ...series,
+      data: series.data.filter((_, index) => index !== at),
+      ...(scatter && Array.isArray(series.points) ? { points: series.points.filter((_, index) => index !== at) } : {}),
+    })),
   }
 }

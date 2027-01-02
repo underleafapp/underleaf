@@ -65,7 +65,7 @@ impl Entry {
 }
 
 /// `*a*`, `**a**`, `_a_` or `__a__` in text that cannot hold formatting.
-static EMPHASIS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(\*\*|__|\*|\b_)([^\s*_](?:[^*\n]*?[^\s*_])?)(?:\*\*|__|\*|_\b)").unwrap());
+static EMPHASIS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(\*\*|__|\*|\b_)([^\s*_](?:[^*\n]*?[^\s*_])?)(\*\*|__|\*|_\b)").unwrap());
 static LIST_FROM_ZERO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^ {0,3}0+[.)][ \t]+\S").unwrap());
 static ORDERED_TASK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^ {0,3}\d{1,9}[.)][ \t]+\[[ xX]\][ \t]").unwrap());
 static TOKEN_PATTERN: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!("{CITE_OPEN}(\\d+){CITE_CLOSE}|[ \\t]*{ID_OPEN}([^{ID_CLOSE}]*){ID_CLOSE}")).unwrap());
@@ -779,7 +779,45 @@ pub(crate) fn parse_with_inspection(
             }
             let mut front_matter = front_matter;
             if let Some(abstract_) = front_matter.get("abstract").and_then(Value::as_str).map(String::from) {
-                let plain = EMPHASIS.replace_all(&abstract_, "$2").into_owned();
+                let mut plain = String::with_capacity(abstract_.len());
+                let mut in_math = false;
+                let mut chunk_start = 0;
+                let strip_chunk = |s: &str| {
+                    EMPHASIS.replace_all(s, |c: &regex::Captures| {
+                        let open = &c[1];
+                        let close = &c[3];
+                        let surrounded = c.get(0).is_some_and(|m| {
+                            s[..m.start()].ends_with(|ch: char| ch.is_alphanumeric())
+                                || s[m.end()..].starts_with(|ch: char| ch.is_alphanumeric())
+                        });
+                        if open == close && (open != "*" || !surrounded) {
+                            c[2].to_string()
+                        } else {
+                            c[0].to_string()
+                        }
+                    }).into_owned()
+                };
+                let bytes = abstract_.as_bytes();
+                let mut i = 0;
+                while i < bytes.len() {
+                    if bytes[i] == b'$' && (i == 0 || bytes[i - 1] != b'\\') {
+                        if in_math {
+                            plain.push_str(&abstract_[chunk_start..=i]);
+                            chunk_start = i + 1;
+                            in_math = false;
+                        } else {
+                            plain.push_str(&strip_chunk(&abstract_[chunk_start..i]));
+                            chunk_start = i;
+                            in_math = true;
+                        }
+                    }
+                    i += 1;
+                }
+                if in_math {
+                    plain.push_str(&abstract_[chunk_start..]);
+                } else {
+                    plain.push_str(&strip_chunk(&abstract_[chunk_start..]));
+                }
                 if plain != abstract_ || plain.contains('$') {
                     diagnostics.push(Diagnostic::new("front-matter-abstract-plain", "warning", "The abstract is plain text: emphasis marks were removed, and math is kept as written rather than typeset."));
                     front_matter.insert("abstract".into(), plain.into());

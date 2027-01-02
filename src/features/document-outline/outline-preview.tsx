@@ -30,6 +30,7 @@ export function OutlinePreview({ anchor }: { anchor: OutlinePreviewAnchor }) {
       if (host) host.style.display = 'none';
       return;
     }
+    host.style.display = '';
     const rect = source.getBoundingClientRect();
     const clone = source.cloneNode(true) as HTMLElement;
     clone.removeAttribute('id');

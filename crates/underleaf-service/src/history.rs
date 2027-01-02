@@ -258,13 +258,13 @@ impl<'a> History<'a> {
         Ok(self.checkpoint_summary(&snapshot, path).value)
     }
 
-    pub fn restore(&self, path: &str, snapshot_id: &str, expected: &Value, operation_id: &str, actor: &Actor) -> Result<Value, AgentError> {
-        self.restore_as(path, snapshot_id, expected, operation_id, actor, false)
+    pub fn restore(&self, path: &str, snapshot_id: &str, expected: &Value, operation_id: &str, note: Option<&str>, actor: &Actor) -> Result<Value, AgentError> {
+        self.restore_as(path, snapshot_id, expected, operation_id, note, actor, false)
     }
 
     /// A restore; `undo` marks it as an undo's, which a following undo walks back past (a plain restore
     /// is itself a step an undo takes back).
-    fn restore_as(&self, path: &str, snapshot_id: &str, expected: &Value, operation_id: &str, actor: &Actor, undo: bool) -> Result<Value, AgentError> {
+    fn restore_as(&self, path: &str, snapshot_id: &str, expected: &Value, operation_id: &str, note: Option<&str>, actor: &Actor, undo: bool) -> Result<Value, AgentError> {
         // A damaged file has no revision to name: restoring a version is how it is repaired.
         if let Err(error) = self.repository.read(path)
             && error.code == "DOCUMENT_INVALID"
@@ -273,7 +273,7 @@ impl<'a> History<'a> {
             return self.recover(path, version, &error);
         }
         let (snapshot, document) = self.read_full(path, snapshot_id)?;
-        let reason = if undo && snapshot["kind"] == "version" {
+        let base_reason = if undo && snapshot["kind"] == "version" {
             format!("{UNDO_PREFIX}{}", snapshot["version"])
         } else if snapshot["kind"] == "version" {
             format!("Restored version {}", snapshot["version"])
@@ -283,6 +283,18 @@ impl<'a> History<'a> {
                 None => "Restored checkpoint".to_string(),
             }
         };
+        let mut reason = match note.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(extra) => format!("{base_reason} — {extra}"),
+            None => base_reason,
+        };
+        let mut units = 0;
+        for (at, ch) in reason.char_indices() {
+            units += ch.len_utf16();
+            if units > crate::contracts::MAX_OPERATION_REASON {
+                reason.truncate(at);
+                break;
+            }
+        }
         let envelope = json!({
             "apiVersion": 1,
             "operationId": operation_id,
@@ -319,21 +331,24 @@ impl<'a> History<'a> {
 
     /// Undo goes back one version from the current one. A restore is a version like any other, so undoing
     /// right after one goes back to what was there before it; undoing again after an undo keeps walking back.
-    pub fn undo(&self, path: &str, expected: &Value, steps: u64, operation_id: &str, actor: &Actor) -> Result<Value, AgentError> {
+    pub fn undo(&self, path: &str, expected: &Value, steps: u64, operation_id: &str, note: Option<&str>, actor: &Actor) -> Result<Value, AgentError> {
         let versions: Vec<Summary> = self.all(path)?.into_iter().filter(|s| s.value["kind"] == "version").collect();
         let current_first = versions.first().is_some_and(|s| s.value["current"] == true);
         let mut earlier: Vec<&Summary> = if current_first { versions.iter().skip(1).collect() } else { versions.iter().collect() };
         // Undoing again after an undo keeps walking back instead of redoing.
         if current_first {
             let reason = versions[0].value["reason"].as_str().unwrap_or_default();
-            if let Some(number) = reason.strip_prefix(UNDO_PREFIX).filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())).and_then(|n| n.parse::<u64>().ok()) {
+            if let Some(number) = reason.strip_prefix(UNDO_PREFIX).and_then(|tail| {
+                let number = tail.split_once(" — ").map_or(tail, |(number, _)| number);
+                number.parse::<u64>().ok()
+            }) {
                 earlier.retain(|s| s.version < number);
             }
         }
         let chosen = earlier.get(steps as usize - 1).ok_or_else(|| {
             AgentError::new("TARGET_NOT_FOUND", if earlier.is_empty() { "There is no earlier version to go back to.".to_string() } else { format!("Only {} earlier version(s) exist.", earlier.len()) })
         })?;
-        let mut result = self.restore_as(path, &chosen.id, expected, operation_id, actor, true)?;
+        let mut result = self.restore_as(path, &chosen.id, expected, operation_id, note, actor, true)?;
         if result["ok"] == true {
             result["restoredSnapshotId"] = json!(chosen.id);
         }

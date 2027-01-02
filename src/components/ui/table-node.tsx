@@ -109,8 +109,14 @@ export const TableElement = withHOC(
       [availableWidth, fractions, isAutoLayout, longestWords, overrides.size],
     );
 
-    // A table with hand-set cell borders keeps them instead of the theme's rules, as print does.
-    const styled = React.useMemo(() => JSON.stringify(props.element.children ?? []).includes('"borders"'), [props.element.children]);
+    // A table with hand-set cell borders or backgrounds keeps them instead of the theme's rules, as print does.
+    const styled = React.useMemo(() => (props.element.children ?? []).some((row) => {
+      const cells = (row as { children?: unknown[] }).children;
+      return Array.isArray(cells) && cells.some((cell) => {
+        const record = cell as Record<string, unknown>;
+        return Boolean(record.background || record.borders);
+      });
+    }), [props.element.children]);
     const isSelectingTable = useBlockSelected(props.element.id as string);
     // The caret is somewhere in this table: its cells and "+" bars show.
     const isActive = useSelected() && !readOnly;

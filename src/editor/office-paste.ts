@@ -122,12 +122,14 @@ export function rtfToText(rtf: string): string {
       const next = rtf[i + 1]
       if (next === "\\" || next === "{" || next === "}") { if (!skipping) out += next; i += 1; continue }
       if (next === "'") { if (!skipping) out += String.fromCharCode(parseInt(rtf.slice(i + 2, i + 4), 16)); i += 3; continue }
-      if (next === "*") { skipAt.push(depth); i += 1; continue }
+      if (next === "*") { if (skipAt.at(-1) !== depth) skipAt.push(depth); i += 1; continue }
       const word = /^([a-z]+)(-?\d+)? ?/i.exec(rtf.slice(i + 1))
       if (!word) continue
       i += word[0].length
       const name = word[1]
-      if (["fonttbl", "colortbl", "stylesheet", "info", "pict", "header", "footer"].includes(name)) skipAt.push(depth)
+      if (["fonttbl", "colortbl", "stylesheet", "info", "pict", "header", "footer"].includes(name)) {
+        if (skipAt.at(-1) !== depth) skipAt.push(depth)
+      }
       else if (!skipping && (name === "par" || name === "line")) out += "\n"
       else if (!skipping && name === "tab") out += "\t"
       else if (!skipping && name === "u" && word[2]) { out += String.fromCharCode((Number(word[2]) + 65536) % 65536); if (rtf[i + 1] === "?") i += 1 }

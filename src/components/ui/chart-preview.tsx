@@ -6,9 +6,20 @@ import { normalizeChartData, type ChartDataset } from '@underleaf/document-expor
 
 /** Keep the editable table and both renderer surfaces on the same data. */
 export function readChartData(element: Record<string, unknown>): { labels: string[]; datasets: ChartDataset[] } {
-  const { labels, datasets } = normalizeChartData(element)
-  // `points` is a derived scatter field; writing it back would add it to every edited series.
-  return { labels, datasets: datasets.map(({ points: _points, ...dataset }) => dataset) }
+  const { labels, datasets, chartType } = normalizeChartData(element)
+  const stored = Array.isArray(element.datasets) ? element.datasets as (ChartDataset | null)[] : []
+  // Keep explicit points attached to their series; do not save points derived for preview.
+  const series = datasets.map(({ points, ...dataset }, index) => {
+    const explicit = stored[index]?.points
+    if (!Array.isArray(explicit)) return dataset
+    if (chartType !== 'scatter') return { ...dataset, points: explicit }
+    return { ...dataset, points, data: points.map(([, y]) => y) }
+  })
+  const rows = series.reduce((count, dataset) => Math.max(count, dataset.data.length), labels.length)
+  return {
+    labels: Array.from({ length: rows }, (_, index) => labels[index] ?? String(index + 1)),
+    datasets: series,
+  }
 }
 
 /**

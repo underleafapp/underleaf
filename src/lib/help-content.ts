@@ -324,7 +324,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
             { key: "Alt+Shift+Down", desc: "Move the block down" },
             { key: "Cmd+Alt+1", desc: "Heading 1 (Cmd+Alt+2 to Cmd+Alt+6 for the other levels)" },
             { key: "Cmd+Alt+8", desc: "Code block" },
-            { key: "Cmd+Shift+.", desc: "Quote" },
+            { key: "Cmd+Alt+Q", desc: "Quote" },
             { key: "Cmd+Enter", desc: "Start a new page at the cursor (inside a table, code block or callout: continue below it)" },
             { key: "Cmd+Shift+Enter", desc: "Start a new paragraph before the current block" },
           ] },

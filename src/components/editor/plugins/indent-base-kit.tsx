@@ -7,6 +7,7 @@ export const BASE_INDENT_TARGETS = [
     KEYS.blockquote,
     KEYS.codeBlock,
     KEYS.toggle,
+    KEYS.img,
 ];
 
 export const BaseIndentKit = [

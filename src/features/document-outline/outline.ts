@@ -120,24 +120,31 @@ export function extractStructuredOutline(nodes: unknown, labelOf?: (id: string) 
   if (!Array.isArray(nodes)) return []
   const items: StructuredOutlineItem[] = []
   let headingLevel = -1
-  nodes.forEach((node, index) => {
-    if (!isNodeRecord(node)) return
-    const type = nodeType(node, "p")
-    const isHeading = Object.hasOwn(HEADING_LEVELS, type)
-    if (!isHeading && !OUTLINE_OBJECT_TYPES.has(type)) return
-    const title = outlineTitle(node)
-    if (!title) return
-    if (isHeading) headingLevel = HEADING_LEVELS[type]!
-    const id = getOutlineNodeId(node, index)
-    const number = isHeading ? undefined : labelOf?.(id)
-    items.push({
-      title: number ? numbered(number, title) : title,
-      url: `#${id}`,
-      level: isHeading ? headingLevel : headingLevel + 1,
-      kind: isHeading ? "heading" : "object",
-      ...(PREVIEW_TYPES.has(type) ? { preview: true as const } : {}),
+  const visit = (list: unknown[]) => {
+    list.forEach((node, index) => {
+      if (!isNodeRecord(node)) return
+      const type = nodeType(node, "p")
+      if (type === "column_group" || type === "column" || type === "callout") {
+        if (Array.isArray(node.children)) visit(node.children)
+        return
+      }
+      const isHeading = Object.hasOwn(HEADING_LEVELS, type)
+      if (!isHeading && !OUTLINE_OBJECT_TYPES.has(type)) return
+      const title = outlineTitle(node)
+      if (!title) return
+      if (isHeading) headingLevel = HEADING_LEVELS[type]!
+      const id = getOutlineNodeId(node, index)
+      const number = isHeading ? undefined : labelOf?.(id)
+      items.push({
+        title: number ? numbered(number, title) : title,
+        url: `#${id}`,
+        level: isHeading ? headingLevel : headingLevel + 1,
+        kind: isHeading ? "heading" : "object",
+        ...(PREVIEW_TYPES.has(type) ? { preview: true as const } : {}),
+      })
     })
-  })
+  }
+  visit(nodes)
   return items
 }
 
@@ -154,9 +161,10 @@ export function normalizedOutlineId(url: string): string {
 export function findOutlineTarget(url: string): HTMLElement | null {
   if (typeof document === "undefined") return null
   const rawId = normalizedOutlineId(url)
+  const escaped = typeof CSS !== "undefined" && typeof CSS.escape === "function" ? CSS.escape(rawId) : rawId.replace(/["\\]/g, "\\$&")
   return document.getElementById(rawId)
     || document.getElementById(`block-${rawId}`)
-    || (document.querySelector(`[data-block-id="${rawId}"]`) as HTMLElement | null)
+    || (document.querySelector(`[data-block-id="${escaped}"]`) as HTMLElement | null)
 }
 
 export function scrollToOutlineTarget(url: string): HTMLElement | null {

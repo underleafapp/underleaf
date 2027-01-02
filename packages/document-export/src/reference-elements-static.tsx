@@ -19,9 +19,11 @@ function numbering(children: SlateElementProps["editor"]["children"]) {
 
 export function RefElementStatic(props: SlateElementProps) {
   const target = (props.element as Record<string, unknown>).target
+  const document = numbering(props.editor.children)
+  const label = document.refLabel(props.element)
   return (
     <SlateElement {...props} as="span">
-      <a href={typeof target === "string" ? `#${target}` : undefined}>[ref]</a>
+      <a href={typeof target === "string" ? `#block-${target}` : undefined}>{label}</a>
       {props.children}
     </SlateElement>
   )

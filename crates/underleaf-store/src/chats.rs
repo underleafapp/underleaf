@@ -37,6 +37,10 @@ pub fn read_chats_checked(file: &Path) -> Result<Option<Value>> {
 }
 
 pub fn write_chats(file: &Path, chats: &Value) -> Result<()> {
+    write_chats_with_options(file, chats, &WriteOptions { overwrite: true, ..Default::default() })
+}
+
+pub(crate) fn write_chats_with_options(file: &Path, chats: &Value, options: &WriteOptions) -> Result<()> {
     if !chats.is_object() {
         return Err(StoreError::InvalidInput("The saved conversations must be an object.".into()));
     }
@@ -44,7 +48,7 @@ pub fn write_chats(file: &Path, chats: &Value) -> Result<()> {
     if bytes.len() > MAX_CHATS_BYTES {
         return Err(StoreError::InvalidInput("The saved conversations are too large.".into()));
     }
-    write_atomic(&chats_file(file), &bytes, &WriteOptions { overwrite: true, ..Default::default() })?;
+    write_atomic(&chats_file(file), &bytes, options)?;
     Ok(())
 }
 

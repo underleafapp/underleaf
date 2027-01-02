@@ -382,7 +382,7 @@ fn nested_heading_levels(node: &Value) -> Vec<usize> {
 /// Advisory design problems in document order, each scoped to a top-level block.
 pub fn design_issues(content: &[Value], publishing: Option<&Map<String, Value>>) -> Vec<DesignDiagnostic> {
     let mut issues: Vec<DesignDiagnostic> = Vec::new();
-    let numbered = publishing.is_some_and(|p| p.get("headingNumbering").is_some_and(Value::is_string));
+    let numbered = publishing.is_some_and(|p| p.get("headingNumbering").and_then(Value::as_str).is_some_and(|s| s != "none"));
     let add = |issues: &mut Vec<DesignDiagnostic>, node: &Value, code: &str, message: String, severity: &'static str| {
         issues.push(DesignDiagnostic { code: code.into(), severity, message, path: node.get("id").and_then(Value::as_str).map(|i| vec![i.to_string()]) });
     };

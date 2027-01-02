@@ -63,7 +63,7 @@ describe("PageSettingsPanel", () => {
     useDocumentStore.setState({ publishing: {} })
     render(<Panel initialTab="format" />)
     fireEvent.click(screen.getByRole("radio", { name: "Accent" }))
-    fireEvent.click(screen.getByRole("switch", { name: "Line under headings" }))
+    fireEvent.click(screen.getByRole("radio", { name: "Line" }))
     expect(publishing().style).toMatchObject({ headingColor: "accent", headingStyle: "rule" })
   })
 

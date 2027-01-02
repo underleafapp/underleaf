@@ -41,14 +41,21 @@ export function DocumentEditorCommands({
   onAskAgent?: () => void;
 }) {
   const selection = useEditorSelector((currentEditor) => currentEditor.selection, []);
+  const selectedIdsOption = useEditorSelector(
+    (currentEditor) => currentEditor.getOption(BlockSelectionPlugin, 'selectedIds'),
+    [],
+  );
+  const blockIds = useMemo(
+    () => editor
+      .getApi(BlockSelectionPlugin)
+      .blockSelection
+      .getNodes({ sort: true })
+      .map(([node]) => node.id)
+      .filter((id): id is string => typeof id === 'string'),
+    [editor, selection, selectedIdsOption],
+  );
   const selectedBlockIds = useMemo(
     () => {
-      const blockIds = editor
-        .getApi(BlockSelectionPlugin)
-        .blockSelection
-        .getNodes({ sort: true })
-        .map(([node]) => node.id)
-        .filter((id): id is string => typeof id === 'string');
       if (blockIds.length > 0) return blockIds;
 
       const topLevelIndex = editor.selection?.anchor.path[0];
@@ -56,7 +63,7 @@ export function DocumentEditorCommands({
       const activeId = (activeNode as { id?: unknown } | undefined)?.id;
       return typeof activeId === 'string' ? [activeId] : [];
     },
-    [editor, selection],
+    [editor, selection, blockIds],
   );
 
   const viewMode = usePageViewMode((state) => state.mode);
@@ -67,7 +74,7 @@ export function DocumentEditorCommands({
       ...EDITOR_ACTIONS.duplicateBlocks,
       keywords: [...EDITOR_ACTIONS.duplicateBlocks.keywords],
       icon: CopyIcon,
-      disabled: selectedBlockIds.length === 0,
+      disabled: blockIds.length === 0,
       onSelect: () => {
         commandBus.execute(EDITOR_ACTIONS.duplicateBlocks.id);
       },

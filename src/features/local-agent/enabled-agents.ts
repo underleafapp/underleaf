@@ -56,6 +56,13 @@ export function isEnabled(off: readonly LocalAgentId[], agent: LocalAgentId): bo
   return !off.includes(agent);
 }
 
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    if (event.key === KEY) useEnabledAgents.setState({ off: stored() });
+    else if (event.key === MODELS_KEY) useEnabledAgents.setState({ modelsOff: storedModels() });
+  });
+}
+
 /** The assistants the menu offers: installed, and not turned off. */
 export function usableAgents(agents: readonly LocalAgentInfo[] | undefined, off: readonly LocalAgentId[]): LocalAgentInfo[] {
   return (agents ?? []).filter((agent) => agent.available && isEnabled(off, agent.id));

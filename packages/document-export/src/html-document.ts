@@ -83,14 +83,22 @@ function richSyntaxCss(theme: ResolvedTheme): string {
 /** CSS `@page` running headers/footers when enabled in publishing settings. */
 function printMarginBoxes(publishing: Partial<PublishingSettings>, title: string, hasCover: boolean): string {
   const header = publishing.header === true
-  const footer = publishing.footer === true
+  const footerDisabled = publishing.footer === false
+  const footerText = publishing.footerText?.trim() ?? ""
+  const showPageNumbers = publishing.pageNumbers ?? publishing.maxPages !== 1
+  const footer = !footerDisabled && (Boolean(footerText) || showPageNumbers)
   if (!header && !footer) return ""
-  const headerText = (publishing.headerText?.trim() || "{title}")
-    .replace(/\{title\}/g, title)
-    .replace(/\{section\}/g, "")
-    .trim()
+  const rawHeader = (publishing.headerText?.trim() || "{title}").replace(/\{title\}/g, title).trim()
+  const headerContent = rawHeader.includes("{section}")
+    ? rawHeader.split(/\{section\}/g).map((part) => cssString(part)).join(" string(ul-section) ")
+    : cssString(rawHeader)
+  const headerFallback = cssString(rawHeader.replace(/\{section\}/g, "").trim())
+  const headerDeclarations = headerContent === headerFallback
+    ? `content: ${headerContent};`
+    : `content: ${headerFallback}; content: ${headerContent};`
   const headerRight = publishing.headerSection ? `string(ul-section)` : `""`
-  const footerLeft = publishing.footerText?.trim() ? cssString(publishing.footerText.trim()) : `""`
+  const footerLeft = footerText ? cssString(footerText) : `""`
+  const footerRight = showPageNumbers ? `counter(page)` : `""`
   const coverReset = hasCover ? `
 @page cover {
   @top-left { content: none; }
@@ -100,10 +108,10 @@ function printMarginBoxes(publishing: Partial<PublishingSettings>, title: string
 }` : ""
   return `${coverReset}
 @page {
-  ${header ? `@top-left { content: ${cssString(headerText)}; font-size: 8.5pt; color: var(--ul-faint); vertical-align: bottom; padding-bottom: 4mm; }
+  ${header ? `@top-left { ${headerDeclarations} font-size: 8.5pt; color: var(--ul-faint); vertical-align: bottom; padding-bottom: 4mm; }
   @top-right { content: ${headerRight}; font-size: 8.5pt; color: var(--ul-faint); vertical-align: bottom; padding-bottom: 4mm; }` : ""}
   ${footer ? `@bottom-left { content: ${footerLeft}; font-size: 8.5pt; color: var(--ul-faint); vertical-align: top; padding-top: 4mm; }
-  @bottom-right { content: counter(page); font-size: 8.5pt; color: var(--ul-faint); vertical-align: top; padding-top: 4mm; font-variant-numeric: tabular-nums; }` : ""}
+  @bottom-right { content: ${footerRight}; font-size: 8.5pt; color: var(--ul-faint); vertical-align: top; padding-top: 4mm; font-variant-numeric: tabular-nums; }` : ""}
 }`
 }
 
@@ -115,7 +123,7 @@ export function wrapHtmlDocument(bodyHtml: string, options: PlateToHtmlDocumentO
   const title = options.title || "Document"
   const publishing = (options.publishing ?? {}) as PublishingSettings
   const theme = resolveTheme(publishing)
-  const hasCover = options.hasCover === true || bodyHtml.includes('class="ul-cover') || (options.frontHtml?.includes('class="ul-cover') ?? false)
+  const hasCover = options.hasCover === true || bodyHtml.includes('class="ul-cover') || bodyHtml.includes('data-entry-page="cover"') || (options.frontHtml?.includes('class="ul-cover') ?? false)
   const hasFrontMatter = options.hasFrontMatter === true || bodyHtml.includes('class="ul-front"') || (options.frontHtml?.includes('class="ul-front"') ?? false)
   const { widthMm, heightMm, marginMm } = printPageGeometry(publishing)
   const coverBg = coverFullBleedColor(publishing, hasCover)

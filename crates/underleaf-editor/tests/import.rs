@@ -178,6 +178,33 @@ fn markdown_comes_in_with_the_pictures_beside_it() {
 }
 
 #[test]
+fn markdown_import_keeps_layout_settings_and_bibliography() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = b"---\nmax-pages: none\nheading-numbering: off\npaper-size: a4\nfont-size: 13\n---\n\nWords [@book].\n\n```bibtex\n@book{book, title={Book}, author={Ada Writer}, year={2026}}\n```\n";
+    let document = import(dir.path(), source, "layout.md", None);
+    let publishing = &document["publishing"];
+    assert_eq!(publishing["paperSize"], "a4");
+    assert_eq!(publishing["fontSize"].as_f64(), Some(13.0));
+    assert!(publishing.get("maxPages").is_none() && publishing.get("headingNumbering").is_none());
+    assert_eq!(kinds(&document), ["p", "bibliography"]);
+    assert_eq!(document["content"][1]["entries"][0]["key"], "book");
+}
+
+#[test]
+fn markdown_import_skips_an_occupied_asset_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    let occupied = dir.path().join("Note.assets");
+    std::fs::create_dir(&occupied).unwrap();
+    std::fs::write(occupied.join("image-1.png"), b"existing").unwrap();
+    std::fs::write(dir.path().join("source.png"), PNG).unwrap();
+
+    let doc = import(dir.path(), b"![Picture](source.png)", "Note.md", Some(dir.path()));
+    assert_eq!(doc["content"][0]["url"], "Note 2.assets/image-1.png");
+    assert_eq!(std::fs::read(occupied.join("image-1.png")).unwrap(), b"existing");
+    assert_eq!(std::fs::read(dir.path().join("Note 2.assets/image-1.png")).unwrap(), PNG);
+}
+
+#[test]
 #[ignore = "Word (.docx) import is temporarily disabled"]
 fn a_linked_picture_or_equation_is_kept() {
     let dir = tempfile::tempdir().unwrap();

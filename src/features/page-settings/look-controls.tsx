@@ -1,3 +1,4 @@
+import { toast } from 'sonner';
 import { Swatch, swatchStyle } from '@/components/ui/swatch';
 import { applyStyleValues, storedStyleRef, styleValuesOf, type StyleLayout, type StyleValues } from '@underleaf/document-core/style';
 import { contrastRatio, MIN_ACCENT_CONTRAST, THEME_FONT_LABELS, tokenOptions, type StyleTokens } from '@underleaf/document-core/theme';
@@ -137,7 +138,10 @@ export function AccentPicker({ value, pageColor, onChange }: { value: string; pa
           type="color"
           aria-label="Another accent color"
           value={/^#[0-9a-f]{6}$/i.test(current) ? current : '#1d4ed8'}
-          onChange={(event) => { if (readable(event.target.value)) onChange(event.target.value); }}
+          onChange={(event) => {
+            if (readable(event.target.value)) onChange(event.target.value);
+            else toast.info('Choose a color with higher contrast against the page.');
+          }}
           className="absolute inset-0 cursor-default opacity-0"
         />
       </label>

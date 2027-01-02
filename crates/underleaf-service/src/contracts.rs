@@ -198,6 +198,8 @@ fn trimmed(min: usize, max: usize) -> S {
     S::Trimmed { min: Some(min), max: Some(max), pattern: None }
 }
 
+pub(crate) const MAX_OPERATION_REASON: usize = 200;
+
 fn envelope_schema() -> S {
     strict_object(vec![
         ("apiVersion", S::LitNum(AGENT_API_VERSION as f64), false),
@@ -209,7 +211,7 @@ fn envelope_schema() -> S {
             S::Arr { item: Box::new(strict_object(vec![("name", trimmed(1, 80), false), ("args", S::Record, false)])), min: Some(1), max: Some(MAX_DOCUMENT_OPERATIONS) },
             false,
         ),
-        ("reason", trimmed(1, 200), true),
+        ("reason", trimmed(1, MAX_OPERATION_REASON), true),
     ])
 }
 

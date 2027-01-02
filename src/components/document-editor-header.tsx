@@ -14,6 +14,7 @@ import { DocumentTitle } from '@/components/document-title';
 import { SaveNotice } from '@/components/save-notice';
 import type { SidebarSide } from '@/features/page-settings/sidebar-side';
 import { desktopApp } from '@/lib/desktop-app';
+import { modDisplay } from '@/lib/platform';
 import { cn } from '@/lib/utils';
 import type { CSSProperties, MouseEvent, ReactNode } from 'react';
 
@@ -138,7 +139,7 @@ export function HeaderActions({
         variant="ghost"
         size="sm"
         onClick={onOpenExportDialog}
-        title="Export document (⇧⌘E)"
+        title={`Export document (${modDisplay('Cmd+Shift+E')})`}
         aria-label="Export"
         data-tour="export"
         className="h-8 shrink-0 gap-1.5 px-2 text-muted-foreground hover:text-foreground"
@@ -155,7 +156,7 @@ export function HeaderActions({
         variant="ghost"
         size="icon-sm"
         onClick={onOpenCommandMenu}
-        title="Command palette (⌘⇧K)"
+        title={`Command palette (${modDisplay('Cmd+K')})`}
         aria-label="Command palette"
         className={HEADER_ICON_BUTTON}
       >

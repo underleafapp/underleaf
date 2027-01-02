@@ -50,7 +50,12 @@ export function trackSettingsUndo(editor: PlateEditor): () => void {
     }
     const batch = { operations: [], selectionBefore: editor.selection, metadataUndo: { before, after: next } }
     history.undos.push(batch)
+    if (history.undos.length > 1000) history.undos.splice(0, history.undos.length - 1000)
     history.redos.length = 0
     last = { batch, at: now }
+    const candidate = editor as unknown as { onChange?: (opts: { value: unknown; operations: unknown[] }) => void }
+    if (typeof candidate.onChange === 'function') {
+      candidate.onChange({ value: editor.children, operations: [] })
+    }
   })
 }

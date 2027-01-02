@@ -325,7 +325,7 @@ describe('Browser audit HTML regressions', () => {
     expect(svg.querySelector('path')).not.toBeNull();
   });
   it('B42/B34: TOC entries are anchors pointing to headings with depth-six indentation', async () => {
-    const html = await plateToHtml([{ id: 'toc', type: 'toc', children: [{ text: '' }] }, { id: 'deep', type: 'h6', children: [{ text: 'Deep' }] }] as any);
+    const html = await plateToHtml([{ id: 'toc', type: 'toc', depth: 6, children: [{ text: '' }] }, { id: 'deep', type: 'h6', children: [{ text: 'Deep' }] }] as any);
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const link = doc.querySelector('a[href="#block-deep"]')!;
     expect(link.getAttribute('style')).toContain('padding-left:120px');

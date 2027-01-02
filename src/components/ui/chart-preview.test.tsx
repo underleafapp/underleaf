@@ -71,6 +71,19 @@ describe('chart editor and preview', () => {
     expect(mocks.setNodes).toHaveBeenLastCalledWith({ labels: ['B'], datasets: [{ label: 'Net', data: [2], color: '#123456', custom: 'kept' }] }, { at: [0] })
   })
 
+  it('keeps explicit points with the surviving scatter series', () => {
+    const first = { label: 'First', data: [1], points: [[2, 3]] }
+    const second = { label: 'Second', data: [1], points: [[4, 5]] }
+    render(<ChartElement {...({ element: { id: 'chart', type: 'barchart', chartType: 'scatter', labels: ['A'], datasets: [first, second], children: [{ text: '' }] } } as any)} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Edit chart data' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove series 1' }))
+    expect(mocks.setNodes).toHaveBeenLastCalledWith({ labels: ['A'], datasets: [{ ...second, data: [5] }] }, { at: [0] })
+    const point = screen.getByLabelText('Second, A')
+    expect(point).toHaveValue('5')
+    fireEvent.change(point, { target: { value: '9' } })
+    expect(mocks.setNodes.mock.lastCall?.[0].datasets[1]).toEqual({ label: 'Second', data: [9], points: [[4, 9]] })
+  })
+
   it('allows an empty chart to acquire its first series', () => {
     render(<ChartElement {...({ element: { id: 'chart', type: 'barchart', labels: ['A'], datasets: [], children: [{ text: '' }] } } as any)} />)
     fireEvent.click(screen.getByRole('button', { name: 'Edit chart data' }))

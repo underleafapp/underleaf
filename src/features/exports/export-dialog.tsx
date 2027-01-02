@@ -135,11 +135,16 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
     const session = /^\/live\/([^/]+)/.exec(window.location.pathname)?.[1];
     if (format === 'underleaf' && session && !servedMarker()) {
       // The engine packs the saved file and its images into one .uleaf.
+      setBusy(true);
       try {
-        if (await exportLocalDocument({ session })) trackEvent('export_uleaf');
-        onOpenChange(false);
+        if (await exportLocalDocument({ session })) {
+          trackEvent('export_uleaf');
+          onOpenChange(false);
+        }
       } catch (error) {
         toast.error(errorDetail(error) || 'Could not download the file.');
+      } finally {
+        setBusy(false);
       }
       return;
     }

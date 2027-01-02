@@ -2,6 +2,7 @@ import type { Value } from "platejs"
 import type { UnderleafDocument } from "@underleaf/document-core/schema"
 import { coverWithFrontMatter, normalizeCoverPageConfig, renderCoverHtml, renderFrontMatterHtml } from "@underleaf/document-export/print/print-front"
 import { buildVariableContext, resolveBlockData } from "@underleaf/document-export/variables"
+import { resolveFontFamily } from "@/lib/fonts"
 
 type Publishing = UnderleafDocument["publishing"]
 type Variables = UnderleafDocument["variables"]
@@ -17,7 +18,8 @@ export interface ExportFrontParts {
 export function exportFrontParts(title: string, publishing?: Publishing): ExportFrontParts {
   const front = publishing?.frontMatter
   const cover = coverWithFrontMatter(normalizeCoverPageConfig(publishing?.coverPage), front)
-  const coverHtml = cover?.enabled ? renderCoverHtml(cover, undefined, { documentTitle: title }) : ""
+  const coverFont = cover?.fontFamily ? resolveFontFamily(cover.fontFamily) : undefined
+  const coverHtml = cover?.enabled ? renderCoverHtml(cover, coverFont, { documentTitle: title }) : ""
   const frontMatterHtml = renderFrontMatterHtml(front, { afterCover: !!coverHtml })
   const author = cover?.author?.trim()
     || front?.authors?.map((entry) => entry.name.trim()).filter(Boolean).join(", ")

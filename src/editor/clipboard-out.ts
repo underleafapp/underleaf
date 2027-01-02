@@ -32,12 +32,22 @@ function hasText(node: Node): boolean {
 
 const ORDERED = new Set(["decimal", "lower-alpha", "upper-alpha", "lower-roman", "upper-roman"])
 
-function listPrefix(node: Node): string {
+function orderedStart(node: Node): number {
+  const raw = listNumberOf(node)
+  const n = Number(raw)
+  return Number.isInteger(n) && n > 0 ? n : 1
+}
+
+function listNumberOf(node: Node): unknown {
+  return node.listRestart ?? node.listStart ?? node.listRestartPolite
+}
+
+function listPrefix(node: Node, number?: number): string {
   const style = node.listStyleType
   if (typeof style !== "string") return ""
   const indent = "  ".repeat(Math.max(0, Number(node.indent ?? 1) - 1))
   if (style === "todo") return `${indent}- [${node.checked ? "x" : " "}] `
-  return `${indent}${ORDERED.has(style) ? `${Number(node.listStart ?? 1)}.` : "-"} `
+  return `${indent}${ORDERED.has(style) ? `${number ?? orderedStart(node)}.` : "-"} `
 }
 
 /** Keys of a record block (`entry`) that are settings or pictures, not printed text. */
@@ -53,7 +63,7 @@ function entryLines(value: unknown): string[] {
   return [...(row ? [row] : []), ...fields.flatMap(([, field]) => (typeof field === "string" ? [] : entryLines(field)))]
 }
 
-function blockText(node: Node): string {
+function blockText(node: Node, listNumber?: number): string {
   const type = node.type ?? ""
   if (type === "entry") {
     const fields = Object.entries(node).filter(([key]) => !ENTRY_NON_TEXT.has(key))
@@ -62,25 +72,44 @@ function blockText(node: Node): string {
   if (type === "equation") return `$$\n${String(node.texExpression ?? "")}\n$$`
   if (type === "code_block") return `\`\`\`${typeof node.lang === "string" ? node.lang : ""}\n${kids(node).map(inlineText).join("\n")}\n\`\`\``
   if (type === "mermaid" || type === "terminal") return `\`\`\`${type}\n${String(node.source ?? "")}\n\`\`\`${captionString(node) ? `\n${captionString(node)}` : ""}`
-  if (type === "table") return kids(node).map((row) => kids(row).map((cell) => kids(cell).map(blockText).join(" ").replace(/\s*\n\s*/g, " ")).join("\t")).join("\n")
+  if (type === "table") return kids(node).map((row) => kids(row).map((cell) => kids(cell).map((child) => blockText(child)).join(" ").replace(/\s*\n\s*/g, " ")).join("\t")).join("\n")
   if (type === "img") return captionString(node) || String(node.alt ?? "")
   if (type === "footnoteDefinition") return `[^${String(node.identifier ?? "")}]: ${kids(node).map((child) => (hasText(child) || typeof child.text === "string" ? inlineText(child) : blockText(child))).join(" ")}`
   if (type === "hr") return "---"
   if (type === "pagebreak" || type === "toc") return ""
   if (hasText(node)) {
     const heading = BLOCK_HEADINGS.exec(type)
-    return `${heading ? `${"#".repeat(Number(heading[1]))} ` : type === "blockquote" ? "> " : listPrefix(node)}${inlineText(node)}`
+    return `${heading ? `${"#".repeat(Number(heading[1]))} ` : type === "blockquote" ? "> " : listPrefix(node, listNumber)}${inlineText(node)}`
   }
-  const inner = kids(node).map(blockText).filter((text) => text !== "")
+  const inner = kids(node).map((child) => blockText(child)).filter((text) => text !== "")
   return type === "blockquote" ? inner.map((text) => text.replace(/^/gm, "> ")).join("\n>\n") : inner.join("\n\n")
 }
 
 export function fragmentToText(fragment: readonly unknown[]): string {
-  const blocks = (fragment as Node[]).map((node) => (typeof node.text === "string" ? node.text : blockText(node)))
+  const nodes = fragment as Node[]
+  const counters = new Map<number, number>()
+  const blocks = nodes.map((node) => {
+    if (typeof node.text === "string") return node.text
+    const style = node.listStyleType
+    if (typeof style !== "string" || !hasText(node)) {
+      counters.clear()
+      return blockText(node)
+    }
+    const indent = Math.max(1, Number(node.indent ?? 1))
+    for (const level of [...counters.keys()]) if (level > indent) counters.delete(level)
+    if (!ORDERED.has(style)) {
+      counters.delete(indent)
+      return blockText(node)
+    }
+    const explicit = listNumberOf(node)
+    const next = explicit !== undefined ? orderedStart(node) : (counters.get(indent) ?? 0) + 1
+    counters.set(indent, next)
+    return blockText(node, next)
+  })
   // Lines of one list stay together; other blocks are separated by a blank line.
   let out = ""
   blocks.forEach((text, index) => {
-    if (index > 0) out += listPrefix((fragment as Node[])[index]) && listPrefix((fragment as Node[])[index - 1]) ? "\n" : "\n\n"
+    if (index > 0) out += listPrefix(nodes[index]) && listPrefix(nodes[index - 1]) ? "\n" : "\n\n"
     out += text
   })
   return out.replace(/\n{3,}/g, "\n\n")
@@ -93,16 +122,30 @@ function safeHref(value: unknown): string | null {
   return /^(?:https?:|mailto:|#)/i.test(value.trim()) ? value.trim() : null
 }
 
+function safeImageSrc(value: unknown): string | null {
+  if (typeof value !== "string") return null
+  const trimmed = value.trim()
+  if (/^(?:https?:|data:image\/(?:png|jpeg|jpg|gif|webp|avif);)/i.test(trimmed)) return trimmed
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(trimmed) && !trimmed.startsWith("//")) return trimmed
+  return null
+}
+
 function inlineHtml(node: Node): string {
   if (typeof node.text === "string") {
     let html = escape(node.text)
     if (node.code) html = `<code>${html}</code>`
+    if (node.kbd) html = `<kbd>${html}</kbd>`
     if (node.bold) html = `<strong>${html}</strong>`
     if (node.italic) html = `<em>${html}</em>`
     if (node.underline) html = `<u>${html}</u>`
     if (node.strikethrough) html = `<s>${html}</s>`
     if (node.subscript) html = `<sub>${html}</sub>`
     if (node.superscript) html = `<sup>${html}</sup>`
+    if (node.highlight && !node.backgroundColor) html = `<mark>${html}</mark>`
+    const styles: string[] = []
+    if (typeof node.color === "string" && node.color.trim()) styles.push(`color:${escape(node.color.trim())}`)
+    if (typeof node.backgroundColor === "string" && node.backgroundColor.trim()) styles.push(`background-color:${escape(node.backgroundColor.trim())}`)
+    if (styles.length > 0) html = `<span style="${styles.join(";")}">${html}</span>`
     return html
   }
   if (node.type === "inline_equation") return `<span class="math inline">\\(${escape(String(node.texExpression ?? ""))}\\)</span>`
@@ -120,18 +163,35 @@ function inlineHtml(node: Node): string {
 
 function blockHtml(node: Node): string {
   const type = node.type ?? ""
+  if (type === "entry") {
+    const text = blockText(node)
+    return text ? text.split(/\n{2,}/).map((part) => `<p>${escape(part)}</p>`).join("") : ""
+  }
   if (type === "equation") return `<p class="math display">\\[${escape(String(node.texExpression ?? ""))}\\]</p>`
   if (type === "code_block") return `<pre><code${typeof node.lang === "string" && node.lang ? ` class="language-${escape(node.lang)}"` : ""}>${escape(kids(node).map(inlineText).join("\n"))}</code></pre>`
   if (type === "mermaid" || type === "terminal") return `<pre><code class="language-${type}">${escape(String(node.source ?? ""))}</code></pre>${captionString(node) ? `<p>${escape(captionString(node))}</p>` : ""}`
   if (type === "table") {
-    const rows = kids(node).map((row) => `<tr>${kids(row).map((cell) => { const tag = cell.type === "th" ? "th" : "td"; return `<${tag}>${kids(cell).map(blockHtml).join("")}</${tag}>` }).join("")}</tr>`)
+    const rows = kids(node).map((row) => `<tr>${kids(row).map((cell) => {
+      const tag = cell.type === "th" ? "th" : "td"
+      const attrs: string[] = []
+      const colSpan = Number(cell.colSpan)
+      const rowSpan = Number(cell.rowSpan)
+      if (Number.isInteger(colSpan) && colSpan > 1) attrs.push(`colspan="${colSpan}"`)
+      if (Number.isInteger(rowSpan) && rowSpan > 1) attrs.push(`rowspan="${rowSpan}"`)
+      const styles: string[] = []
+      if (typeof cell.background === "string" && cell.background.trim()) styles.push(`background-color:${escape(cell.background.trim())}`)
+      if (typeof cell.align === "string" && /^(?:left|center|right|justify)$/.test(cell.align)) styles.push(`text-align:${cell.align}`)
+      if (styles.length > 0) attrs.push(`style="${styles.join(";")}"`)
+      return `<${tag}${attrs.length ? ` ${attrs.join(" ")}` : ""}>${listsHtml(kids(cell))}</${tag}>`
+    }).join("")}</tr>`)
     const caption = captionString(node)
     return `<table>${caption ? `<caption>${escape(caption)}</caption>` : ""}${rows.join("")}</table>`
   }
   if (type === "img") {
-    const src = typeof node.url === "string" ? node.url : ""
+    const src = safeImageSrc(node.url ?? node.imageUrl) ?? ""
     const caption = captionString(node)
-    return `<figure><img src="${escape(src)}" alt="${escape(String(node.alt ?? caption))}">${caption ? `<figcaption>${escape(caption)}</figcaption>` : ""}</figure>`
+    const img = src ? `<img src="${escape(src)}" alt="${escape(String(node.alt ?? caption))}">` : ""
+    return img || caption ? `<figure>${img}${caption ? `<figcaption>${escape(caption)}</figcaption>` : ""}</figure>` : ""
   }
   if (type === "hr") return "<hr>"
   if (type === "pagebreak" || type === "toc" || type === "footnoteDefinition") return ""
@@ -140,7 +200,7 @@ function blockHtml(node: Node): string {
     const tag = heading ? `h${heading[1]}` : type === "blockquote" ? "blockquote" : "p"
     return `<${tag}>${inlineHtml(node)}</${tag}>`
   }
-  const inner = kids(node).map(blockHtml).join("")
+  const inner = type === "blockquote" ? listsHtml(kids(node)) : kids(node).map(blockHtml).join("")
   return type === "blockquote" ? `<blockquote>${inner}</blockquote>` : inner
 }
 
@@ -164,12 +224,16 @@ function listsHtml(nodes: Node[]): string {
     const top = open[open.length - 1]
     if (top && top.indent === indent && top.tag !== tag) html += `</li></${open.pop()!.tag}>`
     const current = open[open.length - 1]
-    if (!current || current.indent < indent) {
-      html += `<${tag}>`
+    const newList = !current || current.indent < indent
+    if (newList) {
+      const start = tag === "ol" ? orderedStart(node) : 1
+      html += `<${tag}${tag === "ol" && start !== 1 ? ` start="${start}"` : ""}>`
       open.push({ tag, indent })
     } else html += "</li>"
     const box = style === "todo" ? `<input type="checkbox" disabled${node.checked ? " checked" : ""}> ` : ""
-    html += `<li>${box}${inlineHtml(node)}`
+    const restart = listNumberOf(node)
+    const value = tag === "ol" && !newList && restart !== undefined ? ` value="${orderedStart(node)}"` : ""
+    html += `<li${value}>${box}${inlineHtml(node)}`
   }
   close(0)
   return html

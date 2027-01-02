@@ -14,7 +14,7 @@ import path from "node:path"
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell, type BrowserWindowConstructorOptions, type WebContents } from "electron"
 import * as attention from "./attention"
 import * as commandLine from "./command-line"
-import { engine } from "./engine"
+import { engine, orderedEditorWrite } from "./engine"
 import { exportRequestFile, exportServerMode, prepareExport, runExport, runExportServer } from "./export"
 import { APP_ID, registerFileTypes } from "./file-types"
 import { buildMenu, confirmDialog, popupMenu, textContextMenu, type MenuState } from "./menu"
@@ -442,6 +442,7 @@ async function answer(sender: WebContents, cmd: string, args: Record<string, unk
     if (cmd === "editor_close" || cmd === "editor_chats") return null
   }
   switch (cmd) {
+    case "editor_save_delta": return orderedEditorWrite(cmd, args)
     case "editor_open": {
       const opened = await engine.call("editor_open", args)
       forgetOpenPaths()
@@ -457,7 +458,7 @@ async function answer(sender: WebContents, cmd: string, args: Record<string, unk
       // Another window may still have the file open. Compare exact keys so a shorter path doesn't match a longer sibling.
       const closing = documentKey(documentUrl(String(args.path)))
       if ([...editors.values()].filter((w) => !w.isDestroyed() && documentKey(w.webContents.getURL()) === closing).length > 1) return null
-      const closed = await engine.call("editor_close", args)
+      const closed = await orderedEditorWrite(cmd, args)
       forgetOpenPaths()
       return closed
     }

@@ -396,8 +396,9 @@ fn update_publishing(working: &DocumentState, raw: &Map<String, Value>) -> Resul
             if let Some(issue) = cover_page_issue(&cover_patch) {
                 return Err(issue);
             }
-            let enabled = cover_patch.get("enabled").and_then(Value::as_bool).unwrap_or(true);
             let mut m = current.get("coverPage").and_then(Value::as_object).cloned().unwrap_or_default();
+            let existing_enabled = m.get("enabled").and_then(Value::as_bool).unwrap_or(true);
+            let enabled = cover_patch.get("enabled").and_then(Value::as_bool).unwrap_or(existing_enabled);
             m.extend(cover_patch);
             m.insert("enabled".into(), Value::Bool(enabled));
             cover_page = Some(without_empty(&m));
@@ -425,11 +426,9 @@ fn update_publishing(working: &DocumentState, raw: &Map<String, Value>) -> Resul
 pub(crate) fn publishing_patch(current: &Map<String, Value>, patch: &Map<String, Value>) -> Result<Map<String, Value>, String> {
     let theme = patch.get("theme");
     let style = patch.get("style");
-    if theme.is_some() || style.is_some() {
-        let issues = theme::style_issues(theme.or_else(|| current.get("theme")), style);
-        if !issues.is_empty() {
-            return Err(issues.iter().map(|i| i.message.as_str()).collect::<Vec<_>>().join(" "));
-        }
+    let issues = theme::style_issues(theme, None);
+    if !issues.is_empty() {
+        return Err(issues.iter().map(|i| i.message.as_str()).collect::<Vec<_>>().join(" "));
     }
     let mut themed = current.clone();
     if let Some(theme) = theme {
@@ -440,6 +439,24 @@ pub(crate) fn publishing_patch(current: &Map<String, Value>, patch: &Map<String,
         };
     }
     if let Some(style) = style {
+        // Validate before sanitizing tokens, including inherited ones only if the theme kept them.
+        let effective = if let Some(patch) = style.as_object() {
+            let mut merged = theme::sanitize_style_overrides(themed.get("style"));
+            for (key, value) in patch {
+                if value.is_null() {
+                    merged.shift_remove(key);
+                } else {
+                    merged.insert(key.clone(), value.clone());
+                }
+            }
+            Value::Object(merged)
+        } else {
+            style.clone()
+        };
+        let issues = theme::style_issues(themed.get("theme"), Some(&effective));
+        if !issues.is_empty() {
+            return Err(issues.iter().map(|i| i.message.as_str()).collect::<Vec<_>>().join(" "));
+        }
         let change = match style {
             Value::Object(tokens) => StyleChange::Merge(tokens),
             _ => StyleChange::Clear,
@@ -488,7 +505,31 @@ fn native_for(working: &DocumentState, operation: &OpRequest, ids: &Ids, batch_i
         let mut diagnostics = Vec::new();
         let mut current = working.clone();
         for item in replaced {
-            let expanded = if item.name == "replaceWithMarkdown" { native_for(&current, &item, ids, batch_ids)? } else { Native { operations: vec![item], diagnostics: vec![] } };
+            let nested = args.node_id.as_deref().filter(|id| current.top_level_index(id).is_none());
+            let expanded = match (item.name.as_str(), nested) {
+                ("replaceWithMarkdown", Some(id)) => {
+                    let old = underleaf_document::extended::find_node(&current.content, id).ok_or("The nested block was not found.")?;
+                    let scoped = DocumentState { content: vec![old.clone()], ..current.clone() };
+                    let native = native_for(&scoped, &item, ids, batch_ids)?;
+                    let after = apply_ops(&scoped, &native.operations)?;
+                    let [node] = after.content.as_slice() else {
+                        return Err("The replacement inside a nested block must stay within one block.".into());
+                    };
+                    if node.get("id") != old.get("id") || node.get("type") != old.get("type") {
+                        return Err("The replacement inside a nested block must keep the block's type and ID.".into());
+                    }
+                    Native {
+                        operations: vec![OpRequest::new("replaceElement", json!({ "nodeId": id, "node": node }))],
+                        diagnostics: native.diagnostics,
+                    }
+                }
+                ("replaceWithMarkdown", None) => native_for(&current, &item, ids, batch_ids)?,
+                ("removeNodes", Some(id)) => Native {
+                    operations: vec![OpRequest::new("removeElements", json!({ "nodeIds": [id] }))],
+                    diagnostics: vec![],
+                },
+                _ => Native { operations: vec![item], diagnostics: vec![] },
+            };
             current = apply_ops(&current, &expanded.operations)?;
             operations.extend(expanded.operations);
             diagnostics.extend(expanded.diagnostics);

@@ -46,7 +46,7 @@ function FindBarBody() {
   const matches = byMeaning ? [] : currentMatches(editor)
   const total = matches.length
   const index = total === 0 ? 0 : Math.min(current, total - 1)
-  const locked = isDocumentEditingLocked(useDocumentStore.getState())
+  const locked = useDocumentStore(isDocumentEditingLocked)
 
   useEffect(() => { input.current?.focus(); input.current?.select() }, [focusTick])
   // Opening with text selected searches for it.
@@ -95,9 +95,10 @@ function FindBarBody() {
   }
 
   const replaceAt = (position: number) => {
-    if (!select(position)) return
+    if (!select(position)) return false
     if (replacement) editor.tf.insertText(replacement)
     else editor.tf.deleteFragment()
+    return true
   }
 
   // A replace button that has nothing left to do is disabled, and the focus it held was lost: Escape and typing
@@ -105,7 +106,9 @@ function FindBarBody() {
   const replaceCurrent = () => {
     if (locked) return
     if (total <= 1) input.current?.focus()
-    replaceAt(index)
+    if (!replaceAt(index) && matches[index]?.field) {
+      toast.info("This match is in a caption or equation and cannot be replaced here. Change it there.", { id: "underleaf-find-left" })
+    }
   }
 
   const replaceAll = () => {
@@ -120,11 +123,26 @@ function FindBarBody() {
   }
 
   const onKeyDown = (event: React.KeyboardEvent) => {
+    const mod = event.metaKey || event.ctrlKey
+    const key = event.key.toLowerCase()
     if (event.key === "Escape") {
       event.preventDefault()
       event.stopPropagation()
       store.getState().close()
       editor.tf.focus()
+    } else if (mod && !event.altKey && !event.shiftKey && key === "f") {
+      event.preventDefault()
+      input.current?.focus()
+      input.current?.select()
+    } else if (mod && event.altKey && !event.shiftKey && (key === "f" || event.code === "KeyF")) {
+      event.preventDefault()
+      if (!byMeaning) {
+        if (!replacing) store.getState().toggleReplacing()
+        requestAnimationFrame(() => replaceInput.current?.focus())
+      }
+    } else if (mod && !event.altKey && key === "g") {
+      event.preventDefault()
+      if (!byMeaning) go(event.shiftKey ? -1 : 1)
     } else if (event.key === "Enter") {
       if (event.target === input.current) {
         event.preventDefault()

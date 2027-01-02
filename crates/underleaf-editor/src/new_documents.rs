@@ -10,24 +10,35 @@ use underleaf_store::io::{write_atomic, WriteOptions};
 
 /// The settings that say how a document looks. Its own words (title block, cover, header and footer text,
 /// watermark) and its page limit stay with it.
-const LOOK: [&str; 16] = [
+const LOOK: [&str; 17] = [
     "theme", "style", "styleRef", "fontFamily", "fontSize", "lineSpacing", "justify", "headingNumbering", "equationNumbering", "chapterBreaks", "paperSize", "margin", "columns",
-    "pageNumbers", "header", "headerSection",
+    "pageNumbers", "header", "headerSection", "footer",
 ];
 
 fn file(directory: &Path) -> PathBuf {
     directory.join("new-documents.json")
 }
 
-/// The look in these settings, or nothing when a document could not have them.
+/// The look in these settings, dropping only fields a document could not have.
 pub fn usable(publishing: Map<String, Value>) -> Map<String, Value> {
     let look: Map<String, Value> = publishing.into_iter().filter(|(key, value)| LOOK.contains(&key.as_str()) && !value.is_null()).collect();
-    let mut document = create_blank_document("Untitled", "00000000-0000-4000-8000-000000000000", "2026-01-01T00:00:00.000Z");
-    document.publishing = look.clone();
-    match serde_json::to_value(&document).map(UnderleafDocument::parse) {
-        Ok(Ok(_)) => look,
-        _ => Map::new(),
+    let probe = |candidate: &Map<String, Value>| {
+        let mut document = create_blank_document("Untitled", "00000000-0000-4000-8000-000000000000", "2026-01-01T00:00:00.000Z");
+        document.publishing = candidate.clone();
+        serde_json::to_value(&document).map(UnderleafDocument::parse).is_ok_and(|r| r.is_ok())
+    };
+    if probe(&look) {
+        return look;
     }
+    let mut kept = Map::new();
+    for (key, value) in look {
+        let mut trial = kept.clone();
+        trial.insert(key.clone(), value.clone());
+        if probe(&trial) {
+            kept.insert(key, value);
+        }
+    }
+    kept
 }
 
 /// The settings kept, empty when there are none or the file is damaged.

@@ -173,7 +173,7 @@ function LineHeightSubmenu() {
     <DropdownMenuSub>
       <DropdownMenuSubTrigger><LineHeightIcon />Line height</DropdownMenuSubTrigger>
       <DropdownMenuSubContent className="ignore-click-outside/toolbar">
-        <DropdownMenuRadioGroup value={height.value} onValueChange={height.set}>
+        <DropdownMenuRadioGroup value={height.value === undefined ? undefined : String(height.value)} onValueChange={height.set}>
           {height.options.map(value => <DropdownMenuRadioItem key={value} value={value} closeOnClick>{value}</DropdownMenuRadioItem>)}
         </DropdownMenuRadioGroup>
       </DropdownMenuSubContent>

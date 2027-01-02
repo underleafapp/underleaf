@@ -76,7 +76,10 @@ type Publishing = Record<string, unknown>
 /** The style values a document has now: its resolved tokens and layout, defaults filled in. */
 export function styleValuesOf(publishing: Publishing | undefined): StyleValues {
   const { preset, tokens } = resolveThemeTokens(publishing)
-  const layout: Record<string, unknown> = { ...DEFAULT_STYLE_LAYOUT }
+  const layout: Record<string, unknown> = {
+    fontSize: preset.fontSize ?? DEFAULT_STYLE_LAYOUT.fontSize,
+    lineSpacing: preset.lineSpacing ?? DEFAULT_STYLE_LAYOUT.lineSpacing,
+  }
   for (const name of STYLE_LAYOUT_NAMES) {
     const parsed = STYLE_LAYOUT_SCHEMA.shape[name].safeParse(publishing?.[name])
     if (parsed.success) layout[name] = parsed.data

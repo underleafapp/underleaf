@@ -43,12 +43,12 @@ pub fn actions() -> Vec<ActionDef> {
         write(Scoped, HISTORY,
             "undo",
             vec![req("target", TARGET), req("expectedRevision", Ty::Revision), with_default("steps", Ty::Int { min: 1, max: 50 }, json!(1)), opt("operationId", OPERATION_ID), opt("reason", Ty::Str { min: 0, max: 500 })],
-            |rt, i| History::new(&rt.repository).undo(&path_of(&i), &i["expectedRevision"], number(&i, "steps", 1), &operation_id(&i), &rt.actor()),
+            |rt, i| History::new(&rt.repository).undo(&path_of(&i), &i["expectedRevision"], number(&i, "steps", 1), &operation_id(&i), i.get("reason").and_then(Value::as_str), &rt.actor()),
         ),
         write(Library, HISTORY,
             "restore",
             vec![req("target", TARGET), req("snapshotId", Ty::Str { min: 1, max: 256 }), req("expectedRevision", Ty::Revision), opt("operationId", OPERATION_ID), opt("reason", Ty::Str { min: 0, max: 500 })],
-            |rt, i| History::new(&rt.repository).restore(&path_of(&i), &string(&i, "snapshotId"), &i["expectedRevision"], &operation_id(&i), &rt.actor()),
+            |rt, i| History::new(&rt.repository).restore(&path_of(&i), &string(&i, "snapshotId"), &i["expectedRevision"], &operation_id(&i), i.get("reason").and_then(Value::as_str), &rt.actor()),
         ),
         def(Scoped, READ, "asset_list", vec![req("target", TARGET), opt("cursor", Ty::Str { min: 0, max: 1024 }), with_default("limit", Ty::Int { min: 1, max: 100 }, json!(50))], |rt, i| {
             asset_ops::list(rt, &path_of(&i), i.get("cursor").and_then(Value::as_str), number(&i, "limit", 50) as usize)

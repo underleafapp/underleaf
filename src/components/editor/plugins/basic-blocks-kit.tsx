@@ -133,7 +133,7 @@ export const BasicBlocksKit = [
   BlockquotePlugin.configure({
     inputRules: [blockquoteRule],
     node: { component: BlockquoteElement },
-    shortcuts: { toggle: { keys: 'mod+shift+period' } },
+    shortcuts: { toggle: { keys: 'mod+alt+q' } },
   }),
   HorizontalRulePlugin.configure({
     inputRules: [

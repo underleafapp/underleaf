@@ -73,7 +73,9 @@ function ListSplitButton({ name, icon, styles }: {
     <ToolbarSplitButton pressed={open}>
       <ToolbarSplitButtonPrimary
         aria-label={name}
+        aria-pressed={pressed}
         className="data-[state=on]:bg-accent data-[state=on]:text-accent-foreground"
+        onMouseDown={(event) => event.preventDefault()}
         onClick={() => toggle(styles[0]!.value)}
         data-state={pressed ? 'on' : 'off'}
       >
@@ -85,7 +87,14 @@ function ListSplitButton({ name, icon, styles }: {
           <ToolbarSplitButtonSecondary aria-label={`Choose ${name.toLowerCase()} style`} />
         </DropdownMenuTrigger>
 
-        <DropdownMenuContent align="start" alignOffset={-32}>
+        <DropdownMenuContent
+          align="start"
+          alignOffset={-32}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            editor.tf.focus();
+          }}
+        >
           <DropdownMenuGroup>
             {styles.map((style) => (
               <DropdownMenuItem key={style.value} onClick={() => toggle(style.value)}>

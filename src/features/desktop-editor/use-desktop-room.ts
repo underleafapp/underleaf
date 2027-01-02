@@ -60,16 +60,24 @@ export function useDesktopRoom(editor: PlateEditor): void {
     let applying = false
     let closed = false
     let failures = 0
+    let retrySummary: string | undefined
 
     const stateToSave = () => ({ content: editor.children, title: store().title, publishing: store().publishing, variables: store().variables })
     const dirty = () => store().globalRevision !== store().savedRevision
+    const stillOpen = () => store().id === documentId && store().live.sessionId === sessionId
 
-    const runSave = async (saveBase: string, doc: ReturnType<typeof stateToSave>) => {
+    const runSave = async (saveBase: string, doc: ReturnType<typeof stateToSave>, fullReset = false) => {
+      if (fullReset) deltaTracker.invalidate()
       const delta = deltaTracker.compute(doc)
-      const summary = takeSaveReason()
-      if (summary) delta.summary = summary
+      const summary = takeSaveReason() ?? (saving ? undefined : retrySummary)
+      if (summary) {
+        delta.summary = summary
+        retrySummary = summary
+      }
       try {
-        return await app.saveDelta(path, delta, saveBase)
+        const result = await app.saveDelta(path, delta, saveBase)
+        retrySummary = undefined
+        return result
       } catch (error) {
         if (!String(error).includes("RESET_REQUIRED")) {
           deltaTracker.invalidate()
@@ -78,7 +86,9 @@ export function useDesktopRoom(editor: PlateEditor): void {
         deltaTracker.invalidate()
         const full = deltaTracker.compute(doc)
         if (summary) full.summary = summary
-        return await app.saveDelta(path, full, saveBase)
+        const result = await app.saveDelta(path, full, saveBase)
+        retrySummary = undefined
+        return result
       }
     }
 
@@ -104,11 +114,17 @@ export function useDesktopRoom(editor: PlateEditor): void {
       store().setSaveStatus("saving")
       try {
         const result = await runSave(base, stateToSave())
+        if (closed || !stillOpen()) return
         const editedMeanwhile = store().globalRevision !== revision
         if (result.merged) deltaTracker.invalidate()
         if (result.merged && !editedMeanwhile) {
           // The file had moved on: show the merge, and take its digest as the new base.
-          if (canonicalJson(result.merged.content) !== canonicalJson(editor.children)) adopt(result.merged)
+          const merged = result.merged
+          const changed = canonicalJson(merged.content) !== canonicalJson(editor.children)
+            || merged.title !== store().title
+            || canonicalJson(merged.publishing) !== canonicalJson(store().publishing)
+            || canonicalJson(merged.variables) !== canonicalJson(store().variables)
+          if (changed) adopt(merged)
           base = result.fileDigest
         } else if (!result.merged) {
           base = result.fileDigest
@@ -128,6 +144,7 @@ export function useDesktopRoom(editor: PlateEditor): void {
         failures = 0
       } catch (error) {
         deltaTracker.invalidate()
+        if (closed || !stillOpen()) return
         const message = error instanceof Error ? error.message : typeof error === "object" && error !== null && "message" in error ? String((error as { message: unknown }).message) : String(error)
         logger.warn(`[desktop] save failed: ${message}`)
         // The header says so beside the name until a save works again (SaveNotice). Keep trying: the edits are only on this page.
@@ -168,10 +185,10 @@ export function useDesktopRoom(editor: PlateEditor): void {
     // The page is going away: what is not yet written goes out now, even while another save is on its way
     // (waiting for that one to finish would lose it).
     const flush = () => {
-      if (timer === undefined && !again) return
+      if (!stillOpen() || (timer === undefined && !again)) return
       clearTimeout(timer)
       timer = undefined
-      if (saving) void runSave(base, stateToSave()).catch(() => undefined)
+      if (saving) void runSave(base, stateToSave(), true).catch(() => undefined)
       else void save()
     }
     window.addEventListener("pagehide", flush)
@@ -213,7 +230,9 @@ export function useDesktopRoom(editor: PlateEditor): void {
       window.removeEventListener("pagehide", flush)
       unsubscribe()
       unlisten()
-      if (dirty()) void runSave(base, stateToSave()).catch(() => undefined)
+      if (stillOpen() && dirty() && (!saving || timer !== undefined || again)) {
+        void runSave(base, stateToSave(), Boolean(saving)).catch(() => undefined)
+      }
       clearTimeout(timer)
       void app.close(path)
       if (store().id === documentId) store().setLiveMode("off")

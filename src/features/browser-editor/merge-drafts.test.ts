@@ -15,6 +15,20 @@ describe("one draft open in two tabs", () => {
     expect(words(merged)).toEqual(["one!", "two", "mine", "three!", "theirs"])
   })
 
+  it("merges independent settings on the same theme and honors a theme switch", () => {
+    const mine: DraftState = { ...base, publishing: { style: { headingStyle: "bar" } } }
+    const theirs: DraftState = { ...base, publishing: { style: { spacing: "airy" } } }
+    expect(mergeDrafts(base, mine, theirs).publishing).toEqual({ style: { headingStyle: "bar", spacing: "airy" } })
+    expect(mergeDrafts(base, mine, { ...theirs, publishing: { theme: "memo" } }).publishing).toEqual({ theme: "memo" })
+  })
+
+  it("keeps a reset token and a concurrent style edit in either tab", () => {
+    const styled: DraftState = { ...base, publishing: { style: { headingStyle: "bar" } } }
+    const spaced: DraftState = { ...base, publishing: { style: { headingStyle: "bar", spacing: "airy" } } }
+    expect(mergeDrafts(styled, base, spaced).publishing).toEqual({ style: { spacing: "airy" } })
+    expect(mergeDrafts(styled, spaced, base).publishing).toEqual({ style: { spacing: "airy" } })
+  })
+
   it("takes a deletion unless the other tab wrote in that block", () => {
     expect(words(mergeDrafts(base, draft("T", ["a", "one"], ["c", "three"]), draft("T", ["a", "one"], ["b", "two"], ["c", "changed"])))).toEqual(["one", "changed"])
     expect(words(mergeDrafts(base, draft("T", ["a", "one"], ["c", "three!"]), draft("T", ["a", "one"], ["b", "kept"], ["c", "three"])))).toEqual(["one", "kept", "three!"])

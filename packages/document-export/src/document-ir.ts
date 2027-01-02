@@ -43,7 +43,7 @@ function canonicalChildren(node: Rec): Rec[] {
   })
 }
 
-const INLINE_TYPES = new Set(["inline_equation", "a", "date", "footnoteReference", "footnoteInput"])
+const INLINE_TYPES = new Set(["inline_equation", "a", "date", "footnoteReference", "footnoteInput", "ref", "cite"])
 
 /** A quote holds blocks: each run of inline content becomes a paragraph. */
 function quoteBlocks(children: Rec[], quoteId: string): Rec[] {

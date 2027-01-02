@@ -34,3 +34,17 @@ it.each(['chat first', 'other first'])('undoes changes to one block back to the 
   expect(page).toEqual([p('A')]);
   expect(useReviewStore.getState().items).toEqual([]);
 });
+
+it('keeps the undecided source when a later review request fails', async () => {
+  const groups: Group[] = [
+    { reviewId: 'older', at: 1, changes: [{ id: 'a' }] },
+    { reviewId: 'newer', at: 2, changes: [{ id: 'a' }] },
+  ];
+  useReviewStore.setState({ groups, submit: async ({ reviewId }) => reviewId === 'newer' });
+  setReviewItems(reviewItems([p('edited')], [], groups, {}));
+
+  await decideChanges(false);
+
+  expect(useReviewStore.getState().groups).toEqual([groups[0]]);
+  expect(useReviewStore.getState().items).toMatchObject([{ id: 'a', groups: ['older'] }]);
+});

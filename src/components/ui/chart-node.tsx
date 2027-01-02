@@ -67,7 +67,7 @@ function ChartElementBase({
                   </SelectContent>
                 </Select>
               </div>
-              <ChartDataSheet labels={labels} datasets={datasets} onChange={updateData} />
+              <ChartDataSheet labels={labels} datasets={datasets} scatter={chartTypeOf(element) === 'scatter'} onChange={updateData} />
             </BlockEditorPopover>
           )}
 

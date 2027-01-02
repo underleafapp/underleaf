@@ -11,8 +11,7 @@ export function TocElementStatic(props: SlateElementProps) {
   const record = element as Record<string, unknown>;
   const style = tocStyle(record);
   const title = tocTitle(record);
-  const hasExplicitDepth = typeof record.depth === 'number' || style === 'compact';
-  const maxLevel = hasExplicitDepth ? tocMaxLevel(record) : 6;
+  const maxLevel = tocMaxLevel(record);
   const numbering = editor ? numberingFor(editor.children, publishing) : undefined;
   const allEntries = editor ? tocEntries(editor.children, numbering) : [];
   const entries = tocVisible(allEntries, maxLevel);

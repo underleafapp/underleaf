@@ -28,6 +28,7 @@ import {
   IncreaseIndentIcon,
 } from './semantic-icons'
 import { KEYS } from 'platejs'
+import { removeSelected } from '@/components/editor/block-selection-transforms'
 import { useEditorRef, usePluginOption } from 'platejs/react'
 import { BlockMenuPlugin, BlockSelectionPlugin } from '@platejs/selection/react'
 
@@ -155,8 +156,18 @@ export function BlockMenu() {
     close()
   }
 
+  const ensureSelection = () => {
+    const api = editor.getApi(BlockSelectionPlugin).blockSelection
+    if (api.getNodes({ sort: true }).length === 0 && selectedIds.length > 0) {
+      api.set(selectedIds)
+    }
+  }
+
   const align = (value: string) =>
-    run(() => editor.getTransforms(BlockSelectionPlugin).blockSelection.setNodes({ align: value }))
+    run(() => {
+      ensureSelection()
+      editor.getTransforms(BlockSelectionPlugin).blockSelection.setNodes({ align: value })
+    })
 
   const isCalloutVariantSelected = (id: CalloutVariant) => selectedCalloutEntries.every(([node]) =>
     calloutVariantOf(node, resolveCalloutId(calloutIconOf(node))) === id &&
@@ -171,9 +182,10 @@ export function BlockMenu() {
       icon: CopyIcon,
       shortcut: EDITOR_ACTIONS.duplicateBlocks.shortcut,
       onSelect: () =>
-        run(() =>
-          editor.getTransforms(BlockSelectionPlugin).blockSelection.duplicate(),
-        ),
+        run(() => {
+          ensureSelection()
+          editor.getTransforms(BlockSelectionPlugin).blockSelection.duplicate()
+        }),
     },
     {
       label: 'Copy link',
@@ -214,17 +226,19 @@ export function BlockMenu() {
       label: 'Indent',
       icon: IncreaseIndentIcon,
       onSelect: () =>
-        run(() =>
-          editor.getTransforms(BlockSelectionPlugin).blockSelection.setIndent(1),
-        ),
+        run(() => {
+          ensureSelection()
+          editor.getTransforms(BlockSelectionPlugin).blockSelection.setIndent(1)
+        }),
     },
     {
       label: 'Outdent',
       icon: DecreaseIndentIcon,
       onSelect: () =>
-        run(() =>
-          editor.getTransforms(BlockSelectionPlugin).blockSelection.setIndent(-1),
-        ),
+        run(() => {
+          ensureSelection()
+          editor.getTransforms(BlockSelectionPlugin).blockSelection.setIndent(-1)
+        }),
     },
   ]
 
@@ -233,9 +247,10 @@ export function BlockMenu() {
     icon: Trash2Icon,
     shortcut: '⌫',
     onSelect: () =>
-      run(() =>
-        editor.getTransforms(BlockSelectionPlugin).blockSelection.removeNodes(),
-      ),
+      run(() => {
+        ensureSelection()
+        removeSelected(editor)
+      }),
   }
 
   // In the app the same actions open as a system menu; the page menu stays for the website.

@@ -122,7 +122,15 @@ export function DocumentTab() {
             onChange={(headingColor) => change({ tokens: { headingColor } })}
           />
         </PanelRow>
-        <SwitchRow id="doc-heading-rule" label="Line under headings" checked={tokens.headingStyle === 'rule'} onChange={(on) => change({ tokens: { headingStyle: on ? 'rule' : 'plain' } })} />
+        <PanelRow label="Heading rule">
+          <Segmented
+            label="Heading style"
+            className="w-[10.5rem]"
+            value={tokens.headingStyle}
+            options={[{ value: 'plain', label: 'None' }, { value: 'rule', label: 'Line' }, { value: 'bar', label: 'Bar' }]}
+            onChange={(headingStyle) => change({ tokens: { headingStyle } })}
+          />
+        </PanelRow>
         <SwitchRow id="doc-small-caps" label="Small capitals" checked={tokens.headingCase === 'small-caps'} onChange={(on) => change({ tokens: { headingCase: on ? 'small-caps' : 'normal' } })} />
         <PanelRow label="Numbering">
           <Select value={publishing.headingNumbering ?? 'off'} onValueChange={(value) => value && patch(setPublishing, { headingNumbering: value === 'off' ? undefined : value })}>

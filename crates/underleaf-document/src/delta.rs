@@ -74,21 +74,12 @@ impl DeltaDocument {
 
         // A reset starts from nothing: whatever the delta leaves out is empty.
         let reset = delta.reset;
-        if reset {
-            root.insert("content".into(), json!([]));
-            self.initialized = true;
-        }
-        if let Some(title) = delta.title.or_else(|| reset.then(String::new)) {
-            root.insert("title".into(), Value::String(title));
-        }
-        if let Some(publishing) = delta.publishing.or_else(|| reset.then(Map::new)) {
-            root.insert("publishing".into(), Value::Object(publishing));
-        }
-        if let Some(variables) = delta.variables.or_else(|| reset.then(Vec::new)) {
-            root.insert("variables".into(), json!(variables));
-        }
-
-        let Some(Value::Array(content)) = root.get_mut("content") else {
+        let mut empty = Vec::new();
+        let content = if reset {
+            &mut empty
+        } else if let Some(Value::Array(content)) = root.get_mut("content") {
+            content
+        } else {
             return Err("RESET_REQUIRED");
         };
 
@@ -102,31 +93,45 @@ impl DeltaDocument {
                 next[patch.index] = Some(patch.node);
             }
 
-            let mut by_id: FxHashMap<String, Value> =
-                FxHashMap::with_capacity_and_hasher(content.len(), Default::default());
-            for node in content.drain(..) {
-                if let Some(id) = node_id(&node) {
-                    by_id.insert(id.to_string(), node);
-                }
-            }
-
-            for (i, slot) in next.iter_mut().enumerate() {
+            // Resolve every unchanged slot before moving any nodes out of the live document.
+            let mut by_id: FxHashMap<&str, usize> = content.iter().enumerate()
+                .filter_map(|(index, node)| node_id(node).map(|id| (id, index)))
+                .collect();
+            let mut unchanged = Vec::new();
+            for (i, slot) in next.iter().enumerate() {
                 if slot.is_none() {
-                    let Some(existing) = by_id.remove(&order[i]) else {
+                    let Some(existing) = by_id.remove(order[i].as_str()) else {
                         return Err("RESET_REQUIRED");
                     };
-                    *slot = Some(existing);
+                    unchanged.push((i, existing));
                 }
+            }
+            for (i, existing) in unchanged {
+                next[i] = Some(std::mem::take(&mut content[existing]));
             }
 
             *content = next.into_iter().map(|slot| slot.expect("all slots filled")).collect();
         } else {
+            if delta.updated.iter().any(|patch| patch.index >= content.len()) {
+                return Err("RESET_REQUIRED");
+            }
             for patch in delta.updated {
-                if patch.index >= content.len() {
-                    return Err("RESET_REQUIRED");
-                }
                 content[patch.index] = patch.node;
             }
+        }
+
+        if reset {
+            root.insert("content".into(), Value::Array(empty));
+            self.initialized = true;
+        }
+        if let Some(title) = delta.title.or_else(|| reset.then(String::new)) {
+            root.insert("title".into(), Value::String(title));
+        }
+        if let Some(publishing) = delta.publishing.or_else(|| reset.then(Map::new)) {
+            root.insert("publishing".into(), Value::Object(publishing));
+        }
+        if let Some(variables) = delta.variables.or_else(|| reset.then(Vec::new)) {
+            root.insert("variables".into(), json!(variables));
         }
 
         Ok(())
@@ -139,6 +144,21 @@ mod tests {
 
     fn block(id: &str, text: &str) -> Value {
         json!({ "id": id, "type": "p", "children": [{ "text": text }] })
+    }
+
+    #[test]
+    fn rejected_deltas_leave_the_live_document_intact() {
+        let mut doc = DeltaDocument::default();
+        doc.replace_from_value(json!({ "title": "Draft", "content": [block("a", "original")] }));
+        let before = doc.value.clone();
+        for delta in [
+            json!({ "title": "Changed", "updated": [{ "index": 0, "node": block("a", "patched") }, { "index": 1, "node": block("b", "invalid") }] }),
+            json!({ "title": "Changed", "order": ["a", "a"] }),
+            json!({ "title": "Changed", "reset": true, "order": ["missing"] }),
+        ] {
+            assert_eq!(doc.apply_delta(serde_json::from_value(delta).unwrap()), Err("RESET_REQUIRED"));
+            assert_eq!(doc.value, before);
+        }
     }
 
     #[test]

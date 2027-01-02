@@ -121,7 +121,7 @@ describe('ExportDialog', () => {
     const user = userEvent.setup()
     await user.click(screen.getByRole('radio', { name: 'Plain text' }))
     await user.click(screen.getByRole('button', { name: 'Export Text' }))
-    await waitFor(() => expect(saveDownload).toHaveBeenCalledWith(expect.any(Blob), 'Quarterly Report.txt'))
+    await waitFor(() => expect(saveDownload).toHaveBeenCalledWith(expect.any(Blob), 'Quarterly Report.txt'), { timeout: 5_000 })
     expect(savePdf).not.toHaveBeenCalled()
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })

@@ -196,8 +196,21 @@ pub fn template_document(title: &str, id: &str, catalog: &Value) -> Result<Under
     let front_title = parsed.front_matter.as_ref().and_then(|f| f.get("title")).and_then(Value::as_str).map(String::from);
     let document_title = if !person.is_empty() { person.to_string() } else { front_title.clone().unwrap_or_else(|| name.to_string()) };
     let mut document = create_blank_document(&document_title, &uuid::Uuid::new_v4().to_string(), &iso(OffsetDateTime::now_utc()));
-    let mut publishing: Map<String, Value> = template["publishing"].as_object().cloned().unwrap_or_default();
-    if let Some(mut front) = parsed.front_matter.clone() {
+    let mut publishing: Map<String, Value> = Map::new();
+    if let Some(parsed_pub) = parsed.publishing {
+        publishing.extend(parsed_pub);
+    }
+    if parsed.number_sections == Some(true) && !publishing.contains_key("headingNumbering") {
+        publishing.insert("headingNumbering".into(), "1".into());
+    }
+    if let Some(Some(max_pages)) = parsed.max_pages {
+        publishing.insert("maxPages".into(), json!(max_pages));
+    }
+    if let Some(template_pub) = template["publishing"].as_object() {
+        publishing.extend(template_pub.clone());
+    }
+    publishing.retain(|_, value| !value.is_null());
+    if let Some(mut front) = parsed.front_matter.filter(|front| !front.is_empty()) {
         if !person.is_empty() && front.contains_key("title") {
             front.insert("title".into(), json!(person));
         }
@@ -212,8 +225,7 @@ pub fn template_document(title: &str, id: &str, catalog: &Value) -> Result<Under
     document.content = parsed.content;
     document.publishing = publishing;
     let value = serde_json::to_value(&document).map_err(|e| e.to_string())?;
-    UnderleafDocument::parse(value).map_err(|m| format!("The {name} template is not a valid document: {m}"))?;
-    Ok(document)
+    UnderleafDocument::parse(value).map_err(|m| format!("The {name} template is not a valid document: {m}"))
 }
 
 #[cfg(test)]

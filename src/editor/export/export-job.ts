@@ -44,8 +44,10 @@ export async function createExportJob(request: ExportJobRequest): Promise<Export
       return textFile(markdown, `${stem}.md`, "text/markdown")
     }
     case "text": {
-      const { fragmentToText } = await import("@/editor/clipboard-out")
-      const { exportFrontMatter, resolveExportValue } = await import("./editable-html")
+      const [{ fragmentToText }, { exportFrontMatter, resolveExportValue }] = await Promise.all([
+        import("@/editor/clipboard-out"),
+        import("./editable-html"),
+      ])
       const value = resolveExportValue(documentContent(request.value), request.publishing, request.variables)
       const front = exportFrontMatter(request.title, request.publishing)
       const parsed = new DOMParser().parseFromString(front.replace(/<\/(?:div|p|h1)>/g, "$&\n"), "text/html")

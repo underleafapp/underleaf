@@ -54,7 +54,7 @@ const str = (value: unknown) => (typeof value === "string" ? value : "")
 
 export function CoverPage({ entry, kit }: { entry: Entry; kit: EntryEditKit }) {
   const variant = str(entry.variant)
-  const centered = variant === "" || variant === "centered"
+  const centered = variant === "" || variant === "centered" || variant === "academic"
   const title = str(entry.title).trim()
   const text = (key: string, placeholder: string, style?: CSSProperties) => {
     const value = str(entry[key]).trim()

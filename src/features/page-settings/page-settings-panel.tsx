@@ -87,7 +87,9 @@ export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownl
     if (tab === 'history' && !historyDocumentId) onTabChange('format');
   }, [historyDocumentId, tab, onTabChange]);
   const [visited, setVisited] = useState<PanelTab[]>([active]);
-  if (!visited.includes(active)) setVisited([...visited, active]);
+  useEffect(() => {
+    setVisited((previous) => (previous.includes(active) ? previous : [...previous, active]));
+  }, [active]);
   const agentWorking = useLocalAgentStore((state) => state.running);
   return (
     <aside aria-label="Document panel" style={style} {...rest} className={cn('flex min-h-0 flex-col overflow-hidden bg-background', !inSheet && (side === 'right' ? 'border-l' : 'border-r'), !inSheet && 'border-line', className)}>

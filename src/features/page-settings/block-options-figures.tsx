@@ -103,9 +103,10 @@ const TERMINAL_WINDOWS = [
 function TerminalOptions({ block }: { block: TElement }) {
   const set = useBlockSetter(block);
   const node = block as TElement & Fields;
+  const chrome = node.chrome === 'plain' || node.chrome === 'none' ? node.chrome : 'mac';
   return (
     <PanelSection title="Terminal">
-      <TextField label="Title" wide value={text(node.title)} placeholder="None" onCommit={(title) => set({ title })} />
+      {chrome !== 'none' && <TextField label="Title" wide value={text(node.title)} placeholder="None" onCommit={(title) => set({ title })} />}
       <ChoiceField
         label="Theme"
         value={(node.theme === 'light' ? 'light' : 'dark') as (typeof TERMINAL_THEMES)[number]['value']}
@@ -114,7 +115,7 @@ function TerminalOptions({ block }: { block: TElement }) {
       />
       <ChoiceField
         label="Frame"
-        value={(node.chrome === 'plain' || node.chrome === 'none' ? node.chrome : 'mac') as (typeof TERMINAL_WINDOWS)[number]['value']}
+        value={chrome as (typeof TERMINAL_WINDOWS)[number]['value']}
         options={TERMINAL_WINDOWS}
         onChange={(chrome) => set({ chrome })}
       />
@@ -144,7 +145,9 @@ function ChartOptions({ block }: { block: TElement }) {
       {type !== 'pie' && type !== 'donut' && (
         <>
           <SwitchRow id="chart-grid" label="Grid lines" checked={model.showGrid} onChange={(showGrid) => set({ showGrid })} />
-          <SwitchRow id="chart-zero" label="Start at zero" checked={model.beginAtZero} onChange={(beginAtZero) => set({ beginAtZero })} />
+          {(type === 'line' || type === 'scatter') && (
+            <SwitchRow id="chart-zero" label="Start at zero" checked={model.beginAtZero} onChange={(beginAtZero) => set({ beginAtZero })} />
+          )}
         </>
       )}
       {round && (
@@ -258,6 +261,7 @@ function BoundInputs({ low, high, onChange }: { low: number | undefined; high: n
         const raw = event.target.value.trim();
         if (raw === '') onChange({ [key]: undefined });
         else if (Number.isFinite(Number(raw))) onChange({ [key]: Number(raw) });
+        else event.target.value = value === undefined ? '' : String(value);
       }}
       onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }}
       className={cn(NUMBER, 'placeholder:text-muted-foreground/60')}

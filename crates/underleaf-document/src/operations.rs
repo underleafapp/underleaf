@@ -209,11 +209,6 @@ fn generate_native(name: &str, args: &Map<String, Value>, state: &DocumentState)
             let Some(requested) = publishing.as_object() else {
                 return err(format!("Invalid input: expected object, received {}", crate::schema::received(Some(publishing))));
             };
-            // Theme and style get their own messages: they list what is allowed instead of a schema path.
-            let issues = crate::theme::style_issues(requested.get("theme"), requested.get("style"));
-            if !issues.is_empty() {
-                return err(issues.iter().map(|i| i.message.as_str()).collect::<Vec<_>>().join(" "));
-            }
             // null removes a setting (JSON cannot carry undefined); headingNumbering has its own handling.
             let cleared: Vec<&String> = requested.iter().filter(|(k, v)| v.is_null() && *k != "headingNumbering").map(|(k, _)| k).collect();
             let mut kept = requested.clone();
@@ -224,6 +219,14 @@ fn generate_native(name: &str, args: &Map<String, Value>, state: &DocumentState)
             let mut checked = kept.clone();
             if numbering_off {
                 checked.shift_remove("headingNumbering");
+            }
+            // setPublishing replaces supplied objects. Validate the style on the surface it will actually use.
+            if requested.contains_key("theme") || requested.contains_key("style") {
+                let effective = |key| requested.get(key).or_else(|| state.publishing.get(key));
+                let issues = crate::theme::style_issues(effective("theme"), effective("style"));
+                if !issues.is_empty() {
+                    return err(issues.iter().map(|i| i.message.as_str()).collect::<Vec<_>>().join(" "));
+                }
             }
             if let Some(issue) = crate::publishing::publishing_issue(&checked) {
                 let path = if issue.path.is_empty() { String::new() } else { format!("publishing.{}: ", issue.path.join(".")) };

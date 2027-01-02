@@ -245,7 +245,7 @@ export function TocOptions({ block }: { block: TElement }) {
         label="Levels"
         value={String(maxLevel)}
         options={[1, 2, 3, 4, 5, 6].map((level) => ({ value: String(level), label: level === 1 ? 'Headings only' : `Down to level ${level}` }))}
-        onChange={(next) => set({ depth: Number(next) === tocMaxLevel({ style }) ? undefined : Number(next) })}
+        onChange={(next) => set({ depth: Number(next) })}
       />
     </PanelSection>
   );
@@ -285,7 +285,12 @@ export function ListOptions({ item }: { item: TElement }) {
     return at ? getListSiblings(editor, [item, at], { current: true, previous: true, next: true }) : [];
   };
   const first = () => siblings()[0];
-  const start = typeof (first()?.[0] as Fields | undefined)?.listRestart === 'number' ? ((first()![0] as Fields).listRestart as number) : 1;
+  const firstNode = first()?.[0] as Fields | undefined;
+  const start = typeof firstNode?.listRestart === 'number'
+    ? (firstNode.listRestart as number)
+    : typeof firstNode?.listRestartPolite === 'number'
+      ? (firstNode.listRestartPolite as number)
+      : 1;
   const setStyle = (listStyleType: string) => editor.tf.withoutNormalizing(() => {
     for (const [, path] of siblings()) editor.tf.setNodes({ listStyleType } as Partial<TElement>, { at: path });
   });
@@ -301,8 +306,11 @@ export function ListOptions({ item }: { item: TElement }) {
             const entry = first();
             const n = Number(value);
             if (!entry) return;
-            if (!value || n === 1) editor.tf.unsetNodes('listRestart', { at: entry[1] });
-            else if (Number.isInteger(n) && n > 0) editor.tf.setNodes({ listRestart: n } as Partial<TElement>, { at: entry[1] });
+            if (!value || n === 1) editor.tf.unsetNodes(['listRestart', 'listRestartPolite'], { at: entry[1] });
+            else if (Number.isInteger(n) && n > 0) {
+              editor.tf.unsetNodes('listRestartPolite', { at: entry[1] });
+              editor.tf.setNodes({ listRestart: n } as Partial<TElement>, { at: entry[1] });
+            }
           }}
         />
       )}

@@ -3,23 +3,30 @@ import type { TEquationElement } from 'platejs';
 import type { SlateElementProps } from 'platejs/static';
 
 import katex from 'katex';
+import { displayMathSource } from '@underleaf/document-export/print/math-source';
 import { equationRenderOptions } from './equation-render-options';
 import { RadicalIcon } from "@/components/ui/icons";
 import { SlateElement } from 'platejs/static';
 
+import { numberingFor } from '@/editor/features/references/numbering';
+import { useViewPublishing } from '@/features/page-view/view-publishing';
 import { cn } from '@/lib/utils';
 import { mediaCaptionText } from '@/lib/media-policy';
 
 export function EquationElementStatic(
   props: SlateElementProps<TEquationElement>
 ) {
+  const publishing = useViewPublishing();
   const texExpression =
     typeof props.element.texExpression === 'string'
       ? props.element.texExpression
       : '';
   const captionText = mediaCaptionText((props.element as TEquationElement & { caption?: unknown }).caption);
+  const id = typeof props.element.id === 'string' ? props.element.id : undefined;
+  const target = id && props.editor ? numberingFor(props.editor.children, publishing).byId.get(id) : undefined;
+  const number = target && !target.provisional ? target.numberLabel : undefined;
 
-  const html = katex.renderToString(texExpression, { ...equationRenderOptions(true), output: 'mathml' });
+  const html = katex.renderToString(displayMathSource(texExpression), { ...equationRenderOptions(true), output: 'mathml' });
 
   return (
     <SlateElement className="ul-equation my-1" {...props}>
@@ -30,11 +37,16 @@ export function EquationElementStatic(
         )}
       >
         {texExpression.length > 0 ? (
-          <span
-            dangerouslySetInnerHTML={{
-              __html: html,
-            }}
-          />
+          <>
+            {number && <span aria-hidden="true" className="ul-equation-number invisible">{number}</span>}
+            <span
+              className="flex-1 text-center"
+              dangerouslySetInnerHTML={{
+                __html: html,
+              }}
+            />
+            {number && <span className="ul-equation-number">{number}</span>}
+          </>
         ) : (
           <div className="flex h-7 w-full items-center gap-2 whitespace-nowrap text-muted-foreground text-sm">
             <RadicalIcon className="size-6 text-muted-foreground/80" />

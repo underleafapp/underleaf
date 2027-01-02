@@ -35,7 +35,7 @@ function TerminalElementBase({ attributes, children, className, editor, element,
               <textarea
                 // The escape character has no glyph: it is shown, and may be typed, written out.
                 value={local.replaceAll('\x1b', '\\x1b')}
-                onChange={(e) => setLocal(e.target.value.replaceAll('\\x1b[', '\x1b['))}
+                onChange={(e) => setLocal(e.target.value.replaceAll('\\x1b', '\x1b'))}
                 onBlur={flush}
                 placeholder={'$ python main.py\nHello, world!'}
                 rows={12}

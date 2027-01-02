@@ -480,10 +480,12 @@ fn undo_right_after_a_restore_takes_the_restore_back() {
     let restored = call(&rt, "underleaf_history", json!({ "action": "restore", "target": target, "snapshotId": s2["snapshotId"], "expectedRevision": { "fileDigest": digest } }));
     assert!(error_code(&restored).is_none(), "{restored}");
     assert!(text_of(&rt, &file).0.contains("S2"));
-    let undone = call(&rt, "underleaf_history", json!({ "action": "undo", "target": target, "expectedRevision": { "fileDigest": restored["fileDigest"] } }));
+    let undone = call(&rt, "underleaf_history", json!({ "action": "undo", "target": target, "expectedRevision": { "fileDigest": restored["fileDigest"] }, "reason": "Review feedback" }));
     assert!(error_code(&undone).is_none(), "{undone}");
     let (text, _) = text_of(&rt, &file);
     assert!(text.contains("S4"), "{text}");
+    let list = call(&rt, "underleaf_read", json!({ "action": "history_list", "target": target }));
+    assert!(list.to_string().contains("Review feedback"), "{list}");
     // Undoing again keeps walking back, past the restore: the version before S4.
     let again = call(&rt, "underleaf_history", json!({ "action": "undo", "target": target, "expectedRevision": { "fileDigest": undone["fileDigest"] } }));
     assert!(error_code(&again).is_none(), "{again}");

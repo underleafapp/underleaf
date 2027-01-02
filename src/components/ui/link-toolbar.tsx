@@ -66,6 +66,10 @@ export function LinkFloatingToolbar() {
     preventDefaultOnEnterKeydown: true,
   });
 
+  React.useEffect(() => {
+    if (hidden) setUrlError(false);
+  }, [hidden]);
+
   if (hidden) return null;
 
   const input = (
@@ -215,6 +219,7 @@ function LinkOpenButton() {
       }}
       aria-label="Open link in a new tab"
       target="_blank"
+      rel="noopener noreferrer"
     >
       <ExternalLink width={18} />
     </a>

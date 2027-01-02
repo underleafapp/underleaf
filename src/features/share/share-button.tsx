@@ -32,7 +32,7 @@ export function ShareButton({ documentPath, saveNow, className }: { documentPath
     setError(null);
     setUpdatedNow(false);
     void app.account.status().then(setAccount, (e: unknown) => setError(errorText(e)));
-    void app.share.status(documentPath).then(setShare, () => setShare({ shared: false }));
+    void app.share.status(documentPath).then(setShare, (e: unknown) => setError(errorText(e)));
   }, [app, documentPath]);
   useEffect(() => { if (open) check(); }, [open, check]);
   useEffect(() => {
@@ -45,7 +45,7 @@ export function ShareButton({ documentPath, saveNow, className }: { documentPath
     void navigator.clipboard?.writeText(url).then(() => {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1600);
-    });
+    }, () => setError('Could not copy the link. Copy it from the box instead.'));
   }, []);
 
   const run = async (kind: Exclude<Busy, null>, task: () => Promise<void>) => {
@@ -73,7 +73,7 @@ export function ShareButton({ documentPath, saveNow, className }: { documentPath
     if (result.shared && !result.updated) copy(result.url);
   });
   const unpublish = async () => {
-    const title = documentPath.split(/[\\/]/).pop()?.replace(/\.underleaf$/i, '') ?? 'this document';
+    const title = documentPath.split(/[\\/]/).pop()?.replace(/\.(underleaf|uleaf)$/i, '') ?? 'this document';
     if (await confirmTurnOff(title)) await run('removing', async () => { setShare(await app.share!.unpublish(documentPath)); });
   };
   const signOut = () => run('removing', async () => { setAccount(await app.account!.signOut()); });

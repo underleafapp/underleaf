@@ -12,7 +12,7 @@ import type { PublishingSettings } from '@underleaf/document-core/schema';
  */
 
 /** The fields of the older `coverPage` setting that a cover block has too. */
-const LEGACY_COVER_FIELDS = ['title', 'subject', 'author', 'college', 'registrationNumber', 'date', 'logo', 'variant'] as const;
+const LEGACY_COVER_FIELDS = ['title', 'subject', 'author', 'college', 'registrationNumber', 'date', 'logo', 'variant', 'fontFamily', 'lines'] as const;
 
 function legacyCover(publishing: PublishingSettings): Record<string, unknown> | undefined {
   const cover = publishing.coverPage as Record<string, unknown> | undefined;
