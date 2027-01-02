@@ -1,6 +1,6 @@
 import { SelectedCellsBar, TableAppendControls, TableCellResizeControls } from './table-controls';
 import { TableResizeContext, useTableResizeController } from '@/features/table/table-resize';
-import { TableColumnHandle, TableRowHandle } from '@/features/table/table-handles';
+import { isHeaderRow, TableColumnHandle, TableRowHandle } from '@/features/table/table-handles';
 import { TableCaption } from './table-caption';
 import { cellBorderStyles } from '@underleaf/document-export/html-node-properties';
 import { tableColumnFractions } from '@underleaf/document-export/table-widths';
@@ -244,7 +244,9 @@ export function TableRowElement({
       PathApi.equals(
         PathApi.parent(dragEntry[1]),
         PathApi.parent(dropEntry[1])
-      ),
+      ) &&
+      !isHeaderRow(dragEntry[0]) &&
+      !isHeaderRow(dropEntry[0]),
     onDropHandler: (_, { dragItem }) => {
       const dragElement = (dragItem as { element: TElement }).element;
 
@@ -362,6 +364,7 @@ export function TableCellElement({
         {
           ...cellBorderStyles(element.borders),
           textAlign: element.align,
+          verticalAlign: element.verticalAlign as React.CSSProperties['verticalAlign'],
           // Inline, as in print: a cell's own colour wins over the theme's table fills.
           backgroundColor: element.background,
           '--cellBackground': element.background,
@@ -375,7 +378,11 @@ export function TableCellElement({
       }}
     >
       <div
-        className="relative z-20 box-border h-full px-2.5 py-1 [&>*]:my-0"
+        className={cn(
+          'relative z-20 box-border h-full px-2.5 py-1 [&>*]:my-0',
+          element.verticalAlign === 'middle' && 'flex flex-col justify-center',
+          element.verticalAlign === 'bottom' && 'flex flex-col justify-end',
+        )}
         style={{
           minHeight: rowSpan === 1 ? 'var(--tableRowMinHeight, 0px)' : undefined,
         }}

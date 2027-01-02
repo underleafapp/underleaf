@@ -16,6 +16,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { TABLE_HANDLE_CLASS } from '@/components/ui/table-controls';
 import { ChevronDown, GripVertical } from '@/components/ui/icons';
 import { cn } from '@/lib/utils';
 
@@ -39,6 +40,10 @@ function columnCells(editor: PlateEditor, table: TTableElement, tablePath: Path,
     }));
 }
 
+export function isHeaderRow(row: TElement): boolean {
+  return row.children.length > 0 && (row.children as TElement[]).every((cell) => cell.type === KEYS.th);
+}
+
 /** Turns a row into a header (bold, repeated on every page in print) or plain cells again. */
 export function setHeaderRow(editor: PlateEditor, rowPath: Path, header: boolean): void {
   const row = editor.api.node<TTableRowElement>(rowPath)?.[0];
@@ -55,10 +60,6 @@ function returnToText(editor: PlateEditor) {
   };
 }
 
-function DeleteTableItem({ onSelect }: { onSelect: () => void }) {
-  return <DropdownMenuItem variant="destructive" onSelect={onSelect}>Delete table</DropdownMenuItem>;
-}
-
 const isMergedCell = (cell: TTableCellElement) => getColSpan(cell) > 1 || getRowSpan(cell) > 1;
 
 /** The tab over the column at the caret, as wide as the column. Rendered in the table's positioned wrapper. */
@@ -71,7 +72,7 @@ export function TableColumnHandle({ tableRef }: { tableRef: React.RefObject<HTML
     return editor.api.above<TTableCellElement>({ at: selection.focus, match: { type: getCellTypes(editor) } })?.[0].id as string | undefined;
   }, []);
   const [open, setOpen] = React.useState(false);
-  const [box, setBox] = React.useState<{ left: number; width: number; top: number; height: number } | undefined>(undefined);
+  const [box, setBox] = React.useState<{ left: number; width: number; top: number; height: number; tabTop: number } | undefined>(undefined);
 
   React.useLayoutEffect(() => {
     const element = tableRef.current;
@@ -86,8 +87,16 @@ export function TableColumnHandle({ tableRef }: { tableRef: React.RefObject<HTML
       const scale = frame.width / wrapper.offsetWidth || 1;
       const rect = cell.getBoundingClientRect();
       const rows = body.getBoundingClientRect();
-      const next = { left: (rect.left - frame.left) / scale, width: rect.width / scale, top: (rows.top - frame.top) / scale, height: rows.height / scale };
-      setBox((last) => last && last.left === next.left && last.width === next.width && last.top === next.top && last.height === next.height ? last : next);
+      const caption = element.querySelector('caption');
+      const anchorTop = caption ? caption.getBoundingClientRect().top : rows.top;
+      const next = {
+        left: (rect.left - frame.left) / scale,
+        width: rect.width / scale,
+        top: (rows.top - frame.top) / scale,
+        height: rows.height / scale,
+        tabTop: (anchorTop - frame.top) / scale - 17,
+      };
+      setBox((last) => last && last.left === next.left && last.width === next.width && last.top === next.top && last.height === next.height && last.tabTop === next.tabTop ? last : next);
     };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
@@ -152,10 +161,11 @@ export function TableColumnHandle({ tableRef }: { tableRef: React.RefObject<HTML
             data-underleaf-ui
             onMouseDown={(event) => event.preventDefault()}
             className={cn(
-              'ui-focus absolute z-40 flex h-3.5 cursor-default items-center justify-center rounded-md bg-muted/70 text-muted-foreground transition-colors duration-100 hover:bg-accent hover:text-foreground print:hidden',
+              TABLE_HANDLE_CLASS,
+              'ui-focus absolute z-40 flex h-3.5 cursor-default items-center justify-center',
               open && 'bg-fill-selected text-foreground',
             )}
-            style={{ left: box.left + 1, width: Math.max(16, box.width - 2), top: box.top - 17 }}
+            style={{ left: box.left + 1, width: Math.max(16, box.width - 2), top: box.tabTop }}
           >
             <ChevronDown className="size-3" />
           </button>
@@ -177,7 +187,7 @@ export function TableColumnHandle({ tableRef }: { tableRef: React.RefObject<HTML
           {canSplit && <DropdownMenuItem onSelect={split}>Split cell</DropdownMenuItem>}
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onSelect={() => deleteColumn(editor)}>Delete column</DropdownMenuItem>
-          <DeleteTableItem onSelect={() => deleteTable(editor)} />
+          <DropdownMenuItem variant="destructive" onSelect={() => deleteTable(editor)}>Delete table</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     </>
@@ -191,7 +201,7 @@ export function TableRowHandle({ dragRef }: { dragRef: React.Ref<HTMLButtonEleme
   const row = useElement<TTableRowElement>();
   const active = useSelected() && !useReadOnly();
   const [open, setOpen] = React.useState(false);
-  const isHeader = row.children.length > 0 && (row.children as TElement[]).every((cell) => cell.type === KEYS.th);
+  const isHeader = isHeaderRow(row);
   const path = () => editor.api.findPath(row);
   /** Puts the caret in the row, which Plate's delete works from. */
   const enter = () => {
@@ -217,8 +227,9 @@ export function TableRowHandle({ dragRef }: { dragRef: React.Ref<HTMLButtonEleme
         aria-expanded={open}
         data-underleaf-ui
         className={cn(
-          'ui-focus absolute top-1/2 left-0 z-51 flex h-6 w-3.5 -translate-y-1/2 cursor-grab items-center justify-center rounded-md bg-background text-muted-foreground border border-border hover:text-foreground active:cursor-grabbing print:hidden',
-          'opacity-0 transition-opacity duration-100 group-hover/row:opacity-100 focus-visible:opacity-100 group-data-[table-resizing=true]/row:opacity-0',
+          TABLE_HANDLE_CLASS,
+          'ui-focus absolute top-1/2 left-0 z-51 flex h-6 w-3.5 -translate-y-1/2 cursor-grab items-center justify-center active:cursor-grabbing',
+          'opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 group-data-[table-resizing=true]/row:opacity-0',
           active && 'opacity-100',
           open && 'bg-fill-selected text-foreground opacity-100',
         )}
@@ -248,7 +259,7 @@ export function TableRowHandle({ dragRef }: { dragRef: React.Ref<HTMLButtonEleme
         )}
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onSelect={() => { if (enter()) deleteRow(editor); }}>{spans ? 'Delete rows' : 'Delete row'}</DropdownMenuItem>
-        <DeleteTableItem onSelect={() => { if (enter()) deleteTable(editor); }} />
+        <DropdownMenuItem variant="destructive" onSelect={() => { if (enter()) deleteTable(editor); }}>Delete table</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

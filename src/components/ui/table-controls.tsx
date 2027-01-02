@@ -8,7 +8,6 @@ import { useSelectedCellIds } from './table-selection';
 import {
   CombineIcon,
   PlusIcon,
-  SquareSplitHorizontalIcon,
 } from "@/components/ui/icons";
 import { UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE } from '@/components/editor/plugins/block-selection-kit';
 
@@ -20,7 +19,7 @@ import {
   ToolbarButton,
 } from './toolbar';
 
-/** Several cells selected: a small bar under the table that says what can be done to them together. */
+/** Several cells selected: a small bar under the table to merge them. */
 export function SelectedCellsBar({ children }: { children: React.ReactElement }) {
   const editor = useEditorRef();
   const { tf } = useEditorPlugin(TablePlugin);
@@ -28,7 +27,7 @@ export function SelectedCellsBar({ children }: { children: React.ReactElement })
   const focused = useFocusedLast();
   const selected = useSelected();
   const pending = focused && selected && selectedCellCount > 1;
-  const { canMerge, canSplit } = useTableMergeState();
+  const { canMerge } = useTableMergeState();
   const [ready, setReady] = React.useState(false);
 
   React.useEffect(() => {
@@ -41,10 +40,9 @@ export function SelectedCellsBar({ children }: { children: React.ReactElement })
     };
   }, [pending]);
 
-  const open = ready && pending && (canMerge || canSplit);
+  const open = ready && pending && canMerge;
   // Inside the editor's scroll area, so it never covers the header.
   const boundary = open ? editor.api.toDOMNode(editor)?.closest<HTMLElement>(`[${UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE}]`) ?? undefined : undefined;
-  const keepSelection = (event: React.MouseEvent) => event.preventDefault();
 
   return (
     <Popover open={open} modal={false}>
@@ -63,8 +61,10 @@ export function SelectedCellsBar({ children }: { children: React.ReactElement })
         className="native-toolbar flex w-auto flex-row items-center p-[3px] print:hidden"
       >
         <Toolbar aria-label="Selected cells" contentEditable={false}>
-          {canMerge && <ToolbarButton onClick={() => tf.table.merge()} onMouseDown={keepSelection}><CombineIcon />Merge cells</ToolbarButton>}
-          {canSplit && <ToolbarButton onClick={() => tf.table.split()} onMouseDown={keepSelection}><SquareSplitHorizontalIcon />Split cell</ToolbarButton>}
+          <ToolbarButton onClick={() => tf.table.merge()} onMouseDown={(event) => event.preventDefault()}>
+            <CombineIcon />
+            Merge cells
+          </ToolbarButton>
         </Toolbar>
       </PopoverContent>
     </Popover>
@@ -72,6 +72,10 @@ export function SelectedCellsBar({ children }: { children: React.ReactElement })
 }
 
 const TABLE_TOOLBAR_COLLISION = { side: 'shift', align: 'shift', fallbackAxisSide: 'none' } as const;
+
+/** Shared visual style for the subtle pill handles around a table. */
+export const TABLE_HANDLE_CLASS =
+  'rounded-md bg-muted/70 text-muted-foreground transition-[color,background-color,opacity] duration-100 hover:bg-accent hover:text-foreground print:hidden';
 
 /** The "+" bars under and beside a table: one more row, one more column. */
 export function TableAppendControls() {
@@ -93,8 +97,10 @@ export function TableAppendControls() {
       select: true,
     });
   };
-  const barClassName =
-    'absolute z-40 flex items-center justify-center rounded-md bg-muted/70 text-muted-foreground opacity-0 transition-opacity duration-100 hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 group-hover/table:opacity-100 group-data-[table-active]/table:opacity-100 print:hidden';
+  const barClassName = cn(
+    TABLE_HANDLE_CLASS,
+    'absolute z-40 flex items-center justify-center opacity-0 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 group-hover/table:opacity-100 group-data-[table-active]/table:opacity-100',
+  );
 
   return (
     <>

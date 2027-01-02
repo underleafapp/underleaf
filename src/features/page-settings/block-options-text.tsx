@@ -1,7 +1,8 @@
-import type { TElement } from 'platejs';
+import type { Path, TElement } from 'platejs';
 import { KEYS } from 'platejs';
 import { useEditorRef, useEditorSelector } from 'platejs/react';
 import { getListSiblings, ListStyleType } from '@platejs/list';
+import { getSelectedCellEntries } from '@platejs/table';
 import { setColumns } from '@platejs/layout';
 import { COLUMN_LAYOUTS, matchColumnLayout } from '@underleaf/document-export/column-layout';
 import { mediaCaptionText } from '@underleaf/document-export/media-caption';
@@ -16,7 +17,7 @@ import { CALLOUT_ICON_OPTIONS, resolveCalloutId } from '@underleaf/document-expo
 import { CALLOUT_VARIANT_ICONS, CALLOUT_VARIANT_OPTIONS, calloutIconOf, calloutVariantOf, type CalloutVariant } from '@underleaf/document-export/callout-colors';
 import { useDocumentStore } from '@/editor/document/store';
 import { CellBordersMenu, CellFillMenu } from '@/features/table/table-cell-look';
-import { setHeaderRow } from '@/features/table/table-handles';
+import { isHeaderRow, setHeaderRow } from '@/features/table/table-handles';
 import { cn } from '@/lib/utils';
 import { ChoiceField, text, TextField, useBlockSetter, type Fields } from './block-fields';
 import { PanelField, PanelRow, PanelSection } from '@/components/ui/inspector';
@@ -90,10 +91,19 @@ export function TableOptions({ table }: { table: TElement }) {
   const set = useBlockSetter(table);
   const node = table as TElement & Fields;
   const firstRow = table.children[0] as TElement | undefined;
-  const cells = (firstRow?.children ?? []) as TElement[];
-  const header = cells.length > 0 && cells.every((cell) => cell.type === KEYS.th);
+  const header = firstRow ? isHeaderRow(firstRow) : false;
   const cell = useCellAtCaret();
   const setCell = useBlockSetter(cell ?? table);
+  const setCells = (fields: Fields) => {
+    const selected = getSelectedCellEntries(editor);
+    const paths = selected.length > 0
+      ? selected.map(([, path]) => path)
+      : cell ? [editor.api.findPath(cell)].filter((path): path is Path => !!path) : [];
+    if (paths.length === 0) return;
+    editor.tf.withoutNormalizing(() => {
+      for (const at of paths) setCell(fields, at);
+    });
+  };
   const cellNode = cell as (TElement & Fields) | undefined;
   return (
     <>
@@ -115,10 +125,10 @@ export function TableOptions({ table }: { table: TElement }) {
           <PanelRow label="Fill"><CellFillMenu value={text(cellNode.background) || undefined} /></PanelRow>
           <PanelRow label="Borders"><CellBordersMenu /></PanelRow>
           <PanelField label="Text alignment">
-            <Segmented label="Cell text alignment" value={text(cellNode.align) || 'left'} options={ALIGNMENTS} onChange={(align) => setCell({ align: align === 'left' ? undefined : align })} />
+            <Segmented label="Cell text alignment" value={text(cellNode.align) || 'left'} options={ALIGNMENTS} onChange={(align) => setCells({ align: align === 'left' ? undefined : align })} />
           </PanelField>
           <PanelField label="Vertical alignment">
-            <Segmented label="Cell vertical alignment" value={text(cellNode.verticalAlign) || 'top'} options={VERTICAL} onChange={(verticalAlign) => setCell({ verticalAlign: verticalAlign === 'top' ? undefined : verticalAlign })} />
+            <Segmented label="Cell vertical alignment" value={text(cellNode.verticalAlign) || 'top'} options={VERTICAL} onChange={(verticalAlign) => setCells({ verticalAlign: verticalAlign === 'top' ? undefined : verticalAlign })} />
           </PanelField>
         </PanelSection>
       )}

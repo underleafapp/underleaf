@@ -185,7 +185,8 @@ li::marker, .ul-list-item::marker { color: var(--ul-muted); }
 /* Its title row stands where print's <h2> does, with the heading's margins. */
 .slate-bibliography .ul-bibliography-heading { margin: var(--ul-heading-space) 0 0.45em; }
 .slate-bibliography h2.ul-bibliography-title { margin: 0; }
-/* The drag-handle column hangs in the margin; the table's rules start at the text column, as in print. */
+/* The drag-handle column hangs in the margin; the table's rules and fills start at the text column, as in print. */
+.slate-table table:not([data-styled]) tbody tr > td[role="presentation"],
 .slate-table td[role="presentation"] { border: none; background: none; }
 .slate-table :is(th, td)::before { border-color: transparent; }
 /* While the caret is in a table its cells are outlined, so empty ones can be seen and aimed at. */
