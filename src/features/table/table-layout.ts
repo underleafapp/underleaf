@@ -90,3 +90,23 @@ export function calculateMarginResize({
   })
   return { marginLeft, columnWidth: complement(marginLeft) }
 }
+
+/**
+ * Give narrow columns room for their longest unbreakable word by borrowing
+ * proportionally from wider columns so the table preserves its total width.
+ */
+export function fitColumnWidths(widths: readonly number[], minimums: readonly number[]): number[] {
+  if (widths.length === 0 || minimums.length === 0) return [...widths]
+  const floors = widths.map((width, index) => (width > 0 ? Math.max(0, minimums[index] ?? 0) : 0))
+  const needs = widths.map((width, index) => Math.max(0, floors[index]! - width))
+  const deficit = needs.reduce((sum, value) => sum + value, 0)
+  if (deficit <= 0) return [...widths]
+  const surpluses = widths.map((width, index) => Math.max(0, width - floors[index]!))
+  const totalSurplus = surpluses.reduce((sum, value) => sum + value, 0)
+  if (totalSurplus <= 0) return [...widths]
+  const grantRatio = Math.min(1, totalSurplus / deficit)
+  const takeRatio = Math.min(1, deficit / totalSurplus)
+  return widths.map((width, index) => (
+    needs[index]! > 0 ? width + needs[index]! * grantRatio : width - surpluses[index]! * takeRatio
+  ))
+}

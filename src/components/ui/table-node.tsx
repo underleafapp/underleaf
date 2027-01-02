@@ -45,9 +45,11 @@ import {
 } from 'platejs/react';
 import { cn } from '@/lib/utils';
 
+import { useLongestWords } from '@/features/table/longest-words';
 import {
   TABLE_CONTROL_COLUMN_WIDTH,
   TABLE_DEFERRED_COLUMN_RESIZE_CELL_COUNT,
+  fitColumnWidths,
   shouldDeferTableColumnResize,
 } from '@/features/table/table-layout';
 
@@ -94,10 +96,18 @@ export const TableElement = withHOC(
       wrapperRef,
     });
     // Let the browser size automatic columns from their contents. Once a
-    // divider is dragged, the saved proportions take over at every page width.
+    // divider is dragged, the saved proportions take over at every page width,
+    // widened just enough to keep whole words intact when wider columns can share space.
     const fractions = tableColumnFractions(colSizes, columnCount);
     const isAutoLayout = fractions.length === 0;
     const availableWidth = useAvailableTableWidth(wrapperRef, controlColumnWidth);
+    const longestWords = useLongestWords(tableRef, props.element, columnCount, isAutoLayout || overrides.size > 0);
+    const columnWidths = React.useMemo(
+      () => (isAutoLayout || availableWidth <= 0
+        ? []
+        : fitColumnWidths(fractions.map((fraction) => fraction * availableWidth), overrides.size > 0 ? [] : longestWords)),
+      [availableWidth, fractions, isAutoLayout, longestWords, overrides.size],
+    );
 
     // A table with hand-set cell borders keeps them instead of the theme's rules, as print does.
     const styled = React.useMemo(() => JSON.stringify(props.element.children ?? []).includes('"borders"'), [props.element.children]);
@@ -151,7 +161,7 @@ export const TableElement = withHOC(
               <TableCaption readOnly={readOnly} />
               <colgroup>
                 {hasControls && <col style={{ width: controlColumnWidth }} />}
-                {colSizes.map((_, index) => <col key={index} data-table-column="" style={isAutoLayout ? undefined : { width: fractions[index]! * availableWidth }} />)}
+                {colSizes.map((_, index) => <col key={index} data-table-column="" style={isAutoLayout ? undefined : { width: columnWidths[index] ?? fractions[index]! * availableWidth }} />)}
               </colgroup>
               <tbody>{children}</tbody>
             </table>

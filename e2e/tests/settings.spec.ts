@@ -21,24 +21,33 @@ test("the accent chosen in Settings colors the app and the slash menu's highligh
   await expect(accents.getByRole("radio", { name: "Blue" })).toHaveAttribute("aria-checked", "true")
   expect(await page.evaluate(() => document.documentElement.dataset.accent)).toBe("blue")
 
-  // The editor (another page, as another window would be) starts in the chosen accent, and its menus use it.
+  // The editor (another page, as another window would be) starts in the chosen accent, while menu highlights stay neutral.
   await app.open([p("")])
   expect(await page.evaluate(() => document.documentElement.dataset.accent)).toBe("blue")
   await app.clickEndOf((await app.saved()).content[0].id)
   await page.keyboard.type("/")
   const row = page.locator(".native-menu [data-highlighted]").first()
   await expect(row).toBeVisible()
-  const [highlight, expected] = await row.evaluate((element) => {
-    const probe = document.createElement("div")
-    probe.style.backgroundColor = "var(--brand-solid)"
-    document.body.append(probe)
-    const want = getComputedStyle(probe).backgroundColor
-    probe.remove()
-    return [getComputedStyle(element).backgroundColor, want]
+  const { brand, highlight, menuHighlight } = await row.evaluate((element) => {
+    const scope = element.closest(".native-menu") ?? document.body
+    const read = (value: string) => {
+      const probe = document.createElement("div")
+      probe.style.backgroundColor = value
+      scope.append(probe)
+      const color = getComputedStyle(probe).backgroundColor
+      probe.remove()
+      return color
+    }
+    return {
+      brand: read("var(--brand-solid)"),
+      highlight: getComputedStyle(element).backgroundColor,
+      menuHighlight: read("var(--menu-highlight)"),
+    }
   })
-  expect(highlight).toBe(expected)
-  // The solid action and highlight pair preserves the selected blue hue in either theme.
-  expect(highlight).toMatch(/^oklch\(0\.5 0\.15 25[45](?:\.\d+)?\)$/)
+  // The solid action color preserves the selected blue hue in either theme, and menus use the neutral highlight token.
+  expect(brand).toMatch(/^oklch\(0\.5 0\.15 25[45](?:\.\d+)?\)$/)
+  expect(highlight).toBe(menuHighlight)
+  expect(highlight).not.toBe(brand)
   await page.keyboard.press("Escape")
   await page.evaluate(() => localStorage.removeItem("underleaf-accent"))
 })

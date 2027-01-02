@@ -3,6 +3,7 @@ import { tableColumnFractions } from "@underleaf/document-export/table-widths"
 import {
   calculateAdjacentColumnResize,
   calculateMarginResize,
+  fitColumnWidths,
   shouldDeferTableColumnResize,
 } from "./table-layout"
 
@@ -58,5 +59,13 @@ describe("table layout policy", () => {
       .toEqual({ currentWidth: 33, nextWidth: 97 })
     expect(calculateMarginResize({ initialColumnWidth: 30, initialMarginLeft: 10, delta: 8, minColumnWidth: 48 }))
       .toEqual({ marginLeft: 10, columnWidth: 30 })
+  })
+
+  it("widens narrow columns for whole words without changing total width", () => {
+    const fitted = fitColumnWidths([40, 40, 400, 120], [80, 120, 60, 40])
+    expect(fitted[0]).toBe(80)
+    expect(fitted[1]).toBe(120)
+    expect(fitted.reduce((sum, width) => sum + width, 0)).toBeCloseTo(600)
+    expect(fitColumnWidths([150, 250], [40, 60])).toEqual([150, 250])
   })
 })

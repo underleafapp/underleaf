@@ -12,11 +12,16 @@ test("File > New opens the launcher chooser over an existing launcher, and Open 
   const launcher = await launcherOpening
   await expect(launcher.getByRole("navigation", { name: "Library" })).toBeVisible()
 
+  const launcherVisible = () => electron.app.evaluate(({ BrowserWindow }) => {
+    const home = BrowserWindow.getAllWindows().find((window) => !window.webContents.getURL().includes("/live/"))
+    return home?.isVisible() ?? false
+  })
   const focusEditor = async () => electron.app.evaluate(({ BrowserWindow }) => {
     const editor = BrowserWindow.getAllWindows().find((window) => window.webContents.getURL().includes("/live/"))
     editor?.focus()
-    return editor?.isFocused() ?? false
+    return BrowserWindow.getFocusedWindow()?.webContents.getURL().includes("/live/") ?? false
   })
+  await expect.poll(launcherVisible).toBe(true)
   await expect.poll(focusEditor).toBe(true)
 
   const clickFileItem = async (label: string) => electron.app.evaluate(({ BrowserWindow, Menu }, name) => {
@@ -36,7 +41,10 @@ test("File > New opens the launcher chooser over an existing launcher, and Open 
   await clickFileItem("New Document…")
   const newLauncher = await newLauncherOpening
   await expect(newLauncher.getByRole("menuitem", { name: "Blank Document" })).toBeVisible()
+  // Wait for the new window's ready-to-show before returning focus so it does not reclaim focus afterward.
+  await expect.poll(launcherVisible).toBe(true)
   await newLauncher.keyboard.press("Escape")
+  await expect(newLauncher.getByRole("menuitem", { name: "Blank Document" })).toBeHidden()
   await expect.poll(focusEditor).toBe(true)
 
   const chosenFile = path.join(path.dirname(app.path), "opened-from-native-picker.underleaf")
