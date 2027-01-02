@@ -48,7 +48,7 @@ export function InstallDialog() {
       <DialogContent initialFocus={heading} className={INSTALL_DIALOG}>
         <div ref={heading} tabIndex={-1} className="pr-6 outline-none">
           <DialogTitle className="font-display text-[1.625rem] leading-tight font-normal text-foreground">Install Underleaf</DialogTitle>
-          <DialogDescription className="mt-1 text-sm text-muted-foreground">Free on Mac, Windows and Linux. No account.</DialogDescription>
+          <DialogDescription className="mt-1 text-sm text-muted-foreground">Free on Mac, Windows and Linux. No account needed to write.</DialogDescription>
         </div>
         <div className="space-y-3">
           <Segmented label="What to install" options={PRODUCTS} value={product} onChange={setProduct} className="[&>button]:py-1.5 [&>button]:text-[13px]" />
@@ -65,7 +65,7 @@ export function InstallDialog() {
                 commands={CLI_INSTALL_COMMANDS}
                 platform={platform}
                 prompt={AGENT_CLI_INSTALL_PROMPT}
-                note={<>Installs only the <code className="font-mono text-foreground/80">underleaf</code> command and its MCP server, then prints a prompt to paste into Claude, Codex, Cursor or ChatGPT.</>}
+                note={<>Installs only the <code className="font-mono text-foreground/80">underleaf</code> command and its MCP server, then prints a prompt to paste into your agent.</>}
               />
             </div>
           </div>

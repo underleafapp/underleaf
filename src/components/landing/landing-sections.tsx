@@ -1,9 +1,6 @@
 import type { ReactNode } from "react"
 import { BlockLibrary } from "./block-library"
-import { LandingFeatures } from "./landing-features"
-import { DesktopHome } from "./desktop-home"
-import { TemplatesShowcase } from "./templates-showcase"
-import { OpenSourceBand } from "./open-source-band"
+import { LandingFeatures, LandingSharing, LandingWriting } from "./landing-features"
 import { LandingTestimonials } from "./landing-testimonials"
 import { LandingFaq } from "./landing-faq"
 import { CommunityCta } from "./community-cta"
@@ -13,10 +10,9 @@ export function LandingSections(): ReactNode {
   return (
     <div className="flex w-full flex-col gap-24 pt-24 md:gap-36 md:pt-36">
       <LandingFeatures />
-      <DesktopHome />
+      <LandingWriting />
+      <LandingSharing />
       <BlockLibrary />
-      <TemplatesShowcase />
-      <OpenSourceBand />
       <LandingTestimonials />
       <LandingFaq />
       <CommunityCta />

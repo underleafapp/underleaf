@@ -25,25 +25,37 @@ interface CardProps {
   tone: Tone
   title: ReactNode
   children: ReactNode
-  /** The picture, set in a soft tray at the foot of the card. */
+  /** The picture, set in a soft tray at the foot or side of the card. */
   art?: ReactNode
+  layout?: "stack" | "row"
   className?: string
   artClassName?: string
 }
 
 /** One card of the feature grid: label, title and a line of text, then its picture. */
-export function LandingCard({ label, tone, title, children, art, className, artClassName }: CardProps) {
+export function LandingCard({ label, tone, title, children, art, layout = "stack", className, artClassName }: CardProps) {
+  const row = layout === "row"
   return (
     <Reveal
-      className={cn("flex min-w-0 flex-col overflow-hidden rounded-[24px] bg-white shadow-[0_0_0_1px_rgb(15_15_25/0.06),0_1px_2px_rgb(15_15_25/0.04)]", className)}
+      className={cn(
+        "flex min-w-0 flex-col overflow-hidden rounded-[24px] bg-white shadow-[0_0_0_1px_rgb(15_15_25/0.06),0_1px_2px_rgb(15_15_25/0.04)]",
+        row && "md:grid md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:items-center",
+        className,
+      )}
     >
-      <div className="px-6 pt-6 md:px-8 md:pt-8">
+      <div className={cn("px-6 pt-6 md:px-8 md:pt-8", row && "md:py-10 md:pr-6 md:pl-10")}>
         <Label tone={tone}>{label}</Label>
         <h3 className="mt-3 font-display text-[1.65rem] leading-tight font-normal tracking-[-0.01em] text-foreground text-balance md:text-[1.85rem]">{title}</h3>
         <p className="mt-2 max-w-lg text-[15px] leading-relaxed text-muted-foreground text-pretty">{children}</p>
       </div>
       {art && (
-        <div className={cn("mx-2.5 mt-6 mb-2.5 flex flex-1 items-center justify-center overflow-hidden rounded-[18px] bg-[oklch(0.972_0.004_80)] p-6 md:p-10", artClassName)}>
+        <div
+          className={cn(
+            "mx-2.5 mt-6 mb-2.5 flex flex-1 items-center justify-center overflow-hidden rounded-[18px] bg-[oklch(0.972_0.004_80)] p-6 md:p-10",
+            row && "md:my-2.5 md:mr-2.5 md:ml-0 md:self-stretch",
+            artClassName,
+          )}
+        >
           {art}
         </div>
       )}

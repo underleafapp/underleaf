@@ -10,7 +10,7 @@ function Figure() {
         <path d="M10 60 L45 54 L80 46 L115 40 L150 26 L190 10" stroke="#d96a2b" strokeWidth="2" strokeLinecap="round" />
         <path d="M10 60 L45 58 L80 55 L115 52 L150 47 L190 42" stroke="#a3a3a3" strokeWidth="1.5" strokeDasharray="4 3" strokeLinecap="round" />
       </svg>
-      <p className="mt-1 text-center text-[7px] text-neutral-500"><span className="font-semibold text-neutral-700">Figure 1.</span> Cost as noise grows.</p>
+      <p className="mt-1 text-center text-[7px] text-neutral-500"><span className="font-semibold text-neutral-700">Figure 1.</span> Trend across five districts.</p>
     </div>
   )
 }
@@ -40,8 +40,8 @@ function Paper() {
   return (
     <>
       <div className="text-center">
-        <p className="font-display text-[19px] leading-tight">Sorting under noise</p>
-        <p className="mt-1 text-[8px] text-neutral-500">M. Okafor · J. Lindqvist</p>
+        <p className="font-display text-[19px] leading-tight">Urban tree canopy</p>
+        <p className="mt-1 text-[8px] text-neutral-500">A. Mensah · K. Sato</p>
         <div className="mx-auto mt-3 w-[86%] text-left">
           <p className="mb-1 text-[7px] font-semibold text-neutral-600">Abstract</p>
           <TextLines tone="paper" widths={[100, 96, 98, 72]} />
@@ -59,8 +59,8 @@ function Paper() {
 function Report() {
   return (
     <>
-      <p className="font-display text-[22px] leading-tight">Third quarter review</p>
-      <p className="mt-1.5 text-[8px] text-neutral-500">Operations · October</p>
+      <p className="font-display text-[22px] leading-tight">Annual energy brief</p>
+      <p className="mt-1.5 text-[8px] text-neutral-500">Grid Operations · 2026</p>
       <div className="mt-2 h-px w-12 bg-[#d96a2b]" />
       <Heading>1  Summary</Heading>
       <TextLines tone="paper" widths={[100, 94, 98, 64]} />
@@ -81,7 +81,7 @@ function Letter() {
         <p>14 Harbour Street, Bristol</p>
       </div>
       <p className="mt-6 text-[8px] text-neutral-600">12 October</p>
-      <p className="mt-6 text-[9px]">Dear Mr Lindqvist,</p>
+      <p className="mt-6 text-[9px]">Dear Dr Patel,</p>
       <div className="mt-3 space-y-3.5">
         <TextLines tone="paper" widths={[100, 96, 98, 100, 58]} />
         <TextLines tone="paper" widths={[100, 92, 97, 100, 94, 70]} />

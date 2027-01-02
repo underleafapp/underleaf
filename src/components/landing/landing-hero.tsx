@@ -42,7 +42,7 @@ export function LandingHero({ children, scene }: LandingHeroProps) {
           {children && <div className="hero-enter-soft [--enter-delay:420ms] pt-1">{children}</div>}
 
           <p className="hero-enter-soft [--enter-delay:480ms] text-sm text-muted-foreground">
-            Free and open source <span aria-hidden className="mx-1 text-foreground/25">·</span> Works with any agent
+            Free <span aria-hidden className="mx-1 text-foreground/25">·</span> Mac, Windows and Linux
           </p>
         </div>
 

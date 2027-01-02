@@ -28,6 +28,12 @@ describe("landing components", () => {
   it("LandingNav shows the brand and points at the install steps", () => {
     render(<LandingNav />)
     expect(screen.getByText("Underleaf")).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Features" })).toHaveAttribute("href", "#features")
+    expect(screen.getByRole("link", { name: "Blocks" })).toHaveAttribute("href", "#blocks")
+    expect(screen.getByRole("link", { name: "Questions" })).toHaveAttribute("href", "#questions")
+    expect(screen.queryByRole("link", { name: "App" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("link", { name: "Templates" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("link", { name: "Open source" })).not.toBeInTheDocument()
     expect(screen.getByRole("link", { name: "Install" })).toHaveAttribute("href", "#install")
     expect(screen.getByRole("link", { name: "GitHub" })).toHaveAttribute("href", "https://github.com/underleafapp/underleaf")
     expect(screen.queryByText(/sign in|pricing/i)).not.toBeInTheDocument()
@@ -40,6 +46,10 @@ describe("landing components", () => {
     Object.defineProperty(window, "scrollY", { value: 400, configurable: true })
     window.dispatchEvent(new Event("scroll"))
     await vi.waitFor(() => expect(pill).toHaveAttribute("data-compact"))
+    Object.defineProperty(window, "scrollY", { value: 48, configurable: true })
+    window.dispatchEvent(new Event("scroll"))
+    await new Promise((resolve) => window.requestAnimationFrame(() => window.requestAnimationFrame(resolve)))
+    expect(pill).toHaveAttribute("data-compact")
     Object.defineProperty(window, "scrollY", { value: 0, configurable: true })
     window.dispatchEvent(new Event("scroll"))
     await vi.waitFor(() => expect(pill).not.toHaveAttribute("data-compact"))
@@ -56,15 +66,15 @@ describe("landing components", () => {
     const headings = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)
     expect(headings).toEqual([
       "Your agent brings the equations, figures, citations and charts. Underleaf sets the page.",
-      "And a home for every one of them.",
+      "Edit it yourself, down to the page.",
+      "Share it, read it, take it with you.",
       "Blocks for reports, briefs, and papers.",
-      "Start from a template.",
-      "Open source, and private by design.",
       "What students say.",
       "Questions.",
-      "Free. Private. Yours.",
+      "Free. Local. Yours.",
     ])
-    expect(screen.getAllByText(/claude, codex, antigravity or opencode/i).length).toBeGreaterThan(0)
+    expect(screen.getByText("Bring your own AI")).toBeInTheDocument()
+    for (const agent of ["Claude", "Codex", "Antigravity", "OpenCode"]) expect(screen.getByText(agent)).toBeInTheDocument()
     const text = document.body.textContent ?? ""
     for (const stale of [/written in rust/i, /50 MB/, /4 ms/, /typst/i, /tauri/i, /DOCX/]) expect(text).not.toMatch(stale)
     expect(text).not.toMatch(/theorems?|lemma|problem block|exercise block|résumés?|resume pages?|invoices?|memo headers?|key figures/i)

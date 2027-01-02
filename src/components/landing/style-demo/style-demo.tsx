@@ -29,7 +29,7 @@ async function script(a: Act<S>) {
 export function StyleDemo() {
   return (
     <Stage<S>
-      width={400}
+      width={420}
       height={260}
       initial={initial}
       poster={{ face: "source-serif" }}
@@ -41,16 +41,16 @@ export function StyleDemo() {
       {(s) => (
         <>
           <div className="usd-page" data-face={s.face}>
-            <div className="usd-title">Sorting under noise</div>
-            <div className="usd-sub">M. Okafor · J. Lindqvist</div>
-            <div className="usd-h">1&ensp;Introduction</div>
+            <div className="usd-title">Field Notes: Kyoto</div>
+            <div className="usd-sub">S. Takahashi · E. Berg</div>
+            <div className="usd-h">1&ensp;Arrival</div>
             <div className="usd-lines">
               <Bar w="100%" h={5} r={2.5} tone={2} />
               <Bar w="92%" h={5} r={2.5} tone={2} />
               <Bar w="97%" h={5} r={2.5} tone={2} />
               <Bar w="60%" h={5} r={2.5} tone={2} />
             </div>
-            <div className="usd-h">2&ensp;Method</div>
+            <div className="usd-h">2&ensp;Observations</div>
             <div className="usd-lines">
               <Bar w="95%" h={5} r={2.5} tone={2} />
               <Bar w="88%" h={5} r={2.5} tone={2} />

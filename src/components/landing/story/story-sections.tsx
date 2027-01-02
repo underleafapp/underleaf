@@ -2,7 +2,7 @@ import { useRef, type ReactNode } from "react"
 import { CheckIcon, SpinnerGapIcon } from "@underleaf/document-export/product-icons"
 import { Reveal, useLoop } from "@/components/landing/motion"
 import { cn } from "@/lib/utils"
-import { ResultsPage, TensorPage, TheoryPage } from "./paper"
+import { BriefPage, ResultsPage, TensorPage, TheoryPage } from "./paper"
 import "./story.css"
 
 function Caption({ children }: { children: ReactNode }) {
@@ -14,12 +14,12 @@ export function MatchPicture() {
   return (
     <div className="mx-auto grid max-w-5xl items-center gap-10 md:grid-cols-[1fr_auto_1fr] md:gap-14">
       <Reveal className="mx-auto w-full max-w-[420px]">
-        <ResultsPage />
+        <BriefPage />
         <Caption>On your screen</Caption>
       </Reveal>
       <Reveal className="font-display text-6xl md:text-8xl text-foreground/25" aria-label="is">=</Reveal>
       <Reveal className="mx-auto w-full max-w-[420px]">
-        <ResultsPage />
+        <BriefPage />
         <Caption>As a PDF</Caption>
       </Reveal>
     </div>
@@ -52,18 +52,18 @@ export function OnboardingPicture() {
   const ref = useRef<HTMLDivElement>(null)
   const frame = useLoop(ref, 10, 1100)
   return (
-    <div ref={ref} className="story-card mx-auto w-full max-w-xl text-left">
-      <p className="font-display text-2xl md:text-3xl">Bring your own AI</p>
-      <p className="mt-1.5 text-base text-muted-foreground">Underleaf sets up the ones you choose.</p>
-      <ul className="mt-6 divide-y divide-[rgb(15_15_25/0.08)]">
+    <div ref={ref} className="story-card w-full max-w-[420px] text-left">
+      <p className="font-display text-xl text-foreground md:text-2xl">Bring your own AI</p>
+      <p className="mt-1 text-sm text-muted-foreground">Underleaf sets up the ones you choose.</p>
+      <ul className="mt-4 divide-y divide-[rgb(15_15_25/0.06)]">
         {AGENTS.map((name, index) => {
           const done = frame >= index * 2 + 3 || frame >= 9
           const working = !done && frame >= index * 2 + 1
           return (
-            <li key={name} className="flex items-center justify-between py-4 text-lg">
-              <span className="font-medium">{name}</span>
-              <span className={cn("flex items-center gap-2 text-base transition-colors duration-500", done ? "text-foreground" : "text-muted-foreground")}>
-                {done ? <><CheckIcon className="size-5 text-[#2f8f5b]" strokeWidth={2.3} /> Ready</> : working ? <><SpinnerGapIcon className="size-5 animate-spin" /> {frame % 2 === 1 ? "Installing" : "Signing in"}</> : "Waiting"}
+            <li key={name} className="flex items-center justify-between py-2.5 text-[15px]">
+              <span className="font-medium text-foreground/90">{name}</span>
+              <span className={cn("flex items-center gap-1.5 text-sm transition-colors duration-500", done ? "text-foreground" : "text-muted-foreground")}>
+                {done ? <><CheckIcon className="size-4 text-[#2f8f5b]" strokeWidth={2.3} /> Ready</> : working ? <><SpinnerGapIcon className="size-4 animate-spin" /> {frame % 2 === 1 ? "Installing" : "Signing in"}</> : "Waiting"}
               </span>
             </li>
           )

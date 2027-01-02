@@ -4,7 +4,7 @@
  * `scripts/build-site.tsx` turns this into per-page HTML, `.md` files, sitemap.xml,
  * llms.txt and llms-full.txt after the Vite build.
  */
-import { DESKTOP, FAQ_ITEMS, FEATURES, HERO_LINE, PROMISES } from "@/components/landing/landing-copy"
+import { FAQ_ITEMS, FEATURES, HERO_LINE } from "@/components/landing/landing-copy"
 import { blogPosts } from "@/lib/blog-content"
 import { guideContent, guides } from "@/lib/help-content"
 import { blogPostMarkdown, helpGuideMarkdown } from "@/site/site-markdown"
@@ -59,11 +59,8 @@ export const INSTALL_MARKDOWN = [
   "```",
 ].join("\n")
 
-const LANDING_FEATURES: ReadonlyArray<[string, string]> = [
-  ...Object.values(FEATURES),
-  DESKTOP.library,
-  DESKTOP.agent,
-].map((feature) => [feature.title.replace(/\.$/, ""), feature.body])
+const LANDING_FEATURES: ReadonlyArray<[string, string]> = Object.values(FEATURES)
+  .map((feature) => [feature.title.replace(/\.$/, ""), feature.body])
 
 function landingMarkdown(): string {
   return [
@@ -73,12 +70,8 @@ function landingMarkdown(): string {
     "## Install",
     INSTALL_MARKDOWN,
     `Or download the app from [GitHub releases](${RELEASES_URL}), or [try the editor in your browser](${SITE_URL}/write).`,
-    "## Why Underleaf",
-    PROMISES.map((promise) => `- **${promise.title}.** ${promise.body}`).join("\n"),
     "## Features",
     LANDING_FEATURES.map(([title, body]) => `- **${title}.** ${body}`).join("\n"),
-    `## ${DESKTOP.title.replace(/\.$/, "")}`,
-    DESKTOP.body,
     "## For AI agents",
     `Underleaf ships a local MCP server and a command line so compatible agents can read and edit Underleaf documents. See [Command Line and MCP](${SITE_URL}/help/command-line.md) and [llms.txt](${SITE_URL}/llms.txt).`,
     "## Questions",

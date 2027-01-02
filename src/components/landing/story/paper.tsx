@@ -97,59 +97,84 @@ export function TensorPage({ className, upto }: { className?: string; upto?: num
 /** An equation, a callout and a citation. */
 export function TheoryPage({ className }: { className?: string }) {
   return (
-    <Sheet className={className} head={["Sorting under noise", "Okafor and Lindqvist"]} page={4}>
-      <h3 className="pp-h2"><span>3</span> Why noise costs so little</h3>
+    <Sheet className={className} head={["Acoustic Decay in Halls", "Alvarez and Kim"]} page={4}>
+      <h3 className="pp-h2"><span>3</span> Reverberation time</h3>
       <p>
-        Suppose each comparison errs with probability <Tex tex="p<\tfrac12" />. Repeating it makes the error vanish, as Feige et al. <span className="pp-ref">[2]</span> show.
+        A hall’s decay time depends on its volume <Tex tex="V" /> and surface absorption, as Sabine <span className="pp-ref">[3]</span> showed in early concert-room tests.
       </p>
       <p>
-        Repeating a comparison <Tex tex="k" /> times lowers its error to <Tex tex="e^{-ck}" />. A Chernoff bound on the majority vote gives the rate <Tex tex="c>0" /> for every <Tex tex="p<\tfrac12" />.
+        Each material contributes <Tex tex="\alpha_i S_i" /> sabins, where <Tex tex="\alpha_i" /> is its absorption coefficient across area <Tex tex="S_i" />.
       </p>
       <div className="pp-eq">
-        <Tex display tex="T(n)=\sum_{i=1}^{n}\frac{p_i}{1-2p_i}\,\log_2 n" />
+        <Tex display tex="T_{60}=\frac{0.161\,V}{\sum_{i}\alpha_i S_i}" />
         <span>(2)</span>
       </div>
       <div className="pp-callout">
-        <b>Tip</b>
-        <span>The bound is tight for every noise level below one half.</span>
+        <b>Note</b>
+        <span>Seated audiences add measurable absorption above 500 Hz.</span>
       </div>
-      <p>Figure 2 on the next page plots both regimes.</p>
+      <p>Figure 2 compares empty and full-room decay curves.</p>
     </Sheet>
   )
 }
 
-const BARS = [8, 9, 11, 14, 19, 27, 40, 61]
+const STORAGE_BARS = [14, 18, 22, 27, 34, 43, 52, 64]
 
 /** A chart, a table and a caption. */
 export function ResultsPage({ className }: { className?: string }) {
-  const max = Math.max(...BARS)
+  const max = Math.max(...STORAGE_BARS)
   return (
-    <Sheet className={className} head={["Sorting under noise", "Results"]} page={5}>
-      <h3 className="pp-h2"><span>4</span> Results</h3>
+    <Sheet className={className} head={["Regional Grid Storage", "Annual Benchmark"]} page={5}>
+      <h3 className="pp-h2"><span>4</span> Storage capacity</h3>
       <figure className="pp-fig">
-        <svg viewBox="0 0 360 150" className="pp-chart" role="img" aria-label="Comparisons per key as noise grows">
+        <svg viewBox="0 0 360 150" className="pp-chart" role="img" aria-label="Grid battery capacity by year">
           {[30, 70, 110].map((y) => <line key={y} x1="34" x2="350" y1={y} y2={y} stroke="#e6e6ea" />)}
           <line x1="34" x2="350" y1="130" y2="130" stroke="#9a9aa3" />
-          {BARS.map((value, i) => {
+          {STORAGE_BARS.map((value, i) => {
             const h = (value / max) * 104
-            return <rect key={i} x={46 + i * 38} y={130 - h} width="24" height={h} rx="2.5" fill={i === BARS.length - 1 ? "#d96a2b" : "#2c4a8a"} opacity={i === BARS.length - 1 ? 1 : 0.85} />
+            return <rect key={i} x={46 + i * 38} y={130 - h} width="24" height={h} rx="2.5" fill={i === STORAGE_BARS.length - 1 ? "#d96a2b" : "#2c4a8a"} opacity={i === STORAGE_BARS.length - 1 ? 1 : 0.85} />
           })}
-          {["0", "0.1", "0.2", "0.3", "0.4", "0.45", "0.48", "0.5"].map((label, i) => (
+          {["2019", "2020", "2021", "2022", "2023", "2024", "2025", "2026"].map((label, i) => (
             <text key={label} x={58 + i * 38} y="144" textAnchor="middle" fontSize="8.5" fill="#6b6b75" fontFamily={FONT}>{label}</text>
           ))}
           {["60", "30", "0"].map((label, i) => <text key={label} x="28" y={34 + i * 40} textAnchor="end" fontSize="8.5" fill="#6b6b75" fontFamily={FONT}>{label}</text>)}
         </svg>
-        <figcaption><b>Figure 2.</b> Comparisons per key as the noise p grows.</figcaption>
+        <figcaption><b>Figure 2.</b> Installed storage capacity in gigawatt-hours.</figcaption>
       </figure>
       <table className="pp-table">
-        <thead><tr><th>Noise p</th><th>Naive</th><th>Repeated</th><th>Saved</th></tr></thead>
+        <thead><tr><th>Technology</th><th>Duration</th><th>Efficiency</th><th>Cost</th></tr></thead>
         <tbody>
-          <tr><td>0.10</td><td>14.2</td><td>9.1</td><td>36%</td></tr>
-          <tr><td>0.30</td><td>41.8</td><td>19.4</td><td>54%</td></tr>
-          <tr><td>0.45</td><td>212.0</td><td>61.3</td><td>71%</td></tr>
+          <tr><td>Li-ion</td><td>4 hr</td><td>86%</td><td>$142</td></tr>
+          <tr><td>Flow</td><td>8 hr</td><td>72%</td><td>$198</td></tr>
+          <tr><td>Pumped</td><td>12 hr</td><td>78%</td><td>$116</td></tr>
         </tbody>
       </table>
-      <p className="pp-note"><sup>1</sup> Mean over 200 runs per row.</p>
+      <p className="pp-note"><sup>1</sup> Levelized cost per MWh discharged.</p>
+    </Sheet>
+  )
+}
+
+/** A compact operational brief used for the screen-vs-PDF parity card. */
+export function BriefPage({ className }: { className?: string }) {
+  return (
+    <Sheet className={className} head={["Clinic Wait-Time Audit", "Operations"]} page={1}>
+      <h3 className="pp-h2"><span>1</span> Executive summary</h3>
+      <p>
+        Average check-in wait times fell from 18 to 11 minutes after staggering morning appointments across all four intake desks.
+      </p>
+      <div className="pp-callout">
+        <b>Target</b>
+        <span>Keep walk-in triage under 15 minutes during winter peaks.</span>
+      </div>
+      <table className="pp-table">
+        <thead><tr><th>Window</th><th>Check-in</th><th>Triage</th><th>Total</th></tr></thead>
+        <tbody>
+          <tr><td>8–10 am</td><td>14 min</td><td>9 min</td><td>23 min</td></tr>
+          <tr><td>10–12 pm</td><td>9 min</td><td>7 min</td><td>16 min</td></tr>
+          <tr><td>1–4 pm</td><td>8 min</td><td>6 min</td><td>14 min</td></tr>
+        </tbody>
+      </table>
+      <p className="pp-note"><sup>1</sup> Sampled across 1,420 patient visits in March.</p>
     </Sheet>
   )
 }

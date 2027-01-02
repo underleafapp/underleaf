@@ -28,16 +28,13 @@ export function CommunityCta() {
           ))}
         </Reveal>
         <Reveal as="h2" className="mt-8 font-display text-[clamp(2.5rem,6vw,4.75rem)] leading-[1.04] font-normal tracking-[-0.02em] text-foreground text-balance">
-          Free. Private. Yours.
+          Free. Local. Yours.
         </Reveal>
         <Reveal as="p" className="mt-4 max-w-xl text-lg leading-relaxed text-muted-foreground text-balance">
-          The document tool for every agent. Your documents stay on your computer until you share one.
+          Install the app or connect your agent from the command line.
         </Reveal>
         <Reveal className="mt-8">
           <StartCta />
-        </Reveal>
-        <Reveal as="p" className="mt-4 text-sm text-muted-foreground">
-          Works with any agent <span aria-hidden className="mx-1 text-foreground/25">·</span> Mac, Windows and Linux <span aria-hidden className="mx-1 text-foreground/25">·</span> Free and open source
         </Reveal>
       </div>
     </section>

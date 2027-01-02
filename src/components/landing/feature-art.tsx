@@ -18,7 +18,7 @@ export function LiveArt() {
         <span className="text-[11px] text-muted-foreground">Writing now</span>
       </div>
       <p>
-        Our results hold for any noise below one half
+        The northern station recorded fewer outages after the upgrade
         <Caret name="You" className="ml-0.5" colorClassName="bg-sky-500" />
       </p>
       <TextLines widths={[100, 88]} />
@@ -27,7 +27,7 @@ export function LiveArt() {
   )
 }
 
-const AGENT_LINE = "and the constant improves with more rounds".split(" ")
+const AGENT_LINE = "and peak recovery time fell by a third across winter".split(" ")
 
 /** The agent's line types itself word by word, holds, then starts again. */
 function AgentTyping() {
@@ -68,17 +68,17 @@ export function MarkdownArt() {
   return (
     <div className="grid grid-cols-2 gap-3 rounded-xl bg-[#f4f4f5] p-4 text-[12px] leading-relaxed">
       <div className="space-y-1 rounded-lg bg-[#1d1d1f] px-3.5 py-3 font-mono text-[11px] text-white/80">
-        <p><span className="text-[#f0a46e]">##</span> Results</p>
-        <p>Cost grows as <span className="text-[#f0a46e]">**</span>log n<span className="text-[#f0a46e]">**</span>.</p>
-        <p><span className="text-[#f0a46e]">-</span> Three runs per size</p>
-        <p><span className="text-[#f0a46e]">-</span> Noise up to <span className="text-[#f0a46e]">$</span>p = 0.4<span className="text-[#f0a46e]">$</span></p>
+        <p><span className="text-[#f0a46e]">##</span> Summary</p>
+        <p>Savings hit <span className="text-[#f0a46e]">**</span>24%<span className="text-[#f0a46e]">**</span> this year.</p>
+        <p><span className="text-[#f0a46e]">-</span> Solar output up</p>
+        <p><span className="text-[#f0a46e]">-</span> Payback in <span className="text-[#f0a46e]">$</span>t = 4.2<span className="text-[#f0a46e]">$</span> yrs</p>
       </div>
       <div className="space-y-1 rounded-lg bg-white px-3.5 py-3 text-foreground/85 ring-1 ring-[rgb(15_15_25/0.08)]">
-        <p className="font-display text-[14px] font-medium text-foreground">2 Results</p>
-        <p>Cost grows as <strong>log n</strong>.</p>
+        <p className="font-display text-[14px] font-medium text-foreground">2 Summary</p>
+        <p>Savings hit <strong>24%</strong> this year.</p>
         <ul className="list-disc space-y-0.5 pl-4">
-          <li>Three runs per size</li>
-          <li>Noise up to <span className="font-serif italic">p</span> = 0.4</li>
+          <li>Solar output up</li>
+          <li>Payback in <span className="font-serif italic">t</span> = 4.2 yrs</li>
         </ul>
       </div>
     </div>
