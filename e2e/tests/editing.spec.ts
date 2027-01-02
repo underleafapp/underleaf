@@ -79,6 +79,88 @@ test("clicking puts the caret at the click and it is visible", async ({ app, pag
   expect(textOf(saved.content[0])).toBe("alpha Xbeta gamma")
 })
 
+test("clicking a timeline field edits that field, and Save commits it before blur", async ({ app, page }) => {
+  const milestone = { date: "May 2027", event: "Original milestone" }
+  await app.open([
+    p("Before timeline"),
+    { id: "timeline", type: "entry", kind: "timeline", milestones: [milestone] },
+    p("After timeline"),
+  ])
+  const [before] = (await app.saved()).content
+  await app.clickEndOf(before.id)
+  const field = app.block("timeline").getByRole("textbox", { name: "Milestone", exact: true })
+  await field.click()
+  await expect(field).toBeFocused()
+  await page.keyboard.press("End")
+  await page.keyboard.type(" updated")
+  await expect(field).toHaveText("Original milestone updated")
+  await field.dispatchEvent("keydown", {
+    key: "s",
+    ctrlKey: mod === "Control",
+    metaKey: mod === "Meta",
+    isComposing: true,
+    bubbles: true,
+    cancelable: true,
+  })
+  expect((await app.saved()).content[1].milestones).toEqual([milestone])
+
+  await field.dispatchEvent("compositionstart")
+  await page.evaluate(() => {
+    const desktop = window as Window & { underleafEditor: { run: (id: string) => boolean } }
+    desktop.underleafEditor.run("editor.save")
+  })
+  expect((await app.saved()).content[1].milestones).toEqual([milestone])
+  await field.dispatchEvent("compositionend")
+
+  await page.keyboard.press(`${mod}+s`)
+  await expect(page.getByText("All changes saved", { exact: true })).toBeVisible()
+  await expect(field).toBeFocused()
+  const { content } = await app.saved()
+  expect(content[1].milestones).toEqual([{ ...milestone, event: "Original milestone updated" }])
+  expect([textOf(content[0]), textOf(content[2])]).toEqual(["Before timeline", "After timeline"])
+
+  await page.keyboard.type(" discarded")
+  await page.keyboard.press("Escape")
+  await expect(field).toHaveText("Original milestone updated")
+  expect((await app.saved()).content[1].milestones).toEqual(content[1].milestones)
+})
+
+test("inserting under a table header creates a body row and keeps the header first", async ({ app, page }) => {
+  await app.open([{ type: "table", children: [
+    { type: "tr", children: [{ type: "th", children: [p("Name")] }, { type: "th", children: [p("Date")] }] },
+    { type: "tr", children: [{ type: "td", children: [p("Ada")] }, { type: "td", children: [p("May")] }] },
+  ] }])
+  const table = app.editor.getByRole("table")
+  const header = table.getByRole("row").first()
+  await header.getByText("Name", { exact: true }).click()
+  await header.getByRole("button", { name: /Row options/ }).click()
+  await expect(page.getByRole("menuitem", { name: "Add row above" })).toBeDisabled()
+  await page.getByRole("menuitem", { name: "Add row below" }).click()
+
+  await expect(table.getByRole("row")).toHaveCount(3)
+  await expect(header.locator("th")).toHaveCount(2)
+  await expect(table.getByRole("row").nth(1).locator("td[data-table-cell-id]")).toHaveCount(2)
+  const [savedTable] = (await app.saved()).content
+  expect((savedTable.children as Node[]).map(row => (row.children as Node[]).map(cell => cell.type))).toEqual([
+    ["th", "th"], ["td", "td"], ["td", "td"],
+  ])
+})
+
+test("the column menu splits the merged cell at the caret", async ({ app, page }) => {
+  await app.open([{ type: "table", children: [
+    { type: "tr", children: [{ type: "td", colSpan: 2, children: [p("Combined")] }] },
+    { type: "tr", children: [{ type: "td", children: [p("Left")] }, { type: "td", children: [p("Right")] }] },
+  ] }])
+  await app.editor.getByText("Combined", { exact: true }).click()
+  await app.editor.getByRole("button", { name: "Column options" }).click()
+  await page.getByRole("menuitem", { name: "Split cell" }).click()
+
+  const [table] = (await app.saved()).content
+  const [splitRow, otherRow] = table.children as Node[]
+  expect(splitRow.children?.map(textOf)).toEqual(["Combined", ""])
+  expect(otherRow.children?.map(textOf)).toEqual(["Left", "Right"])
+})
+
 test("a selection is replaced by what is typed", async ({ app, page }) => {
   await app.open([p("keep remove keep")])
   const [block] = (await app.saved()).content

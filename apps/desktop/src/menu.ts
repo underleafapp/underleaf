@@ -121,7 +121,7 @@ export function buildMenu(state: MenuState, a: MenuActions): Menu {
         mark("Bold", "bold", "CmdOrCtrl+B"),
         mark("Italic", "italic", "CmdOrCtrl+I"),
         mark("Underline", "underline", "CmdOrCtrl+U"),
-        mark("Strikethrough", "strikethrough", "CmdOrCtrl+Shift+X"),
+        mark("Strikethrough", "strikethrough", "CmdOrCtrl+Shift+M"),
         mark("Code", "code", "CmdOrCtrl+E"),
         { type: "separator" },
         mark("Subscript", "subscript"),

@@ -155,6 +155,7 @@ export const QUESTS: Quest[] = [
     prompt: "Open Export to see your document as a PDF, ready to print or send.",
     hint: "Press the export button in the header, the arrow pointing down.",
     cheer: "That's a real, printable PDF. You did that.",
+    only: "app",
     target: () => '[data-tour="export"]',
     done: (now) => now.exportOpen,
   },

@@ -33,7 +33,7 @@ const TableTabPlugin = createPlatePlugin({ key: 'tableTab' }).overrideEditor(
         if (target) {
           editor.tf.select(target[1]);
         } else if (!options.reverse) {
-          editor.getTransforms(TablePlugin).insert.tableRow({ select: true });
+          editor.getTransforms(TablePlugin).insert.tableRow({ header: false, select: true });
         }
         return true;
       },

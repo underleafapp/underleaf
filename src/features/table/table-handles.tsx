@@ -1,7 +1,7 @@
 import * as React from 'react';
 
 import { deleteColumn, deleteRow, deleteTable, getCellIndices, getCellTypes, getColSpan, getRowSpan } from '@platejs/table';
-import { TablePlugin, useTableMergeState } from '@platejs/table/react';
+import { TablePlugin } from '@platejs/table/react';
 import { KEYS, type Path, type TElement, type TTableCellElement, type TTableElement, type TTableRowElement } from 'platejs';
 import { useEditorPlugin, useEditorRef, useEditorSelector, useElement, useReadOnly, useSelected, type PlateEditor } from 'platejs/react';
 
@@ -59,9 +59,11 @@ function DeleteTableItem({ onSelect }: { onSelect: () => void }) {
   return <DropdownMenuItem variant="destructive" onSelect={onSelect}>Delete table</DropdownMenuItem>;
 }
 
+const isMergedCell = (cell: TTableCellElement) => getColSpan(cell) > 1 || getRowSpan(cell) > 1;
+
 /** The tab over the column at the caret, as wide as the column. Rendered in the table's positioned wrapper. */
 export function TableColumnHandle({ tableRef }: { tableRef: React.RefObject<HTMLTableElement | null> }) {
-  const { editor, tf } = useEditorPlugin(TablePlugin);
+  const { editor, getOptions, tf } = useEditorPlugin(TablePlugin);
   const table = useElement<TTableElement>();
   const cellId = useEditorSelector((editor) => {
     const { selection } = editor;
@@ -69,7 +71,6 @@ export function TableColumnHandle({ tableRef }: { tableRef: React.RefObject<HTML
     return editor.api.above<TTableCellElement>({ at: selection.focus, match: { type: getCellTypes(editor) } })?.[0].id as string | undefined;
   }, []);
   const [open, setOpen] = React.useState(false);
-  const { canSplit } = useTableMergeState();
   const [box, setBox] = React.useState<{ left: number; width: number; top: number; height: number } | undefined>(undefined);
 
   React.useLayoutEffect(() => {
@@ -119,7 +120,17 @@ export function TableColumnHandle({ tableRef }: { tableRef: React.RefObject<HTML
     const at = current();
     if (at) tf.insert.tableColumn({ fromCell: at.path, before, select: true });
   };
-  const selectedAlign = editor.api.node<TTableCellElement>({ at: [], match: { id: cellId } })?.[0].align as string | undefined;
+  const split = () => {
+    const at = current();
+    if (!at || !isMergedCell(at.cell)) return;
+    const start = editor.api.start(at.path);
+    if (!start) return;
+    editor.tf.select(start);
+    tf.table.split();
+  };
+  const selectedCell = current()?.cell;
+  const selectedAlign = selectedCell?.align as string | undefined;
+  const canSplit = !getOptions().disableMerge && selectedCell && isMergedCell(selectedCell);
 
   return (
     <>
@@ -163,7 +174,7 @@ export function TableColumnHandle({ tableRef }: { tableRef: React.RefObject<HTML
               ))}
             </DropdownMenuSubContent>
           </DropdownMenuSub>
-          {canSplit && <DropdownMenuItem onSelect={() => tf.table.split()}>Split cell</DropdownMenuItem>}
+          {canSplit && <DropdownMenuItem onSelect={split}>Split cell</DropdownMenuItem>}
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onSelect={() => deleteColumn(editor)}>Delete column</DropdownMenuItem>
           <DeleteTableItem onSelect={() => deleteTable(editor)} />
@@ -190,7 +201,7 @@ export function TableRowHandle({ dragRef }: { dragRef: React.Ref<HTMLButtonEleme
   };
   const insert = (before: boolean) => {
     const at = path();
-    if (at) tf.insert.tableRow({ fromRow: at, before, select: true });
+    if (at) tf.insert.tableRow({ fromRow: at, before, header: false, select: true });
   };
   const isFirst = open && path()?.at(-1) === 0;
   const spans = open && (row.children as TTableCellElement[]).some((cell) => getRowSpan(cell) > 1);
@@ -218,7 +229,7 @@ export function TableRowHandle({ dragRef }: { dragRef: React.Ref<HTMLButtonEleme
       {/* The menu hangs from a point of its own: a menu's trigger opens on press, which would take the drag. */}
       <DropdownMenuTrigger nativeButton={false} render={<span aria-hidden tabIndex={-1} className="pointer-events-none absolute top-1/2 left-0 h-6 w-3.5 -translate-y-1/2" />} />
       <DropdownMenuContent className="min-w-48" onCloseAutoFocus={returnToText(editor)}>
-        <DropdownMenuItem onSelect={() => insert(true)}>Add row above</DropdownMenuItem>
+        <DropdownMenuItem disabled={isFirst && isHeader} onSelect={() => insert(true)}>Add row above</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => insert(false)}>Add row below</DropdownMenuItem>
         {isFirst && (
           <>

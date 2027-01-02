@@ -242,8 +242,8 @@ export function DocumentEditorCanvas({
               }}
             >
               <Editor
-                aria-label="Document editor"
-                aria-description="Tab indents. Press Escape and then Tab to leave the text, or F6 to move to the toolbar and panels, and F6 again to come back."
+                aria-label={readOnly ? "Document content" : "Document editor"}
+                aria-description={readOnly || isMutationLocked ? undefined : "Tab indents. Press Escape and then Tab to leave the text, or F6 to move to the toolbar and panels, and F6 again to come back."}
                 disabled={isMutationLocked}
                 readOnly={isMutationLocked || readOnly}
                 scrollSelectionIntoView={(_, range) => scrollEditorSelectionIntoView(scrollContainerRef.current, editor, range)}
@@ -255,7 +255,7 @@ export function DocumentEditorCanvas({
             </EditorContainer>
           </div>
           <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
-            {isMutationLocked ? "Document editing is temporarily locked." : "Document editor is ready."}
+            {readOnly ? "Document ready to read." : isMutationLocked ? "Document editing is temporarily locked." : "Document editor is ready."}
           </span>
         </div>
       </main>

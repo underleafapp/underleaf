@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Plate } from 'platejs/react';
 import { LinkIcon } from '@underleaf/document-export/product-icons';
 import type { Value } from 'platejs';
+import { toast } from 'sonner';
 
 import { DocumentEditorCanvas } from '@/components/document-editor-canvas';
 import { PlateDndProvider } from '@/components/editor/plugins/dnd-kit';
@@ -13,6 +14,7 @@ import { useUnderleafEditor } from '@/editor/create-editor';
 import { resetDocumentStore, useDocumentStore } from '@/editor/document/store';
 import { UNDERLEAF_DOCUMENT_SCHEMA } from '@underleaf/document-core/schema';
 import { HEADER_PX } from '@/components/header-height';
+import { copyText } from '@/lib/clipboard';
 import { fetchShare, type SharedDocument } from './share-api';
 
 
@@ -83,12 +85,13 @@ function SharedDocumentView({ share, content }: { share: SharedDocument; content
   const editor = useUnderleafEditor({ value: content });
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const setScrollContainerRef = (node: HTMLDivElement | null) => { scrollContainerRef.current = node; };
-  const [copied, setCopied] = useState(false);
-  const copyLink = () => {
-    void navigator.clipboard?.writeText(share.url || window.location.href).then(() => {
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
-    });
+  const copyLink = async () => {
+    const id = 'shared-link-copy';
+    if (await copyText(share.url || window.location.href)) {
+      toast.success('Link copied', { id });
+    } else {
+      toast.error('Couldn’t copy the link', { id, description: 'Copy the link from your browser’s address bar.' });
+    }
   };
   const updated = formatUpdated(share.updatedAt);
 
@@ -112,7 +115,7 @@ function SharedDocumentView({ share, content }: { share: SharedDocument; content
             </div>
             <Button variant="ghost" size="sm" onClick={copyLink} className="shrink-0" aria-label="Copy link">
               <LinkIcon className="size-4" />
-              <span className="hidden sm:inline">{copied ? 'Copied' : 'Copy link'}</span>
+              <span className="hidden sm:inline">Copy link</span>
             </Button>
             <a href="/" className={cn(buttonVariants({ size: 'sm' }), 'hidden shrink-0 sm:inline-flex')}>Get Underleaf</a>
           </header>

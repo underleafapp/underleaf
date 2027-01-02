@@ -7,9 +7,12 @@ import { desktopApp } from "@/lib/desktop-app"
 import { errorText } from "@/lib/error-text"
 import { currentMatches, useFindStore } from "@/features/find/find-store"
 import { EDITOR_ACTIONS } from "@/editor/action-registry"
+import { commitFocusedEditableField, isEditableField } from "@/components/ui/edit-in-place"
 import { moveSelectedBlocks } from "@/components/editor/transforms"
 import { createCommandBus, PLATFORM_COMMAND_IDS } from "@/features/commands/command-bus"
-import { installKeyboardCommandAdapter, type KeyboardCommandBinding } from "@/features/commands/keyboard-adapter"
+import { installKeyboardCommandAdapter, matchesKeyboardBinding, type KeyboardCommandBinding } from "@/features/commands/keyboard-adapter"
+
+const SAVE_BINDING = { id: PLATFORM_COMMAND_IDS.save, key: 's', mod: true, alt: false, shift: false } satisfies KeyboardCommandBinding
 
 interface EditorPlatformCommandsOptions {
   editor: PlateEditor
@@ -29,8 +32,9 @@ export function useEditorPlatformCommands({ editor, saveNow, setExportOpen, setV
         id: PLATFORM_COMMAND_IDS.save,
         execute: () => {
           // Edits save as you type; Save makes a version and says so, so the key never feels dead.
-          if (isLocked()) return true;
-          void saveNow().then(
+          if (isLocked() || !commitFocusedEditableField()) return true;
+          // Slate reports the field's edit in a microtask. Wait for it to mark the document dirty.
+          void Promise.resolve().then(saveNow).then(
             () => toast.success("All changes saved", { id: "manual-save", duration: 1500 }),
             (error) => toast.error("Couldn't save changes", { id: "manual-save", description: String(error) }),
           );
@@ -120,7 +124,7 @@ export function useEditorPlatformCommands({ editor, saveNow, setExportOpen, setV
   }, [commandBus, editor]);
 
   const keyboardBindings = useMemo<KeyboardCommandBinding[]>(() => [
-    { id: PLATFORM_COMMAND_IDS.save, key: 's', mod: true, alt: false, shift: false },
+    SAVE_BINDING,
     { id: 'editor.find', key: 'f', mod: true, alt: false, shift: false },
     { id: 'editor.find-replace', key: 'f', mod: true, alt: true, shift: false },
     { id: 'editor.find-next', key: 'g', mod: true, alt: false, shift: false },
@@ -135,6 +139,15 @@ export function useEditorPlatformCommands({ editor, saveNow, setExportOpen, setV
   ], []);
 
   useEffect(() => installKeyboardCommandAdapter({ bus: commandBus, bindings: keyboardBindings, documentCommands: [PLATFORM_COMMAND_IDS.save, 'editor.find', 'editor.find-replace', 'editor.find-next', 'editor.find-previous'] }), [commandBus, keyboardBindings]);
+  useEffect(() => {
+    // In-place fields stop key events before they reach the parent editor.
+    const saveFromField = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || !isEditableField(event.target) || !matchesKeyboardBinding(event, SAVE_BINDING)) return;
+      if (commandBus.execute(SAVE_BINDING.id, event)) event.preventDefault();
+    };
+    document.addEventListener('keydown', saveFromField, true);
+    return () => document.removeEventListener('keydown', saveFromField, true);
+  }, [commandBus]);
   useEffect(() => installDocumentUndoShortcut(commandBus), [commandBus]);
   // F6 between the window's regions; loaded after the editor is up.
   useEffect(() => {

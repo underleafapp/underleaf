@@ -84,7 +84,7 @@ export function TableAppendControls() {
     const rowCount = element.children.length;
     if (!tablePath || rowCount === 0) return;
     if (kind === 'row') {
-      tf.insert.tableRow({ fromRow: [...tablePath, rowCount - 1], select: true });
+      tf.insert.tableRow({ fromRow: [...tablePath, rowCount - 1], header: false, select: true });
       return;
     }
     const firstRow = element.children[0] as TTableRowElement;
@@ -146,6 +146,7 @@ export const TableCellResizeControls = React.memo(function TableCellResizeContro
   const handleProps = (direction: 'right' | 'bottom' | 'left') => {
     const handle = { colIndex, direction, handleKey: `${direction}:${rowIndex}:${colIndex}`, rowIndex };
     return {
+      'data-underleaf-ui': true,
       onPointerEnter: (event: React.PointerEvent<HTMLDivElement>) => setResizePreview(event, handle),
       onPointerLeave: () => clearResizePreview(handle.handleKey),
       onPointerDown: (event: React.PointerEvent<HTMLDivElement>) => startResize(event, handle),
@@ -157,7 +158,6 @@ export const TableCellResizeControls = React.memo(function TableCellResizeContro
       className="group/resize pointer-events-none absolute inset-0 z-30 select-none"
       contentEditable={false}
       suppressContentEditableWarning={true}
-      data-underleaf-ui
     >
       {colIndex < columnCount - 1 && (
         <div

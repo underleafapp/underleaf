@@ -283,7 +283,7 @@ export const BlockSelectionKit = [
         if (!(target instanceof Element)) return
         const element = target.closest<HTMLElement>('[data-slate-node="element"][data-slate-void]')
         if (!element || !event.currentTarget.contains(element)) return
-        const control = target.closest('input, textarea, select, button, a, [role="button"], [data-underleaf-ui], [contenteditable="true"]')
+        const control = target.closest('input, textarea, select, button, a, [role="button"], [data-underleaf-ui], [contenteditable="true"], [contenteditable="plaintext-only"]')
         if (control && element.contains(control)) return
         const node = editor.api.toSlateNode(element) as TElement | undefined
         if (!node || editor.api.isInline(node)) return

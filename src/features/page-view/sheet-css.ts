@@ -177,7 +177,8 @@ li::marker, .ul-list-item::marker { color: var(--ul-muted); }
    Read-only tables have no such column and sit on the text column, as in print. The negative margin alone widens
    the block by that column, so the cells keep exactly the text column's width (widening the table again by the
    same amount made every row wrap differently from the PDF). */
-.slate-table[data-table-controls="true"] { margin-left: -8px; }
+/* The Add row bar needs room below the table even at small document font sizes. */
+.slate-table[data-table-controls="true"] { margin-left: -8px; margin-bottom: max(1em, 1.5rem); }
 .slate-table .slate-p { margin: 0; }
 /* The bibliography's title field is set as print sets its <h2>. */
 .slate-bibliography input[aria-label="Bibliography title"] { height: auto; color: var(--ul-heading); font-family: var(--ul-heading-font); font-weight: var(--ul-heading-weight); font-size: var(--ul-h2); line-height: 1.22; }

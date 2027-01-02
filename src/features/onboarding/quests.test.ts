@@ -67,9 +67,13 @@ describe('quests', () => {
     expect(style.target({ ...base, panelOpen: true })).toBe('[aria-label="Document panel"]');
   });
 
-  it('leaves the Agent quest out of the browser editor', () => {
-    expect(questsFor('browser').map((candidate) => candidate.id)).not.toContain('agent');
-    expect(questsFor('app').map((candidate) => candidate.id)).toContain('agent');
+  it('keeps Chipi and PDF preview in the desktop tour and finishes the browser tour after the palette', () => {
+    const browser = questsFor('browser');
+    const app = questsFor('app');
+    const finished = ['name', 'write', 'bold', 'heading', 'code', 'style', 'palette'];
+    expect(currentQuest(browser, finished)).toBeUndefined();
+    expect(currentQuest(app, finished)?.id).toBe('agent');
+    expect(currentQuest(app, [...finished, 'agent'])?.id).toBe('export');
   });
 
   it('moves to the first quest not finished', () => {

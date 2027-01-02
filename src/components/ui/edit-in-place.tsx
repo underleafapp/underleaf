@@ -18,7 +18,7 @@ import { coverLogoFromFile, pickCoverLogoFile } from '@/features/cover-page/cove
 let pendingFocus: string | null = null;
 
 /** Events the editor listens for on its root; a field keeps them to itself. */
-const ISOLATED_EVENTS = ['beforeinput', 'input', 'keyup', 'keypress', 'paste', 'copy', 'cut', 'drop', 'dragstart', 'compositionstart', 'compositionupdate', 'compositionend', 'mousedown', 'mouseup', 'click', 'dblclick', 'pointerdown'] as const;
+const ISOLATED_EVENTS = ['beforeinput', 'input', 'keyup', 'keypress', 'paste', 'copy', 'cut', 'drop', 'dragstart', 'compositionupdate', 'mousedown', 'mouseup', 'click', 'dblclick', 'pointerdown'] as const;
 
 /** onMouseDown for a button on the page: a click leaves the caret where it was, so Cmd+Z still reaches the editor. */
 export const keepEditorFocus = (event: React.MouseEvent) => event.preventDefault();
@@ -60,6 +60,18 @@ export interface FieldHandlers {
   onEmptyBackspace?: () => void;
 }
 
+const fieldCommits = new WeakMap<Element, () => boolean>();
+
+export function isEditableField(target: EventTarget | null): boolean {
+  return target instanceof Element && fieldCommits.has(target);
+}
+
+/** Include the focused field in Save. Return false while its text is still being composed. */
+export function commitFocusedEditableField(): boolean {
+  const field = document.activeElement;
+  return !field || (fieldCommits.get(field)?.() ?? true);
+}
+
 /**
  * Make `node` a plain-text field in place: Enter (or Cmd+Enter when multiline)
  * and leaving the field save it, Escape puts the stored text back. `get`
@@ -76,6 +88,9 @@ export function bindEditableField(node: HTMLElement, get: () => FieldHandlers): 
     if (text !== get().value) get().onCommit(text);
   };
   const stop = (event: Event) => event.stopPropagation();
+  let composing = false;
+  const startComposition = (event: CompositionEvent) => { composing = true; stop(event); };
+  const endComposition = (event: CompositionEvent) => { composing = false; stop(event); };
   const onKeyDown = (event: KeyboardEvent) => {
     event.stopPropagation();
     const { multiline: isMultiline, onEnter: enter, onEmptyBackspace: emptyBackspace } = get();
@@ -93,10 +108,20 @@ export function bindEditableField(node: HTMLElement, get: () => FieldHandlers): 
       emptyBackspace();
     }
   };
+  fieldCommits.set(node, () => {
+    if (composing) return false;
+    commit();
+    return true;
+  });
+  node.addEventListener('compositionstart', startComposition);
+  node.addEventListener('compositionend', endComposition);
   node.addEventListener('keydown', onKeyDown);
   node.addEventListener('blur', commit);
   for (const type of ISOLATED_EVENTS) node.addEventListener(type, stop);
   return () => {
+    fieldCommits.delete(node);
+    node.removeEventListener('compositionstart', startComposition);
+    node.removeEventListener('compositionend', endComposition);
     node.removeEventListener('keydown', onKeyDown);
     node.removeEventListener('blur', commit);
     for (const type of ISOLATED_EVENTS) node.removeEventListener(type, stop);
